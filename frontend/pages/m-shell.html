@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/m.css?v=0.2.0">
+  <link rel="stylesheet" href="/css/v3.css?v=20261129a">
 </head>
 <body class="m-app">
   <header class="m-head">
@@ -24,6 +25,12 @@
   </header>
   <div class="m-toast" id="m-toast" hidden></div>
   <main class="m-main" id="m-main"></main>
+  <nav class="m-tabbar" id="m-tabbar" aria-label="Phone">
+    <a href="/m/week" data-tab="week">Week</a>
+    <a href="/m/gym" data-tab="gym">Gym</a>
+    <a href="/m/log" data-tab="log">Log</a>
+    <a href="/m/body" data-tab="body">Body</a>
+  </nav>
   <div class="m-sheet-backdrop" id="m-sheet-backdrop" hidden></div>
   <div class="m-sheet" id="m-sheet" role="dialog" aria-labelledby="m-sheet-title" hidden>
     <span class="m-sheet-handle"></span>
@@ -52,6 +59,8 @@
   <script src="/js/m/timer.js?v=0.2.0"></script>
   <script src="/js/m/body.js?v=0.2.0"></script>
   <script src="/js/m/tss.js?v=0.2.0"></script>
-  <script src="/js/m/shell.js?v=0.2.0"></script>
+  <script src="/js/m/week.js?v=0.3.0"></script>
+  <script src="/js/m/review.js?v=0.3.0"></script>
+  <script src="/js/m/shell.js?v=0.3.0"></script>
 </body>
 </html>

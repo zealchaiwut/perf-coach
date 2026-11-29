@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Performance · Season</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.card{background:#ffffff;border-radius:14px;box-shadow:0 2px 12px rgba(13,30,67,0.10);padding:20px 22px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.tab{font-size:14px;font-weight:700;color:#e3ecff;text-decoration:none;padding:9px 16px;border-radius:10px}
+.tab.on{background:#ffffff;color:#0b1530}
+.sv{font-size:13.5px;font-weight:700;color:#3c4a6b;text-decoration:none;padding:8px 16px;border-radius:8px}
+.sv.on{background:#0b1530;color:#ffffff}
+.btn{appearance:none;font:inherit;font-size:13.5px;font-weight:700;border-radius:10px;min-height:40px;padding:9px 14px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer;white-space:nowrap}
+.btnp{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.btna{background:#e4ff52;border-color:#e4ff52}
+.pr{width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#ffffff;flex-shrink:0}
+.rc{appearance:none;font:inherit;text-align:left;width:100%;display:flex;flex-direction:column;gap:5px;padding:10px 11px;border:1px solid #e6ebf5;background:#ffffff;border-radius:11px;cursor:pointer;color:#0b1530}
+.rt{display:flex;gap:8px;align-items:center}
+.rc .pr{width:24px;height:24px;font-size:11.5px;border-radius:6px}
+.rn{font-size:14px;font-weight:700;line-height:1.25}
+.rm{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:11.5px;color:#56627f}
+.rt .rpe{margin-left:auto}
+.tg3{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;border-top:1px solid #eef1f7;padding-top:7px;margin-top:2px}
+.tv{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tv.tr{align-items:flex-end}
+.tv i{font-style:normal;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#8792a8}
+.tv b{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:12.5px;font-weight:700;color:#0b1530;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.tv b.big{font-size:17px}
+.ts{background:#f3f8c4;color:#4d5600;border-radius:5px;padding:1px 5px;font-size:11.5px}
+.rp{font-size:11.5px;color:#7a3a10;font-weight:600}
+.rpe{font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;letter-spacing:-0.02em}
+.r5,.r6{background:#fff1dc;color:#7a3a10}.r5{background:#dff5d6;color:#2d5e10}.r7,.r8,.r9{background:#fde8e8;color:#7a1a1a}
+.ctl{display:flex;flex-direction:column;gap:6px}
+.ctl label,.ctl span.l{font-size:12px;font-weight:600;color:#56627f}
+.stp{display:flex;align-items:center;justify-content:space-between;border:1px solid #dfe5f1;border-radius:10px;padding:4px 4px 4px 12px;background:#ffffff}
+.stp b{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:15px}
+.sb{appearance:none;width:30px;height:30px;border-radius:8px;border:0;background:#eef2fb;color:#0b1530;font-size:16px;font-weight:700;cursor:pointer}
+.wk{display:grid;grid-template-columns:92px 112px 116px minmax(0,1fr) minmax(0,0.9fr);gap:12px;align-items:center;padding:8px 10px;border-bottom:1px solid #eef1f7;font-size:13.5px}
+.k{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#56627f}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block;box-sizing:border-box}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 32px 48px 56px; background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em">
+<div style="max-width: 1344px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap">
+    <div style="color: #ffffff; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 34px; font-weight: 700; letter-spacing: -0.025em">Performance</span>
+      <span style="font-size: 15px; color: #e3ecff">Sunday 29 November · Osaka Marathon season · recovery done, Build 1 starts tomorrow</span>
+    </div>
+    <nav aria-label="Primary" style="display: flex; gap: 4px; background: rgba(11,21,48,0.3); padding: 5px; border-radius: 13px">
+      <a href="Home.dc.html" class="tab">Home</a>
+      <a href="TrainingLog.dc.html" class="tab">Training</a>
+      <a href="Season.dc.html" class="tab on">Performance</a>
+    </nav>
+  </div>
+
+  <div class="card" style="padding: 12px 16px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap">
+    <nav aria-label="Performance" style="display: inline-flex; background: #eef2fb; border-radius: 10px; padding: 3px; gap: 2px">
+      <a href="Season.dc.html" class="sv on">Season</a>
+      <a href="Status.dc.html" class="sv">Status</a>
+    </nav>
+    <span class="sub">Season plans across weeks. Status is where you stand today.</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+
+    <!-- LEFT 30%: races -->
+    <div style="flex: 2 1 250px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <div class="card" style="gap: 10px; padding: 18px 16px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span class="lbl">1 · Races</span><button type="button" class="btn btnp" style="padding: 7px 11px; min-height: 36px">+ Add</button></div>
+        <span class="sub" style="font-size: 12px">Start here. Target + RPE is how you plan to run it. A and B races also show Est, your all-out time from Status.</span>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <button type="button" class="rc" style="color: #56627f"><span class="rt"><span class="pr" style="background: #8792a8">A</span><span class="rn">Bangsaen42</span><span class="rpe" style="background: #eef1f7; color: #56627f">done</span></span><span class="rm">15 Nov · 42.2 km</span><span class="tg3"><span class="tv"><i>Result</i><b class="big" style="color: #b91c1c">5:29:32</b></span><span class="tv tr"><i>TSS</i><b>296</b></span></span></button>
+          <button type="button" class="rc"><span class="rt"><span class="pr" style="background: #0f766e">C</span><span class="rn">Adda Half</span><span class="rpe r6">RPE 6</span></span><span class="rm">13 Dec · 21.1 km · long run</span><span class="tg3"><span class="tv"><i>Target</i><b class="big">2:06:00</b></span><span class="tv tr"><i>TSS</i><b><span class="ts">121</span></b></span></span></button>
+          <button type="button" class="rc" style="background: #fffaf2; border-color: #f2dcb6"><span class="rt"><span class="pr" style="background: #b45309">B</span><span class="rn">Bangsaen21</span><span class="rpe r9">RPE 9</span></span><span class="rm">20 Dec · 21.1 km · PB attempt</span><span class="tg3"><span class="tv"><i>Target</i><b class="big">1:50:00</b></span><span class="tv tr"><i>Est · TSS</i><b><span style="color: #b91c1c">1:58:20</span> <span class="ts">160</span></b></span></span><span class="rp">5-day mini-taper · recalibrates</span></button>
+          <button type="button" class="rc"><span class="rt"><span class="pr" style="background: #0f766e">C</span><span class="rn">RAM Hero Run</span><span class="rpe r5">RPE 5</span></span><span class="rm">10 Jan · 21.1 km · long run</span><span class="tg3"><span class="tv"><i>Target</i><b class="big">2:10:00</b></span><span class="tv tr"><i>TSS</i><b><span class="ts">112</span></b></span></span></button>
+          <button type="button" class="rc"><span class="rt"><span class="pr" style="background: #0f766e">C</span><span class="rn">Pocari Half</span><span class="rpe r6">RPE 6</span></span><span class="rm">17 Jan · 21.1 km · long run</span><span class="tg3"><span class="tv"><i>Target</i><b class="big">2:05:00</b></span><span class="tv tr"><i>TSS</i><b><span class="ts">120</span></b></span></span></button>
+          <button type="button" class="rc"><span class="rt"><span class="pr" style="background: #0f766e">C</span><span class="rn">Khun Dan Half</span><span class="rpe r7">RPE 7</span></span><span class="rm">31 Jan · 21.1 km · MP finish</span><span class="tg3"><span class="tv"><i>Target</i><b class="big">2:06:00</b></span><span class="tv tr"><i>TSS</i><b><span class="ts">134</span></b></span></span></button>
+          <button type="button" class="rc" style="background: #f2f6ff; border-color: #c7d6f5"><span class="rt"><span class="pr" style="background: #0b1530">A</span><span class="rn">Osaka Marathon</span><span class="rpe r8">RPE 8</span></span><span class="rm">28 Feb · 42.2 km · season target</span><span class="tg3"><span class="tv"><i>Target</i><b class="big">4:30:00</b></span><span class="tv tr"><i>Est · TSS</i><b><span style="color: #15803d">4:27:54</span> <span class="ts">286</span></b></span></span><span class="rp">Peak + 3-week taper</span></button>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; background: #fff7ec; border-radius: 11px; padding: 10px 12px">
+          <span class="chip" style="background: #b45309; color: #ffffff; align-self: flex-start">check</span>
+          <span style="font-size: 12.5px; line-height: 1.45">Four halves in seven weeks. Keep C races at RPE 5–7 so they stay long runs.</span>
+        </div>
+      </div>
+
+      <div class="card" style="gap: 8px; padding: 18px 16px">
+        <span class="lbl">Race TSS</span>
+        <span style="font-size: 12.5px; line-height: 1.5">Time × intensity² × 100. Intensity comes from the RPE you plan:</span>
+        <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; font-size: 12.5px">
+          <span><span class="rpe r5">RPE 5</span> easy long</span><b class="mono">0.72</b>
+          <span><span class="rpe r6">RPE 6</span> steady</span><b class="mono">0.76</b>
+          <span><span class="rpe r7">RPE 7</span> MP work</span><b class="mono">0.80</b>
+          <span><span class="rpe r8">RPE 8</span> marathon race</span><b class="mono">0.80</b>
+          <span><span class="rpe r9">RPE 9</span> half race</span><b class="mono">0.90</b>
+        </div>
+        <span class="sub" style="font-size: 11.5px">Time = your target at RPE ≤ 7, else the Status estimate. Real TSS replaces it after the race.</span>
+      </div>
+    </div>
+
+    <!-- RIGHT 80% -->
+    <div style="flex: 8 1 700px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+      <div class="card">
+        <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">2 · How the season is cut</span><span class="sub">A season runs from the end of one A race's recovery to the next A race. B and C races sit inside it. In August both seasons show; the second is drafted and calibrates once Bangsaen42 is done.</span></div>
+        <svg viewBox="0 0 1240 150" style="width: 100%; height: auto; display: block" role="img" aria-label="Timeline from August 2026 to March 2027. Bangsaen42 Marathon season to 15 November. Two weeks of recovery. Osaka Marathon season, 30 November to 28 February.">
+          <g font-family="JetBrains Mono, monospace" font-size="12" fill="#56627f"><text x="60" y="140">Aug</text><text x="230" y="140">Sep</text><text x="394" y="140">Oct</text><text x="563" y="140">Nov</text><text x="727" y="140">Dec</text><text x="897" y="140">Jan</text><text x="1066" y="140">Feb</text><text x="1196" y="140">Mar</text></g>
+          <g stroke="#eef1f7"><line x1="230" y1="20" x2="230" y2="122"></line><line x1="394" y1="20" x2="394" y2="122"></line><line x1="563" y1="20" x2="563" y2="122"></line><line x1="727" y1="20" x2="727" y2="122"></line><line x1="897" y1="20" x2="897" y2="122"></line><line x1="1066" y1="20" x2="1066" y2="122"></line></g>
+          <rect x="60" y="56" width="580" height="36" rx="8" fill="#dfe5f1"></rect>
+          <text x="76" y="79" font-size="15" font-weight="700" fill="#33405e">Bangsaen42 Marathon season</text>
+          <rect x="640" y="56" width="76" height="36" rx="8" fill="#eef1f7"></rect>
+          <text x="678" y="78" text-anchor="middle" font-size="12" font-weight="700" fill="#56627f">recover</text>
+          <rect x="716" y="56" width="498" height="36" rx="8" fill="#0b1530"></rect>
+          <text x="732" y="79" font-size="15" font-weight="700" fill="#e4ff52">Osaka Marathon season</text>
+          <g font-family="Inter Tight, sans-serif" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">
+            <circle cx="262" cy="34" r="10" fill="#0f766e"></circle><text x="262" y="38">C</text>
+            <circle cx="372" cy="34" r="10" fill="#b45309"></circle><text x="372" y="38">B</text>
+            <circle cx="530" cy="34" r="10" fill="#0f766e"></circle><text x="530" y="38">C</text>
+            <circle cx="563" cy="34" r="10" fill="#0f766e"></circle><text x="563" y="38">C</text>
+            <circle cx="640" cy="34" r="12" fill="#33405e"></circle><text x="640" y="38">A</text>
+            <circle cx="793" cy="34" r="10" fill="#0f766e"></circle><text x="793" y="38">C</text>
+            <circle cx="831" cy="34" r="10" fill="#b45309"></circle><text x="831" y="38">B</text>
+            <circle cx="946" cy="34" r="10" fill="#0f766e"></circle><text x="946" y="38">C</text>
+            <circle cx="985" cy="34" r="10" fill="#0f766e"></circle><text x="985" y="38">C</text>
+            <circle cx="1061" cy="34" r="10" fill="#0f766e"></circle><text x="1061" y="38">C</text>
+            <circle cx="1214" cy="34" r="12" fill="#0b1530"></circle><text x="1214" y="38" fill="#e4ff52">A</text>
+          </g>
+          <line x1="716" y1="16" x2="716" y2="122" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="3 3"></line>
+          <text x="722" y="116" font-size="12" font-weight="700" fill="#b91c1c">Today</text>
+        </svg>
+      </div>
+
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">3 · Load plan · 30 Nov → 28 Feb</span><span class="sub">Weekly TSS targets, race TSS included. Training › Week reads these.</span></div>
+          <span class="chip" style="background: #dff5d6; color: #2d5e10; font-size: 12px; padding: 5px 11px">Applied to Training · 29 Nov</span>
+        </div>
+        <div style="display: flex; gap: 14px; flex-wrap: wrap">
+          <span class="k"><span class="sw" style="background: #1f3b8a"></span>Build</span>
+          <span class="k"><span class="sw" style="background: #0b1530"></span>Peak</span>
+          <span class="k"><span class="sw" style="background: #8ba7e6"></span>Mini-taper</span>
+          <span class="k"><span class="sw" style="background: #c3cbdb"></span>Recovery</span>
+          <span class="k"><span class="sw" style="background: #f2c99a"></span>Taper</span>
+          <span class="k"><span class="sw" style="background: #d4e600"></span>Race (estimated TSS)</span>
+          <span class="k"><span style="width: 16px; border-top: 2.5px solid #b45309"></span>Fitness (CTL)</span>
+        </div>
+        <svg viewBox="0 0 1240 300" style="width: 100%; height: auto; display: block" role="img" aria-label="Weekly targets with race TSS stacked on top: 320; 350 including Adda 128; 270 including Bangsaen21 160; 240; 250; 370 including RAM 132; 400 including Pocari 128; 420; 440 including Khun Dan 141; 440; 340; 270; race week 170 plus Osaka 285. Fitness rises from 41 to 58.">
+          <g font-family="JetBrains Mono, monospace" font-size="11" fill="#8792a8" text-anchor="end"><text x="50" y="254">0</text><text x="50" y="166">200</text><text x="50" y="78">400</text></g>
+          <g stroke="#eef1f7"><line x1="60" y1="162" x2="1220" y2="162"></line><line x1="60" y1="74" x2="1220" y2="74"></line></g>
+          <line x1="60" y1="250" x2="1220" y2="250" stroke="#dfe5f1"></line>
+          <g>
+            <rect x="76.6" y="109.2" width="56" height="140.8" fill="#1f3b8a"></rect>
+            <rect x="165.8" y="149.2" width="56" height="100.8" fill="#1f3b8a"></rect><rect x="165.8" y="96" width="56" height="53.2" fill="#d4e600"></rect>
+            <rect x="255" y="201.6" width="56" height="48.4" fill="#8ba7e6"></rect><rect x="255" y="131.2" width="56" height="70.4" fill="#d4e600"></rect>
+            <rect x="344.2" y="144.4" width="56" height="105.6" fill="#c3cbdb"></rect>
+            <rect x="433.4" y="140" width="56" height="110" fill="#c3cbdb"></rect>
+            <rect x="522.6" y="136.5" width="56" height="113.5" fill="#1f3b8a"></rect><rect x="522.6" y="87.2" width="56" height="49.3" fill="#d4e600"></rect>
+            <rect x="611.8" y="126.8" width="56" height="123.2" fill="#1f3b8a"></rect><rect x="611.8" y="74" width="56" height="52.8" fill="#d4e600"></rect>
+            <rect x="701" y="65.2" width="56" height="184.8" fill="#1f3b8a"></rect>
+            <rect x="790.2" y="115.4" width="56" height="134.6" fill="#0b1530"></rect><rect x="790.2" y="56.4" width="56" height="59" fill="#d4e600"></rect>
+            <rect x="879.4" y="56.4" width="56" height="193.6" fill="#0b1530"></rect>
+            <rect x="968.6" y="100.4" width="56" height="149.6" fill="#f2c99a"></rect>
+            <rect x="1057.8" y="131.2" width="56" height="118.8" fill="#f2c99a"></rect>
+            <rect x="1147" y="175.2" width="56" height="74.8" fill="#f2c99a"></rect><rect x="1147" y="49.4" width="56" height="125.8" fill="#d4e600"></rect>
+          </g>
+          <g font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#4d5600" text-anchor="middle">
+            <text x="193.8" y="126">121</text><text x="283" y="170">160</text><text x="550.6" y="115">112</text><text x="639.8" y="104">120</text><text x="818.2" y="90">134</text><text x="1175" y="116">286</text>
+          </g>
+          <g font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#0b1530" text-anchor="middle">
+            <text x="104.6" y="103">320</text><text x="193.8" y="90">350</text><text x="283" y="125">270</text><text x="372.2" y="138">240</text><text x="461.4" y="134">250</text><text x="550.6" y="81">370</text><text x="639.8" y="68">400</text><text x="729" y="59">420</text><text x="818.2" y="50">440</text><text x="907.4" y="50">440</text><text x="996.6" y="94">340</text><text x="1085.8" y="125">270</text><text x="1175" y="44">456</text>
+          </g>
+          <g font-family="Inter Tight, sans-serif" font-size="10" font-weight="800" fill="#ffffff" text-anchor="middle">
+            <circle cx="193.8" cy="18" r="9" fill="#0f766e"></circle><text x="193.8" y="22">C</text>
+            <circle cx="283" cy="18" r="9" fill="#b45309"></circle><text x="283" y="22">B</text>
+            <circle cx="550.6" cy="18" r="9" fill="#0f766e"></circle><text x="550.6" y="22">C</text>
+            <circle cx="639.8" cy="18" r="9" fill="#0f766e"></circle><text x="639.8" y="22">C</text>
+            <circle cx="818.2" cy="18" r="9" fill="#0f766e"></circle><text x="818.2" y="22">C</text>
+            <circle cx="1175" cy="18" r="10" fill="#0b1530"></circle><text x="1175" y="22" fill="#e4ff52">A</text>
+          </g>
+          <text x="461.4" y="232" text-anchor="middle" font-size="10.5" font-weight="700" fill="#33405e">travel</text>
+          <polyline points="60,184 104.6,172 193.8,154 283,160 372.2,172 461.4,178 550.6,160 639.8,136 729,118 818.2,94 907.4,82 996.6,94 1085.8,118 1175,142" fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round"></polyline>
+          <circle cx="60" cy="184" r="4.5" fill="#b45309"></circle><text x="66" y="200" font-size="11" font-weight="700" fill="#7a3a10">CTL 41 now</text>
+          <circle cx="907.4" cy="82" r="4.5" fill="#b45309"></circle><text x="907.4" y="104" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">CTL 58</text>
+          <text x="1175" y="200" text-anchor="middle" font-size="11" font-weight="700" fill="#7a3a10">TSB +18</text>
+          <g font-family="JetBrains Mono, monospace" font-size="11" fill="#56627f" text-anchor="middle"><text x="104.6" y="268">30 Nov</text><text x="193.8" y="268">7 Dec</text><text x="283" y="268">14 Dec</text><text x="372.2" y="268">21 Dec</text><text x="461.4" y="268">28 Dec</text><text x="550.6" y="268">4 Jan</text><text x="639.8" y="268">11 Jan</text><text x="729" y="268">18 Jan</text><text x="818.2" y="268">25 Jan</text><text x="907.4" y="268">1 Feb</text><text x="996.6" y="268">8 Feb</text><text x="1085.8" y="268">15 Feb</text><text x="1175" y="268">22 Feb</text></g>
+          <g font-size="10.5" font-weight="700" text-anchor="middle">
+            <rect x="62" y="278" width="174" height="18" rx="5" fill="#e3eaf8"></rect><text x="149" y="291" fill="#1f3b8a">BUILD 1</text>
+            <rect x="240" y="278" width="86" height="18" rx="5" fill="#eef3fd"></rect><text x="283" y="291" fill="#1f3b8a">MINI-TAPER</text>
+            <rect x="330" y="278" width="174" height="18" rx="5" fill="#eef1f7"></rect><text x="417" y="291" fill="#56627f">RECOVERY · HOLIDAYS</text>
+            <rect x="508" y="278" width="263" height="18" rx="5" fill="#e3eaf8"></rect><text x="639.5" y="291" fill="#1f3b8a">BUILD 2</text>
+            <rect x="775" y="278" width="175" height="18" rx="5" fill="#0b1530"></rect><text x="862.5" y="291" fill="#e4ff52">PEAK</text>
+            <rect x="954" y="278" width="174" height="18" rx="5" fill="#fff1dc"></rect><text x="1041" y="291" fill="#7a3a10">TAPER</text>
+            <rect x="1132" y="278" width="86" height="18" rx="5" fill="#0b1530"></rect><text x="1175" y="291" fill="#e4ff52">RACE</text>
+          </g>
+        </svg>
+
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; background: #f7f9fd; border-radius: 12px; padding: 14px">
+          <div class="ctl"><span class="l">Peak fitness (CTL)</span><div class="stp"><b>58</b><span style="display: flex; gap: 4px"><button type="button" class="sb" aria-label="Lower peak">−</button><button type="button" class="sb" aria-label="Raise peak">+</button></span></div></div>
+          <div class="ctl"><span class="l">Max ramp / week</span><div class="stp"><b>+4 CTL</b><span style="display: flex; gap: 4px"><button type="button" class="sb" aria-label="Lower ramp">−</button><button type="button" class="sb" aria-label="Raise ramp">+</button></span></div></div>
+          <div class="ctl"><span class="l">Easier week every</span><div class="stp"><b>3rd week</b><span style="display: flex; gap: 4px"><button type="button" class="sb" aria-label="Fewer">−</button><button type="button" class="sb" aria-label="More">+</button></span></div></div>
+          <div class="ctl"><span class="l">A-race taper</span><div class="stp"><b>3 wk · 77/61/39%</b><span style="display: flex; gap: 4px"><button type="button" class="sb" aria-label="Shorter">−</button><button type="button" class="sb" aria-label="Longer">+</button></span></div></div>
+          <div class="ctl"><span class="l">B-race mini-taper</span><div class="stp"><b>5 days · −30%</b><span style="display: flex; gap: 4px"><button type="button" class="sb" aria-label="Shorter">−</button><button type="button" class="sb" aria-label="Longer">+</button></span></div></div>
+          <div class="ctl"><span class="l">Blocked weeks</span><div class="stp" style="padding: 8px 12px"><span style="font-size: 13px; font-weight: 600">Travel 27 Dec – 1 Jan · easy</span></div></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap">
+          <div style="display: flex; gap: 22px; flex-wrap: wrap; font-size: 13.5px"><span>Race-day freshness <b class="mono" style="color: #15803d">TSB +18</b></span><span>Biggest week <b class="mono">440</b></span><span>Longest run <b class="mono">34 km · 7 Feb</b></span></div>
+          <button type="button" class="btn btna">Apply to Training</button>
+        </div>
+      </div>
+
+      <div class="card" style="gap: 6px">
+        <span class="lbl">Weeks</span>
+        <div>
+          <div class="wk" style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #5f6b84; text-transform: uppercase"><span>Week</span><span>Phase</span><span>Target</span><span>Key sessions</span><span>Race</span></div>
+          <div class="wk" style="background: #f2f6ff"><span class="mono">30 Nov</span><span>Build 1</span><span class="mono" style="font-weight: 700">320</span><span>Intervals · tempo · long 20 km · 2× strength</span><span class="sub">—</span></div>
+          <div class="wk"><span class="mono">7 Dec</span><span>Build 1</span><span class="mono"><b>350</b> <span class="sub">incl. 121</span></span><span>Tempo · 2× strength</span><span><span class="chip" style="background: #e6f4f1; color: #0f766e">C</span> Adda</span></div>
+          <div class="wk"><span class="mono">14 Dec</span><span>Mini-taper</span><span class="mono"><b>270</b> <span class="sub">incl. 160</span></span><span>Sharpener Wed · light strength</span><span><span class="chip" style="background: #fff1dc; color: #7a3a10">B</span> Bangsaen21</span></div>
+          <div class="wk"><span class="mono">21 Dec</span><span>Recovery</span><span class="mono" style="font-weight: 700">240</span><span>Easy runs · strength resumes</span><span class="sub">—</span></div>
+          <div class="wk"><span class="mono">28 Dec</span><span>Recovery · travel</span><span class="mono" style="font-weight: 700">250</span><span>Easy runs while away</span><span class="sub">—</span></div>
+          <div class="wk"><span class="mono">4 → 31 Jan</span><span>Build 2 → Peak</span><span class="mono" style="font-weight: 700">370–440</span><span>MP work, long runs 26 → 32 km</span><span><span class="chip" style="background: #e6f4f1; color: #0f766e">C</span> RAM · Pocari · Khun Dan</span></div>
+          <div class="wk" style="border-bottom: 0"><span class="mono">1 → 28 Feb</span><span>Peak → Taper</span><span class="mono"><b>440 → 170</b> <span class="sub">+286</span></span><span>34 km on 7 Feb, then cut volume</span><span><span class="chip" style="background: #0b1530; color: #e4ff52">A</span> Osaka</span></div>
+        </div>
+      </div>
+
+      <div class="card" style="flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">4 · Projections</span><span style="font-size: 15px; font-weight: 600">Osaka est <span class="mono" style="color: #15803d">4:27:54 ±12:46</span> · Bangsaen21 est <span class="mono" style="color: #b91c1c">1:58:20</span></span></div>
+        <span class="sub">The estimate chart and chain stay as designed, below this.</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2050}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

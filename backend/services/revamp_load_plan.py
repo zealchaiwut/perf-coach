@@ -347,6 +347,21 @@ def week_target_and_phase(
     uid = uuid.UUID(str(user_id))
     ws = normalize_week_start(week_start)
     today = today or today_bangkok()
+    if session is not None:
+        try:
+            from backend.services.v3_load_plan import week_from_applied
+
+            applied = week_from_applied(session, uid, ws)
+            if applied is not None:
+                return {
+                    "target_tss": applied["target_tss"],
+                    "phase": applied["phase"],
+                    "peak_tss": None,
+                    "training_tss": applied.get("training_tss"),
+                    "race_tss": applied.get("race_tss"),
+                }
+        except Exception:
+            pass
     if snapshot is not _SNAPSHOT_UNSET and snapshot is not None:
         return {
             "target_tss": float(snapshot.target_tss),

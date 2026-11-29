@@ -57,9 +57,18 @@
     }).join('');
   }
 
+  function ensureBlocks(structure) {
+    structure = Object.assign({}, structure || {});
+    if (!structure.sections || !structure.sections.length) {
+      structure.sections = [{ type: 'straight', params: {}, exercises: structure.exercises || [] }];
+    }
+    return structure;
+  }
+
   function render(ctx) {
     var e = els();
     if (!e.body) return;
+    ctx.structure = ensureBlocks(ctx.structure);
     var t = ctx.tiles || {};
     var chips =
       '<span class="rv-chip">PLANNED</span>' +
@@ -141,7 +150,7 @@
       planned_date: ctx.planned_date,
       session_type: ctx.session_type || 'mobility',
       name: name,
-      structure: ctx.structure || {},
+      structure: ensureBlocks(ctx.structure || {}),
       plan_source: 'support',
     };
     var req = ctx.session_id

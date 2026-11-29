@@ -3546,8 +3546,8 @@ body.rv-page .rv-race-pr {
   color: #fff;
   flex-shrink: 0;
 }
-body.rv-page .rv-race-pr--a { background: var(--rv-ink); }
-body.rv-page .rv-race-pr--b { background: #c2410c; }
+body.rv-page .rv-race-pr--a { background: #0b1530; }
+body.rv-page .rv-race-pr--b { background: #b45309; }
 body.rv-page .rv-race-pr--c { background: #0f766e; }
 body.rv-page .rv-race-pr--cp { background: #0f766e; }
 body.rv-page .rv-race-sec {

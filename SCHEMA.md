@@ -562,6 +562,7 @@ User target race entries. `goal_pace_seconds_per_km` is derived from `goal_time_
 | priority | varchar(10) | `A` / `B` / `C`; server default `'A'` (Sprint 98 / #684) |
 | status | varchar(20) | `planned` / `done` / `abandoned`; server default `'planned'` (Sprint 98 / #684) |
 | race_type | varchar(20) | `race` / `checkpoint`; default `race` — distinguishes A-race targets from intermediate checkpoints |
+| planned_rpe | int | nullable 1–10; V3 planned intensity. Null defaults: A marathon 8, A/B half 9, C 6 |
 | created_at | timestamptz | |
 | updated_at | timestamptz | auto-updated on write; server default `now()` (Sprint 98 / #797) |
 

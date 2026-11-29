@@ -24,11 +24,11 @@
     <section class="rv-card rv-settings-workspace" aria-label="Settings">
       <aside class="settings-sidebar rv-settings-rail">
         <nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+          <button type="button" class="settings-nav-item" role="tab" id="tab-integrations" aria-controls="section-integrations" data-section="integrations">Connections</button>
           <button type="button" class="settings-nav-item" role="tab" id="tab-profile" aria-controls="section-profile" data-section="profile">Profile</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-thresholds" aria-controls="section-thresholds" data-section="thresholds">Thresholds</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-training-rules" aria-controls="section-training-rules" data-section="training-rules">Training rules</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-integrations" aria-controls="section-integrations" data-section="integrations">Integrations</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-queue" aria-controls="section-queue" data-section="queue">Queue</button>
+          <button type="button" class="settings-nav-item" role="tab" id="tab-thresholds" aria-controls="section-thresholds" data-section="thresholds">Zones</button>
+          <button type="button" class="settings-nav-item" role="tab" id="tab-training-rules" aria-controls="section-training-rules" data-section="training-rules">Phone app</button>
+          <button type="button" class="settings-nav-item" role="tab" id="tab-queue" aria-controls="section-queue" data-section="queue">Data</button>
           <button type="button" class="settings-nav-item" role="tab" id="tab-about" aria-controls="section-about" data-section="about">About</button>
         </nav>
       </aside>
@@ -262,7 +262,7 @@
         <div class="rv-card rv-stack" style="margin-top:20px;border:none;padding:0;box-shadow:none">
           <h2 class="rv-card-title" style="font-size:18px">Plan &amp; my rules</h2>
           <p class="queue-intro">Rest days, consecutive-day cap, and block load live in plan settings.</p>
-          <a class="integration-btn integration-btn--secondary" href="/v2/settings/plan">Open plan settings</a>
+          <a class="integration-btn integration-btn--secondary" href="/v2/performance?tab=season&settings=1">Open plan settings</a>
         </div>
       </div>
 

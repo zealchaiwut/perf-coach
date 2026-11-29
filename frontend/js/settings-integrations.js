@@ -108,8 +108,10 @@
             if (!d.synced_at) {
               el.textContent = 'Never synced';
             } else {
+              var age = (Date.now() - new Date(d.synced_at).getTime()) / 1000;
+              var stale = age > 48 * 3600 ? ' · needs attention' : '';
               el.textContent = _stravaRelativeTime(d.synced_at) +
-                ': synced ' + d.activities_synced + ' activities (' + d.new_workouts + ' new workouts)';
+                ': synced ' + d.activities_synced + ' activities (' + d.new_workouts + ' new workouts)' + stale;
             }
           })
           .catch(function () { el.textContent = ''; });

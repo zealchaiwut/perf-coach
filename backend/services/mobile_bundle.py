@@ -396,6 +396,7 @@ def build_bundle(
                 "template_key": structure.get("pattern_name") or p.name,
                 "pattern_name": structure.get("pattern_name"),
                 "exercises": exercises,
+                "blocks": structure.get("sections") or [{"type": "straight", "exercises": exercises}],
                 "estimated_tss": est,
                 "duration_minutes": duration,
                 "version_id": _latest_version_id(session, p.matched_workout_id),
@@ -408,6 +409,7 @@ def build_bundle(
     payload = {
         "today": _today_meta(session, uid, today),
         "sessions": sessions_out,
+        "week_sessions": sessions_out,
         "last_numbers": _last_numbers(session, uid, names),
         "anchors": get_anchor_lifts(session, uid),
         "library": _library(session),

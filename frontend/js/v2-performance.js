@@ -602,9 +602,9 @@
   }
   function fetchAxisExtras(axis) {
     if (!axis) return;
-    var from = new Date();
-    from.setDate(from.getDate() - 84);
-    var fromIso = from.toISOString().slice(0, 10);
+    var fromIso = (window.AppCommon && window.AppCommon.addDaysISO)
+      ? window.AppCommon.addDaysISO(window.AppCommon.todayISO(), -84)
+      : window.AppCommon.todayISO();
     if (!axisHistoryCache[axis]) {
       fetch("/api/performance/score-history?axis=" + encodeURIComponent(axis) + "&from=" + fromIso, { credentials: "same-origin" })
         .then(function (r) { return r.ok ? r.json() : null; })
@@ -1102,7 +1102,7 @@
     if (!r) {
       host.innerHTML = '<div class="rv-perf-hero-empty"><div><span class="rv-label">A race</span>' +
         '<p class="rv-subtitle">No upcoming A race. Pick the race this block is building to, and the radar targets switch to its distance and goal time.</p></div>' +
-        '<a href="/v2/training/plan?setup=1" class="rv-btn rv-btn--secondary rv-btn--sm">+ Add an A race</a></div>';
+        '<a href="/v2/performance?tab=season" class="rv-btn rv-btn--secondary rv-btn--sm">+ Add an A race</a></div>';
     } else {
       var est = data.estimate || {};
       var goal = data.goal || {};
@@ -2060,7 +2060,7 @@
     host.innerHTML =
       (needs.length ? '<span class="rv-race-sec">Needs a result</span>' + needs.map(renderNeedsResult).join("") : "") +
       '<div class="rv-row rv-race-sec-row"><span class="rv-race-sec">Upcoming</span>' +
-      '<a href="/v2/performance/season-road" data-season-road-link style="font-size:13px;font-weight:700">Season road \u203a</a></div>' +
+      '<a href="/v2/performance?tab=season" data-season-road-link style="font-size:13px;font-weight:700">Season \u203a</a></div>' +
       (up.length ? '<div class="rv-stack" style="gap:8px" data-section="upcoming">' + up.map(renderUpcoming).join("") + more + "</div>" :
         '<p class="rv-subtitle">No upcoming races.</p>') +
       (done.length ? '<span class="rv-race-sec">Completed</span><div class="rv-stack" style="gap:8px" data-section="completed">' +

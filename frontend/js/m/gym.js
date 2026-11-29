@@ -87,7 +87,7 @@
     var bundle = ctx.bundle;
     var sections = sectionsOf(session);
     var last = bundle.last_numbers || {};
-    var html = '<header class="m-gym-head"><a href="/m/today" class="m-back">‹</a><div>' +
+    var html = '<header class="m-gym-head"><a href="/m/week" class="m-back">‹</a><div>' +
       '<div class="m-kicker">GYM MODE · OFFLINE READY</div><h1>' + (session.name || "Strength") +
       '</h1></div><button type="button" id="m-gym-edit" class="m-text-btn">Edit</button></header>' +
       '<p class="m-mono m-muted">' + sections.length + " sections · " + (session.exercises || []).length +
@@ -121,6 +121,9 @@
     function startAt(s, e) {
       ctx.state.position = { section: s || 0, exercise: e || 0, set: 0, round: 0 };
       ctx.state.screen = "play";
+      if (navigator.wakeLock && navigator.wakeLock.request) {
+        navigator.wakeLock.request("screen").catch(function () {});
+      }
       persist().then(paintPlay);
     }
     document.getElementById("m-gym-start").addEventListener("click", function () { startAt(0, 0); });

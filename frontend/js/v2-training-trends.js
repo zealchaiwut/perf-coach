@@ -2,10 +2,13 @@
   "use strict";
 
   var RANGES = [
+    { key: "8w", label: "8 wk" },
+    { key: "16w", label: "16 wk" },
+    { key: "season", label: "this season" },
+    { key: "12m", label: "1 yr" },
     { key: "4w", label: "4 wk" },
     { key: "3m", label: "3 mo" },
     { key: "6m", label: "6 mo" },
-    { key: "12m", label: "12 mo" },
   ];
 
   var esc = window.AppCommon && window.AppCommon.escapeHtml

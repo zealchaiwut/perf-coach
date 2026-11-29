@@ -56,7 +56,7 @@ def mobile_ping():
 @router.get("/api/mobile/bundle")
 def mobile_bundle(
     request: Request,
-    days: int = 7,
+    days: int = 14,
     user: User = Depends(resolve_user),
 ):
     if days < 1 or days > 14:

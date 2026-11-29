@@ -306,6 +306,19 @@ def precompute_user(
         _log.exception("precompute plan bundle failed for %s", user_id)
         out["plan_bundle"] = "error"
 
+    try:
+        from sqlalchemy.orm import Session as _Sess
+
+        from backend.db import engine as _eng
+        from backend.services.v3_load_plan import rebuild_if_ctl_moved
+
+        with _Sess(_eng) as _s:
+            out["load_plan"] = "rebuilt" if rebuild_if_ctl_moved(_s, _uuid.UUID(str(user_id)), today=end) else "ok"
+            _s.commit()
+    except Exception:
+        _log.exception("precompute load plan rebuild failed for %s", user_id)
+        out["load_plan"] = "error"
+
     if v2:
         try:
             out["v2_derived"] = _warm_v2_derived(user_id, end)

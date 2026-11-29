@@ -286,7 +286,7 @@
     });
 
     var hint = data.plan_hint
-      ? '<p class="rv-plan-hint">' + esc(data.plan_hint) + ' <a href="/v2/training/plan?setup=1" data-plan-setup>Add an A race</a></p>'
+      ? '<p class="rv-plan-hint">' + esc(data.plan_hint) + ' <a href="/v2/performance?tab=season">Add an A race</a></p>'
       : '';
     var chip = data.changed_chip
       ? '<span class="rv-chip rv-chip--warn">' + esc(data.changed_chip) + '</span>'
@@ -297,7 +297,7 @@
       '<div class="rv-plan-head-copy"><h2 class="rv-label">' + esc(label) + '</h2>' +
       '<p class="rv-plan-road-title">' + esc(title) + '</p>' + subLine + '</div>' +
       '<div class="rv-plan-head-actions">' + chip +
-      '<a href="/v2/settings/plan" class="rv-plan-settings-link">Change plan settings</a></div></div>' +
+      '<a href="/v2/performance?tab=season&settings=1" class="rv-plan-settings-link">Season settings</a></div></div>' +
       hint +
       (tiles.length ? '<div class="rv-plan-tiles">' + tiles.join('') + '</div>' : '') +
       '<div class="rv-road-grid" style="grid-template-columns:repeat(' + cols.length + ',minmax(0,1fr))">' + bars + '</div>' +
@@ -472,7 +472,7 @@
     }
     var ruleRows = [];
     if (wl && wl.mode === 'generic') {
-      ruleRows.push('<p class="rv-subtitle">No race plan — rules stay quiet until an A race is set.</p>');
+      ruleRows.push('<p class="rv-subtitle">No A race on <a href="/v2/performance?tab=season">Season</a> yet — weekly targets come from there.</p>');
     } else {
       ruleRows.push(
         '<div class="rv-rule-row"><span class="rv-rule-state rv-rule-state--ok">OK</span>' +

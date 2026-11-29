@@ -19,7 +19,15 @@ from backend.services.session_versions import list_versions
 from backend.services.worker_client import delegate_precompute, precompute_on_write_enabled
 from backend.utils.time import today_bangkok
 
-SUPPORTED_OPS = frozenset({"session_log", "session_meta", "weigh_in"})
+SUPPORTED_OPS = frozenset({"session_log", "session_meta", "weigh_in", "move_session", "review_session"})
+
+_RUN_SUBTYPE_VALUES = {"interval", "longrun", "easy", "tempo", "race"}
+_RUN_SUBTYPE_ALIASES = {
+    "intervals": "interval",
+    "long": "longrun",
+    "long_run": "longrun",
+    "long-run": "longrun",
+}
 
 
 def _parse_dt(raw) -> datetime:
@@ -183,6 +191,64 @@ def _apply_session_meta(session: Session, user_id, payload: dict, created_at: da
     return {"workout_id": str(workout.id), "name": workout.name}
 
 
+def _canon_subtype(value) -> Optional[str]:
+    if value is None:
+        return None
+    key = str(value).strip().lower()
+    if not key or key == "strength":
+        return None
+    key = _RUN_SUBTYPE_ALIASES.get(key, key)
+    return key if key in _RUN_SUBTYPE_VALUES else None
+
+
+def _apply_move_session(session: Session, user_id, payload: dict) -> dict[str, Any]:
+    sid = _as_uuid(payload.get("session_id") or payload.get("planned_session_id"))
+    day_raw = payload.get("planned_date") or payload.get("date")
+    if sid is None or not day_raw:
+        raise ValueError("session_id and planned_date are required")
+    try:
+        day = date.fromisoformat(str(day_raw)[:10])
+    except ValueError:
+        raise ValueError("invalid date")
+    row = session.get(PlannedSession, sid)
+    if row is None or row.user_id != user_id:
+        raise ValueError("session not found")
+    row.planned_date = day
+    bump_data_version(session, user_id)
+    return {"session_id": str(row.id), "planned_date": day.isoformat()}
+
+
+def _apply_review_session(session: Session, user_id, payload: dict, created_at: datetime) -> dict[str, Any]:
+    workout, err = _resolve_workout(session, user_id, payload)
+    if err or workout is None:
+        raise ValueError(err or "workout not found")
+    incoming = _parse_dt(payload.get("updated_at") or created_at)
+    current = workout.updated_at
+    if current is not None and current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    if current is not None and current > incoming:
+        return {"applied": False, "reason": "older_meta", "workout_id": str(workout.id)}
+    subtype = _canon_subtype(payload.get("run_subtype") or payload.get("type"))
+    if subtype:
+        workout.run_subtype = subtype
+    rpe = payload.get("rpe") or payload.get("session_effort")
+    if rpe is not None:
+        try:
+            workout.session_effort = int(rpe)
+        except (TypeError, ValueError):
+            pass
+    if "notes" in payload or "remarks" in payload:
+        notes = payload.get("notes", payload.get("remarks"))
+        workout.remarks = (str(notes)[:2000] if notes else None)
+    workout.updated_at = incoming
+    bump_data_version(session, user_id)
+    return {
+        "workout_id": str(workout.id),
+        "run_subtype": workout.run_subtype,
+        "session_effort": workout.session_effort,
+    }
+
+
 def _apply_weigh_in(session: Session, user_id, payload: dict) -> dict[str, Any]:
     day_raw = payload.get("date")
     kg = payload.get("kg") or payload.get("weight_kg")
@@ -219,6 +285,10 @@ def apply_op(session: Session, user_id, op: dict[str, Any]) -> dict[str, Any]:
             return _apply_session_log(session, user_id, payload)
         if op_type == "session_meta":
             return _apply_session_meta(session, user_id, payload, created_at)
+        if op_type == "move_session":
+            return _apply_move_session(session, user_id, payload)
+        if op_type == "review_session":
+            return _apply_review_session(session, user_id, payload, created_at)
         return _apply_weigh_in(session, user_id, payload)
 
     try:

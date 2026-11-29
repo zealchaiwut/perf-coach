@@ -1092,7 +1092,7 @@
         if (emptyCurrent) {
           /* grey bar in weekBarHtml replaces the dashed planned-sessions card */
         } else if (logged.length) {
-          var openAll = !!state.openWeeks[ws] || entries.length <= 3;
+          var openAll = true;
           var visible = openAll ? entries : entries.slice(0, 3);
           html.push('<div class="rv-week-body"><div class="rv-week-sessions">');
           visible.forEach(function (entry) {

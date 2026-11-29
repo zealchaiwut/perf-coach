@@ -94,12 +94,14 @@
     var locked = item.locked || item.plan_source === 'coach';
     var kind = (item.kind || item.session_type || '').toLowerCase();
     var isRace = kind.indexOf('race') >= 0;
-    var who = locked ? 'COACH · LOCKED' : (isRace ? 'RACE' : 'SUPPORT');
-    var whoCls = locked ? 'rv-sess-who--coach' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support');
-    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--locked rv-sess--locked' : '');
-    var drag = locked ? '' : ' draggable="true"';
+    var done = item.status === 'done';
+    var who = done ? 'DONE' : (locked ? 'COACH · LOCKED' : (isRace ? 'RACE' : 'SUPPORT'));
+    var whoCls = done ? 'rv-sess-who--done' : (locked ? 'rv-sess-who--coach' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support'));
+    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--locked rv-sess--locked' : '') + (done ? ' rv-sess--done' : '');
+    var drag = locked || done ? '' : ' draggable="true"';
     var meta = [];
-    if (item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
+    if (done && item.logged_tss != null) meta.push('✓ ' + Math.round(item.logged_tss) + ' TSS');
+    else if (item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
     return (
       '<article class="' + cls + '"' + drag +
       ' data-id="' + esc(item.id) + '" data-date="' + esc(item.planned_date) + '"' +

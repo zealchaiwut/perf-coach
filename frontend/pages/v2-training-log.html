@@ -8,7 +8,8 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Training log (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=20261126c">
+  <link rel="stylesheet" href="/css/revamp.css?v=20261129v3">
+  <link rel="stylesheet" href="/css/v3.css?v=20261129a">
   <link rel="stylesheet" href="/css/run-detail-v4.css?v=20261126a">
 </head>
 <body class="rv-page">
@@ -24,7 +25,7 @@
     <section class="rv-card rv-toolbar-card" aria-label="Training toolbar">
       <div class="rv-toolbar-left">
         <nav class="rv-segnav" aria-label="Training views">
-          <a href="/v2/training/plan">Plan</a>
+          <a href="/v2/training/plan">Week</a>
           <a href="/v2/training/log" aria-current="page">Log</a>
           <a href="/v2/training/trends">Trends</a>
         </nav>
@@ -38,7 +39,8 @@
       <div id="v2-month-body"></div>
     </section>
 
-    <section class="rv-card rv-chart-card" id="v2-chart-section" aria-labelledby="v2-chart-h">
+    <section class="v3-review rv-card" id="v3-log-review" aria-label="Review latest session"></section>
+    <section class="rv-card rv-chart-card" id="v2-chart-section" hidden aria-labelledby="v2-chart-h">
       <div class="rv-chart-head">
         <div>
           <h2 id="v2-chart-h" class="rv-label">Weekly volume</h2>
@@ -74,6 +76,7 @@
   <script src="/js/lib/csrf-fetch.js"></script>
   <script src="/js/revamp-ui.js"></script>
   <script src="/js/v2-nav.js?v=20261124g"></script>
-  <script src="/js/v2-training-log.js?v=20261124q"></script>
+  <script src="/js/v2-training-log.js?v=20261129v3"></script>
+  <script src="/js/v3-log-review.js?v=20261129a"></script>
 </body>
 </html>

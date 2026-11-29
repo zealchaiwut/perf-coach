@@ -144,9 +144,9 @@ def test_typical_week_check_mon_fri_limit_3_then_2():
 
 
 def test_wizard_entry_points():
-    assert "V2PlanWizard" in PLAN_JS or "v2-plan-wizard.js" in PLAN_HTML
-    assert "/v2/training/plan?setup=1" in PERF_JS
     assert "v2-plan-wizard.js" in PLAN_HTML
+    assert "/v2/performance?tab=season" in PERF_JS
+    # V3-4 moved plan setup to Performance › Season; wizard file stays for rollback.
     assert "comma-separated" not in SETTINGS_JS
     assert "ps-taper-custom" in SETTINGS_JS or "taper chips" in SETTINGS_JS.lower() or "chipb" in SETTINGS_JS or "rv-wiz-chip" in SETTINGS_JS
 

@@ -396,6 +396,11 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
         "in-page link in training.html. Same nav-absence-by-design as "
         "/run-builder."
     ),
+    "/v2/performance/season-road": (
+        "V3-20 redirect shim -> /v2/performance?tab=season. Old bookmarks "
+        "still land on Season; the page is deliberately unlinked from nav "
+        "and from Performance race cards."
+    ),
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
@@ -596,8 +601,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     "/api/intensity-distribution/rolling": "No frontend caller. Formerly explained as 'trends.js calls the real one instead' but both trends.js and that sibling (/api/workouts/intensity-distribution) were deleted with the Trends page (feature/remove-trends-tab) — this route was always the unused one of the two.",
     "/api/sessions/{session_id}/intensity-distribution": "No frontend caller (see cluster note above) — same history as /api/intensity-distribution/rolling.",
     "/api/performance/backfill": "No frontend caller; training-performance.js reads /api/athletes/{id}/performance instead.",
-    "/api/performance/score-breakdown": "No frontend caller (see cluster note above).",
-    "/api/performance/score-history": "No frontend caller (see cluster note above).",
     "/api/performance/bundle": "Orphan since the Performance revamp; tracked as #1602. No frontend caller.",
 
     "/api/personal-records/bulk": "home.js's own comment names the replacement directly: 'via /api/athletes/{id}/run-personal-records — NOT the old /api/personal-records'. This bulk sibling of that retired route is unused too.",
