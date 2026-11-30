@@ -71,7 +71,7 @@
     var chHtml = ch == null ? "" : (ch < 0
       ? '<span class="m-down">↓' + Math.abs(ch).toFixed(1) + " in 4 wk</span>"
       : "↑" + Math.abs(Number(ch)).toFixed(1) + " in 4 wk");
-    root.innerHTML = '<header class="m-page-head"><a href="/m/today" class="m-back">‹</a><h1>Body</h1></header>' +
+    root.innerHTML = '' +
       '<div class="m-card" id="m-weigh-card"><span class="m-kicker m-kicker--grey">WEIGH-IN</span>' +
       '<p class="m-muted">Morning, after the toilet.</p>' +
       '<div class="m-stepper m-stepper--lg"><button type="button" id="m-kg-down" aria-label="Minus 0.1 kg">−</button>' +

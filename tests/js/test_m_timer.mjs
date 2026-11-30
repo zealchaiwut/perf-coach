@@ -43,6 +43,16 @@ test("pause then resume keeps remaining time (fake clock)", () => {
   assert.equal(Math.round(eng.stepRemaining() / 1000), 25);
 });
 
+test("60s lock stays within 1s on a timestamp clock", () => {
+  const MTimer = load();
+  let now = 0;
+  const eng = new MTimer.Engine([{ label: "HOLD", kind: "hold", seconds: 90 }], null, () => now);
+  eng.start();
+  now += 60_000;
+  const remaining = eng.stepRemaining();
+  assert.ok(Math.abs(remaining - 30_000) <= 1000);
+});
+
 test("screen lock of 90s advances the minute", () => {
   const MTimer = load();
   let now = 0;

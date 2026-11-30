@@ -65,7 +65,8 @@ def test_weekly_rollups_sets_delta_on_empty_adjacent_weeks():
     assert rows[0]["tss_delta_prev"] is None
     assert rows[1]["tss_delta_prev"] == 0.0
     assert rows[2]["tss_delta_prev"] == 0.0
-    assert all(r["target_tss"] == 300.0 for r in rows)
+    # R2-3: no load_plan_weeks row → no target and no 300 chronic fallback.
+    assert all(r["target_tss"] is None for r in rows)
 
 
 def test_week_bar_markup_covers_under_on_over_empty_no_target():

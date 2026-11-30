@@ -549,3 +549,10 @@ def compute_load_plan(
         "chronic_weekly": round(chronic_weekly, 1) if chronic_weekly is not None else None,
         "baseline_capped": baseline_capped,
     }
+
+
+def build_load_plan(*args, **kwargs):
+    """V3 weekly targets. Implemented in ``v3_load_plan``; one name for callers."""
+    from backend.services.v3_load_plan import build_load_plan as _v3_build
+
+    return _v3_build(*args, **kwargs)

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.card{background:#ffffff;border-radius:14px;box-shadow:0 2px 12px rgba(13,30,67,0.10);padding:20px 22px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.tab{font-size:14px;font-weight:700;color:#e3ecff;text-decoration:none;padding:9px 16px;border-radius:10px}
+.btn{appearance:none;font:inherit;font-size:13.5px;font-weight:700;border-radius:10px;min-height:40px;padding:8px 14px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer;white-space:nowrap}
+.btnp{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.nv{display:block;font-size:14.5px;font-weight:700;color:#33405e;text-decoration:none;padding:10px 12px;border-radius:10px}
+.nv.on{background:#0b1530;color:#ffffff}
+.fr{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid #eef1f7}
+.fr:last-child{border-bottom:0}
+.fr b{font-size:14px}
+.in{height:38px;box-sizing:border-box;border:1px solid #c9d2e3;border-radius:9px;padding:0 10px;font-family:'JetBrains Mono',monospace;font-size:14px;width:100%}
+.cn{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid #eef1f7}
+.cn:last-child{border-bottom:0}
+.lg{width:44px;height:44px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#ffffff}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 32px 48px 56px; background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em">
+<div style="max-width: 1344px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap">
+    <div style="color: #ffffff; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 34px; font-weight: 700; letter-spacing: -0.025em">Settings</span><span style="font-size: 15px; color: #e3ecff">You, your zones, and what's connected</span></div>
+    <nav aria-label="Primary" style="display: flex; gap: 4px; background: rgba(11,21,48,0.3); padding: 5px; border-radius: 13px"><a href="Home.dc.html" class="tab">Home</a><a href="TrainingLog.dc.html" class="tab">Training</a><a href="Season.dc.html" class="tab">Performance</a></nav>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+    <div class="card" style="flex: 0 1 240px; padding: 10px; gap: 2px">
+      <a href="#" class="nv on">Connections</a><a href="#" class="nv">Profile</a><a href="#" class="nv">Zones</a><a href="#" class="nv">Phone app</a><a href="#" class="nv">Data</a>
+    </div>
+    <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <div class="card">
+        <span class="lbl">Connections</span>
+        <div>
+          <div class="cn"><span class="lg" style="background: #fc5200">ST</span><span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 15px">Strava</b><span class="sub">Last synced Thu 26 Nov 22:28 · 3 days ago</span></span><span style="display: flex; gap: 8px; align-items: center"><span class="chip" style="background: #fff4d8; color: #6b4408">needs attention</span><button type="button" class="btn btnp">Reconnect</button></span></div>
+          <div class="cn"><span class="lg" style="background: #0b1530">SD</span><span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 15px">Stryd</b><span class="sub">Synced today 10:22 · token refreshes on its own</span></span><span style="display: flex; gap: 8px; align-items: center"><span class="chip" style="background: #dff5d6; color: #2d5e10">connected</span><button type="button" class="btn">Sync now</button></span></div>
+          <div class="cn"><span class="lg" style="background: #5865f2">HM</span><span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 15px">Hermes morning brief</b><span class="sub">Sends today's session and a review link at 06:30</span></span><span style="display: flex; gap: 8px; align-items: center"><span class="chip" style="background: #dff5d6; color: #2d5e10">on</span><button type="button" class="btn">Edit</button></span></div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="lbl">Profile &amp; zones</span>
+        <div>
+          <div class="fr"><span style="display: flex; flex-direction: column; gap: 2px"><b>Weight trend</b><span class="sub" style="font-size: 12px">From your weigh-ins; used for power-to-weight</span></span><span class="mono" style="font-weight: 700; text-align: right">89.1 kg</span></div>
+          <div class="fr"><span style="display: flex; flex-direction: column; gap: 2px"><b>Critical power</b><span class="sub" style="font-size: 12px">From Stryd · 5 weeks old</span></span><span style="display: flex; gap: 8px; justify-content: flex-end; align-items: center"><span class="mono" style="font-weight: 700">279 W</span><span class="chip" style="background: #fff4d8; color: #6b4408">stale</span></span></div>
+          <div class="fr"><span style="display: flex; flex-direction: column; gap: 2px"><b>Max heart rate</b></span><input class="in" aria-label="Max heart rate" value="188"></div>
+          <div class="fr"><span style="display: flex; flex-direction: column; gap: 2px"><b>Zone 2 ceiling</b><span class="sub" style="font-size: 12px">Minutes at or under this count as Zone 2</span></span><input class="in" aria-label="Zone 2 ceiling" value="142 bpm"></div>
+          <div class="fr"><span style="display: flex; flex-direction: column; gap: 2px"><b>Zone 2 target</b></span><input class="in" aria-label="Zone 2 weekly target" value="150 min / week"></div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="lbl">Phone app</span>
+        <div>
+          <div class="fr"><span style="display: flex; flex-direction: column; gap: 2px"><b>Install on Android</b><span class="sub" style="font-size: 12px">Open in Chrome → Install app</span></span><button type="button" class="btn" style="justify-self: end">Show QR code</button></div>
+          <div class="fr"><span style="display: flex; flex-direction: column; gap: 2px"><b>Offline on the phone</b><span class="sub" style="font-size: 12px">This week, next week and every session's blocks</span></span><span class="chip" style="background: #dff5d6; color: #2d5e10; justify-self: end">on · last bundle 07:58</span></div>
+          <div class="fr"><span style="display: flex; flex-direction: column; gap: 2px"><b>Paired devices</b></span><span class="sub" style="text-align: right">Pixel · seen today</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="lbl">Data</span>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" class="btn">Rebuild race predictions</button><button type="button" class="btn">Recompute scores</button><button type="button" class="btn">Export CSV</button></div>
+        <span class="sub" style="font-size: 12px">Rebuild fills the daily Osaka estimate line from stored scores.</span>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

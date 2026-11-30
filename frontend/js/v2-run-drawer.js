@@ -142,8 +142,8 @@
       (index + 1) + ' of ' + ids.length + '</span>' +
       '<button type="button" class="rv-btn rv-btn--secondary" id="v2-drawer-next" ' + (index >= ids.length - 1 ? 'disabled' : '') + ' aria-label="Older session">›</button></div>' +
       '<div class="rv-row" style="gap:4px">' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-drawer-consult">Consult</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-drawer-shot" aria-label="Save as image">📷</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-drawer-consult" title="Copy a consult prompt">Consult</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-drawer-shot" aria-label="Save as image" title="Save as image">Camera</button>' +
       '</div></header>'
     );
   }
@@ -239,6 +239,42 @@
         if (!painted) {
           host.innerHTML = '<section class="rd4-card"><p class="rd4-muted">Could not render run detail.</p></section>';
           return;
+        }
+        var extra = document.createElement('div');
+        extra.className = 'v3-run-extra rv-stack';
+        var splits = payload.splits || [];
+        var reps = splits.filter(function (s) { return s.is_rep || s.kind === 'rep' || (s.label && /rep|interval/i.test(s.label)); });
+        var against = payload.plan_vs_actual || payload.plan_match || {};
+        extra.innerHTML =
+          '<section class="rv-card rv-stack"><label class="rv-label">Notes<textarea class="rv-input" id="v3-run-notes" rows="2">' +
+          esc(w.remarks || w.notes || '') + '</textarea></label>' +
+          '<div class="rv-row"><span>TSS</span><b class="rv-mono">' + esc(String(payload.tss != null ? Math.round(payload.tss) : '—')) + '</b></div></section>' +
+          '<section class="rv-card rv-stack"><span class="rv-label">Planned vs Done</span>' +
+          '<p>' + esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
+          (reps.length ? '<table class="v3-week-tbl"><thead><tr><th>Rep</th><th>Pace</th><th>Time</th></tr></thead><tbody>' +
+            reps.map(function (s, i) {
+              return '<tr><td>' + (i + 1) + '</td><td>' + esc(String(s.pace || s.pace_label || '—')) + '</td><td>' +
+                esc(String(s.time || s.moving_time || '—')) + '</td></tr>';
+            }).join('') + '</tbody></table>' : '') +
+          '</section>' +
+          (splits.length ? '<section class="rv-card rv-stack"><span class="rv-label">Splits</span>' +
+            '<div class="rv-row" style="align-items:flex-end;gap:3px;min-height:80px">' +
+            splits.map(function (s) {
+              var km = Number(s.distance_km || s.distance || 1);
+              var h = Math.max(8, Math.min(80, (s.pace_s_km || s.moving_time || 300) / 8));
+              return '<div title="km" style="flex:1;height:' + h + 'px;background:' + (s.is_rep ? '#b91c1c' : '#1f3b8a') + ';border-radius:3px 3px 0 0"></div>';
+            }).join('') + '</div></section>' : '');
+        host.appendChild(extra);
+        var notes = document.getElementById('v3-run-notes');
+        if (notes && w.id) {
+          notes.addEventListener('change', function () {
+            var send = global.AppCommon && global.AppCommon.fetchWithCsrf ? global.AppCommon.fetchWithCsrf : fetch;
+            send('/api/workouts/' + encodeURIComponent(w.id), {
+              method: 'PATCH', credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ remarks: notes.value })
+            });
+          });
         }
         var feelHost = document.getElementById('rd4-feeling');
         if (feelHost && w.id) {

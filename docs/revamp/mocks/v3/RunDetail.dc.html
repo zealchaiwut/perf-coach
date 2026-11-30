@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.btn{appearance:none;font:inherit;font-size:13.5px;font-weight:700;border-radius:10px;min-height:40px;padding:8px 14px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer;white-space:nowrap}
+.cd{background:#ffffff;border:1px solid #e6ebf5;border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tile{background:#f7f9fd;border-radius:11px;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.tile span{font-size:12px;color:#56627f;font-weight:600}
+.tile b{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:22px}
+.tp{appearance:none;font:inherit;font-size:12.5px;font-weight:700;border:1px solid transparent;border-radius:999px;padding:0 12px;height:32px;cursor:pointer}
+.rep{display:grid;grid-template-columns:46px repeat(4,minmax(0,1fr)) 70px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eef1f7;font-size:13.5px}
+.rep:last-child{border-bottom:0}
+.sg{display:grid;grid-template-columns:minmax(0,1fr) 46px 64px 22px;gap:10px;align-items:center;padding:7px 8px;border-bottom:1px solid #eef1f7;border-radius:8px}
+.sg:last-child{border-bottom:0}
+.d{justify-self:end;font-family:'JetBrains Mono',monospace;font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:7px;min-width:44px;text-align:center;box-sizing:border-box}
+.i{appearance:none;width:20px;height:20px;border-radius:50%;border:1.5px solid #c3cbdb;color:#8792a8;font-size:11px;font-weight:800;background:#ffffff;cursor:pointer;padding:0}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: rgba(11,21,48,0.72); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em; display: flex; justify-content: flex-end">
+  <div role="dialog" aria-label="Session detail" style="width: 100%; max-width: 880px; background: #f3f6fc; display: flex; flex-direction: column; box-shadow: -20px 0 50px rgba(0,0,0,0.3)">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; background: #ffffff; border-bottom: 1px solid #eef1f7">
+      <span style="display: flex; gap: 6px; align-items: center"><button type="button" class="btn" aria-label="Close" style="width: 40px; padding: 0">✕</button><button type="button" class="btn" aria-label="Newer" style="width: 40px; padding: 0">‹</button><span class="mono sub">1 of 26</span><button type="button" class="btn" aria-label="Older" style="width: 40px; padding: 0">›</button></span>
+      <span style="display: flex; gap: 6px"><button type="button" class="btn">Edit</button><button type="button" class="btn">Consult</button></span>
+    </div>
+
+    <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px">
+      <div class="cd">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em">Tempo 5 × 6 mins</span><span class="sub">Sun 29 Nov · 07:05 · Build 1 starts tomorrow</span></div>
+          <span style="display: flex; gap: 4px"><span class="chip" style="background: #fc5200; color: #ffffff">Strava</span><span class="chip" style="background: #0b1530; color: #ffffff">Stryd</span></span>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><button type="button" class="tp" style="background: #fff1dc; color: #7a3a10">Tempo ▾</button><button type="button" class="tp" style="background: #fde8e8; color: #7a1a1a">RPE 7 ▾</button><input aria-label="Notes" placeholder="Notes" value="Legs fine, humid, last rep strong" style="flex: 1; min-width: 200px; height: 34px; box-sizing: border-box; border: 1px solid #dfe5f1; border-radius: 9px; padding: 0 10px; font: inherit; font-size: 13.5px"></div>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+          <div class="tile"><span>Distance</span><b>12.0 <small style="font-size: 12px">km</small></b></div>
+          <div class="tile"><span>Moving time</span><b>1:18:09</b></div>
+          <div class="tile"><span>Avg pace</span><b>6:29</b></div>
+          <div class="tile" style="background: #eef3fd"><span>TSS · power</span><b style="color: #1f3b8a">102</b></div>
+        </div>
+      </div>
+
+      <div class="cd">
+        <div style="display: flex; justify-content: space-between; align-items: center"><span class="lbl">Against the plan</span><span class="chip" style="background: #fff1dc; color: #7a3a10">+17 TSS over plan</span></div>
+        <span style="font-size: 14px">Planned <b>Tempo 5 × 6 min @ 4:55–5:05</b> · 85 TSS</span>
+        <div>
+          <div class="rep" style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #5f6b84; text-transform: uppercase; padding-top: 0"><span>Rep</span><span>Pace</span><span>Power</span><span>HR</span><span>Time</span><span></span></div>
+          <div class="rep"><span class="mono">1</span><span class="mono">5:02</span><span class="mono">281 W</span><span class="mono">152</span><span class="mono">6:00</span><span class="chip" style="background: #dff5d6; color: #2d5e10">on</span></div>
+          <div class="rep"><span class="mono">2</span><span class="mono">4:59</span><span class="mono">286 W</span><span class="mono">158</span><span class="mono">6:00</span><span class="chip" style="background: #dff5d6; color: #2d5e10">on</span></div>
+          <div class="rep"><span class="mono">3</span><span class="mono">4:58</span><span class="mono">289 W</span><span class="mono">161</span><span class="mono">6:00</span><span class="chip" style="background: #dff5d6; color: #2d5e10">on</span></div>
+          <div class="rep"><span class="mono">4</span><span class="mono">4:57</span><span class="mono">290 W</span><span class="mono">163</span><span class="mono">6:00</span><span class="chip" style="background: #dff5d6; color: #2d5e10">on</span></div>
+          <div class="rep"><span class="mono">5</span><span class="mono">4:52</span><span class="mono">296 W</span><span class="mono">167</span><span class="mono">6:00</span><span class="chip" style="background: #fff4d8; color: #6b4408">fast</span></div>
+        </div>
+        <span class="sub" style="font-size: 12.5px">The extra TSS is the long warm-up and cool-down (3.4 km), not the reps.</span>
+      </div>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start">
+        <div class="cd">
+          <div style="display: flex; justify-content: space-between; align-items: center"><span style="display: flex; gap: 8px; align-items: center"><span class="lbl">Fitness signal</span><span class="chip" style="background: #dff5d6; color: #2d5e10">Moved 1 of 7</span></span><a href="Status.dc.html" style="font-size: 13px; font-weight: 700">Status ›</a></div>
+          <div>
+            <div class="sg"><span style="color: #56627f">Endurance</span><span class="mono" style="text-align: right; color: #8792a8">46</span><span class="d" style="color: #a3acbf">—</span><button type="button" class="i" aria-label="Why: Endurance">i</button></div>
+            <div class="sg" style="background: #fbfdf6"><span style="font-weight: 600">Speed</span><span class="mono" style="text-align: right; font-weight: 700">54</span><span class="d" style="background: #dff5d6; color: #2d5e10">+1.2</span><button type="button" class="i" aria-label="Why: Speed">i</button></div>
+            <div class="sg"><span style="color: #56627f">Economy</span><span class="mono" style="text-align: right; color: #8792a8">28</span><span class="d" style="color: #a3acbf">—</span><button type="button" class="i" aria-label="Why: Economy">i</button></div>
+            <div class="sg"><span style="color: #56627f">Strength</span><span class="mono" style="text-align: right; color: #8792a8">25</span><span class="d" style="color: #a3acbf">—</span><button type="button" class="i" aria-label="Why: Strength">i</button></div>
+            <div class="sg"><span style="color: #56627f">Mobility</span><span class="mono" style="text-align: right; color: #8792a8">—</span><span class="d" style="color: #a3acbf">—</span><button type="button" class="i" aria-label="Why: Mobility">i</button></div>
+            <div class="sg"><span style="color: #56627f">Power/wt</span><span class="mono" style="text-align: right; color: #8792a8">91</span><span class="d" style="color: #a3acbf">—</span><button type="button" class="i" aria-label="Why: Power to weight">i</button></div>
+            <div class="sg"><span style="color: #56627f">Durability</span><span class="mono" style="text-align: right; color: #8792a8">—</span><span class="d" style="color: #a3acbf">—</span><button type="button" class="i" aria-label="Why: Durability">i</button></div>
+          </div>
+        </div>
+        <div class="cd">
+          <span class="lbl">Load &amp; intensity</span>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+            <div class="tile"><span>Avg HR</span><b style="font-size: 18px">137</b></div>
+            <div class="tile"><span>Max HR</span><b style="font-size: 18px">171</b></div>
+            <div class="tile"><span>Zone 2</span><b style="font-size: 18px">38′</b></div>
+            <div class="tile"><span>Avg power</span><b style="font-size: 18px">231 W</b></div>
+            <div class="tile"><span>NP</span><b style="font-size: 18px">262 W</b></div>
+            <div class="tile"><span>Cadence</span><b style="font-size: 18px">168</b></div>
+          </div>
+          <span class="lbl" style="font-size: 11px">Time in power zones</span>
+          <div style="display: flex; height: 22px; border-radius: 7px; overflow: hidden"><span style="width: 48%; background: #7fc97f"></span><span style="width: 12%; background: #c6e86a"></span><span style="width: 6%; background: #f5c542"></span><span style="width: 32%; background: #f08a3e"></span><span style="width: 2%; background: #e0574f"></span></div>
+          <span class="sub" style="font-size: 12px">Easy 48% · Moderate 12% · Threshold 6% · Interval 32% · Rep 2% · CP 279 W</span>
+        </div>
+      </div>
+
+      <div class="cd">
+        <div style="display: flex; justify-content: space-between; align-items: center"><span class="lbl">Splits · per km</span><span class="sub" style="font-size: 12px">Stryd laps</span></div>
+        <svg viewBox="0 0 800 120" style="width: 100%; height: auto; display: block" role="img" aria-label="Pace per kilometre: slower warm-up, five fast reps around 4:58, slower recoveries and cool-down.">
+          <line x1="0" y1="100" x2="800" y2="100" stroke="#dfe5f1"></line>
+          <g fill="#c3cbdb"><rect x="6" y="56" width="56" height="44" rx="3"></rect><rect x="72" y="58" width="56" height="42" rx="3"></rect></g>
+          <g fill="#e0574f"><rect x="138" y="22" width="56" height="78" rx="3"></rect><rect x="204" y="40" width="56" height="60" rx="3"></rect><rect x="270" y="21" width="56" height="79" rx="3"></rect><rect x="336" y="38" width="56" height="62" rx="3"></rect><rect x="402" y="20" width="56" height="80" rx="3"></rect><rect x="468" y="36" width="56" height="64" rx="3"></rect><rect x="534" y="18" width="56" height="82" rx="3"></rect></g>
+          <g fill="#c3cbdb"><rect x="600" y="54" width="56" height="46" rx="3"></rect><rect x="666" y="60" width="56" height="40" rx="3"></rect><rect x="732" y="62" width="56" height="38" rx="3"></rect></g>
+          <g font-family="JetBrains Mono, monospace" font-size="10.5" fill="#56627f" text-anchor="middle"><text x="34" y="116">7:40</text><text x="166" y="116">5:01</text><text x="298" y="116">4:59</text><text x="430" y="116">4:58</text><text x="562" y="116">4:54</text><text x="760" y="116">7:55</text></g>
+        </svg>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -145,7 +145,9 @@ def planned_editor_context(
             .one_or_none()
         )
     session_type = (draft or {}).get("session_type") or (row.session_type if row else "mobility")
-    structure = (draft or {}).get("structure") or (row.structure if row else {}) or {}
+    from backend.services.session_exercises import ensure_blocks
+
+    structure = ensure_blocks((draft or {}).get("structure") or (row.structure if row else {}) or {})
     name = (draft or {}).get("name") or (row.name if row else "New session")
     source = (row.plan_source if row else "support") or "support"
     sess_tss = _session_tss_estimate(session_type, structure)

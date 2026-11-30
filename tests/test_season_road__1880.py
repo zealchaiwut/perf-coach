@@ -109,4 +109,4 @@ def test_page_route_and_static_assets():
 
 def test_performance_links_to_season_road():
     js = Path("frontend/js/v2-performance.js").read_text(encoding="utf-8")
-    assert 'href="/v2/performance/season-road"' in js
+    assert 'href="/v2/performance?tab=season"' in js

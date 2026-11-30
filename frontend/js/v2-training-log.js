@@ -162,16 +162,24 @@
           if (clickable) cardCls += ' rv-month-card--clickable';
           var meta = [];
           if (item.tss != null) meta.push(Math.round(item.tss) + ' TSS');
-          if (item.distance_km != null) meta.push(item.distance_km + ' km');
-          if (item.duration_min != null) meta.push(item.duration_min + ' min');
+          if (item.distance_km != null) meta.push((Math.round(Number(item.distance_km) * 10) / 10) + ' km');
+          if ((item.kind === 'strength' || item.kind === 'support' || item.kind === 'plyo') && item.duration_minutes) {
+            meta.push(Math.round(item.duration_minutes) + ' min');
+          } else if ((item.kind === 'strength' || item.kind === 'support' || item.kind === 'plyo') && item.duration_seconds) {
+            meta.push(Math.round(item.duration_seconds / 60) + ' min');
+          }
           var who = item.who || String(item.kind || '').replace('_', ' ').toUpperCase();
-          var tag = item.status === 'done' ? 'DONE' : '';
+          if (item.kind === 'race') who = 'RACE' + (item.priority ? ' · ' + item.priority : '');
+          var planned = item.status === 'planned' || (!item.workout_id && item.status !== 'done');
+          if (planned) cardCls += ' v3-month-card--planned';
+          if (item.kind === 'race' && planned) cardCls += ' v3-month-card--race';
+          if (item.status === 'missed') cardCls += ' rv-session--missed';
           html.push(
-            '<h3 class="' + cardCls + '" tabindex="' + (clickable ? '0' : '-1') + '" data-workout-id="' + esc(item.workout_id || '') + '" data-session-kind="' + esc(item.kind || '') + '">' +
+            '<h3 class="' + cardCls + '" tabindex="' + (clickable ? '0' : '-1') + '" data-workout-id="' + esc(item.workout_id || '') + '" data-session-kind="' + esc(item.kind || '') + '"' +
+            (item.kind === 'race' && item.race_id ? ' data-race-id="' + esc(item.race_id) + '"' : '') + '>' +
             whoChipHtml(item.kind, who) +
             '<span class="rv-month-card-title">' + esc(item.name) + '</span>' +
             (meta.length ? '<div class="rv-month-card-meta">' + esc(meta.join(' · ')) + '</div>' : '') +
-            (tag ? '<span class="rv-chip rv-chip--done">' + esc(tag) + '</span>' : '') +
             '</h3>'
           );
         });
@@ -180,27 +188,40 @@
       var r = week.rollup || {};
       var tm = week.target_meta || {};
       var bar = '';
+      var kmBar = '';
       var cap = '';
       if (tm.bar_pct != null && tm.target_tss != null) {
-        var tone = tm.tone || (tm.on_target ? 'good' : (tm.delta > 0 ? 'bad' : 'warn'));
+        var tone = tm.tone || (tm.on_target ? 'good' : 'warn');
+        if (tone === 'bad') tone = 'warn';
         var fill = tm.fill_pct != null ? tm.fill_pct : tm.bar_pct;
         var tick = tm.target_pct != null ? tm.target_pct : 100;
         var tgt = Math.round(tm.target_tss);
+        var runShare = r.tss_total ? Math.round(100 * (r.tss_run || 0) / r.tss_total) : 0;
+        var strShare = r.tss_total ? Math.round(100 * ((r.tss_strength || 0) + (r.tss_support_other || 0)) / r.tss_total) : 0;
+        var raceShare = r.tss_total ? Math.max(0, 100 - runShare - strShare) : 0;
         bar = '<div class="rv-month-target-bar rv-month-target-bar--' + esc(tone) + '">' +
-          '<span style="width:' + fill + '%"></span>' +
+          '<span style="width:' + fill + '%;display:flex">' +
+          (runShare ? '<i style="flex:' + runShare + ';background:#1f3b8a;height:100%"></i>' : '') +
+          (strShare ? '<i style="flex:' + strShare + ';background:#8b6fe0;height:100%"></i>' : '') +
+          (raceShare ? '<i style="flex:' + raceShare + ';background:#d4e400;height:100%"></i>' : '') +
+          '</span>' +
           '<i class="rv-month-target-tick" style="left:' + tick + '%" title="target ' + tgt + '"></i></div>';
-        if (tone === 'good') cap = 'on target · ' + tgt;
-        else if (tm.delta > 0) cap = '+' + tm.delta + ' over ' + tgt;
-        else cap = tm.delta + ' under ' + tgt;
+        var delta = Math.round(Number(tm.delta) || 0);
+        if (tone === 'good' || Math.abs(delta) <= Math.round(tgt * 0.05)) cap = 'on target';
+        else if (delta > 0) cap = '+' + delta + ' over';
+        else cap = '\u2212' + Math.abs(delta) + ' under';
       } else if (tm.target_tss != null) {
         cap = 'target ' + Math.round(tm.target_tss);
       }
+      var km = Number(r.distance_km) || 0;
+      var kmPct = Math.min(100, km ? Math.round((km / Math.max(km, 40)) * 100) : 0);
+      kmBar = '<div class="rv-month-km-bar"><span style="width:' + kmPct + '%"></span></div>';
       html.push(
         '<div class="rv-month-week" role="gridcell">' +
         '<strong class="rv-mono" style="font-size:1.1rem">' + Math.round(r.tss_total || 0) + '</strong>' +
-        '<span class="rv-subtitle" style="margin:0;font-family:var(--rv-mono)">' + (r.distance_km || 0) + ' km</span>' +
-        bar +
-        (cap ? '<span class="rv-month-target-cap' + (tm.tone ? ' rv-month-target-cap--' + esc(tm.tone) : '') + '">' + esc(cap) + '</span>' : '') +
+        '<span class="rv-subtitle" style="margin:0;font-family:var(--rv-mono)">' + (Math.round(km * 10) / 10) + ' km</span>' +
+        '<div class="rv-month-week-bars">' + bar + kmBar + '</div>' +
+        (cap ? '<span class="rv-month-target-cap' + (tm.tone && tm.tone !== 'bad' ? ' rv-month-target-cap--' + esc(tm.tone) : ' rv-month-target-cap--warn') + '">' + esc(cap) + '</span>' : '') +
         '</div>'
       );
     });
@@ -210,7 +231,9 @@
       '<span class="rv-key"><i class="rv-swatch rv-swatch--quality"></i>Quality run</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--support"></i>Strength / mobility</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--race"></i>Race</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span></div>'
+      '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span>' +
+      '<span class="rv-key">Dashed = planned</span>' +
+      '<span class="rv-key">Lime dash = planned race</span></div>'
     );
     body.innerHTML = html.join('');
     body.querySelectorAll('[data-workout-id]').forEach(function (el) {
@@ -545,9 +568,17 @@
         state.chartWeeks = weeks.slice();
         state.rollupsByWeek = {};
         weeks.forEach(function (w) { state.rollupsByWeek[w.week_start] = w; });
-        if (data.next_race && data.next_race.name) {
+        if (data.upcoming_races && data.upcoming_races.length) {
+          state.upcomingRaces = data.upcoming_races;
+          state.nextRace = data.upcoming_races[0];
+          state.raceLine = data.upcoming_races[0].name;
+        } else if (data.next_race && data.next_race.name) {
+          state.upcomingRaces = [data.next_race];
+          state.nextRace = data.next_race;
           state.raceLine = data.next_race.name;
         } else {
+          state.upcomingRaces = [];
+          state.nextRace = null;
           state.raceLine = '';
         }
         state.blockStart = data.block_start || null;
@@ -741,6 +772,7 @@
       if (mins) sbits.push(esc(mins));
       if (entry.exercise_count) sbits.push(esc(entry.exercise_count + ' exercises'));
       if (entry.set_count) sbits.push(esc(entry.set_count + ' sets'));
+      if (entry.tss != null) sbits.push(esc(Math.round(entry.tss) + ' TSS'));
       return sbits.join(' · ');
     }
     var rbits = [];
@@ -759,11 +791,16 @@
     var el = document.getElementById('rv-training-subtitle');
     if (!el) return;
     var today = todayISO();
-    var p = isoParts(today);
-    var line = WEEKDAYS[weekdayIndex(today)] + ', ' + p.d + ' ' + MONTHS_LONG[p.m - 1];
-    if (state.raceLine) line += ' · ' + state.raceLine;
-    if (sessionCount != null) line += ' · ' + sessionCount + ' total';
-    el.textContent = line;
+    var races = state.upcomingRaces || (state.nextRace ? [state.nextRace] : []);
+    var bits = races.slice(0, 2).map(function (r) {
+      var days = r.days;
+      if (days == null && r.race_date) {
+        days = Math.round((Date.parse(r.race_date + 'T12:00:00') - Date.parse(today + 'T12:00:00')) / 86400000);
+      }
+      var pri = r.priority ? ' (' + r.priority + ')' : '';
+      return days + ' days to ' + r.name + pri;
+    });
+    el.textContent = bits.length ? bits.join(' · ') : (WEEKDAYS[weekdayIndex(today)] + ' ' + fmtDayMonth(today));
   }
 
   function prefillFromPlanned(entry) {
@@ -856,14 +893,14 @@
     if (!missed && entry.tss != null && weekTss > 0) {
       var pct = Math.round((Number(entry.tss) / weekTss) * 100);
       share =
-        '<span class="rv-session-share"><span class="rv-session-sbar"><span class="rv-session-share-fill' +
+        '<span class="rv-session-share" title="share of week"><span class="rv-session-sbar"><span class="rv-session-share-fill' +
         (race ? ' rv-session-share-fill--race' : '') +
         '" style="width:' + pct + '%"></span></span><span class="rv-session-share-pct">' + pct + '%</span></span>';
     }
     var feel = '';
     if (!missed && entry.id && String(entry.id).indexOf('plan:') !== 0) {
       var isRun = isRunType(entry) ? '1' : '0';
-      var subtype = entry.run_subtype || '';
+      var subtype = entry.run_subtype || inferSubtype(entry);
       var rpe = entry.session_effort != null ? String(entry.session_effort) : '';
       feel = '<span class="rv-list-feel" data-feel-id="' + esc(entry.id) +
         '" data-is-run="' + isRun +
@@ -1092,7 +1129,7 @@
         if (emptyCurrent) {
           /* grey bar in weekBarHtml replaces the dashed planned-sessions card */
         } else if (logged.length) {
-          var openAll = !!state.openWeeks[ws] || entries.length <= 3;
+          var openAll = true;
           var visible = openAll ? entries : entries.slice(0, 3);
           html.push('<div class="rv-week-body"><div class="rv-week-sessions">');
           visible.forEach(function (entry) {
@@ -1406,10 +1443,30 @@
       });
   }
 
+  function inferSubtype(entry) {
+    if (entry.run_subtype) return entry.run_subtype;
+    var t = String(entry.type || entry.workout_type || '').toLowerCase();
+    var n = String(entry.title || entry.name || '').toLowerCase();
+    if (t.indexOf('strength') >= 0) return 'strength';
+    if (t.indexOf('plyo') >= 0) return 'plyo';
+    if (/long/.test(n) || t.indexOf('long') >= 0) return 'longrun';
+    if (/tempo/.test(n)) return 'tempo';
+    if (/interval/.test(n)) return 'interval';
+    if (/easy/.test(n)) return 'easy';
+    if (t.indexOf('race') >= 0) return 'race';
+    return '';
+  }
+
   function fetchInitialWeeks(opts) {
     opts = opts || {};
+    var add = window.AppCommon && window.AppCommon.addDaysISO;
+    var thisMon = mondayISO(todayISO());
     var mondays = newestTwoMondays();
-    mondays.forEach(function (ws) { state.expandedWeeks[ws] = true; });
+    if (add) {
+      mondays = [];
+      for (var i = 0; i < 9; i++) mondays.push(add(thisMon, -7 * i));
+    }
+    newestTwoMondays().forEach(function (ws) { state.expandedWeeks[ws] = true; });
     var from = mondays[mondays.length - 1];
     var to = todayISO();
     var inflightKey = '_initial';

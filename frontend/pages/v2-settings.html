@@ -8,7 +8,8 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Settings – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=20261124f">
+  <link rel="stylesheet" href="/css/revamp.css?v=20261130c">
+  <link rel="stylesheet" href="/css/v3.css?v=20261130c">
   <link rel="stylesheet" href="/css/v2-settings.css">
 </head>
 <body class="rv-page rv-settings-page">
@@ -24,11 +25,11 @@
     <section class="rv-card rv-settings-workspace" aria-label="Settings">
       <aside class="settings-sidebar rv-settings-rail">
         <nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+          <button type="button" class="settings-nav-item" role="tab" id="tab-integrations" aria-controls="section-integrations" data-section="integrations">Connections</button>
           <button type="button" class="settings-nav-item" role="tab" id="tab-profile" aria-controls="section-profile" data-section="profile">Profile</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-thresholds" aria-controls="section-thresholds" data-section="thresholds">Thresholds</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-training-rules" aria-controls="section-training-rules" data-section="training-rules">Training rules</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-integrations" aria-controls="section-integrations" data-section="integrations">Integrations</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-queue" aria-controls="section-queue" data-section="queue">Queue</button>
+          <button type="button" class="settings-nav-item" role="tab" id="tab-thresholds" aria-controls="section-thresholds" data-section="thresholds">Zones</button>
+          <button type="button" class="settings-nav-item" role="tab" id="tab-training-rules" aria-controls="section-training-rules" data-section="training-rules">Phone app</button>
+          <button type="button" class="settings-nav-item" role="tab" id="tab-queue" aria-controls="section-queue" data-section="queue">Data</button>
           <button type="button" class="settings-nav-item" role="tab" id="tab-about" aria-controls="section-about" data-section="about">About</button>
         </nav>
       </aside>
@@ -39,14 +40,6 @@
         <div class="avatar-row">
           <div class="settings-avatar-circle" id="settings-avatar-circle" aria-label="Your avatar">
             <span id="settings-avatar-initials">U</span>
-          </div>
-        </div>
-
-        <div class="profile-form-group">
-          <label class="profile-label" for="profile-user-id">User ID</label>
-          <div class="profile-id-row">
-            <input type="text" id="profile-user-id" class="profile-input" style="font-family:'JetBrains Mono',monospace;font-size:13px" readonly aria-readonly="true" autocomplete="off">
-            <button type="button" class="profile-id-copy" id="profile-user-id-copy" aria-label="Copy user ID" title="Copy user ID">Copy</button>
           </div>
         </div>
 
@@ -62,6 +55,15 @@
           <div class="profile-field-error" id="profile-email-error" aria-live="polite"></div>
         </div>
 
+        <details class="profile-more">
+          <summary>More</summary>
+        <div class="profile-form-group">
+          <label class="profile-label" for="profile-user-id">User ID</label>
+          <div class="profile-id-row">
+            <input type="text" id="profile-user-id" class="profile-input" style="font-family:'JetBrains Mono',monospace;font-size:13px" readonly aria-readonly="true" autocomplete="off">
+            <button type="button" class="profile-id-copy" id="profile-user-id-copy" aria-label="Copy user ID" title="Copy user ID">Copy</button>
+          </div>
+        </div>
         <div class="profile-form-group">
           <label class="profile-label" for="profile-timezone">Timezone</label>
           <select id="profile-timezone" class="profile-select">
@@ -112,6 +114,7 @@
           </div>
           <div class="profile-field-error" id="profile-athlete-context-error" aria-live="polite"></div>
         </div>
+        </details>
 
         <div class="profile-form-group">
           <label class="profile-label" for="profile-zone2-target">Weekly Zone 2 target</label>
@@ -233,7 +236,7 @@
           <p id="device-zones-empty" class="u-muted-13">No device-sourced zones available. Connect Stryd and sync to see power zones here.</p>
           <div id="device-zones-table" style="display:none;">
             <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:12px;">
-              <span class="u-strong-13">Critical Power (FTP):</span>
+              <span class="u-strong-13">Critical Power (CP):</span>
               <span id="device-ftp-value" class="u-accent-value"></span>
               <span class="u-muted-12">W — from Stryd</span>
             </div>
@@ -246,7 +249,11 @@
       
 
       <div id="section-training-rules" class="settings-section" role="tabpanel" aria-labelledby="tab-training-rules" tabindex="0">
-        <h2 class="rv-settings-section-title">Training rules</h2>
+        <h2 class="rv-settings-section-title">Phone app</h2>
+        <div class="rv-card rv-stack" style="margin-top:0;border:none;padding:0;box-shadow:none">
+          <p class="rv-subtitle">Install on Android: open this site in Chrome and tap Install app. Offline bundle covers this week and next.</p>
+          <p class="rv-subtitle">Paired devices and the last bundle time appear after the phone has synced.</p>
+        </div>
         <div class="rv-card rv-stack" style="margin-top:0;border:none;padding:0;box-shadow:none" id="v2-settings-tss">
           <h2 class="rv-card-title" style="font-size:18px">TSS default method</h2>
           <p class="rv-subtitle" id="v2-settings-tss-warn" hidden>Changing this queues a full CTL replay for your run sessions.</p>
@@ -262,12 +269,12 @@
         <div class="rv-card rv-stack" style="margin-top:20px;border:none;padding:0;box-shadow:none">
           <h2 class="rv-card-title" style="font-size:18px">Plan &amp; my rules</h2>
           <p class="queue-intro">Rest days, consecutive-day cap, and block load live in plan settings.</p>
-          <a class="integration-btn integration-btn--secondary" href="/v2/settings/plan">Open plan settings</a>
+          <a class="integration-btn integration-btn--secondary" href="/v2/performance?tab=season&settings=1">Open plan settings</a>
         </div>
       </div>
 
 <div id="section-integrations" class="settings-section" role="tabpanel" aria-labelledby="tab-integrations" tabindex="0">
-        <h2 class="rv-settings-section-title">Integrations</h2>
+        <h2 class="rv-settings-section-title">Connections</h2>
         <p class="queue-intro">Connect Strava or Stryd, then Sync now. Last-synced time is on each card.</p>
 
         <!-- Shared sync/debug log — collapsed so Connect/Sync lead -->
@@ -377,6 +384,17 @@
           </div>
 
           <div class="integration-feedback" id="stryd-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="integration-card" id="hermes-card">
+          <div class="integration-header">
+            <div class="integration-name-wrap">
+              <span class="integration-icon" aria-hidden="true" style="background:#5865f2;color:#fff;border-radius:11px;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;font-weight:800">HM</span>
+              <span class="integration-name">Hermes morning brief</span>
+            </div>
+            <span class="integration-badge integration-badge--connected">on</span>
+          </div>
+          <div class="integration-meta">Sends today's session and a review link at 06:30.</div>
         </div>
 
         <!-- Google Drive Sleep -->

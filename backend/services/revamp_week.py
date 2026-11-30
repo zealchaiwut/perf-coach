@@ -170,6 +170,16 @@ def build_revamp_week(
         load = revamp_week_load(uid, ws, session=session, today=today, ctx=ctx)
         if load is None:
             load = generic_week_load(uid, ws, session=session, today=today, chronic=chronic)
+        from backend.services.v3_load_plan import weekly_target as v3_weekly_target
+
+        wt = v3_weekly_target(session, uid, ws)
+        if wt is not None:
+            load = dict(load or {})
+            load["target_tss"] = wt["target_tss"]
+            load["race_tss"] = wt["race_tss"]
+            load["phase"] = wt.get("phase") or load.get("phase")
+            if wt["race_tss"]:
+                load["race_note"] = f"+ race {wt['race_tss']}"
         out["week_load"] = load
     if "road" in wanted:
         if ctx is None:

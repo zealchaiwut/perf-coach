@@ -6,7 +6,10 @@
     var p = location.pathname || "";
     if (p.indexOf("/m/gym") === 0) return "gym";
     if (p.indexOf("/m/body") === 0) return "body";
-    return "today";
+    if (p.indexOf("/m/log") === 0) return "log";
+    if (p.indexOf("/m/week") === 0) return "week";
+    if (p === "/m" || p === "/m/" || p.indexOf("/m/today") === 0) return "week";
+    return "week";
   }
 
   function showToast(text, action, onClick) {
@@ -49,7 +52,7 @@
     var r = route();
     var title = document.getElementById("m-title");
     document.body.classList.toggle("m-app--gym", r === "gym");
-    if (title) title.textContent = r === "gym" ? "Gym" : r === "body" ? "Body" : "Today";
+    if (title) title.textContent = r === "gym" ? "Gym" : r === "body" ? "Body" : r === "log" ? "Log" : "Week";
     MStatus.bind();
     MStore.getMeta("device-remembered").then(function (done) {
       if (done) return;
@@ -68,9 +71,17 @@
       }).catch(function () {});
     });
     MSync.boot();
+    var bar = document.getElementById("m-tabbar");
+    if (bar) {
+      bar.querySelectorAll("a").forEach(function (a) {
+        a.classList.toggle("on", a.getAttribute("data-tab") === r);
+      });
+    }
     if (r === "gym") MGym.mount();
     else if (r === "body" && global.MBody) MBody.mount();
-    else MToday.mount();
+    else if (r === "week" && global.MWeek) MWeek.mount();
+    else if (r === "log" && global.MReview) MReview.open(null);
+    else if (global.MToday) MToday.mount();
     registerSw();
   }
 

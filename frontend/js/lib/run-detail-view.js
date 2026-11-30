@@ -1073,12 +1073,7 @@
       "</h1>" +
       (w.id ? '<button type="button" class="rd4-name-edit" id="rd4-name-edit" aria-label="Edit workout name" title="Edit name">&#9998;</button>' : "") +
       "</div>" +
-      (w.id
-        ? '<div class="rd4-idrow"><code class="rd4-id">' +
-          esc(String(w.id).slice(0, 8) + "…" + String(w.id).slice(-6)) +
-          '</code><button type="button" class="rd4-idcopy" id="rd4-idcopy" aria-label="Copy workout ID">' +
-          "&#x2398;</button></div>"
-        : "") +
+      "" +
       '<div class="rd4-date">' +
       esc(fmtDateShort(w.workout_date)) +
       (startTime ? " · started " + esc(startTime) : "") +
@@ -1202,7 +1197,7 @@
         rows +
         "</div>" +
         (pz.ftp
-          ? '<div class="rd4-foot">FTP ' + Math.round(pz.ftp) + " W (Stryd)</div>"
+          ? '<div class="rd4-foot">CP ' + Math.round(pz.ftp || pz.cp) + " W</div>"
           : "") +
         "</section>";
     }
@@ -2655,7 +2650,7 @@
       '<div class="rd4-social-pz">' +
       '<div class="rd4-social-pz-head">' +
       '<span>TIME IN POWER ZONES</span>' +
-      (ftp ? '<span class="rd4-social-pz-ftp">STRYD FTP ' + esc(ftp) + " W</span>" : "") +
+      (ftp ? '<span class="rd4-social-pz-ftp">CP ' + esc(ftp) + " W</span>" : "") +
       "</div>" +
       '<div class="rd4-social-pz-bar">' + barHtml + "</div>" +
       "</div>"

@@ -517,6 +517,28 @@ class LoadPlanWeekSnapshot(Base):
     )
 
 
+class LoadPlanWeek(Base):
+    """Applied weekly load targets owned by Performance › Season (V3-3)."""
+
+    __tablename__ = "load_plan_weeks"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    week_start = Column(Date, nullable=False)
+    phase = Column(String(32), nullable=False)
+    training_tss = Column(Float, nullable=False)
+    race_tss = Column(Float, nullable=False, server_default=text("0"))
+    target_tss = Column(Float, nullable=False)
+    planned_km = Column(Float, nullable=True)
+    ctl_end = Column(Float, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "week_start", name="uq_load_plan_weeks_user_week"),
+        Index("ix_load_plan_weeks_user_id", "user_id"),
+    )
+
+
 class PendingExercise(Base):
     """Custom exercise names awaiting admin remap (revamp P2-5)."""
 
@@ -1355,6 +1377,8 @@ class Race(Base):
     """a_race: fallback weekly long-run target when the plan has none (P6-8)."""
     tss_if_override = Column(Numeric(4, 3), nullable=True)
     """Optional intensity factor override for race-day TSS (revamp P3-2)."""
+    planned_rpe = Column(Integer, nullable=True)
+    """How hard the athlete plans to run it (1-10). Null uses V3 defaults."""
     notes = Column(Text, nullable=True)
     toilet_plan_done = Column(Boolean, nullable=False, server_default=text("false"))
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
@@ -1387,6 +1411,10 @@ class Race(Base):
         CheckConstraint(
             f"role IN ({_in_clause(RACE_ROLE_VALUES)})",
             name="ck_races_role_values",
+        ),
+        CheckConstraint(
+            "planned_rpe IS NULL OR (planned_rpe >= 1 AND planned_rpe <= 10)",
+            name="ck_races_planned_rpe_1_10",
         ),
     )
 

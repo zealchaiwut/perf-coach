@@ -347,60 +347,24 @@ def week_target_and_phase(
     uid = uuid.UUID(str(user_id))
     ws = normalize_week_start(week_start)
     today = today or today_bangkok()
-    if snapshot is not _SNAPSHOT_UNSET and snapshot is not None:
-        return {
-            "target_tss": float(snapshot.target_tss),
-            "phase": snapshot.phase,
-            "peak_tss": snapshot.peak_tss,
-        }
-    prefetched_miss = snapshot is not _SNAPSHOT_UNSET and snapshot is None
     own = session is None
     if own:
         session = Session(engine)
     try:
-        from backend.services import revamp_plan_settings as _rps
+        from backend.services.v3_load_plan import weekly_target as v3_weekly_target
 
-        if ctx is None:
-            ctx = _rps.plan_context(session, uid, today=today)
-        if ctx is None:
+        applied = v3_weekly_target(session, uid, ws)
+        if applied is None:
             return None
-        race = ctx["race"]
-        block_start = ctx["block_start"]
-        if settings is None:
-            settings = ctx["settings"]
-        if chronic_baseline is None:
-            chronic_baseline = ctx["chronic_baseline"]
-        if ws < normalize_week_start(block_start) or ws > normalize_week_start(race.race_date):
-            return None
-
-        current_ws = normalize_week_start(today)
-        if chronic_baseline is None:
-            chronic_baseline = 300.0  # fallback for tests without DB context
-
-        if ws <= current_ws and not prefetched_miss:
-            row = (
-                session.query(LoadPlanWeekSnapshot)
-                .filter(
-                    LoadPlanWeekSnapshot.user_id == uid,
-                    LoadPlanWeekSnapshot.week_start == ws,
-                )
-                .first()
-            )
-            if row is not None:
-                return {
-                    "target_tss": float(row.target_tss),
-                    "phase": row.phase,
-                    "peak_tss": row.peak_tss,
-                }
-            # Missing snapshot: live-derive. GETs must not write (#1924).
-
-        return _live_week_target(
-            block_start=block_start,
-            race_date=race.race_date,
-            week_start=ws,
-            chronic_baseline=chronic_baseline,
-            settings=settings,
-        )
+        return {
+            "target_tss": applied["target_tss"],
+            "phase": applied["phase"],
+            "peak_tss": None,
+            "training_tss": applied.get("training_tss"),
+            "race_tss": applied.get("race_tss"),
+        }
+    except Exception:
+        return None
     finally:
         if own:
             session.close()
@@ -560,40 +524,58 @@ def generic_week_load(
     uid = uuid.UUID(str(user_id))
     today = today or today_bangkok()
     ws = normalize_week_start(week_start)
+    from backend.services.v3_load_plan import weekly_target as v3_weekly_target
+
+    wt = v3_weekly_target(session, uid, ws)
     if chronic is None:
         chronic = chronic_weekly_tss(session, uid, today)
-    target = round(chronic, 1)
+    if wt is not None:
+        target = wt["target_tss"]
+        race_extra = wt.get("race_tss") or 0
+        phase = wt.get("phase") or "build"
+    else:
+        target = None
+        race_extra = 0
+        phase = None
     rollup = weekly_rollup(uid, ws, session=session, today=today)
-    ceiling = round(ACWR_CEILING_MULT * chronic, 1)
+    ceiling = round(ACWR_CEILING_MULT * chronic, 1) if chronic else None
     logged = float(rollup.get("tss_total") or 0)
     planned = float(rollup.get("planned_tss_training") or 0)
     race_note = None
-    if rollup.get("race_items"):
+    if race_extra:
+        race_note = f"+ race {int(race_extra)}"
+    elif rollup.get("race_items"):
         rt = rollup.get("race_planned_tss") or 0
-        race_note = f"Training target excludes race-day load; race adds about {int(rt)} TSS."
-    headroom = target - (logged + planned)
+        if rt:
+            race_note = f"+ race {int(rt)}"
     total = logged + planned
-    if total > ceiling:
-        headroom_state = "over_ceiling"
-    elif total > target:
-        headroom_state = "over_target"
+    if target is None:
+        headroom = None
+        headroom_state = "no_target"
     else:
-        headroom_state = "under_target"
+        headroom = target - total
+        if ceiling is not None and total > ceiling:
+            headroom_state = "over_ceiling"
+        elif total > target:
+            headroom_state = "over_target"
+        else:
+            headroom_state = "under_target"
     return {
-        "mode": "generic",
+        "mode": "generic" if wt is None else "plan",
         "week_start": ws.isoformat(),
         "baseline_tss": target,
-        "phase": "general",
+        "phase": phase or "general",
         "phase_factor_pct": 100.0,
         "target_tss": target,
+        "race_tss": race_extra,
         "acwr_ceiling": ceiling,
         "trailing_28d_avg": chronic,
         "logged_tss": round(logged, 1),
         "planned_tss": round(planned, 1),
         "race_note": race_note,
-        "headroom_tss": round(headroom, 1),
+        "headroom_tss": None if headroom is None else round(headroom, 1),
         "headroom_state": headroom_state,
-        "plan_hint": "Add a planned A race to unlock phase targets, taper, and the road chart.",
+        "plan_hint": None if wt is not None else "No load-plan week for this date.",
     }
 
 

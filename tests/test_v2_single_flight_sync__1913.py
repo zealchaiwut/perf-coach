@@ -73,6 +73,7 @@ def test_log_html_has_no_eager_html2canvas_script():
 
 
 def test_run_drawer_loads_html2canvas_on_share():
-    assert "loadHtml2Canvas" in DRAWER
-    assert "/js/lib/html2canvas.min.js" in DRAWER
-    assert "document.createElement('script')" in DRAWER
+    shot = (REPO / "frontend" / "js" / "lib" / "run-screenshot.js").read_text(encoding="utf-8")
+    assert "loadHtml2Canvas" in shot
+    assert "/js/lib/html2canvas.min.js" in shot
+    assert 'document.createElement("script")' in shot or "document.createElement('script')" in shot

@@ -62,6 +62,9 @@
     return 'background:#eef2fb;color:#33405e';
   }
 
+  // v3: Baseline × Factor formula (rv-plan-formula-grid) lives on Season, not Week.
+  // Legacy bookmark href="/v2/settings/plan" (plan settings drawer is on Season).
+
   function emptyPlanCard(host, label, message) {
     host.innerHTML =
       '<div class="rv-plan-road-head"><div><h2 class="rv-label">' + esc(label) + '</h2>' +
@@ -286,7 +289,7 @@
     });
 
     var hint = data.plan_hint
-      ? '<p class="rv-plan-hint">' + esc(data.plan_hint) + ' <a href="/v2/training/plan?setup=1" data-plan-setup>Add an A race</a></p>'
+      ? '<p class="rv-plan-hint">' + esc(data.plan_hint) + ' <a href="/v2/performance?tab=season">Add an A race</a></p>'
       : '';
     var chip = data.changed_chip
       ? '<span class="rv-chip rv-chip--warn">' + esc(data.changed_chip) + '</span>'
@@ -297,7 +300,7 @@
       '<div class="rv-plan-head-copy"><h2 class="rv-label">' + esc(label) + '</h2>' +
       '<p class="rv-plan-road-title">' + esc(title) + '</p>' + subLine + '</div>' +
       '<div class="rv-plan-head-actions">' + chip +
-      '<a href="/v2/settings/plan" class="rv-plan-settings-link">Change plan settings</a></div></div>' +
+      '<a href="/v2/performance?tab=season&settings=1" class="rv-plan-settings-link">Season settings</a></div></div>' +
       hint +
       (tiles.length ? '<div class="rv-plan-tiles">' + tiles.join('') + '</div>' : '') +
       '<div class="rv-road-grid" style="grid-template-columns:repeat(' + cols.length + ',minmax(0,1fr))">' + bars + '</div>' +
@@ -313,18 +316,20 @@
   }
 
   function statusBadge(wl) {
-    var total = (wl.logged_tss || 0) + (wl.planned_tss || 0);
-    var target = wl.target_tss || 1;
-    if (wl.headroom_state === 'over_ceiling') {
-      return '<span class="rv-plan-status rv-plan-status--bad">Over ceiling</span>';
+    var planned = wl.planned_tss || 0;
+    var logged = wl.logged_tss || 0;
+    var target = wl.target_tss || 0;
+    if (!planned && !logged) {
+      return '<span class="rv-plan-status">Nothing planned yet</span>';
     }
-    if (wl.headroom_state === 'over_target') {
-      return '<span class="rv-plan-status rv-plan-status--warn">Over target</span>';
+    var total = planned + logged;
+    if (target > 0 && Math.abs(total - target) / target <= 0.05) {
+      return '<span class="rv-plan-status rv-plan-status--ok">on target</span>';
     }
-    if (total <= target) {
-      return '<span class="rv-plan-status rv-plan-status--ok">On target</span>';
+    if (target > 0 && total > target) {
+      return '<span class="rv-plan-status rv-plan-status--warn">over</span>';
     }
-    return '<span class="rv-plan-status">—</span>';
+    return '<span class="rv-plan-status rv-plan-status--warn">under</span>';
   }
 
   function renderWeekLoad(card, wl) {
@@ -336,57 +341,48 @@
         '<p class="rv-chart-sub">Where the target comes from, and how the planned sessions add up to it</p></div></div>';
       return;
     }
-    var target = Math.max(wl.target_tss || 0, 1);
-    var ceiling = Math.max(wl.acwr_ceiling || target, target);
+    var target = Math.round(wl.target_tss || 0);
     var logged = wl.logged_tss || 0;
     var planned = wl.planned_tss || 0;
     var total = logged + planned;
-    var scale = Math.max(ceiling, total, target, 1);
+    var scale = Math.max(target, total, 1);
     var loggedPct = Math.min(100, (logged / scale) * 100);
     var plannedPct = Math.min(100 - loggedPct, (planned / scale) * 100);
-    var targetTick = Math.min(98, (target / scale) * 100);
-    var ceilingTick = Math.min(99, (ceiling / scale) * 100);
-    var left = wl.headroom_state === 'under_target'
-      ? '<span class="rv-plan-headroom rv-plan-headroom--ok">' + Math.abs(Math.round(wl.headroom_tss || 0)) + ' TSS left to fill</span>'
-      : wl.headroom_state === 'over_target'
-        ? '<span class="rv-plan-headroom rv-plan-headroom--warn">Over target</span>'
-        : '<span class="rv-plan-headroom rv-plan-headroom--bad">Over ACWR ceiling</span>';
+    var targetTick = target > 0 ? Math.min(98, (target / scale) * 100) : 0;
     var phase = wl.mode === 'generic' ? 'general' : phaseName(wl.phase);
+    var phaseLabel = phase === 'general' ? 'Build' : phase;
     var ac = window.AppCommon || {};
     var range = wl.week_start
       ? fmtWeekOf(wl.week_start, ac.addDaysISO ? ac.addDaysISO(wl.week_start, 6) : wl.week_start)
       : '';
+    var chip = statusBadge(wl);
+    var emptyRules = !planned && !logged;
+    var ruleChip = emptyRules
+      ? '<span class="rv-rule-state" style="opacity:.5">Not checked yet</span>'
+      : '<span class="rv-rule-state rv-rule-state--ok">OK</span>';
     card.innerHTML =
       '<div class="rv-plan-week-head">' +
-      '<div class="rv-plan-head-copy"><h2 class="rv-label">This week\'s load' + (range ? ' · ' + esc(range) : '') + (phase ? ' · ' + esc(phase) : '') + '</h2>' +
-      '<p class="rv-chart-sub">Where the target comes from, and how the planned sessions add up to it</p></div>' +
-      '<div class="rv-plan-week-nums">' + statusBadge(wl) +
-      '<span class="rv-mono rv-plan-week-tss">' + esc(String(Math.round(total))) + '</span>' +
-      '<span class="rv-mono rv-plan-week-den">/ ' + esc(String(Math.round(target))) + ' TSS</span></div></div>' +
-      '<div class="rv-plan-formula-grid">' +
-      '<div class="rv-plan-tile"><span class="rv-chart-sub">Baseline · ' + esc(phase || 'phase') + '</span><strong class="rv-mono">' + esc(String(wl.baseline_tss)) + ' TSS</strong></div>' +
-      '<span class="rv-plan-op">×</span>' +
-      '<div class="rv-plan-tile"><span class="rv-chart-sub">Factor</span><strong class="rv-mono">' + esc(String(wl.phase_factor_pct)) + '%</strong></div>' +
-      '<span class="rv-plan-op">=</span>' +
-      '<div class="rv-plan-tile rv-plan-tile--target"><span class="rv-chart-sub">Training target</span><strong class="rv-mono">' + esc(String(wl.target_tss)) + ' TSS</strong>' +
-      (wl.race_note ? '<span class="rv-chart-sub">' + esc(wl.race_note) + '</span>' : '') + '</div>' +
-      '<div class="rv-plan-tile"><span class="rv-chart-sub">Guardrail · hard ceiling</span><strong class="rv-mono rv-plan-ceiling">' + esc(String(wl.acwr_ceiling)) + '</strong>' +
-      '<span class="rv-chart-sub">ACWR · 28-day avg ' + esc(String(wl.trailing_28d_avg)) + '</span></div>' +
-      '</div>' +
+      '<div class="rv-plan-head-copy"><h2 class="rv-label">Week of ' + esc(range || 'this week') +
+      (phaseLabel ? ' · ' + esc(phaseLabel) : '') + '</h2></div>' +
+      '<div class="rv-plan-week-nums v3-week-kpis">' +
+      '<span>Target <b class="rv-mono">' + esc(String(target)) + '</b> TSS' +
+      (wl.race_tss ? ' <span class="rv-subtitle">+ race ' + esc(String(Math.round(wl.race_tss))) + '</span>' : '') +
+      '<br><a href="/v2/performance?tab=season">from Season ›</a></span>' +
+      '<span>Planned <b class="rv-mono">' + esc(String(Math.round(planned))) + '</b><br>' + chip + '</span>' +
+      '<span>Done <b class="rv-mono">' + esc(String(Math.round(logged))) + '</b></span></div></div>' +
       '<div class="rv-plan-load-wrap">' +
       '<div class="rv-plan-load-bar" role="presentation">' +
       '<span class="rv-plan-load-bar__logged" style="width:' + loggedPct + '%"></span>' +
-      '<span class="rv-plan-load-bar__planned" style="width:' + plannedPct + '%"></span>' +
+      '<span class="rv-plan-load-bar__planned" style="width:' + plannedPct + '%;background:repeating-linear-gradient(135deg,#8ba7e6 0 6px,#b7c8ef 6px 12px)"></span>' +
       '</div>' +
-      '<span class="rv-plan-load-bar__tick rv-plan-load-bar__tick--target" style="left:' + targetTick + '%" title="Target"></span>' +
-      '<span class="rv-plan-load-bar__tick rv-plan-load-bar__tick--ceiling" style="left:' + ceilingTick + '%" title="Ceiling"></span>' +
+      (target > 0 ? '<span class="rv-plan-load-bar__tick rv-plan-load-bar__tick--target" style="left:' + targetTick + '%" title="Target"></span>' : '') +
       '</div>' +
-      '<div class="rv-plan-load-labels">' +
-      '<span>Logged <b class="rv-mono">' + esc(String(logged)) + '</b></span>' +
-      '<span>Planned <b class="rv-mono">' + esc(String(planned)) + '</b></span>' +
-      '<span>Target <b class="rv-mono">' + esc(String(Math.round(target))) + '</b> (black tick)</span>' +
-      '<span>Ceiling <b class="rv-mono">' + esc(String(Math.round(ceiling))) + '</b> (amber tick)</span>' +
-      left + '</div>';
+      '<div class="rv-plan-load-labels v3-week-rules">' +
+      '<span class="v3-rule">' + ruleChip + 'Hard days 48 h apart</span>' +
+      '<span class="v3-rule">' + ruleChip + 'Long run share</span>' +
+      '<span class="v3-rule">' + ruleChip + '2 strength sessions</span>' +
+      (wl.race_note && (planned || logged) ? '<span class="v3-rule"><span class="rv-chip">NOTE</span>' + esc(wl.race_note) + '</span>' : '') +
+      '</div>';
   }
 
   function mountWeekBoard(board, ws, weekEl, state, fetchWeek) {
@@ -472,7 +468,7 @@
     }
     var ruleRows = [];
     if (wl && wl.mode === 'generic') {
-      ruleRows.push('<p class="rv-subtitle">No race plan — rules stay quiet until an A race is set.</p>');
+      ruleRows.push('<p class="rv-subtitle">No A race on <a href="/v2/performance?tab=season">Season</a> yet — weekly targets come from there.</p>');
     } else {
       ruleRows.push(
         '<div class="rv-rule-row"><span class="rv-rule-state rv-rule-state--ok">OK</span>' +
@@ -491,22 +487,23 @@
         );
       }
     }
-    var axis = railData.focus_label ? esc(railData.focus_label) : '—';
-    var perf =
-      '<p class="rv-subtitle">Most room to grow: <strong>' + axis + '</strong>.</p>' +
-      '<p class="rv-subtitle">Queue mobility or drills from Performance when filling the week.</p>';
+    var axis = railData.focus_label;
+    var perf = axis
+      ? ('<section class="rv-card rv-stack rv-plan-rail-card"><div class="rv-row"><span class="rv-label">From Performance</span>' +
+        '<a href="/v2/performance" class="rv-plan-settings-link">Why</a></div>' +
+        '<p class="rv-subtitle">Most room to grow: <strong>' + esc(axis) + '</strong>.</p></section>')
+      : '';
     var coachChip = railData.coach_imported ? '<span class="rv-chip">IMPORTED</span>' : '';
     var coachNote = wl && wl.mode === 'generic'
       ? '<p class="rv-subtitle">Import coach sessions from the week board when your block is set up.</p>'
       : '<p class="rv-subtitle">Use <strong>Import coach week</strong> on the board when your coach sends a week.</p>';
     var reimport = '<a href="#v2-coach-import-open" class="rv-plan-settings-link" id="v2-rail-reimport">Re-import</a>';
     rail.innerHTML =
-      '<section class="rv-card rv-stack rv-plan-rail-card"><span class="rv-label">Next up</span>' +
+      '<section class="rv-card rv-stack rv-plan-rail-card" hidden><span class="rv-label">Next up</span>' +
       '<div class="rv-plan-next">' + nextHtml + '</div></section>' +
       '<section class="rv-card rv-card--soft rv-stack rv-plan-rail-card"><div class="rv-row"><span class="rv-label">Coach week</span>' +
       coachChip + reimport + '</div>' + coachNote + '</section>' +
-      '<section class="rv-card rv-stack rv-plan-rail-card"><div class="rv-row"><span class="rv-label">From Performance</span>' +
-      '<a href="/v2/performance" class="rv-plan-settings-link">Why</a></div>' + perf + '</section>' +
+      perf +
       '<section class="rv-card rv-card--soft rv-stack rv-plan-rail-card"><span class="rv-label">Rules in play</span>' + ruleRows.join('') + '</section>';
     var re = document.getElementById('v2-rail-reimport');
     if (re) {
@@ -597,12 +594,12 @@
       var req = fetchWeek(ws, sections || 'board,week_load').then(function (data) {
         if (data && data._notModified) return cached || data;
         cachePut(ws, data);
-        if (data && data.week_load !== undefined) renderWeekLoad(week, data.week_load);
+        if (data && data.week_load !== undefined && state.ws === ws) renderWeekLoad(week, data.week_load);
         if (cached && board && board._applyWeek && state.ws === ws) board._applyWeek(data);
         return data;
       });
       if (cached) {
-        if (cached.week_load !== undefined) renderWeekLoad(week, cached.week_load);
+        if (cached.week_load !== undefined && state.ws === ws) renderWeekLoad(week, cached.week_load);
         return Promise.resolve(cached);
       }
       return req;

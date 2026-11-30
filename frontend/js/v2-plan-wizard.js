@@ -938,11 +938,13 @@
     var t = ev.target.closest('[data-plan-setup]');
     if (!t) return;
     ev.preventDefault();
-    open();
+    location.href = '/v2/performance?tab=season';
   });
 
   function boot() {
-    if (/\bsetup=1\b/.test(location.search)) open();
+    if (/\bsetup=1\b/.test(location.search)) {
+      location.replace('/v2/performance?tab=season');
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

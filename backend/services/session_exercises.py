@@ -27,6 +27,21 @@ _SET_HOLD = frozenset({"hold"})
 _SET_TIME = frozenset({"time"})
 
 SECTION_FORMATS = frozenset({"straight", "superset", "emom", "interval", "hold", "circuit"})
+
+
+def ensure_blocks(structure: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """Old sessions without sections open as one straight block (V3-12)."""
+    out = dict(structure or {})
+    sections = out.get("sections")
+    if not isinstance(sections, list) or not sections:
+        out["sections"] = [
+            {
+                "type": "straight",
+                "params": {},
+                "exercises": list(out.get("exercises") or []),
+            }
+        ]
+    return out
 MINUTE_RULES = frozenset({"every", "odd", "even"})
 HOLD_COUNT_MODES = frozenset({"up", "down"})
 SECTION_FIELD_KEYS = (

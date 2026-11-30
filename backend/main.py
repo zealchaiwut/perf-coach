@@ -168,6 +168,7 @@ from backend.routers.admin import router as _admin_router
 from backend.routers.performance_axes import router as _performance_axes_router
 from backend.routers.athlete_shoes import router as _athlete_shoes_router
 from backend.routers.mobile import router as _mobile_router
+from backend.routers.v3_season import router as _v3_season_router
 from backend.services.guardrail import get_guardrail_result
 from backend.services.body_modifier import get_body_modifier_guardrail_for_user
 from backend.services.lap_classify import aggregate_intensity_zones as _agg_zones
@@ -209,6 +210,7 @@ app.include_router(_admin_router)
 app.include_router(_performance_axes_router)
 app.include_router(_athlete_shoes_router)
 app.include_router(_mobile_router)
+app.include_router(_v3_season_router)
 
 
 def _today_bkk() -> _date:
@@ -5907,7 +5909,6 @@ _V2_ROUTE_FILES = {
     "/v2/training/log": "v2-training-log.html",
     "/v2/training/trends": "v2-training-trends.html",
     "/v2/performance": "v2-performance.html",
-    "/v2/performance/season-road": "v2-season-road.html",
     "/v2/performance/check-in": "v2-weekly-check-in.html",
     "/v2/components": "v2-components.html",
     "/v2/settings/plan": "v2-settings-plan.html",
@@ -5929,6 +5930,15 @@ def _redirect_v2_training_root():
 
 for _v2_path, _v2_file in _V2_ROUTE_FILES.items():
     app.add_api_route(_v2_path, lambda f=_v2_file: _serve_v2_page(f), include_in_schema=False)
+
+
+def _redirect_season_road():
+    if not _revamp_ui_enabled():
+        raise HTTPException(status_code=404, detail="Not found")
+    return RedirectResponse(url="/v2/performance?tab=season", status_code=302)
+
+
+app.add_api_route("/v2/performance/season-road", _redirect_season_road, include_in_schema=False)
 
 
 @app.get("/v2/training/admin", include_in_schema=False)
@@ -6229,6 +6239,7 @@ def _normalize_workout_type(t: str | None) -> str | None:
 _RUN_SUBTYPE_VALUES = {"interval", "longrun", "easy", "tempo", "race"}
 _RUN_SUBTYPE_ALIASES = {
     "intervals": "interval",
+    "long": "longrun",
     "long_run": "longrun",
     "long-run": "longrun",
 }
@@ -8067,7 +8078,7 @@ def delete_workout(workout_id: str, user: User = Depends(resolve_user)):
 # Distinct from Projection's ramp/taper load model (TrainingPlan/PlannedLoad).
 # Link-only: matched_workout_id → workouts.id; Log tab unchanged.
 
-_PLANNED_SESSION_TYPES = {"run", "strength", "plyo", "stretch", "rest", "mobility"}
+_PLANNED_SESSION_TYPES = {"run", "strength", "plyo", "stretch", "rest", "mobility", "race"}
 _PLANNED_STATUSES = {
     "planned", "missed", "missed_auto", "missed_manual",
     "needs_review", "done_auto", "done_manual", "skipped",
@@ -13981,6 +13992,7 @@ def get_weekly_rollup_endpoint(
     from backend.services.log_etag import etag_headers, not_modified, not_modified_response, range_etag
     from backend.services.weekly_rollup import (
         next_race_brief,
+        upcoming_races_brief,
         normalize_week_start,
         weekly_rollup,
         weekly_rollups,
@@ -14026,6 +14038,7 @@ def get_weekly_rollup_endpoint(
             body = {
                 "weeks": weekly_rollups(str(user.id), fw, tw, session=session, today=today),
                 "next_race": next_race_brief(session, user.id, today),
+                "upcoming_races": upcoming_races_brief(session, user.id, today),
                 "block_start": block_start,
             }
         return JSONResponse(body, headers=etag_headers(etag))
@@ -15198,6 +15211,7 @@ class _RaceCreateBody(BaseModel):
     long_run_manual_target_seconds: Optional[int] = None
     notes: Optional[str] = None
     toilet_plan_done: Optional[bool] = None
+    planned_rpe: Optional[int] = None
 
 
 class _RaceUpdateBody(BaseModel):
@@ -15220,6 +15234,7 @@ class _RaceUpdateBody(BaseModel):
     long_run_manual_target_seconds: Optional[int] = None
     notes: Optional[str] = None
     toilet_plan_done: Optional[bool] = None
+    planned_rpe: Optional[int] = None
 
 
 def _race_met_status(race: Race) -> str:
@@ -15333,6 +15348,7 @@ def _race_dict(
         "created_at": race.created_at.isoformat() if race.created_at else None,
         "notes": getattr(race, "notes", None),
         "toilet_plan_done": bool(getattr(race, "toilet_plan_done", False)),
+        "planned_rpe": getattr(race, "planned_rpe", None),
         "updated_at": race.updated_at.isoformat() if race.updated_at else None,
     }
 
@@ -15428,6 +15444,10 @@ def create_race(body: _RaceCreateBody, user: User = Depends(resolve_user)):
             race_kwargs["long_run_need_seconds"] = body.long_run_need_seconds
         if body.long_run_manual_target_seconds is not None:
             race_kwargs["long_run_manual_target_seconds"] = body.long_run_manual_target_seconds
+        if body.planned_rpe is not None:
+            if body.planned_rpe < 1 or body.planned_rpe > 10:
+                raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
+            race_kwargs["planned_rpe"] = body.planned_rpe
         race = Race(**race_kwargs)
         race.goal_pace_seconds_per_km = pace
         session.add(race)
@@ -15676,6 +15696,10 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
             race.notes = body.notes
         if "toilet_plan_done" in body.model_fields_set:
             race.toilet_plan_done = bool(body.toilet_plan_done)
+        if "planned_rpe" in body.model_fields_set:
+            if body.planned_rpe is not None and (body.planned_rpe < 1 or body.planned_rpe > 10):
+                raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
+            race.planned_rpe = body.planned_rpe
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,
@@ -19896,6 +19920,11 @@ def get_plan_revamp_week(
             detail={"unknown": exc.unknown, "allowed": exc.allowed},
         )
     with Session(engine) as db:
+        if "board" in wanted:
+            from backend.services.week_draft import ensure_week_drafted
+
+            if ensure_week_drafted(db, user.id, ws):
+                db.commit()
         etag = revamp_week_etag(db, user.id, today, ws, wanted)
         if not_modified(request, etag):
             return not_modified_response(etag)

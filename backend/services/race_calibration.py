@@ -434,6 +434,17 @@ def after_race_write(db, user_id, *, force_from: Optional[date] = None) -> None:
         ensure_prediction_history(db, user_id, force_from=force_from)
     except Exception:
         _log.warning("after_race_write history backfill failed for %s", user_id, exc_info=True)
+    try:
+        from backend.services.v3_load_plan import apply_load_plan
+
+        apply_load_plan(db, user_id)
+        db.commit()
+    except Exception:
+        _log.warning("after_race_write load plan rebuild failed for %s", user_id, exc_info=True)
+        try:
+            db.rollback()
+        except Exception:
+            pass
 
 
 def ensure_prediction_history(

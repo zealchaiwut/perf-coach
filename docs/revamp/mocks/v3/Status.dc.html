@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Performance · Status</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.card{background:#ffffff;border-radius:14px;box-shadow:0 2px 12px rgba(13,30,67,0.10);padding:20px 22px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.body{font-size:14px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tab{font-size:14px;font-weight:700;color:#e3ecff;text-decoration:none;padding:9px 16px;border-radius:10px}
+.tab.on{background:#ffffff;color:#0b1530}
+.sv{font-size:13.5px;font-weight:700;color:#3c4a6b;text-decoration:none;padding:8px 16px;border-radius:8px}
+.sv.on{background:#0b1530;color:#ffffff}
+.btn{appearance:none;font:inherit;font-size:13.5px;font-weight:700;border-radius:10px;min-height:40px;padding:9px 14px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer;white-space:nowrap}
+.btna{background:#e4ff52;border-color:#e4ff52}
+.pill{appearance:none;font:inherit;font-size:12.5px;font-weight:700;border-radius:999px;padding:6px 11px;border:1px solid #dfe5f1;background:#ffffff;color:#33405e;cursor:pointer;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.pill.on{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.pill.dim{color:#8792a8;border-style:dashed}
+.k{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:#56627f}
+.tl{font-size:12px;color:#56627f;font-weight:600}
+.bd{display:flex;flex-direction:column;background:#f7f9fd;border-radius:11px;padding:6px 14px}
+.bdr{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #e9edf6;font-size:13.5px}
+.bdr:last-child{border-bottom:0}
+.bul{width:7px;height:7px;border-radius:50%;background:#8ba7e6}
+.anc{display:grid;grid-template-columns:80px 60px 64px minmax(0,1fr);gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #eef1f7;font-size:13.5px}
+.anc:last-child{border-bottom:0}
+.wr{appearance:none;font:inherit;width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 4px;border:0;border-bottom:1px solid #eef1f7;background:transparent;cursor:pointer;text-align:left}
+.wr:last-child{border-bottom:0}
+.rd{display:grid;grid-template-columns:minmax(0,1fr) 110px 120px;gap:14px;align-items:center;padding:11px 0;border-bottom:1px solid #eef1f7}
+.rd:last-child{border-bottom:0}
+.sa{display:grid;grid-template-columns:minmax(0,1.3fr) 110px 90px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #eef1f7;font-size:14px}
+.sa:last-child{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 32px 48px 56px; background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em">
+<div style="max-width: 1344px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap">
+    <div style="color: #ffffff; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 34px; font-weight: 700; letter-spacing: -0.025em">Performance</span>
+      <span style="font-size: 15px; color: #e3ecff">Sunday 29 November · where you stand, and what moves it</span>
+    </div>
+    <nav aria-label="Primary" style="display: flex; gap: 4px; background: rgba(11,21,48,0.3); padding: 5px; border-radius: 13px">
+      <a href="Home.dc.html" class="tab">Home</a>
+      <a href="TrainingLog.dc.html" class="tab">Training</a>
+      <a href="Season.dc.html" class="tab on">Performance</a>
+    </nav>
+  </div>
+
+  <div class="card" style="padding: 12px 16px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px">
+    <nav aria-label="Performance" style="display: inline-flex; background: #eef2fb; border-radius: 10px; padding: 3px; gap: 2px">
+      <a href="Season.dc.html" class="sv">Season</a>
+      <a href="Status.dc.html" class="sv on">Status</a>
+    </nav>
+    <div style="display: flex; gap: 22px; align-items: center; flex-wrap: wrap">
+      <span class="sub"><b style="color: #0b1530">Osaka Marathon</b> · 91 days</span>
+      <span class="sub">Goal <b class="mono" style="color: #0b1530">4:30:00</b></span>
+      <span class="sub">Est <b class="mono" style="color: #15803d">4:27:54 ±12:46</b></span>
+      <span class="chip mono" style="background: #dff5d6; color: #2d5e10">−2:06</span>
+      <a href="Season.dc.html" style="font-size: 13px; font-weight: 700">Season ›</a>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 16px; align-items: stretch">
+    <div class="card">
+      <div class="row" style="align-items: flex-start; flex-wrap: wrap">
+        <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">Status</span><span class="sub">0–100 against your marathon profile. Click a point to see its details and history.</span></div>
+        <span class="sub">Updated 07:58 · after today's sync</span>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 22px; align-items: stretch; flex: 1">
+        <div style="display: flex; flex-direction: column; gap: 14px; justify-content: center">
+          <svg viewBox="-30 0 580 440" style="width: 100%; max-width: 380px; margin: 0 auto; height: auto; display: block" role="img" aria-label="Status radar. Speed 54 selected. Endurance 46, Economy 28 focus, Strength 25, Power to weight 91 stale. Mobility and Durability not measured yet.">
+            <polygon points="260.0,65.0 385.1,125.2 416.0,260.6 329.4,369.2 190.6,369.2 104.0,260.6 134.9,125.2" fill="#f7f9fd" stroke="#dfe5f1" stroke-width="1.5"></polygon>
+            <polygon points="260.0,105.0 353.8,150.2 377.0,251.7 312.1,333.1 207.9,333.1 143.0,251.7 166.2,150.2" fill="none" stroke="#e6ebf5"></polygon>
+            <polygon points="260.0,145.0 322.5,175.1 338.0,242.8 294.7,297.1 225.3,297.1 182.0,242.8 197.5,175.1" fill="none" stroke="#e6ebf5"></polygon>
+            <polygon points="260.0,185.0 291.3,200.1 299.0,233.9 277.4,261.0 242.6,261.0 221.0,233.9 228.7,200.1" fill="none" stroke="#e6ebf5"></polygon>
+            <line x1="260" y1="225" x2="260.0" y2="65.0" stroke="#e6ebf5"></line>
+            <line x1="260" y1="225" x2="385.1" y2="125.2" stroke="#1f3b8a" stroke-width="1.5"></line>
+            <line x1="260" y1="225" x2="416.0" y2="260.6" stroke="#e6ebf5"></line>
+            <line x1="260" y1="225" x2="329.4" y2="369.2" stroke="#e6ebf5"></line>
+            <line x1="260" y1="225" x2="190.6" y2="369.2" stroke="#c3cbdb" stroke-dasharray="4 4"></line>
+            <line x1="260" y1="225" x2="104.0" y2="260.6" stroke="#e6ebf5"></line>
+            <line x1="260" y1="225" x2="134.9" y2="125.2" stroke="#c3cbdb" stroke-dasharray="4 4"></line>
+            <polygon points="260.0,151.4 327.6,171.1 303.7,235.0 277.4,261.0 118.0,257.4" fill="rgba(31,59,138,0.14)"></polygon>
+            <polyline points="260.0,151.4 327.6,171.1 303.7,235.0 277.4,261.0" fill="none" stroke="#1f3b8a" stroke-width="3" stroke-linejoin="round"></polyline>
+            <line x1="277.4" y1="261.0" x2="118.0" y2="257.4" stroke="#8792a8" stroke-width="2" stroke-dasharray="5 5"></line>
+            <line x1="118.0" y1="257.4" x2="260.0" y2="151.4" stroke="#8792a8" stroke-width="2" stroke-dasharray="5 5"></line>
+            <circle cx="260.0" cy="151.4" r="6.5" fill="#1f3b8a"></circle>
+            <circle cx="327.6" cy="171.1" r="15" fill="rgba(228,255,82,0.55)" stroke="#0b1530" stroke-width="2"></circle>
+            <circle cx="327.6" cy="171.1" r="7" fill="#1f3b8a"></circle>
+            <circle cx="303.7" cy="235.0" r="10" fill="#b45309" stroke="#ffffff" stroke-width="2"></circle>
+            <circle cx="277.4" cy="261.0" r="6.5" fill="#1f3b8a"></circle>
+            <circle cx="118.0" cy="257.4" r="7" fill="#ffffff" stroke="#1f3b8a" stroke-width="3"></circle>
+            <circle cx="190.6" cy="369.2" r="11" fill="#ffffff" stroke="#c3cbdb" stroke-width="1.5" stroke-dasharray="3 3"></circle>
+            <text x="190.6" y="373.5" text-anchor="middle" font-size="14" font-weight="700" fill="#8792a8">+</text>
+            <circle cx="134.9" cy="125.2" r="11" fill="#ffffff" stroke="#c3cbdb" stroke-width="1.5" stroke-dasharray="3 3"></circle>
+            <text x="134.9" y="129.5" text-anchor="middle" font-size="14" font-weight="700" fill="#8792a8">+</text>
+            <text x="260" y="26" text-anchor="middle" font-size="18" font-weight="700" fill="#0b1530">Endurance</text>
+            <text x="260" y="45" text-anchor="middle" font-size="13.5" font-family="JetBrains Mono, monospace" font-weight="600" fill="#56627f">46 · +5</text>
+            <rect x="392" y="80" width="104" height="48" rx="10" fill="#0b1530"></rect>
+            <text x="404" y="101" font-size="18" font-weight="700" fill="#ffffff">Speed</text>
+            <text x="404" y="120" font-size="13.5" font-family="JetBrains Mono, monospace" font-weight="600" fill="#e4ff52">54 · +8</text>
+            <text x="436" y="262" font-size="18" font-weight="800" fill="#7a3a10">Economy</text>
+            <text x="436" y="281" font-size="13.5" font-family="JetBrains Mono, monospace" font-weight="600" fill="#7a3a10">28 · focus</text>
+            <text x="340" y="402" font-size="18" font-weight="700" fill="#0b1530">Strength</text>
+            <text x="340" y="421" font-size="13.5" font-family="JetBrains Mono, monospace" font-weight="600" fill="#56627f">25</text>
+            <text x="180" y="402" text-anchor="end" font-size="18" font-weight="700" fill="#8792a8">Mobility</text>
+            <text x="180" y="421" text-anchor="end" font-size="13" font-weight="600" fill="#8792a8">not measured</text>
+            <text x="84" y="262" text-anchor="end" font-size="18" font-weight="700" fill="#0b1530">Power/wt</text>
+            <text x="84" y="281" text-anchor="end" font-size="13.5" font-family="JetBrains Mono, monospace" font-weight="600" fill="#56627f">91 · stale</text>
+            <text x="118" y="100" text-anchor="end" font-size="18" font-weight="700" fill="#8792a8">Durability</text>
+            <text x="118" y="119" text-anchor="end" font-size="13" font-weight="600" fill="#8792a8">not measured</text>
+          </svg>
+          <div style="display: flex; gap: 16px; flex-wrap: wrap; justify-content: center">
+            <span class="k"><span style="width: 16px; height: 10px; border-radius: 3px; background: rgba(31,59,138,0.2); border: 2px solid #1f3b8a; box-sizing: border-box"></span>Now</span>
+            <span class="k"><span style="width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid #1f3b8a; box-sizing: border-box"></span>Stale</span>
+            <span class="k"><span style="width: 11px; height: 11px; border-radius: 50%; background: #b45309"></span>Focus</span>
+            <span class="k"><span style="width: 18px; height: 0; border-top: 2px dashed #8792a8"></span>Not measured</span>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 12px; border-left: 1px solid #eef1f7; padding-left: 22px">
+          <div role="tablist" aria-label="Axis" style="display: flex; gap: 6px; flex-wrap: wrap">
+            <button type="button" role="tab" class="pill">Endurance <span class="mono">46</span></button>
+            <button type="button" role="tab" aria-selected="true" class="pill on">Speed <span class="mono">54</span></button>
+            <button type="button" role="tab" class="pill" style="color: #7a3a10; border-color: #f2c99a">Economy <span class="mono">28</span></button>
+            <button type="button" role="tab" class="pill">Strength <span class="mono">25</span></button>
+            <button type="button" role="tab" class="pill">Power/wt <span class="mono">91</span></button>
+            <button type="button" role="tab" class="pill dim">Durability</button>
+            <button type="button" role="tab" class="pill dim">Mobility</button>
+          </div>
+          <div style="display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center">
+            <span class="mono" style="font-size: 40px; font-weight: 700; color: #1f3b8a; line-height: 1">54</span>
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; gap: 8px; flex-wrap: wrap"><span class="chip" style="background: #dff5d6; color: #2d5e10">+8 in 28 days</span><span class="chip" style="background: #fff4d8; color: #6b4408">1 of 3 anchors stale</span></div>
+              <span style="font-size: 14.5px; font-weight: 600">Lifted by today's tempo, 5 × 6 min at 4:58 /km.</span>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div class="row"><span class="tl">History · 12 weeks</span><span style="display: flex; gap: 12px"><span class="k"><span style="width: 14px; border-top: 2px solid #1f3b8a"></span>Score</span><span class="k"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1f3b8a"></span>Anchor</span><span class="k"><span style="width: 8px; height: 8px; transform: rotate(45deg); background: #b45309"></span>Race</span></span></div>
+            <svg viewBox="0 0 600 150" preserveAspectRatio="none" height="110" style="width: 100%; height: auto; display: block" role="img" aria-label="Speed over 12 weeks: from 50 in September down to 46 in mid November, then up to 54 now.">
+              <g font-family="JetBrains Mono, monospace" font-size="11" fill="#8792a8" text-anchor="end"><text x="26" y="18">70</text><text x="26" y="58">55</text><text x="26" y="98">40</text></g>
+              <g stroke="#eef1f7"><line x1="34" y1="14" x2="596" y2="14"></line><line x1="34" y1="54" x2="596" y2="54"></line><line x1="34" y1="94" x2="596" y2="94"></line></g>
+              <line x1="34" y1="124" x2="596" y2="124" stroke="#dfe5f1"></line>
+              <path d="M34,68 L80,62 L126,66 L172,70 L218,72 L264,74 L310,72 L356,76 L402,78 L448,79 L494,74 L540,64 L596,57 L596,124 L34,124 Z" fill="#e3eaf8"></path>
+              <polyline points="34,68 80,62 126,66 172,70 218,72 264,74 310,72 356,76 402,78 448,79 494,74 540,64 596,57" fill="none" stroke="#1f3b8a" stroke-width="2.2" stroke-linejoin="round"></polyline>
+              <g fill="#1f3b8a"><circle cx="80" cy="62" r="4"></circle><circle cx="540" cy="64" r="4"></circle><circle cx="596" cy="57" r="4"></circle></g>
+              <rect x="447" y="74" width="9" height="9" transform="rotate(45 451.5 78.5)" fill="#b45309"></rect>
+              <g font-family="JetBrains Mono, monospace" font-size="11" fill="#56627f"><text x="34" y="142">7 Sep</text><text x="300" y="142" text-anchor="middle">12 Oct</text><text x="451" y="142" text-anchor="middle">15 Nov</text><text x="596" y="142" text-anchor="end">Now</text></g>
+            </svg>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span class="tl">Where 54 comes from</span>
+            <div class="bd">
+              <div class="bdr"><span class="bul"></span><span>Average of 3 anchor efforts, after decay</span><span class="mono" style="font-weight: 600">52.5</span></div>
+              <div class="bdr"><span class="bul" style="background: #c3cbdb"></span><span style="color: #56627f">Race floor (used only if higher)</span><span class="mono" style="color: #56627f">25.6</span></div>
+              <div class="bdr"><span class="bul" style="background: #22c55e"></span><span>Consistency bonus</span><span class="mono" style="font-weight: 600; color: #2d5e10">+1.3</span></div>
+              <div class="bdr"><span></span><span style="font-weight: 700">Score</span><span class="mono" style="font-weight: 700">53.8 → 54</span></div>
+            </div>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: flex-start; background: #eef3fd; border-radius: 11px; padding: 11px 14px">
+            <span class="mono" style="font-size: 13px; font-weight: 700; color: #1f3b8a; white-space: nowrap">→ 58</span>
+            <span class="body">One hard effort at 4:28 /km held about 6 min. Wednesday's 6 × 800 m can do it.</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <span class="tl">Anchor efforts</span>
+            <div class="anc" style="color: #5f6b84; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase"><span>Date</span><span>Raw</span><span>Age</span><span>Status</span></div>
+            <div class="anc"><span class="mono">29 Nov</span><span class="mono" style="font-weight: 600">55.6</span><span class="mono">0 wk</span><span><span class="chip" style="background: #dff5d6; color: #2d5e10">Fresh</span></span></div>
+            <div class="anc"><span class="mono">22 Nov</span><span class="mono" style="font-weight: 600">53.0</span><span class="mono">1 wk</span><span><span class="chip" style="background: #dff5d6; color: #2d5e10">Fresh</span></span></div>
+            <div class="anc"><span class="mono">2 Sep</span><span class="mono" style="font-weight: 600">65.4</span><span class="mono">12.6 wk</span><span><span class="chip" style="background: #fff4d8; color: #6b4408">Stale · decaying</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">What to work on</span><span class="sub">Only what needs action. Click a row to open it in Status.</span></div>
+      <div style="display: flex; flex-direction: column; gap: 10px; background: #0b1530; color: #ffffff; border-radius: 12px; padding: 14px 16px">
+        <span class="lbl" style="color: #e4ff52">Most room to grow</span>
+        <span style="font-size: 20px; font-weight: 700">Economy <span class="mono">28</span></span>
+        <span style="font-size: 12.5px; color: #a8b6d6; line-height: 1.45">Biggest weighted gap among fresh axes: 14.4, next is Endurance at 10.8.</span>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <span class="chip" style="background: rgba(255,255,255,0.12); color: #ffffff">Plyo 2× / wk</span>
+          <span class="chip" style="background: rgba(255,255,255,0.12); color: #ffffff">Heavy calf raise 1×</span>
+          <span class="chip" style="background: rgba(255,255,255,0.12); color: #ffffff">Drills before easy runs</span>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap"><span class="chip" style="background: #e4ff52; color: #0b1530">in this week's plan · Thu</span><span class="mono" style="font-size: 12px; color: #a8b6d6">+22 TSS / wk</span></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div class="row"><span class="lbl">Not counted yet</span><span class="mono sub" style="font-size: 12px">3</span></div>
+        <span class="sub" style="font-size: 12px">Stale or unmeasured. They don't drive the focus until fresh.</span>
+        <div style="display: flex; flex-direction: column; margin-top: 6px">
+          <button type="button" class="wr"><span style="display: flex; flex-direction: column; gap: 3px"><span style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span style="font-size: 14px; font-weight: 700">Power/wt 91</span><span class="chip" style="background: #fff4d8; color: #6b4408">stale · CP 5 wk</span></span><span class="sub" style="font-size: 12.5px">Uses a 5-week-old CP. Weight is current.</span><span style="font-size: 12.5px; font-weight: 700; color: #1f3b8a">Update CP</span></span><span style="color: #8792a8">›</span></button>
+          <button type="button" class="wr"><span style="display: flex; flex-direction: column; gap: 3px"><span style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span style="font-size: 14px; font-weight: 700; color: #56627f">Durability</span><span class="chip" style="background: #eef1f7; color: #56627f">not measured</span></span><span class="sub" style="font-size: 12.5px">Needs an easy run of 90 min+. Sunday's 20 km long run will measure it.</span><span style="font-size: 12.5px; font-weight: 700; color: #1f3b8a">See the week</span></span><span style="color: #8792a8">›</span></button>
+          <button type="button" class="wr"><span style="display: flex; flex-direction: column; gap: 3px"><span style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span style="font-size: 14px; font-weight: 700; color: #56627f">Mobility</span><span class="chip" style="background: #eef1f7; color: #56627f">not measured</span></span><span class="sub" style="font-size: 12.5px">Needs a 5-minute knee-to-wall and sit-and-reach test.</span><span style="font-size: 12.5px; font-weight: 700; color: #1f3b8a">Log a test</span></span><span style="color: #8792a8">›</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: stretch">
+    <div class="card" style="gap: 10px">
+      <div class="row" style="align-items: flex-start; flex-wrap: wrap">
+        <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">Strength anchors</span><span class="sub">Best recent set per lift. Feeds the Strength score.</span></div>
+        <span class="chip" style="background: #eef1f7; color: #33405e">Strength 25</span>
+      </div>
+      <div>
+        <div class="sa" style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #5f6b84; text-transform: uppercase; padding-top: 0"><span>Lift</span><span>Best set</span><span>When</span><span>Next target</span></div>
+        <div class="sa"><span style="font-weight: 700">Back squat</span><span class="mono">5 × 77.5 kg</span><span class="mono sub">3 Nov</span><span class="sub">5 × 80 kg · Tue</span></div>
+        <div class="sa"><span style="font-weight: 700">Romanian deadlift</span><span class="mono">8 × 60 kg</span><span class="mono sub">3 Nov</span><span class="sub">8 × 62.5 kg</span></div>
+        <div class="sa"><span style="font-weight: 700">1-leg calf raise</span><span class="mono">12 × 14 kg DB</span><span class="mono sub">3 Nov</span><span class="sub">12 × 16 kg DB · Tue</span></div>
+        <div class="sa"><span style="font-weight: 700">Copenhagen plank</span><span class="mono">20″ / side</span><span class="mono sub">3 Nov</span><span class="sub">25″ / side</span></div>
+      </div>
+    </div>
+    <div class="card" style="gap: 10px">
+      <div class="row" style="align-items: flex-start; flex-wrap: wrap">
+        <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">A-race readiness</span><span class="sub">Osaka Marathon · five things to have done before race day</span></div>
+        <span class="mono" style="font-size: 15px; font-weight: 700">0 of 5</span>
+      </div>
+      <div>
+        <div class="rd"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14.5px; font-weight: 700">Two runs of 3:30 or longer</span><span class="sub" style="font-size: 12.5px">0 of 2 · between 10 and 3 weeks out</span></div><span class="chip" style="background: #eef1f7; color: #56627f; justify-self: start">not started</span><span></span></div>
+        <div class="rd"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14.5px; font-weight: 700">Race shoes on a 30 km+ run</span><span class="sub" style="font-size: 12.5px">Log the shoe on one long run</span></div><span class="chip" style="background: #eef1f7; color: #56627f; justify-self: start">not started</span><span></span></div>
+        <div class="rd"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14.5px; font-weight: 700">Fuel rehearsed on 90 min+ runs</span><span class="sub" style="font-size: 12.5px">1 of 4 logged</span></div><span class="chip" style="background: #fff4d8; color: #6b4408; justify-self: start">in progress</span><span></span></div>
+        <div class="rd"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14.5px; font-weight: 700">A PB result in the 6 weeks before</span><span class="sub" style="font-size: 12.5px">Bangsaen21 is too early; Khun Dan is a C</span></div><span class="chip" style="background: #fde8e8; color: #7a1a1a; justify-self: start">no race set</span><span></span></div>
+        <div class="rd"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14.5px; font-weight: 700">CP not stale</span><span class="sub" style="font-size: 12.5px">Update CP with a recent hard effort</span></div><span class="chip" style="background: #fff4d8; color: #6b4408; justify-self: start">stale</span><button type="button" class="btn" style="justify-self: end; min-height: 36px; padding: 6px 12px">Update CP</button></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1750}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -2,27 +2,27 @@
   "use strict";
 
   var RANGES = [
-    { key: "4w", label: "4 wk" },
-    { key: "3m", label: "3 mo" },
-    { key: "6m", label: "6 mo" },
-    { key: "12m", label: "12 mo" },
+    { key: "8w", label: "8 wk" },
+    { key: "16w", label: "16 wk" },
+    { key: "season", label: "this season" },
+    { key: "1yr", label: "1 yr" },
   ];
 
   var esc = window.AppCommon && window.AppCommon.escapeHtml
     ? window.AppCommon.escapeHtml
     : function (s) { return String(s == null ? "" : s); };
 
-  var state = { range: "3m" };
+  var state = { range: "8w" };
 
   function readQuery() {
     var q = new URLSearchParams(window.location.search);
-    var r = (q.get("range") || "3m").toLowerCase();
+    var r = (q.get("range") || "8w").toLowerCase();
     if (RANGES.some(function (x) { return x.key === r; })) state.range = r;
   }
 
   function writeQuery() {
     var q = new URLSearchParams();
-    if (state.range !== "3m") q.set("range", state.range);
+    if (state.range !== "8w") q.set("range", state.range);
     var url = window.location.pathname + (q.toString() ? "?" + q.toString() : "");
     window.history.replaceState({}, "", url);
   }
@@ -37,10 +37,18 @@
   function fmtShortDate(iso) {
     try {
       var d = new Date(iso + "T12:00:00");
-      return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+      return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
     } catch (e) {
       return iso;
     }
+  }
+
+  function fmtMetric(v, unit) {
+    if (v == null || v === "") return "—";
+    var n = Number(v);
+    if (isNaN(n)) return String(v);
+    var shown = unit === "spm" || unit === "ms" ? Math.round(n) : (Math.round(n * 10) / 10);
+    return shown + (unit ? " " + unit : "");
   }
 
   function xIndex(dates, target) {
@@ -110,6 +118,14 @@
     var ctlPts = curves.map(function (c, i) { return X(i) + "," + Y(c.ctl || 0); }).join(" ");
     parts.push('<polyline points="' + atlPts + '" fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 4" data-series="atl"/>');
     parts.push('<polyline points="' + ctlPts + '" fill="none" stroke="#1f3b8a" stroke-width="3.5" stroke-linejoin="round" data-series="ctl"/>');
+    var planned = fit.planned_ctl || [];
+    if (planned.length) {
+      var pPts = planned.map(function (p) {
+        var i = xIndex(dates, new Date(p.week_start + "T12:00:00").getTime());
+        return X(i) + "," + Y(p.ctl_end || 0);
+      }).join(" ");
+      parts.push('<polyline points="' + pPts + '" fill="none" stroke="#8792a8" stroke-width="2" stroke-dasharray="4 5" data-series="planned-ctl"/>');
+    }
     var last = curves[curves.length - 1];
     parts.push('<circle cx="' + X(n - 1) + '" cy="' + Y(last.ctl || 0) + '" r="5" fill="#1f3b8a"/>');
     parts.push('<text x="4" y="' + (Y(mid) + 4) + '" font-size="11" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(Math.round(mid)) + "</text>");
@@ -124,6 +140,7 @@
     var keys =
       '<div class="rv-trends-keys">' +
       '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--ctl"></span>CTL · fitness</span>' +
+      '<span class="rv-trends-key">Planned fitness</span>' +
       '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--atl"></span>ATL · fatigue</span>' +
       '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--taper"></span>Taper window</span></div>';
 
@@ -164,16 +181,19 @@
         parts.push('<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + Math.max(h, 2) + '" rx="4" fill="' + fill + '"' +
           (w.planned_down_week ? ' data-down-week="1"' : "") + "/>");
       }
-      if (w.tss_total > maxT * 0.55) {
-        parts.push('<text x="' + (x + barW / 2) + '" y="' + (y - 4) + '" font-size="11" fill="#0b1530" text-anchor="middle" font-family="JetBrains Mono, monospace">' +
-          esc(Math.round(w.tss_total)) + "</text>");
+      parts.push('<text x="' + (x + barW / 2) + '" y="' + (y - 4) + '" font-size="11" fill="#0b1530" text-anchor="middle" font-family="JetBrains Mono, monospace">' +
+        esc(Math.round(w.tss_total || 0)) + "</text>");
+      if (w.target_tss) {
+        var ty = bottom - (w.target_tss / maxT * (bottom - top));
+        parts.push('<line x1="' + x + '" y1="' + ty + '" x2="' + (x + barW) + '" y2="' + ty + '" stroke="#0b1530" stroke-width="1.4"/>');
       }
       x += barW + gap;
     });
-    parts.push('<text x="10" y="160" font-size="11" fill="#56627f">' + esc(fmtShortDate(weeks[0].week_start)) + "</text>");
-    var last = weeks[weeks.length - 1];
-    parts.push('<text x="' + (W - 10) + '" y="160" font-size="11" fill="#56627f" text-anchor="end">' +
-      esc(last.is_current_week ? "this week" : fmtShortDate(last.week_start)) + "</text>");
+    weeks.forEach(function (w, i) {
+      if (i % 2 !== 0 && i !== weeks.length - 1) return;
+      var lx = 10 + i * (barW + gap);
+      parts.push('<text x="' + lx + '" y="160" font-size="11" fill="#56627f">' + esc(fmtShortDate(w.week_start)) + "</text>");
+    });
     var svg = '<svg viewBox="0 0 ' + W + ' 170" class="rv-trends-svg" role="img" aria-label="Weekly TSS bars" data-weekly-load-chart>' + parts.join("") + "</svg>";
     var foot =
       '<div class="rv-row rv-trends-load-foot"><span class="rv-subtitle">Average across the block</span>' +
@@ -212,7 +232,7 @@
     var W = 1000, bottom = 150, top = 10;
     if (!pts.length) {
       return '<section class="rv-card rv-stack" data-trends-decoupling><span class="rv-label">Decoupling per long run</span>' +
-        '<p class="rv-subtitle">No qualifying long runs in this range yet.</p></section>';
+        '<p class="rv-subtitle">No long runs of 15 km or 90 min with a decoupling value in this range.</p></section>';
     }
     var maxP = Math.max.apply(null, pts.map(function (p) { return p.decoupling_percent; }).concat([12]));
     maxP *= 1.1;
@@ -249,11 +269,13 @@
     var cells = tiles.map(function (t) {
       var stroke = t.economy_focus ? "#b45309" : "#1f3b8a";
       var vals = (t.sparkline || []).map(function (p) { return p.value; });
-      var val = t.value != null ? t.value + (t.value_suffix || "") : "—";
+      var suffix = (t.value_suffix || "").replace(/^\s*/, "");
+      var val = t.value != null ? fmtMetric(t.value, suffix) : "—";
+      var why = t.economy_focus ? '<span class="rv-subtitle">worse than 28 days ago</span>' : "";
       return '<div class="rv-trends-form-tile' + (t.economy_focus ? " rv-trends-form-tile--economy" : "") + '">' +
         '<div class="rv-row"><span style="font-size:14px;font-weight:600">' + esc(t.label) + "</span>" + deltaChip(t.delta_28d) + "</div>" +
-        '<span class="rv-mono" style="font-size:22px;font-weight:600">' + esc(val) + "</span>" +
-        miniSparkline(vals, stroke) + "</div>";
+        '<span class="rv-mono" style="font-size:22px;font-weight:600">' + esc(val) + "</span>" + why +
+        '<div style="width:100%">' + miniSparkline(vals, stroke) + "</div></div>";
     }).join("");
     return '<section class="rv-card rv-stack" data-trends-form><div class="rv-row" style="align-items:flex-start">' +
       '<div><span class="rv-label">Stryd form metrics</span><p class="rv-subtitle">Easy runs only · 28-day change</p></div></div>' +
@@ -269,7 +291,8 @@
     var colors = ["#dbeafe", "#6d93e8", "#1f3b8a", "#b45309", "#7a1a1a"];
     var rows = months.map(function (m) {
       var segs = (m.zone_pct || []).map(function (pct, i) {
-        return '<span style="width:' + esc(pct) + '%;background:' + colors[i] + '"></span>';
+        return '<span style="width:' + esc(pct) + '%;background:' + colors[i] + '" title="Z' + (i + 1) + ' ' + Math.round(Number(pct) || 0) + '%">' +
+          (Number(pct) >= 12 ? Math.round(Number(pct)) + "%" : "") + "</span>";
       }).join("");
       var total = (m.partial ? esc(m.total_hours) + " h so far" : esc(m.total_hours) + " h total");
       return '<div class="rv-trends-zone-row"><span style="font-size:14px;font-weight:600">' + esc(m.label) + '</span>' +
@@ -311,11 +334,24 @@
   function load() {
     var host = document.getElementById("v2-trends-host");
     if (!host) return;
-    host.innerHTML = '<p class="rv-section-state" role="status">Loading…</p>';
-    fetchJSON("/api/training/trends/revamp?range=" + encodeURIComponent(state.range))
-      .then(function (data) { render(host, data); })
+    host.innerHTML =
+      '<section class="rv-card rv-stack"><span class="rv-label">Fitness and freshness</span><p class="rv-subtitle rv-skel"> </p><div style="height:160px;background:#eef2fb;border-radius:10px"></div></section>' +
+      '<div class="rv-trends-mid"><section class="rv-card rv-stack"><span class="rv-label">Weekly load</span><div style="height:120px;background:#eef2fb;border-radius:10px"></div></section>' +
+      '<section class="rv-card rv-stack"><span class="rv-label">Decoupling</span><div style="height:120px;background:#eef2fb;border-radius:10px"></div></section></div>';
+    var fail = setTimeout(function () {
+      if (/Loading/.test(host.textContent || "")) {
+        host.innerHTML = '<p class="rv-section-state" role="alert">Could not load trends. <button type="button" class="rv-btn" id="v3-trends-retry">Retry</button></p>';
+        var b = document.getElementById("v3-trends-retry");
+        if (b) b.onclick = load;
+      }
+    }, 8000);
+    fetchJSON("/api/trends?range=" + encodeURIComponent(state.range))
+      .then(function (data) { clearTimeout(fail); render(host, data); })
       .catch(function () {
-        host.innerHTML = '<p class="rv-section-state" role="alert">Could not load trends.</p>';
+        clearTimeout(fail);
+        host.innerHTML = '<p class="rv-section-state" role="alert">Could not load trends. <button type="button" class="rv-btn" id="v3-trends-retry">Retry</button></p>';
+        var b = document.getElementById("v3-trends-retry");
+        if (b) b.onclick = load;
       });
   }
 

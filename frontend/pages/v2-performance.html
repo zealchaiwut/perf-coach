@@ -8,7 +8,8 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Performance (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=20261124w">
+  <link rel="stylesheet" href="/css/revamp.css?v=20261130c">
+  <link rel="stylesheet" href="/css/v3.css?v=20261130c">
 </head>
 <body class="rv-page" data-perf-radar-boot="page">
   <div class="rv-shell rv-shell--wide">
@@ -20,6 +21,15 @@
       <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
     </header>
 
+    <div class="rv-row" style="align-items:center;gap:12px;flex-wrap:wrap">
+      <nav class="v3-tabs" aria-label="Performance">
+        <a class="v3-tab on" data-v3-tab="season" href="/v2/performance?tab=season">Season</a>
+        <a class="v3-tab" data-v3-tab="status" href="/v2/performance?tab=status">Status</a>
+      </nav>
+      <span class="rv-subtitle">Season plans across weeks. Status is where you stand today.</span>
+    </div>
+    <div id="v3-season-root" class="rv-stack"></div>
+    <div id="v3-drawer-host" class="v3-drawer-root" hidden></div>
     <div id="v2-perf-shell" class="rv-stack rv-perf-page">
       <section class="rv-card rv-perf-a-strip" id="v2-perf-hero" aria-label="A race"></section>
 
@@ -39,12 +49,16 @@
         <div id="v2-perf-states" class="rv-perf-states" aria-label="What to work on"></div>
       </div>
 
-      <div class="rv-perf-races-row" id="v2-perf-races-row">
+      <div class="v3-status-row2">
+        <section class="rv-card rv-stack" id="v2-perf-strength-anchors" aria-label="Strength anchor lifts"></section>
+        <section class="rv-card rv-stack" id="v2-perf-readiness" aria-label="A-race readiness"></section>
+      </div>
+
+      <div class="rv-perf-races-row" id="v2-perf-races-row" hidden>
         <section class="rv-card rv-stack rv-perf-proj-card" id="v2-perf-projection-wrap" aria-label="Races and projections">
           <div id="v2-perf-projection"></div>
           <div id="v2-perf-races" class="rv-perf-races-block" aria-label="Races"></div>
         </section>
-        <section class="rv-card rv-stack" id="v2-perf-readiness" aria-label="A-race readiness" hidden></section>
       </div>
 
       <section id="v2-perf-after-race" hidden></section>
@@ -52,9 +66,8 @@
       <section id="v2-perf-radar" hidden></section>
       <section id="v2-perf-focus" hidden></section>
 
-      <section class="rv-card rv-stack" id="v2-perf-coach" aria-label="Coach"></section>
-      <section class="rv-card rv-stack" id="v2-perf-mobility" aria-label="Mobility self-test"></section>
-      <section class="rv-card rv-stack" id="v2-perf-strength-anchors" aria-label="Strength anchor lifts"></section>
+      <section class="rv-card rv-stack" id="v2-perf-coach" aria-label="Coach" hidden></section>
+      <section class="rv-card rv-stack" id="v2-perf-mobility" aria-label="Mobility self-test" hidden></section>
     </div>
   </div>
 
@@ -71,6 +84,7 @@
   <script src="/js/revamp-ui.js"></script>
   <script src="/js/v2-nav.js?v=20261124g"></script>
   <script src="/js/lib/perf-radar.js?v=20261124s"></script>
-  <script src="/js/v2-performance.js?v=20261124x"></script>
+  <script src="/js/v2-performance.js?v=20261130c"></script>
+  <script src="/js/v3-season.js?v=20261130b"></script>
 </body>
 </html>

@@ -22,6 +22,8 @@ body.m-app {
   letter-spacing: -0.01em;
   background: linear-gradient(180deg, var(--navy-mid) 0%, var(--navy) 46%, var(--navy-deep) 100%);
   min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
 }
 body.m-app--gym { background: var(--ink); color: #fff; }
 a { color: var(--navy); }

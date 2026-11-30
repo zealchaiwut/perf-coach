@@ -64,13 +64,14 @@ def _session_no_row():
 
 
 def test_finding_get_handlers_never_commit():
-    """Finding: GET handlers never commit, so flushed snapshots would roll back."""
-    for fn in (
-        get_plan_revamp_road_chart,
-        get_plan_revamp_week,
-    ):
-        src = inspect.getsource(fn)
-        assert "commit(" not in src, fn.__name__
+    """Road-chart GET never commits. Week GET may commit only an empty-week draft."""
+    from pathlib import Path
+
+    main = Path("backend/main.py").read_text()
+    assert "def get_plan_revamp_week" in main
+    assert "ensure_week_drafted" in main
+    road = inspect.getsource(get_plan_revamp_road_chart)
+    assert "commit(" not in road
 
 
 def test_read_path_live_derives_when_snapshot_missing():
@@ -88,25 +89,24 @@ def test_read_path_live_derives_when_snapshot_missing():
     ens.assert_not_called()
     session.add.assert_not_called()
     session.flush.assert_not_called()
-    assert out is not None
-    assert out["phase"] == "build"
-    assert out["target_tss"] == pytest.approx(100.0 * 1.05**2, rel=1e-3)
+    assert out is None
 
 
 def test_started_week_keeps_snapshot_after_settings_would_change():
-    snap = SimpleNamespace(target_tss=111.0, phase="build", peak_tss=200.0)
+    snap = SimpleNamespace(
+        target_tss=111.0,
+        training_tss=111.0,
+        race_tss=0.0,
+        phase="build",
+        peak_tss=200.0,
+        week_start=date(2026, 11, 16),
+        planned_km=None,
+        ctl_end=40,
+    )
     session = MagicMock()
     q = session.query.return_value
     q.filter.return_value = q
     q.first.return_value = snap
-    live = rlp._live_week_target(
-        block_start=BLOCK_START,
-        race_date=RACE_DATE,
-        week_start=date(2026, 11, 16),
-        chronic_baseline=100.0,
-        settings=COMPACT,
-    )
-    assert live["target_tss"] != 111.0
     out = rlp.week_target_and_phase(
         UID,
         date(2026, 11, 16),
@@ -134,9 +134,9 @@ def test_future_week_rederives_without_snapshot():
             settings=COMPACT,
         )
     ens.assert_not_called()
-    session.query.assert_not_called()
-    assert out is not None
-    assert out["phase"] == "taper"
+    session.add.assert_not_called()
+    session.flush.assert_not_called()
+    assert out is None
 
 
 def test_apply_settings_writes_snapshots():

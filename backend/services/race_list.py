@@ -161,6 +161,8 @@ def _base(race) -> dict[str, Any]:
     stored = float(race.distance_km) if race.distance_km is not None else None
     distance = canonical_race_km(stored)
     goal = int(race.goal_time_seconds) if race.goal_time_seconds is not None else None
+    from backend.services.race_tss_estimate import resolved_planned_rpe
+
     return {
         "id": str(race.id),
         "name": race.name,
@@ -169,6 +171,8 @@ def _base(race) -> dict[str, Any]:
         "distance_km": stored,
         "distance_label": format_distance_km(stored),
         "priority": race.priority,
+        "planned_rpe": resolved_planned_rpe(race),
+        "target_sec": goal,
         "race_type": race.race_type,
         "role": role,
         "role_label": ROLE_LABELS[role],
@@ -252,7 +256,16 @@ def completed_row(race, workouts: list) -> dict[str, Any]:
         goal_minus_actual_sec=gap,
         actual_pace_seconds_per_km=_pace(actual, row["distance_km"]),
         status_chip=_gap_chip(gap, vs_goal=False),
+        status_estimate_sec=None,
     )
+    from backend.services.race_tss_estimate import estimate_race_tss
+
+    tss = estimate_race_tss(race, None, session=None)
+    # Done races: logged TSS is filled when a session is available (list builder).
+    row["race_tss_estimate"] = tss.get("tss")
+    row["race_tss_source"] = tss.get("source")
+    row["result_sec"] = actual
+    row["done"] = True
     return row
 
 
@@ -270,6 +283,15 @@ def upcoming_row(session, user_id, race, today: date, target_id) -> dict[str, An
     row["days_to_race"] = (race.race_date - today).days
     est_block = row.get("estimate") or {}
     est_sec = est_block.get("est_sec") if est_block.get("available") else None
+    if str(race.priority or "A").upper() == "C":
+        est_sec = None
+        row["estimate"] = {"available": False, "reason": "c_race"}
+    row["status_estimate_sec"] = est_sec
+    from backend.services.race_tss_estimate import estimate_race_tss
+
+    tss = estimate_race_tss(race, est_sec, session=session)
+    row["race_tss_estimate"] = tss.get("tss")
+    row["race_tss_source"] = tss.get("source")
     goal = row.get("goal_sec")
     gap = (goal - est_sec) if (goal is not None and est_sec is not None) else None
     row["status_chip"] = _gap_chip(gap, vs_goal=True)

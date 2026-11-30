@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plan settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.sec{display:flex;flex-direction:column;gap:12px;padding:18px 0;border-bottom:1px solid #eef1f7}
+.sec:last-child{border-bottom:0}
+.rw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center}
+.rl{display:flex;flex-direction:column;gap:2px}
+.rl b{font-size:14px}
+.rl span{font-size:12px;color:#56627f}
+.stp{display:flex;align-items:center;gap:4px;border:1px solid #dfe5f1;border-radius:10px;padding:4px}
+.stp b{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:15px;min-width:96px;text-align:center}
+.sb{appearance:none;width:32px;height:32px;border-radius:8px;border:0;background:#eef2fb;color:#0b1530;font-size:16px;font-weight:700;cursor:pointer}
+.days{display:flex;gap:4px}
+.dy{appearance:none;font:inherit;width:42px;height:38px;border-radius:9px;border:1px solid #dfe5f1;background:#ffffff;font-size:12.5px;font-weight:700;color:#33405e;cursor:pointer}
+.dy.on{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.dy.q{background:#fde8e8;color:#7a1a1a;border-color:#f5c6c6}
+.dy.l{background:#dbe7ff;color:#1f3b8a;border-color:#c7d6f5}
+.dy.s{background:#efe9fd;color:#5b3aa8;border-color:#d8ccf7}
+.dy.r{background:#f3f6fc;color:#8792a8;border-style:dashed}
+.btn{appearance:none;font:inherit;font-size:14px;font-weight:700;border-radius:10px;min-height:42px;padding:9px 16px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer}
+.btna{background:#e4ff52;border-color:#e4ff52}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: rgba(11,21,48,0.72); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em; display: flex; justify-content: flex-end">
+  <div role="dialog" aria-label="Plan settings" style="width: 100%; max-width: 680px; background: #ffffff; display: flex; flex-direction: column; box-shadow: -20px 0 50px rgba(0,0,0,0.3)">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 20px 26px; border-bottom: 1px solid #eef1f7">
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 21px; font-weight: 800">Plan settings</span><span class="sub">Osaka Marathon season · used to build every week's target and draft</span></div>
+      <button type="button" class="btn" aria-label="Close" style="width: 42px; padding: 0">✕</button>
+    </div>
+    <div style="padding: 4px 26px 10px; display: flex; flex-direction: column">
+
+      <div class="sec">
+        <span class="lbl">Your week</span>
+        <div class="rw"><div class="rl"><b>Days by role</b><span>Tap a day to cycle: run · quality · long · strength · rest</span></div>
+          <div class="days"><button type="button" class="dy s">Mon</button><button type="button" class="dy s">Tue</button><button type="button" class="dy q">Wed</button><button type="button" class="dy s">Thu</button><button type="button" class="dy r">Fri</button><button type="button" class="dy on">Sat</button><button type="button" class="dy l">Sun</button></div></div>
+        <div style="display: flex; gap: 14px; flex-wrap: wrap"><span class="chip" style="background: #fde8e8; color: #7a1a1a">quality</span><span class="chip" style="background: #dbe7ff; color: #1f3b8a">long run</span><span class="chip" style="background: #efe9fd; color: #5b3aa8">run + strength / mobility</span><span class="chip" style="background: #f3f6fc; color: #8792a8">rest</span><span class="chip" style="background: #0b1530; color: #ffffff">easy run</span></div>
+        <div class="rw"><div class="rl"><b>Time available</b><span>Hours a week the plan can use at its biggest</span></div><div class="stp"><button type="button" class="sb" aria-label="Less">−</button><b>8 h</b><button type="button" class="sb" aria-label="More">+</button></div></div>
+        <div class="rw"><div class="rl"><b>Strength sessions</b><span>Lower A, upper/core B, plyo for Economy</span></div><div class="stp"><button type="button" class="sb" aria-label="Fewer">−</button><b>2 + 1 plyo</b><button type="button" class="sb" aria-label="More">+</button></div></div>
+      </div>
+
+      <div class="sec">
+        <span class="lbl">Load</span>
+        <div class="rw"><div class="rl"><b>Starting fitness</b><span>From your data today</span></div><span class="mono" style="font-size: 16px; font-weight: 700; padding-right: 8px">CTL 41</span></div>
+        <div class="rw"><div class="rl"><b>Peak fitness to reach</b><span>Suggested 56–60 for 4:30 from your history</span></div><div class="stp"><button type="button" class="sb" aria-label="Lower">−</button><b>CTL 58</b><button type="button" class="sb" aria-label="Higher">+</button></div></div>
+        <div class="rw"><div class="rl"><b>Max ramp</b><span>Above +5 a week raises injury risk</span></div><div class="stp"><button type="button" class="sb" aria-label="Lower">−</button><b>+4 / wk</b><button type="button" class="sb" aria-label="Higher">+</button></div></div>
+        <div class="rw"><div class="rl"><b>Easier week</b><span>How often, and how much lighter</span></div><div class="stp"><button type="button" class="sb" aria-label="Less often">−</button><b>3rd · −25%</b><button type="button" class="sb" aria-label="More often">+</button></div></div>
+      </div>
+
+      <div class="sec">
+        <span class="lbl">Around races</span>
+        <div class="rw"><div class="rl"><b>A-race taper</b><span>Marathon default 3 weeks</span></div><div class="stp"><button type="button" class="sb" aria-label="Shorter">−</button><b>3 wk</b><button type="button" class="sb" aria-label="Longer">+</button></div></div>
+        <div class="rw"><div class="rl"><b>B-race mini-taper</b><span>Days before, and how much lighter</span></div><div class="stp"><button type="button" class="sb" aria-label="Shorter">−</button><b>5 d · −30%</b><button type="button" class="sb" aria-label="Longer">+</button></div></div>
+        <div class="rw"><div class="rl"><b>Recovery after</b><span>Easy days after an A or B race</span></div><div class="stp"><button type="button" class="sb" aria-label="Fewer">−</button><b>A 14 · B 4</b><button type="button" class="sb" aria-label="More">+</button></div></div>
+        <div class="rw"><div class="rl"><b>C races</b><span>Replace the week's long run or quality session</span></div><span class="chip" style="background: #e6f4f1; color: #0f766e">train through</span></div>
+      </div>
+
+      <div class="sec">
+        <span class="lbl">Blocked dates</span>
+        <div style="display: flex; justify-content: space-between; align-items: center; background: #f7f9fd; border-radius: 11px; padding: 10px 12px"><span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 14px">Travel · Okinawa</b><span class="sub" style="font-size: 12px">27 Dec – 1 Jan · easy runs only, no strength</span></span><button type="button" class="btn" style="min-height: 34px; padding: 4px 10px">Edit</button></div>
+        <button type="button" class="btn" style="align-self: flex-start">+ Block dates</button>
+      </div>
+
+      <div class="sec">
+        <span class="lbl">Guardrails</span>
+        <div class="rw"><div class="rl"><b>Hard days apart</b></div><span class="mono" style="font-weight: 700; padding-right: 8px">48 h</span></div>
+        <div class="rw"><div class="rl"><b>Long run share</b><span>Of the week's TSS</span></div><span class="mono" style="font-weight: 700; padding-right: 8px">≤ 30%</span></div>
+        <div class="rw"><div class="rl"><b>Weekly ceiling</b><span>Never plan above, from your 4-week load</span></div><span class="mono" style="font-weight: 700; padding-right: 8px">1.3 × avg</span></div>
+      </div>
+    </div>
+    <div style="margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 26px; border-top: 1px solid #eef1f7; background: #f7f9fd; flex-wrap: wrap">
+      <span class="sub">Preview: peak week <b class="mono" style="color: #0b1530">440</b> · Osaka TSB <b class="mono" style="color: #15803d">+18</b> · 2 weeks change</span>
+      <div style="display: flex; gap: 8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn btna">Apply to Training</button></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1450}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

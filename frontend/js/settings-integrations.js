@@ -89,13 +89,23 @@
       var _stravaSinceDateValue = null;
       var _stravaShowPreview = true;
 
+      function _prettyClock(d) {
+        var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        var hh = String(d.getHours()).padStart(2, '0');
+        var mm = String(d.getMinutes()).padStart(2, '0');
+        return days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ' ' + hh + ':' + mm;
+      }
       function _stravaRelativeTime(isoStr) {
         if (!isoStr) return 'Never synced';
-        var diff = Math.floor((Date.now() - new Date(isoStr).getTime()) / 1000);
-        if (diff < 60) return 'Last synced just now';
-        if (diff < 3600) return 'Last synced ' + Math.floor(diff / 60) + ' min ago';
-        if (diff < 86400) return 'Last synced ' + Math.floor(diff / 3600) + ' hours ago';
-        return 'Last synced ' + Math.floor(diff / 86400) + ' days ago';
+        var d = new Date(isoStr);
+        var diff = Math.floor((Date.now() - d.getTime()) / 1000);
+        var ago = '';
+        if (diff < 60) ago = 'just now';
+        else if (diff < 3600) ago = Math.floor(diff / 60) + ' min ago';
+        else if (diff < 86400) ago = Math.floor(diff / 3600) + ' hours ago';
+        else ago = Math.floor(diff / 86400) + ' days ago';
+        return 'Last synced ' + _prettyClock(d) + ' · ' + ago;
       }
 
       function loadStravaSyncLatest() {
@@ -108,8 +118,18 @@
             if (!d.synced_at) {
               el.textContent = 'Never synced';
             } else {
+              var age = (Date.now() - new Date(d.synced_at).getTime()) / 1000;
+              var stale = age > 48 * 3600;
               el.textContent = _stravaRelativeTime(d.synced_at) +
-                ': synced ' + d.activities_synced + ' activities (' + d.new_workouts + ' new workouts)';
+                ': synced ' + d.activities_synced + ' activities (' + d.new_workouts + ' new workouts)' +
+                (stale ? ' · needs attention' : '');
+              if (stale) {
+                var badge = document.getElementById('strava-badge');
+                if (badge) {
+                  badge.textContent = (badge.textContent || 'Connected').replace(/^Connected/, 'Needs attention');
+                  badge.className = 'integration-badge integration-badge--unconfigured v3-conn-chip--warn';
+                }
+              }
             }
           })
           .catch(function () { el.textContent = ''; });
@@ -449,13 +469,24 @@
       }
 
       function renderStravaConnected(athleteName, expiresAt, athleteId, profile) {
-        var badgeText = 'Connected' + (athleteName ? ' — ' + athleteName : '');
-        document.getElementById('strava-badge').textContent = badgeText;
-        document.getElementById('strava-badge').className = 'integration-badge integration-badge--connected';
+        var badgeEl = document.getElementById('strava-badge');
+        var lastEl = document.getElementById('strava-last-synced');
+        var lastText = lastEl ? lastEl.textContent || '' : '';
+        var stale = /needs attention/.test(lastText);
+        if (!stale && expiresAt) {
+          var ms = new Date(expiresAt).getTime() - Date.now();
+          if (ms < 2 * 86400000) stale = true;
+        }
+        var badgeText = stale
+          ? 'Needs attention' + (athleteName ? ' — ' + athleteName : '')
+          : 'Connected' + (athleteName ? ' — ' + athleteName : '');
+        badgeEl.textContent = badgeText;
+        badgeEl.className = 'integration-badge ' + (stale ? 'integration-badge--unconfigured v3-conn-chip--warn' : 'integration-badge--connected v3-conn-chip--ok');
         var meta = '';
         if (expiresAt) {
           var exp = new Date(expiresAt);
-          meta = 'Token expires ' + exp.toLocaleDateString();
+          var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          meta = 'Token expires ' + exp.getDate() + ' ' + months[exp.getMonth()];
         }
         document.getElementById('strava-meta').textContent = meta;
 
@@ -879,7 +910,7 @@
         var meta = '';
         if (expiresAt) {
           var exp = new Date(expiresAt);
-          meta = 'Session expires ' + exp.toLocaleDateString();
+          meta = 'Session expires ' + _prettyClock(exp).replace(/ \d{2}:\d{2}$/, '');
         }
         document.getElementById('stryd-meta').textContent = meta;
         document.getElementById('stryd-form-wrap').innerHTML = '';
