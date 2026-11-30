@@ -13,6 +13,7 @@ from backend.auth import resolve_user
 from backend.db import engine
 from backend.models import Race, User
 from backend.services.season import season_payload
+from backend.services.season_overview import build_overview, write_ui
 from backend.services.v3_load_plan import (
     apply_load_plan,
     merge_v3_settings,
@@ -72,6 +73,27 @@ def get_trends(range: Optional[str] = None, user: User = Depends(resolve_user)):
         body.setdefault("fitness", {})["planned_ctl"] = planned
         body["planned_weeks"] = planned
         return JSONResponse(body)
+
+
+@router.get("/api/v2/season/overview")
+def get_season_overview(date_q: Optional[str] = None, user: User = Depends(resolve_user)):
+    today = _today_q(date_q)
+    with Session(engine) as db:
+        return JSONResponse(build_overview(db, user.id, today=today))
+
+
+class _SeasonUi(BaseModel):
+    show_c_race_targets: Optional[bool] = None
+    goal_check_keep: Optional[dict[str, Any]] = None
+
+
+@router.patch("/api/v2/season/ui")
+def patch_season_ui(body: _SeasonUi, user: User = Depends(resolve_user)):
+    patch = body.model_dump(exclude_none=True)
+    with Session(engine) as db:
+        ui = write_ui(db, user.id, patch)
+        db.commit()
+        return JSONResponse({"ui": ui})
 
 
 @router.get("/api/season")
