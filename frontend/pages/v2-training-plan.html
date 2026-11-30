@@ -8,7 +8,8 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Training plan (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=20261124k">
+  <link rel="stylesheet" href="/css/revamp.css?v=20261130a">
+  <link rel="stylesheet" href="/css/v3.css?v=20261130b">
 </head>
 <body class="rv-page">
   <div class="rv-shell rv-shell--wide rv-training-page">
@@ -39,11 +40,13 @@
       <section class="rv-stack rv-plan-board-host" id="v2-plan-week-board" aria-label="Week plan board"></section>
       <aside class="rv-plan-rail rv-stack" id="v2-plan-rail" aria-label="Plan sidebar"></aside>
     </div>
+    <div id="v3-week-bottom" class="v3-week-bottom"></div>
   </div>
 
   <div class="rv-toast" id="rv-toast" role="status" aria-live="polite"></div>
   <div id="v2-session-editor-backdrop" class="rv-drawer-backdrop" hidden></div>
   <aside id="v2-session-editor" class="rv-drawer rv-drawer--wide" role="dialog" aria-modal="true" aria-labelledby="v2-session-editor-title" hidden>
+    <button type="button" class="rv-btn rv-btn--secondary" id="v2-session-editor-close" aria-label="Close" style="position:absolute;top:12px;right:12px;z-index:2;width:40px;padding:0">✕</button>
     <div class="rv-drawer-scroll" id="v2-session-editor-body"></div>
   </aside>
   <div class="rv-popover-backdrop" id="v2-coach-import-backdrop" hidden></div>
@@ -87,9 +90,9 @@
   <script src="/js/lib/csrf-fetch.js"></script>
   <script src="/js/revamp-ui.js"></script>
   <script src="/js/v2-nav.js?v=20261124g"></script>
-  <script src="/js/v2-session-editor.js"></script>
-  <script src="/js/v2-plan-week-board.js?v=20261124l"></script>
-  <script src="/js/v2-training-plan.js?v=20261124g"></script>
+  <script src="/js/v2-session-editor.js?v=20261130b"></script>
+  <script src="/js/v2-plan-week-board.js?v=20261130b"></script>
+  <script src="/js/v2-training-plan.js?v=20261130b"></script>
   <script src="/js/v2-plan-wizard.js?v=20261124h"></script>
 </body>
 </html>

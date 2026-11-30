@@ -640,6 +640,21 @@ def _h_plan_draft(p: dict) -> None:
     run_plan_draft_job(p)
 
 
+def _h_week_draft(p: dict) -> None:
+    """Monday 00:05 Bangkok: draft current + next week when empty (R-1)."""
+    from backend.services.week_draft import auto_draft_all_users
+
+    recorder = DbRecorder(job_type="week_draft", user_id=None, triggered_by="schedule")
+    try:
+        with Session(engine) as db:
+            n = auto_draft_all_users(db)
+            db.commit()
+        recorder.mark_success(None, stats={"weeks": n})
+    except Exception as exc:
+        recorder.mark_error(None, str(exc))
+        logger.error("week_draft failed: %s", exc, exc_info=True)
+
+
 def _h_training_load_replay(p: dict) -> None:
     """Replay CTL/ATL/TSB after strength session edits."""
     from backend.models import Workout
@@ -679,6 +694,7 @@ _DISPATCH = {
     "garmin_sync": _h_garmin_sync,
     "coach_export": _h_coach_export,
     "plan_draft": _h_plan_draft,
+    "week_draft": _h_week_draft,
     "training_load_replay": _h_training_load_replay,
 }
 
@@ -1640,6 +1656,11 @@ def _seconds_until_next(times: list[tuple[int, int]]) -> float:
         if candidate <= now:
             candidate += timedelta(days=1)
         candidates.append(candidate)
+    # R-1: Monday 00:05 Bangkok auto-draft.
+    monday_draft = now.replace(hour=0, minute=5, second=0, microsecond=0)
+    while monday_draft.weekday() != 0 or monday_draft <= now:
+        monday_draft += timedelta(days=1)
+    candidates.append(monday_draft)
     next_time = min(candidates)
     return (next_time - now).total_seconds()
 
@@ -1659,6 +1680,17 @@ def _scheduler_loop() -> None:
     while True:
         sleep_seconds = _seconds_until_next(times) if times else 3600
         time.sleep(max(sleep_seconds, 1))
+        now_bkk = datetime.now(BANGKOK_TZ)
+        if now_bkk.weekday() == 0 and now_bkk.hour == 0:
+            try:
+                job_queue.enqueue(
+                    "week_draft",
+                    {},
+                    enqueued_by="schedule",
+                    dedupe_key=f"week_draft:{now_bkk.date().isoformat()}",
+                )
+            except Exception as exc:
+                logger.error("scheduled week_draft failed to enqueue: %s", exc, exc_info=True)
         try:
             # Enqueue (don't execute) so scheduled + on-demand jobs flow through
             # the one pull-queue path; the poll loop below claims and runs them.

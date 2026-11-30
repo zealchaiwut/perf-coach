@@ -36,11 +36,20 @@ def _planned_board_item(
     st = planned_item_status(row, today)
     src = effective_plan_source(row)
     logged = float(workout.tss) if workout is not None and workout.tss is not None else None
+    struct = row.structure if isinstance(row.structure, dict) else {}
+    duration_min = struct.get("duration_minutes")
+    distance_km = struct.get("distance_km")
+    run_subtype = struct.get("run_subtype")
+    race = struct.get("race") if isinstance(struct.get("race"), dict) else None
+    kind = _planned_kind(row.session_type)
+    if race or run_subtype == "race":
+        kind = "race"
     return {
         "id": str(row.id),
         "planned_date": row.planned_date.isoformat(),
         "session_type": row.session_type,
-        "kind": _planned_kind(row.session_type),
+        "kind": kind,
+        "run_subtype": run_subtype,
         "plan_source": src,
         "locked": src == "coach",
         "name": row.name or row.session_type.replace("_", " ").title(),
@@ -48,6 +57,8 @@ def _planned_board_item(
         "status": st,
         "estimated_tss": logged if logged is not None else planned_tss_estimate(session, row),
         "logged_tss": logged,
+        "duration_min": duration_min,
+        "distance_km": float(distance_km) if distance_km is not None else None,
         "workout_id": str(workout.id) if workout is not None else None,
     }
 

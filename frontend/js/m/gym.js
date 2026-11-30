@@ -500,10 +500,28 @@
     var id = sessionIdFromPath();
     MStore.getBundle().then(function (row) {
       ctx.bundle = (row && row.payload) || { sessions: [] };
-      ctx.session = findSession(ctx.bundle, id);
+      ctx.session = id ? findSession(ctx.bundle, id) : null;
       if (!ctx.session) {
-        ctx.root.innerHTML = '<p class="m-card">Session is not on this phone. Pull to refresh when you are online.</p>';
-        return;
+        var strength = ((ctx.bundle.sessions || ctx.bundle.week_sessions) || []).filter(function (s) {
+          var k = String(s.kind || s.session_type || s.type || "").toLowerCase();
+          return k.indexOf("strength") >= 0 || k.indexOf("gym") >= 0 || k.indexOf("support") >= 0;
+        });
+        var todayIso = (window.AppCommon && window.AppCommon.todayISO) ? window.AppCommon.todayISO() : "";
+        var todayS = strength.filter(function (s) {
+          return String(s.planned_date || s.date || "") === todayIso;
+        });
+        if (!id && todayS.length) ctx.session = todayS[0];
+        if (!ctx.session && !id && strength.length) {
+          ctx.root.innerHTML = '<p class="m-offline-chip">This week</p>' + strength.map(function (s) {
+            return '<a class="m-week-card" href="/m/gym/' + encodeURIComponent(s.id) + '"><b>' +
+              (s.name || "Strength") + "</b><span>" + (s.planned_date || s.date || "") + "</span></a>";
+          }).join("");
+          return;
+        }
+        if (!ctx.session) {
+          ctx.root.innerHTML = '<p class="m-card">No strength session on this phone. Open Week and start one.</p>';
+          return;
+        }
       }
       return MStore.getSession().then(function (saved) {
         ctx.state = saved && saved.session_id === ctx.session.id ? saved : emptyState(ctx.session);

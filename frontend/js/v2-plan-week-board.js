@@ -83,9 +83,13 @@
 
   function cardClass(item) {
     var kind = (item.kind || item.session_type || '').toLowerCase();
+    var sub = String(item.run_subtype || '').toLowerCase();
     if (item.kind === 'rest') return 'rv-sess--rest';
-    if (kind.indexOf('race') >= 0) return 'rv-sess--race';
-    if (kind === 'quality_run') return 'rv-sess--quality';
+    if (kind.indexOf('race') >= 0 || sub === 'race') return 'rv-sess--race';
+    if (kind === 'quality_run' || sub === 'interval' || sub === 'tempo' || sub === 'hills') return 'rv-sess--quality';
+    if (sub === 'longrun' || sub === 'long') return 'rv-sess--long';
+    if (sub === 'easy') return 'rv-sess--easy';
+    if (kind === 'plyo' || item.session_type === 'plyo') return 'rv-sess--plyo';
     if (kind === 'run') return 'rv-sess--run';
     return 'rv-sess--support';
   }
@@ -93,23 +97,27 @@
   function sessionCard(item) {
     var locked = item.locked || item.plan_source === 'coach';
     var kind = (item.kind || item.session_type || '').toLowerCase();
-    var isRace = kind.indexOf('race') >= 0;
-    var done = item.status === 'done';
-    var who = done ? 'DONE' : (locked ? 'COACH · LOCKED' : (isRace ? 'RACE' : 'SUPPORT'));
-    var whoCls = done ? 'rv-sess-who--done' : (locked ? 'rv-sess-who--coach' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support'));
-    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--locked rv-sess--locked' : '') + (done ? ' rv-sess--done' : '');
+    var sub = String(item.run_subtype || '').toLowerCase();
+    var isRace = kind.indexOf('race') >= 0 || sub === 'race';
+    var done = item.status === 'done' || item.status === 'done_auto' || item.status === 'done_manual';
+    var who = done ? '✓' : (isRace ? 'RACE' : '');
+    var whoCls = done ? 'rv-sess-who--done' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support');
+    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--locked rv-sess--locked' : '') + (done ? ' rv-sess--done' : '') + (isRace ? ' rv-sess--race-dash' : '');
     var drag = locked || done ? '' : ' draggable="true"';
     var meta = [];
-    if (done && item.logged_tss != null) meta.push('✓ ' + Math.round(item.logged_tss) + ' TSS');
+    if (item.distance_km != null) meta.push((Math.round(item.distance_km * 10) / 10) + ' km');
+    else if (item.duration_min != null) meta.push(Math.round(item.duration_min) + ' min');
+    if (done && item.logged_tss != null) meta.push(Math.round(item.logged_tss) + ' TSS');
     else if (item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
+    if (item.note) meta.push(item.note);
     return (
       '<article class="' + cls + '"' + drag +
       ' data-id="' + esc(item.id) + '" data-date="' + esc(item.planned_date) + '"' +
       ' data-locked="' + (locked ? '1' : '0') + '" tabindex="0">' +
-      '<span class="rv-sess-who ' + whoCls + '">' + esc(who) + '</span>' +
+      (who ? '<span class="rv-sess-who ' + whoCls + '">' + esc(who) + '</span>' : '') +
       '<span class="rv-sess-title">' + esc(item.name) + '</span>' +
       (meta.length ? '<span class="rv-sess-meta">' + esc(meta.join(' · ')) + '</span>' : '') +
-      (!locked ? (
+      (!locked && !done ? (
         '<div class="rv-week-card-actions">' +
         '<button type="button" class="rv-sess-edit" data-edit-id="' + esc(item.id) + '">Edit</button>' +
         '<label class="sr-only">Move <select class="rv-move-select" data-move-id="' + esc(item.id) + '" aria-label="Move to day">' +
@@ -147,12 +155,8 @@
 
     function tssNavLine(wl) {
       if (!wl) return '';
-      var tot = Math.round((wl.logged_tss || 0) + (wl.planned_tss || 0));
-      var tgt = Math.round(wl.target_tss || 0);
-      var st = 'on target';
-      if (wl.headroom_state === 'over_ceiling') st = 'over ceiling';
-      else if (wl.headroom_state === 'over_target') st = 'over target';
-      return tot + ' / ' + tgt + ' TSS · ' + st;
+      var phase = String(wl.phase || '').replace(/_/g, ' ');
+      return phase ? phase : '';
     }
 
     function applyWeekLoad(wl) {
@@ -163,6 +167,46 @@
       var tssEl = document.getElementById('v2-week-nav-tss');
       if (tssEl) tssEl.textContent = tssNavLine(wl);
       return wl;
+    }
+
+    function paintNextWeek(data) {
+      var host = document.getElementById('v3-week-bottom');
+      if (!host || !data || !data.week_start) return;
+      var ac = window.AppCommon || {};
+      var nextStart = ac.addDaysISO ? ac.addDaysISO(data.week_start, 7) : data.week_start;
+      var nextEnd = ac.addDaysISO ? ac.addDaysISO(data.week_start, 13) : data.week_end;
+      function cellsFromBoard(board, wl) {
+        var days = (board && board.days) || [];
+        var mini = days.map(function (day) {
+          var race = (day.items || []).some(function (it) {
+            return String(it.kind || it.session_type || '').toLowerCase().indexOf('race') >= 0;
+          });
+          var names = (day.items || []).map(function (it) { return it.name; }).filter(Boolean);
+          var label = (day.label || '').slice(0, 3);
+          if (race) {
+            var pri = ((day.items || []).find(function (it) { return it.priority; }) || {}).priority || 'C';
+            label = label + ' · ' + pri;
+          }
+          return '<div class="v3-mc' + (race ? ' v3-mc--race' : '') + '"><b>' + esc(label) +
+            '</b><span>' + esc(names.join(' · ') || 'Rest') + '</span></div>';
+        }).join('');
+        var tgt = wl && wl.target_tss != null ? Math.round(wl.target_tss) : '—';
+        host.innerHTML =
+          '<div class="rv-card v3-next-week"><div class="rv-row" style="justify-content:space-between">' +
+          '<span class="rv-label">Next week · ' + esc(fmtWeekOf(nextStart, nextEnd)) + '</span>' +
+          '<span class="rv-mono rv-subtitle">target ' + esc(String(tgt)) + '</span></div>' +
+          '<div class="v3-mini">' + mini + '</div>' +
+          '<p class="rv-subtitle">Drafted from the phase. Nothing is fixed until you open that week.</p></div>';
+      }
+      if (!options.fetchWeek) {
+        cellsFromBoard({ days: [] }, null);
+        return;
+      }
+      options.fetchWeek(nextStart, 'board,week_load').then(function (payload) {
+        cellsFromBoard((payload && payload.board) || { days: [] }, payload && payload.week_load);
+      }).catch(function () {
+        cellsFromBoard({ days: [] }, null);
+      });
     }
 
     function applyPayload(payload) {
@@ -203,13 +247,17 @@
         '<div class="rv-week-nav-actions">' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v2-coach-import-open">Import coach week</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v2-week-new">+ New session</button>' +
+        '<button type="button" class="rv-btn rv-btn--secondary" id="v3-redraft">Redraft</button>' +
+        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-suggest-open">Suggest sessions</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v2-week-export">Export</button>' +
         '</div></div>';
       var cols = data.days.map(function (day) {
         var colCls = 'rv-week-col' + (day.rest_placeholder ? ' rv-week-col--rest' : '');
         var body = day.items.map(sessionCard).join('');
-        if (day.rest_placeholder && !day.items.length) {
-          body += '<div class="rv-sess rv-sess--restday">Rest day</div>';
+        if ((!day.items || !day.items.length) || day.rest_placeholder) {
+          if (!day.items || !day.items.length) {
+            body += '<div class="rv-sess rv-sess--restday" style="border-style:dashed">Rest day</div>';
+          }
         }
         return (
           '<div class="' + colCls + '" data-date="' + esc(day.date) + '" data-weekday="' + day.weekday + '">' +
@@ -219,16 +267,18 @@
           '<div class="rv-week-col-body">' + body + '</div></div>'
         );
       }).join('');
-      var suggestBar =
-        '<button type="button" class="rv-suggest-banner" id="v2-suggest-open">' +
-        '<span class="rv-suggest-copy"><span class="rv-suggest-title">Suggest sessions</span>' +
-        '<span class="rv-suggest-sub">fill the gap to target · mobility and drills · respects rest days</span></span>' +
-        '<span class="rv-suggest-chevron" aria-hidden="true">›</span></button>' +
-        '<div id="v2-suggest-panel" class="rv-card rv-stack" hidden></div>';
+      var suggestBar = '<div id="v2-suggest-panel" class="rv-card rv-stack rv-suggest-banner" hidden></div>';
+      var empty = !(data.days || []).some(function (d) {
+        return (d.items || []).some(function (it) { return it.kind !== 'rest'; });
+      });
+      var draftFail = empty
+        ? '<p class="rv-subtitle" id="v3-draft-empty">Nothing planned yet. <button type="button" class="rv-btn" id="v3-draft-week">Draft this week</button></p>'
+        : '';
       var boardCard =
         '<div class="rv-card rv-week-board-card">' +
         '<div class="rv-week-board">' + cols + '</div>' +
-        '<p class="rv-week-board-note">Coach sessions are locked. Drag support sessions between days, or click one to edit its exercises — the totals above update as you go.</p>' +
+        draftFail +
+        '<p class="rv-week-board-note">Drag to move. Done sessions take the place of their plan on the same card (green tick, real TSS); unplanned ones are added to the day.</p>' +
         '</div>';
       if (headHost !== boardHost) {
         headHost.innerHTML = head + suggestBar;
@@ -236,6 +286,7 @@
       } else {
         boardHost.innerHTML = head + suggestBar + boardCard;
       }
+      paintNextWeek(data);
 
       function q(sel) {
         return headHost.querySelector(sel) || boardHost.querySelector(sel);
@@ -263,10 +314,12 @@
       function openNew(d) {
         if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
           window.V2SessionEditor.openPlanned({
-            plannedDate: d,
+            plannedDate: d || '',
             weekStart: data.week_start,
             onSaved: afterSave,
           });
+        } else {
+          toast('Session editor did not load. Refresh and try again.');
         }
       }
       boardHost.querySelectorAll('[data-add-date]').forEach(function (btn) {
@@ -274,7 +327,52 @@
       });
       var newBtn = q('#v2-week-new');
       if (newBtn) {
-        newBtn.onclick = function () { openNew(data.week_start); };
+        newBtn.onclick = function () { openNew(''); };
+      }
+      var draftBtn = q('#v3-draft-week');
+      if (draftBtn) {
+        draftBtn.onclick = function () {
+          var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
+            ? window.AppCommon.fetchWithCsrf
+            : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+          draftBtn.disabled = true;
+          fetchFn('/api/week-draft', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ week: data.week_start, keep_user: true })
+          }).then(function (r) {
+            if (!r.ok) throw new Error('Draft failed (' + r.status + ')');
+            return r.json();
+          }).then(function () { afterSave(); }).catch(function (err) {
+            draftBtn.disabled = false;
+            var hostEl = q('#v3-draft-empty');
+            if (hostEl) hostEl.textContent = (err && err.message) || 'Draft this week failed.';
+          });
+        };
+      }
+      var redraft = q('#v3-redraft');
+      if (redraft) {
+        redraft.onclick = function () {
+          var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
+            ? window.AppCommon.fetchWithCsrf
+            : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+          fetchFn('/api/week-draft/preview', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ week: data.week_start, keep_user: true })
+          }).then(function (r) { return r.json(); }).then(function (prev) {
+            var n = (prev && prev.sessions) ? prev.sessions.length : 0;
+            if (!confirm('Redraft this week? ' + n + ' coach sessions will be replaced. Your edits stay.')) return;
+            return fetchFn('/api/week-draft', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ week: data.week_start, keep_user: true })
+            }).then(function () { afterSave(); });
+          });
+        };
       }
       var expBtn = q('#v2-week-export');
       if (expBtn) {
@@ -307,15 +405,15 @@
         };
       });
       bindDnD(boardHost, data);
-      bindCoachPopover(boardHost);
+      bindCoachPopover(boardHost, data);
       bindKeyboardMove(boardHost);
       bindCoachImport(headHost, data);
       bindSuggestFill(headHost, data);
     }
 
     function bindSuggestFill(host, data) {
-      var open = host.querySelector('#v2-suggest-open');
-      var panel = host.querySelector('#v2-suggest-panel');
+      var open = (host && host.querySelector('#v2-suggest-open')) || document.getElementById('v2-suggest-open');
+      var panel = (host && host.querySelector('#v2-suggest-panel')) || document.getElementById('v2-suggest-panel');
       if (!open || !panel) return;
       open.onclick = function () {
         var post = window.AppCommon && window.AppCommon.fetchWithCsrf
@@ -639,7 +737,7 @@
       });
     }
 
-    function bindCoachPopover(host) {
+    function bindCoachPopover(host, data) {
       var backdrop = document.getElementById('v2-coach-popover-backdrop');
       var pop = document.getElementById('v2-coach-popover');
       var body = document.getElementById('v2-coach-popover-body');
@@ -650,12 +748,28 @@
       }
       if (closeBtn) closeBtn.onclick = close;
       if (backdrop) backdrop.onclick = close;
-      host.querySelectorAll('.rv-session--locked').forEach(function (card) {
-        card.addEventListener('click', function () {
+      host.querySelectorAll('.rv-session').forEach(function (card) {
+        card.addEventListener('click', function (ev) {
+          if (ev.target.closest('button, select, a, label')) return;
           var id = card.getAttribute('data-id');
+          var d = card.getAttribute('data-date');
+          if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
+            window.V2SessionEditor.openPlanned({
+              sessionId: id,
+              plannedDate: d,
+              weekStart: data.week_start,
+              onSaved: function () {
+                if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) {
+                  window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
+                }
+                refresh();
+              },
+            });
+            return;
+          }
           var item = null;
-          data.days.forEach(function (d) {
-            d.items.forEach(function (it) { if (it.id === id) item = it; });
+          data.days.forEach(function (day) {
+            day.items.forEach(function (it) { if (it.id === id) item = it; });
           });
           if (!item) return;
           if (body) body.textContent = item.notes || 'No notes for this coach session.';

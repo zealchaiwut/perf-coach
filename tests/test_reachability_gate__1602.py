@@ -401,6 +401,13 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
         "still land on Season; the page is deliberately unlinked from nav "
         "and from Performance race cards."
     ),
+    "/v2/settings/plan": (
+        "R-4: plan settings live in the Season drawer. This page stays "
+        "registered so old bookmarks still open; it is not linked from nav."
+    ),
+    "/v2/components": (
+        "Internal component gallery, typed by URL. Not linked from athlete nav."
+    ),
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
@@ -647,7 +654,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     # training-log.js fetches /api/training-load/weekly; these four
     # maintenance/admin verbs have no frontend caller.
     "/api/training-load/backfill": "No frontend caller; training-log.js fetches /api/training-load/weekly instead.",
-    "/api/training-load/current": "No frontend caller (see cluster note above).",
     "/api/training-load/recompute": "No frontend caller (see cluster note above).",
     "/api/training-load/refresh": "No frontend caller (see cluster note above). The one 'refresh' hit anywhere in frontend is an unrelated <meta http-equiv=\"refresh\"> tag in preferences.html.",
 
@@ -706,6 +712,10 @@ _PERMANENT_EXEMPT_API.update({
     "/api/performance/projection": _PAGE_SUPERSEDED,
     "/api/performance/races": _PAGE_SUPERSEDED,
     "/api/performance/coach-block": _PAGE_SUPERSEDED,
+    "/api/training/trends/revamp": (
+        "R-12: Trends now calls GET /api/trends. This route stays registered "
+        "for old clients; it is not linked from the v3 Trends page."
+    ),
 })
 
 _PERMANENT_EXEMPT: dict[str, str] = {**_PERMANENT_EXEMPT_PAGES, **_PERMANENT_EXEMPT_API}

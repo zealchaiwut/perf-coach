@@ -212,7 +212,7 @@ def test_load_plan_fixture_phases_and_identity():
         assert plan["peak_week_tss"] >= 350
     assert abs(plan["race_day_tsb"] - 18) <= 12 or plan["weeks"][-1]["phase"] == "race_week"
     for w in plan["weeks"]:
-        assert abs(w["target_tss"] - (w["training_tss"] + w["race_tss"])) < 0.15
+        assert abs(w["target_tss"] - w["training_tss"]) < 0.15
     ctl = 41.0
     for w in plan["weeks"]:
         jump = w["ctl_end"] - ctl

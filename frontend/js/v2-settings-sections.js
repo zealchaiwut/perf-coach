@@ -1,6 +1,6 @@
 (function () {
   var VALID_SECTIONS = ["profile", "thresholds", "training-rules", "integrations", "queue", "about"];
-  var DEFAULT_SECTION = "profile";
+  var DEFAULT_SECTION = "integrations";
 
   var QUEUE_LABELS = {
     strava_sync: "Strava sync",
@@ -20,7 +20,11 @@
     if (!iso) return "—";
     var d = new Date(iso);
     if (isNaN(d.getTime())) return "—";
-    return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    var days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var hh = String(d.getHours()).padStart(2, "0");
+    var mm = String(d.getMinutes()).padStart(2, "0");
+    return days[d.getDay()] + " " + d.getDate() + " " + months[d.getMonth()] + " " + hh + ":" + mm;
   }
 
   function renderQueue(jobs) {

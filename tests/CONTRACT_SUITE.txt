@@ -44,3 +44,5 @@ tests/test_pwa_phase3_static.py
 tests/test_pwa_phase5_static.py
 tests/test_v3_race_tss_season_plan.py
 tests/test_v3_ui_static.py
+tests/test_v3_refine_week_draft_load_plan.py
+tests/test_v3_refine_ui.py

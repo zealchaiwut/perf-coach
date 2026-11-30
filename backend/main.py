@@ -8078,7 +8078,7 @@ def delete_workout(workout_id: str, user: User = Depends(resolve_user)):
 # Distinct from Projection's ramp/taper load model (TrainingPlan/PlannedLoad).
 # Link-only: matched_workout_id → workouts.id; Log tab unchanged.
 
-_PLANNED_SESSION_TYPES = {"run", "strength", "plyo", "stretch", "rest", "mobility"}
+_PLANNED_SESSION_TYPES = {"run", "strength", "plyo", "stretch", "rest", "mobility", "race"}
 _PLANNED_STATUSES = {
     "planned", "missed", "missed_auto", "missed_manual",
     "needs_review", "done_auto", "done_manual", "skipped",
@@ -13992,6 +13992,7 @@ def get_weekly_rollup_endpoint(
     from backend.services.log_etag import etag_headers, not_modified, not_modified_response, range_etag
     from backend.services.weekly_rollup import (
         next_race_brief,
+        upcoming_races_brief,
         normalize_week_start,
         weekly_rollup,
         weekly_rollups,
@@ -14037,6 +14038,7 @@ def get_weekly_rollup_endpoint(
             body = {
                 "weeks": weekly_rollups(str(user.id), fw, tw, session=session, today=today),
                 "next_race": next_race_brief(session, user.id, today),
+                "upcoming_races": upcoming_races_brief(session, user.id, today),
                 "block_start": block_start,
             }
         return JSONResponse(body, headers=etag_headers(etag))
@@ -19918,6 +19920,11 @@ def get_plan_revamp_week(
             detail={"unknown": exc.unknown, "allowed": exc.allowed},
         )
     with Session(engine) as db:
+        if "board" in wanted:
+            from backend.services.week_draft import ensure_week_drafted
+
+            if ensure_week_drafted(db, user.id, ws):
+                db.commit()
         etag = revamp_week_etag(db, user.id, today, ws, wanted)
         if not_modified(request, etag):
             return not_modified_response(etag)

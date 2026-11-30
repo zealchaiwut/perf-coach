@@ -3,6 +3,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SEASON_JS = (REPO / "frontend/js/v3-season.js").read_text()
+TRENDS_JS = (REPO / "frontend/js/v2-training-trends.js").read_text()
 COMMON = (REPO / "frontend/js/lib/app-common.js").read_text()
 PERF_HTML = (REPO / "frontend/pages/v2-performance.html").read_text()
 LOG_JS = (REPO / "frontend/js/v2-training-log.js").read_text()
@@ -23,8 +24,11 @@ def test_v3_api_literals():
         "/api/load-plan/apply",
         "/api/plan-settings",
         "/api/races",
+        "/api/week-draft",
+        "/api/week-draft/preview",
     ):
         assert path in SEASON_JS, path
+    assert "/api/trends" in TRENDS_JS
 
 
 def test_season_status_tabs():

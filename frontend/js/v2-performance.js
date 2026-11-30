@@ -10,8 +10,6 @@
   var LAZY_HOST_IDS = [
     "v2-perf-readiness",
     "v2-perf-projection-wrap",
-    "v2-perf-coach",
-    "v2-perf-mobility",
     "v2-perf-strength-anchors",
   ];
   var AXIS_ORDER = ["endurance", "speed", "economy", "strength", "power_to_weight", "durability", "mobility"];
@@ -135,6 +133,18 @@
       '<p class="rv-subtitle" style="margin:0;line-height:1.55">' + esc(copy || AFTER_RACE_COPY) + "</p>";
   }
 
+  function prettyIso(iso) {
+    if (!iso) return "";
+    var p = String(iso).match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (!p) return String(iso);
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(Date.UTC(+p[1], +p[2] - 1, +p[3])).getUTCDay()];
+    return wd + " " + parseInt(p[3], 10) + " " + months[parseInt(p[2], 10) - 1];
+  }
+  function prettyCopy(s) {
+    return String(s == null ? "" : s).replace(/\d{4}-\d{2}-\d{2}/g, prettyIso);
+  }
+
   function initPerfHeader() {
     var el = document.getElementById("v2-perf-subtitle");
     if (!el) return;
@@ -179,32 +189,55 @@
 
   // ── Strength anchors (P4-4) ───────────────────────────────────────────────
 
-  function renderAnchors(host, anchors) {
-    var rows = anchors.map(function (a, i) {
-      return '<div class="rv-row" data-anchor-row="' + i + '">' +
-        '<span>' + esc(a.label) + '</span>' +
-        '<label class="rv-label">Target x trend mass ' +
-        '<input type="number" step="0.05" min="0.05" max="5" value="' + esc(a.target_factor) +
-        '" data-anchor-factor="' + i + '" aria-label="' + esc(a.label) + ' target factor"></label>' +
-        '</div>';
-    }).join("");
-    host.innerHTML =
+  function renderAnchors(host, data) {
+    var anchors = (data && data.anchors) || data || [];
+    if (!Array.isArray(anchors)) anchors = [];
+    var mass = data && data.trend_mass_kg;
+    var score = data && data.score;
+    var head =
+      '<div class="rv-row" style="align-items:flex-start;flex-wrap:wrap"><div>' +
       '<span class="rv-label">Strength anchors</span>' +
-      '<p class="rv-subtitle">Strength score = best e1RM of the last 45 days / (target factor x trend mass), averaged across these lifts.</p>' +
-      rows +
-      '<div><button type="button" class="rv-btn rv-btn--secondary" id="v2-anchors-save">Save anchors</button></div>';
-    host.querySelector("#v2-anchors-save").addEventListener("click", function () {
-      var next = anchors.map(function (a, i) {
-        var input = host.querySelector('[data-anchor-factor="' + i + '"]');
-        return { key: a.key, label: a.label, match: a.match, target_factor: parseFloat(input.value) };
+      '<p class="rv-subtitle">Best e1RM in the last 45 days. Target is factor × trend mass.</p></div>' +
+      (score != null ? '<span class="rv-chip">Strength ' + esc(String(Math.round(score))) + "</span>" : "") +
+      "</div>" +
+      '<div class="rv-anchor-row" style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#5f6b84;text-transform:uppercase;border-bottom:1px solid #eef1f7">' +
+      "<span>Lift</span><span>Best e1RM</span><span>Target</span><span>Score</span></div>";
+    var rows = anchors.map(function (a, i) {
+      var best = a.best_e1rm_kg != null ? Math.round(Number(a.best_e1rm_kg) * 10) / 10 + " kg" : "—";
+      var tgtKg = (mass && a.target_factor) ? Math.round(Number(a.target_factor) * Number(mass) * 10) / 10 + " kg" : "—";
+      var ratio = a.ratio != null ? Math.round(Number(a.ratio) * 100) : null;
+      return '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
+        "<span>" + esc(a.label) + "</span>" +
+        '<span class="rv-mono">' + esc(best) + "</span>" +
+        '<span class="rv-anchor-step"><button type="button" data-anchor-dec="' + i + '" aria-label="Lower factor">−</button>' +
+        '<span class="rv-mono" data-anchor-factor-lab="' + i + '">' + esc(String(a.target_factor)) + " × → " + esc(tgtKg) + "</span>" +
+        '<button type="button" data-anchor-inc="' + i + '" aria-label="Raise factor">+</button>' +
+        '<input type="hidden" data-anchor-factor="' + i + '" value="' + esc(a.target_factor) + '"></span>' +
+        '<span class="rv-mono">' + (ratio != null ? esc(String(ratio)) : "—") + "</span></div>";
+    }).join("");
+    host.innerHTML = head + rows;
+    function bump(i, dlt) {
+      var input = host.querySelector('[data-anchor-factor="' + i + '"]');
+      if (!input) return;
+      var v = Math.round((parseFloat(input.value) + dlt) * 100) / 100;
+      if (v < 0.05 || v > 5) return;
+      input.value = String(v);
+      var next = anchors.map(function (a, j) {
+        var inp = host.querySelector('[data-anchor-factor="' + j + '"]');
+        return { key: a.key, label: a.label, match: a.match, target_factor: parseFloat(inp.value) };
       });
       sendJSON("PUT", "/api/performance/anchor-lifts", { anchors: next })
-        .then(function (data) {
-          renderAnchors(host, data.anchors);
-          toast("Anchors saved");
+        .then(function () {
+          loadAnchors();
           refetchSections("radar", function (b) { applyRadar(b && b.radar); });
         })
         .catch(function (e) { toast("Could not save: " + e.message); });
+    }
+    host.querySelectorAll("[data-anchor-dec]").forEach(function (b) {
+      b.addEventListener("click", function () { bump(parseInt(b.getAttribute("data-anchor-dec"), 10), -0.05); });
+    });
+    host.querySelectorAll("[data-anchor-inc]").forEach(function (b) {
+      b.addEventListener("click", function () { bump(parseInt(b.getAttribute("data-anchor-inc"), 10), 0.05); });
     });
   }
 
@@ -216,7 +249,7 @@
       return;
     }
     host.removeAttribute("aria-busy");
-    renderAnchors(host, data.anchors || []);
+    renderAnchors(host, data || { anchors: [] });
   }
 
   function loadAnchors() {
@@ -691,11 +724,21 @@
       var y = yAt(vals[nearest]);
       marks += '<rect x="' + (x - 4) + '" y="' + (y - 4) + '" width="8" height="8" transform="rotate(45 ' + x.toFixed(1) + " " + y.toFixed(1) + ')" fill="#b45309"/>';
     });
+    var firstIso = points[0] && (points[0].date || points[0].display_date);
+    var lastIso = points[points.length - 1] && (points[points.length - 1].date || points[points.length - 1].display_date);
+    var midIso = points[Math.max(0, points.length - Math.round(points.length / 3))] &&
+      (points[Math.max(0, points.length - Math.round(points.length / 3))].date || "");
+    var labels = '<g font-family="JetBrains Mono, monospace" font-size="11" fill="#56627f">' +
+      (firstIso ? '<text x="' + padL + '" y="' + (h - 2) + '">' + esc(prettyIso(firstIso).replace(/^(\w+) /, "")) + "</text>" : "") +
+      (midIso ? '<text x="' + (padL + plotW * 0.66) + '" y="' + (h - 2) + '" text-anchor="middle">4 wk</text>' : "") +
+      (lastIso ? '<text x="' + (padL + plotW) + '" y="' + (h - 2) + '" text-anchor="end">Now</text>' : "") +
+      "</g>";
     return '<svg viewBox="0 0 600 ' + h + '" preserveAspectRatio="none" height="' + h + '" style="width:100%;height:' + h + 'px;display:block" role="img">' +
       '<path d="' + area + '" fill="#e3eaf8"></path>' +
       '<polyline points="' + pts + '" fill="none" stroke="#1f3b8a" stroke-width="2.2" stroke-linejoin="round"></polyline>' +
       marks +
       '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="5" fill="#ffffff" stroke="#1f3b8a" stroke-width="2.5"></circle>' +
+      labels +
       "</svg>";
   }
   function renderFocusStrip(host, data) {
@@ -862,7 +905,7 @@
       '<span class="rv-status-score" data-axis-score="' + esc(a.axis) + '">' + esc(score) + "</span>" +
       '<div><div class="rv-status-chips">' + chips + "</div>" +
       (card.reason || bd.reason ? '<p class="rv-score-headline" style="margin:6px 0 0">' +
-        esc(card.reason || bd.reason) + "</p>" : "") + "</div></div>" +
+        esc(prettyCopy(card.reason || bd.reason)) + "</p>" : "") + "</div></div>" +
       '<div><div class="rv-row"><span class="rv-perf-tile-lbl">History · 12 weeks</span></div>' +
       historySpark(hist, histOpts) + "</div>" +
       (rows ? '<div><span class="rv-perf-tile-lbl">Where ' + esc(score) + " comes from</span>" +
@@ -933,7 +976,7 @@
     var nFlag = flagged.length;
     var html = '<section class="rv-card rv-work-on" data-work-on data-work-count="' + nFlag + '">' +
       '<span class="rv-label">What to work on</span>' +
-      '<p class="rv-subtitle">Only what needs action. Click a row to open it in Status.</p>';
+      '<p class="rv-subtitle">Only what needs action. Queue the work to put it in next week\'s plan.</p>';
     if (!focus && !nFlag) {
       html += '<p class="rv-work-on-fresh" data-work-on-empty>All 7 axes are measured and fresh.</p></section>';
       host.innerHTML = html;
@@ -951,7 +994,7 @@
       if (work.queueable && !queuedItem) {
         qBtn = '<button type="button" class="rv-btn rv-btn--accent rv-btn--sm" data-queue-focus>Queue this work</button>';
       } else if (queuedItem) {
-        qBtn = '<span class="rv-chip" data-testid="focus-queued">Queued for week of ' + esc(queuedItem.earliest_week) + "</span>";
+        qBtn = '<span class="rv-chip" data-testid="focus-queued">in this week\'s plan · ' + esc(prettyIso(queuedItem.earliest_week)) + "</span>";
       }
       html += '<div class="rv-work-on-focus" role="button" tabindex="0" data-work-on-focus="' + esc(focus.axis) + '">' +
         '<span class="rv-label" style="color:#a8b6d6">Most room to grow</span>' +
@@ -978,7 +1021,7 @@
         var title = esc(a.label) + (a.never_measured || a.score == null ? "" : " " + esc(scoreText(a)));
         html += '<button type="button" class="rv-work-on-row" data-work-on-row="' + esc(a.axis) + '">' +
           '<div class="rv-work-on-row-top"><span class="rv-work-on-name">' + title + "</span>" + chip + "</div>" +
-          '<p class="rv-subtitle">' + esc(why) + "</p>" +
+          '<p class="rv-subtitle">' + esc(prettyCopy(why)) + "</p>" +
           '<span class="rv-score-trend-link">' + esc(act.label) + " ›</span></button>";
       });
       html += "</div>";
@@ -1190,14 +1233,24 @@
     var total = sum.total || (data.items || []).length || 5;
     var done = sum.done || 0;
     var pct = total ? Math.round(100 * done / total) : 0;
-    var items = (data.items || []).map(function (it) {
+    var sorted = (data.items || []).slice().sort(function (a, b) {
+      var ad = a.state === "done" ? 0 : 1;
+      var bd = b.state === "done" ? 0 : 1;
+      return ad - bd;
+    });
+    var segs = (data.items || []).map(function (it) {
+      return '<span class="' + (it.state === "done" ? "is-done" : "is-open") + '"></span>';
+    }).join("");
+    var items = sorted.map(function (it) {
       var action = "";
       if (it.action === "update_cp") {
         action = '<a class="rv-btn rv-btn--secondary" href="/v2/settings#thresholds" data-readiness-action="update-cp" style="min-height:36px">Update CP</a>';
+      } else if (it.state !== "done" && (it.next_step || it.next_href)) {
+        action = '<a href="' + esc(it.next_href || "/v2/training/plan") + '">' + esc(it.next_step || "See the plan") + "</a>";
       }
-      return '<div class="rv-readiness-row" data-readiness-item="' + esc(it.key) + '">' +
+      return '<div class="rv-readiness-row' + (it.state === "done" ? " is-done" : "") + '" data-readiness-item="' + esc(it.key) + '">' +
         '<div class="rv-readiness-copy"><div class="rv-readiness-title">' + esc(it.label) + "</div>" +
-        '<div class="rv-readiness-detail">' + esc(it.detail || "") + "</div></div>" +
+        '<div class="rv-readiness-detail">' + esc(prettyCopy(it.detail || "")) + "</div></div>" +
         '<div class="rv-row" style="gap:8px;flex-wrap:wrap">' + stateChip(it.state) + action + "</div></div>";
     }).join("");
     var raceName = data.race_name || (lastHero && lastHero.race && lastHero.race.name) || "";
@@ -1207,7 +1260,7 @@
       '<div><span class="rv-label">A-race readiness</span>' +
       '<p class="rv-subtitle" style="margin:4px 0 0">' + esc(sub) + "</p></div>" +
       '<div><span class="rv-mono" style="font-size:14px;font-weight:700">' + esc(done + " of " + total + " done") +
-      '</span><span class="rv-readiness-bar" aria-hidden="true"><span style="width:' + pct + '%"></span></span></div></div>' +
+      '</span><span class="rv-readiness-bar" aria-hidden="true">' + segs + "</span></div></div>" +
       items;
   }
 
@@ -2637,8 +2690,7 @@
   function startLazy() {
     if (lazyStarted) return;
     lazyStarted = true;
-    ["v2-perf-readiness", "v2-perf-projection", "v2-perf-races", "v2-perf-coach",
-      "v2-perf-mobility", "v2-perf-strength-anchors"].forEach(function (id) {
+    ["v2-perf-readiness", "v2-perf-projection", "v2-perf-strength-anchors"].forEach(function (id) {
       var h = document.getElementById(id);
       if (h) setRegionLoading(h, "Loading");
     });
@@ -2689,6 +2741,14 @@
       applyRadar({ error: "failed" });
       applyScoreCards({ error: "failed" });
     });
-    observeLazy();
+    startLazy();
+    setTimeout(function () {
+      ["v2-perf-readiness", "v2-perf-strength-anchors"].forEach(function (id) {
+        var h = document.getElementById(id);
+        if (h && h.getAttribute("aria-busy") === "true") {
+          h.innerHTML = '<p class="rv-subtitle">Could not load. <button type="button" class="rv-btn" data-retry="' + id + '">Retry</button></p>';
+        }
+      });
+    }, 8000);
   });
 })();

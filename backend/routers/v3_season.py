@@ -40,6 +40,7 @@ class _SettingsDraft(BaseModel):
     day_roles: Optional[list[str]] = None
     hours_available: Optional[float] = None
     strength_count: Optional[int] = None
+    plyo_count: Optional[int] = None
     blocked_ranges: Optional[list[dict[str, Any]]] = None
     c_train_through: Optional[bool] = None
     guardrail_mult: Optional[float] = None
@@ -53,6 +54,24 @@ def _today_q(raw: Optional[str]) -> date:
         return date.fromisoformat(str(raw)[:10])
     except ValueError:
         raise HTTPException(status_code=422, detail={"field": "date", "error": "YYYY-MM-DD"})
+
+
+@router.get("/api/trends")
+def get_trends(range: Optional[str] = None, user: User = Depends(resolve_user)):
+    from backend.models import LoadPlanWeek
+    from backend.services.revamp_trends import normalize_range_key, trends_payload
+
+    rk = normalize_range_key(range or "8w")
+    today = today_bangkok()
+    with Session(engine) as db:
+        body = trends_payload(db, user.id, range_key=rk, today=today)
+        planned = [
+            {"week_start": w.week_start.isoformat(), "ctl_end": int(round(w.ctl_end or 0)), "target_tss": w.target_tss}
+            for w in db.query(LoadPlanWeek).filter(LoadPlanWeek.user_id == user.id).order_by(LoadPlanWeek.week_start).all()
+        ]
+        body.setdefault("fitness", {})["planned_ctl"] = planned
+        body["planned_weeks"] = planned
+        return JSONResponse(body)
 
 
 @router.get("/api/season")
@@ -136,6 +155,31 @@ def get_plan_settings(user: User = Depends(resolve_user)):
                 "has_row": row is not None,
             }
         )
+
+
+class _WeekDraftIn(BaseModel):
+    week: Optional[str] = None
+    keep_user: bool = True
+
+
+@router.post("/api/week-draft/preview")
+def preview_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import preview_week
+
+    ws = _today_q(body.week)
+    with Session(engine) as db:
+        return JSONResponse(preview_week(db, user.id, ws, keep_user=body.keep_user))
+
+
+@router.post("/api/week-draft")
+def apply_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import apply_draft
+
+    ws = _today_q(body.week)
+    with Session(engine) as db:
+        out = apply_draft(db, user.id, ws, keep_user=body.keep_user)
+        db.commit()
+        return JSONResponse(out)
 
 
 @router.put("/api/plan-settings")

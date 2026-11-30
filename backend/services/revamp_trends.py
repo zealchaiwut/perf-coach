@@ -15,15 +15,19 @@ from backend.services.training_load import get_snapshot_series
 from backend.services.weekly_rollup import bangkok_week_start, normalize_week_start, weekly_rollups
 from backend.utils.time import today_bangkok
 
-RANGE_KEYS = frozenset({"4w", "3m", "6m", "12m"})
+RANGE_KEYS = frozenset({"4w", "3m", "6m", "12m", "8w", "16w", "season", "1yr"})
 RANGE_DEFAULT = "3m"
 
 # Inclusive day counts ending on ``today``.
 _RANGE_DAYS: dict[str, int] = {
     "4w": 28,
+    "8w": 56,
+    "16w": 112,
     "3m": 91,
     "6m": 183,
     "12m": 365,
+    "1yr": 365,
+    "season": 120,
 }
 
 _PHASE_SHADE = frozenset({"taper", "race_week"})
@@ -240,7 +244,15 @@ def build_decoupling_panel(
     today: date,
 ) -> dict[str, Any]:
     runs = axis_durability.fetch_runs(session, user_id, today)
-    qualifying = [r for r in runs if axis_durability.is_qualifying_run(r)]
+
+    def _long_enough(r) -> bool:
+        if getattr(r, "decoupling_percent", None) is None:
+            return False
+        km = float(getattr(r, "distance_km", None) or 0)
+        dur = int(getattr(r, "duration_seconds", None) or 0)
+        return km >= 15.0 or dur >= 90 * 60
+
+    qualifying = [r for r in runs if axis_durability.is_qualifying_run(r) or _long_enough(r)]
     in_range = [
         r
         for r in qualifying
