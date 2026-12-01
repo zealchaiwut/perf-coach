@@ -48,10 +48,16 @@ def test_race_list_toggle_and_even_tss_chips():
     assert "show_c_race_targets" in SEASON_JS
     assert "show_completed_races" in SEASON_JS
     assert "Past races" in SEASON_JS
+    assert "Earlier · " in SEASON_JS
     assert 'v3-hd">Time<' in SEASON_JS
+    assert 'v3-hd">RPE<' not in SEASON_JS
     assert "v3-rl-tss" in SEASON_JS
     assert "v3-ts--real" in SEASON_JS
     assert "data-select-race" in SEASON_JS
+    assert "syncRaceCardHeight" in SEASON_JS
+    css = (REPO / "frontend/css/v3.css").read_text()
+    assert "minmax(420px, 5fr)" in css
+    assert "minmax(0,1fr) 76px 76px 52px" in css
     assert "weekCtl" in SEASON_JS
     assert "v3-est-svg" in SEASON_JS
     assert "nowShare" in SEASON_JS

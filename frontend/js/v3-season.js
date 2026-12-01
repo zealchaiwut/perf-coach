@@ -42,7 +42,7 @@
   var state = {
     season: null, plan: null, settings: null, startingCtl: 41, previewTimer: 0, raceDraft: null,
     overview: null, selectedRaceId: null, hoverWeek: null, gearOpen: false, dirty: false,
-    savedSettings: null, weeksTable: false, howOpen: false, hoverTimer: 0
+    savedSettings: null, weeksTable: false, howOpen: false, hoverTimer: 0, pastOpen: false
   };
 
   function tab() {
@@ -244,6 +244,7 @@
       '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderGoalCheck() + "</div>" +
       "</div></div>";
     bindV4();
+    syncRaceCardHeight();
   }
 
   function collectSeasonRaces() {
@@ -302,69 +303,93 @@
     return '<span class="v3-ts' + (real ? " v3-ts--real" : "") + '">' + esc(String(n)) + "</span>";
   }
 
+  function raceRowHtml(r, sel, hoverId, gc) {
+    var done = !!r.done;
+    var pri = r.priority || "A";
+    var on = sel && sel.id === r.id;
+    var hl = hoverId && hoverId === r.id;
+    var cls = "v3-rl-row";
+    if (on) cls += " is-on";
+    else if (pri === "B" && !done) cls += " is-b";
+    else if (pri === "A" && !done) cls += " is-a";
+    if (done) cls += " is-done";
+    if (hl) cls += " is-hover";
+    var time = done
+      ? '<span class="v3-mono v3-rl-result">' + esc(r.result_time || clock(r.result_sec)) + "</span>"
+      : (pri === "C" && !showCTargets()
+        ? '<span class="muted" style="font-size:12px">' + esc(r.run_as || r.role || "long run") + "</span>"
+        : '<span class="v3-mono" style="font-weight:700">' + esc(r.goal_time || clock(r.goal_sec)) + "</span>");
+    var estInner = "";
+    if (!done && pri !== "C") {
+      estInner = '<span class="v3-mono" style="font-weight:700;color:' +
+        ((r.estimate_sec != null && r.goal_sec != null && r.estimate_sec > r.goal_sec) ? "#b91c1c" : (on ? "#e4ff52" : "#0b1530")) +
+        '">' + esc(r.estimate || clock(r.estimate_sec)) + "</span>";
+    }
+    var rpe = done
+      ? '<span class="v3-rpe">done</span>'
+      : '<span class="' + rpeChipClass(r.planned_rpe) + '">RPE ' + esc(String(r.planned_rpe)) + "</span>";
+    var extra = "";
+    if (gc && gc.race_id === r.id) {
+      extra = '<div class="v3-gc-inline">Est ' + esc(clock(gc.gap_sec)) + ' slower than goal · <a href="#v3-goal-check" class="v3-lk" data-scroll-goal>Review goal ›</a></div>';
+    }
+    var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km);
+    return '<button type="button" class="' + cls + '" data-select-race="' + esc(r.id) + '" tabindex="0" title="' + esc(r.name) + '">' +
+      '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(pri, done) +
+      "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b></span>" +
+      '<span class="v3-rm v3-rl-meta">' + esc(meta) + " · " + rpe + "</span></span>" +
+      '<span class="v3-rl-time">' + time + "</span>" +
+      '<span class="v3-rl-est">' + estInner + "</span>" +
+      '<span class="v3-rl-tss">' + tssChip(r) + "</span></button>" + extra;
+  }
+
   function renderRaceList() {
     var all = listedRaces();
-    var races = visibleRaces();
+    var upcoming = all.filter(function (r) { return !r.done; });
+    var past = all.filter(function (r) { return r.done; });
     var sel = selectedRace();
     var hoverId = state.hoverWeek && state.hoverWeek.race_id;
     var gc = (ov().goal_checks || [])[0];
-    var pastN = all.filter(function (r) { return r.done; }).length;
-    var rows = races.map(function (r) {
-      var done = !!r.done;
-      var pri = r.priority || "A";
-      var on = sel && sel.id === r.id;
-      var hl = hoverId && hoverId === r.id;
-      var cls = "v3-rl-row";
-      if (on) cls += " is-on";
-      else if (pri === "B" && !done) cls += " is-b";
-      else if (pri === "A" && !done) cls += " is-a";
-      if (done) cls += " is-done";
-      if (hl) cls += " is-hover";
-      var time = done
-        ? '<span class="v3-mono v3-rl-result">' + esc(r.result_time || clock(r.result_sec)) + "</span>"
-        : (pri === "C" && !showCTargets()
-          ? '<span class="muted" style="font-size:12px">' + esc(r.run_as || r.role || "long run") + "</span>"
-          : '<span class="v3-mono" style="font-weight:700">' + esc(r.goal_time || clock(r.goal_sec)) + "</span>");
-      var estInner = "";
-      if (!done && pri !== "C") {
-        estInner = '<span class="v3-mono" style="font-weight:700;color:' +
-          ((r.estimate_sec != null && r.goal_sec != null && r.estimate_sec > r.goal_sec) ? "#b91c1c" : (on ? "#e4ff52" : "#0b1530")) +
-          '">' + esc(r.estimate || clock(r.estimate_sec)) + "</span>";
-      }
-      var rpe = done
-        ? '<span class="v3-rpe">done</span>'
-        : '<span class="' + rpeChipClass(r.planned_rpe) + '">RPE ' + esc(String(r.planned_rpe)) + "</span>";
-      var extra = "";
-      if (gc && gc.race_id === r.id) {
-        extra = '<div class="v3-gc-inline">Est ' + esc(clock(gc.gap_sec)) + ' slower than goal · <a href="#v3-goal-check" class="v3-lk" data-scroll-goal>Review goal ›</a></div>';
-      }
-      return '<button type="button" class="' + cls + '" data-select-race="' + esc(r.id) + '" tabindex="0">' +
-        badgeHtml(pri, done) +
-        '<span class="v3-rl-name"><b>' + esc(r.name) + '</b><br><span class="v3-rm">' +
-        esc((r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km)) +
-        "</span></span>" +
-        '<span class="v3-rl-rpe">' + rpe + "</span>" +
-        '<span class="v3-rl-time">' + time + "</span>" +
-        '<span class="v3-rl-est">' + estInner + "</span>" +
-        '<span class="v3-rl-tss">' + tssChip(r) + "</span></button>" + extra;
-    }).join("");
+    var pastN = past.length;
     var onC = showCTargets();
     var onPast = showCompleted();
-    return '<section class="rv-card v3-card"><div class="v3-card-h"><div class="v3-card-h-col"><span class="rv-label">Races</span>' +
-      '<span class="rv-subtitle">Pick a race to see its plan and estimate.</span></div>' +
-      '<div class="v3-card-h-actions"><button type="button" class="v3-tgl' + (onPast ? " on" : "") +
+    var earlier = "";
+    if (onPast && pastN) {
+      earlier = '<button type="button" class="v3-rl-earlier' + (state.pastOpen ? " is-open" : "") +
+        '" id="v3-earlier" aria-expanded="' + (state.pastOpen ? "true" : "false") + '">Earlier · ' +
+        pastN + " race" + (pastN === 1 ? "" : "s") + " ›</button>";
+      if (state.pastOpen) {
+        earlier += past.map(function (r) { return raceRowHtml(r, sel, hoverId, gc); }).join("");
+      }
+    }
+    var rows = upcoming.map(function (r) { return raceRowHtml(r, sel, hoverId, gc); }).join("");
+    return '<section class="rv-card v3-card v3-v4-races"><div class="v3-rl-title"><span class="rv-label">Races</span>' +
+      '<button type="button" class="rv-btn" id="v3-add-race" style="min-height:36px;padding:7px 11px">+ Add</button></div>' +
+      '<span class="rv-subtitle">Pick a race to see its plan and estimate.</span>' +
+      '<div class="v3-rl-toggles"><button type="button" class="v3-tgl' + (onPast ? " on" : "") +
       '" role="switch" aria-checked="' + (onPast ? "true" : "false") + '" id="v3-past-races"><span class="v3-tk"></span>Past races' +
       (pastN ? " · " + pastN : "") + "</button>" +
       '<button type="button" class="v3-tgl' + (onC ? " on" : "") +
-      '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span>C-race targets</button>' +
-      '<button type="button" class="rv-btn" id="v3-add-race" style="min-height:36px;padding:7px 11px">+ Add</button></div></div>' +
-      '<div class="v3-rl">' +
-      '<div class="v3-rl-head"><span></span><span class="v3-hd">Race</span><span class="v3-hd">RPE</span><span class="v3-hd">Time</span><span class="v3-hd">Est</span><span class="v3-hd v3-rl-tss">TSS</span></div>' +
-      rows + "</div>" +
+      '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span>C-race targets</button></div>' +
+      '<div class="v3-rl-head"><span class="v3-hd">Race</span><span class="v3-hd">Time</span><span class="v3-hd">Est</span><span class="v3-hd v3-rl-tss">TSS</span></div>' +
+      '<div class="v3-rl-scroll">' + earlier + rows + "</div>" +
       '<div class="v3-tss-key"><span>TSS</span><span class="v3-k">' + tssChip({ tss: 296, tss_source: "real", done: true }) + " real</span>" +
       '<span class="v3-k">' + tssChip({ tss: 121, tss_source: "estimated" }) + " estimated</span></div>" +
       crowdingWarning(all) +
-      '<span class="rv-subtitle" style="font-size:12px">Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours × IF² × 100. IF from planned RPE: <span class="v3-mono">5 · 0.72 · 6 · 0.76 · 7 · 0.80 · 8 · 0.80 · 9 · 0.90</span>. Real TSS replaces the estimate after the race.</span></section>';
+      '<span class="rv-subtitle v3-rl-foot">Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours × IF² × 100. IF from planned RPE: <span class="v3-mono">5 · 0.72 · 6 · 0.76 · 7 · 0.80 · 8 · 0.80 · 9 · 0.90</span>. Real TSS replaces the estimate after the race.</span></section>';
+  }
+
+  function syncRaceCardHeight() {
+    var card = document.querySelector(".v3-v4-races");
+    var right = document.querySelector(".v3-v4-right");
+    if (!card || !right) return;
+    if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
+      card.style.maxHeight = "";
+      card.style.height = "";
+      return;
+    }
+    var h = Math.max(560, right.offsetHeight);
+    card.style.maxHeight = h + "px";
+    card.style.height = h + "px";
   }
 
   function pacePerKm(sec, km) {
@@ -614,6 +639,7 @@
     var pastTgl = document.getElementById("v3-past-races");
     if (pastTgl) pastTgl.onclick = function () {
       var next = !showCompleted();
+      if (!next) state.pastOpen = false;
       csrfFetch(SEASON_UI_API, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ show_completed_races: next })
@@ -623,6 +649,8 @@
         renderSeason();
       });
     };
+    var earlier = document.getElementById("v3-earlier");
+    if (earlier) earlier.onclick = function () { state.pastOpen = !state.pastOpen; renderSeason(); };
     var edit = document.getElementById("v3-edit-race");
     if (edit) edit.onclick = function () { var r = selectedRace(); if (r) openRaceModal(r.id); };
     var rec = document.getElementById("v3-recalibrate");
