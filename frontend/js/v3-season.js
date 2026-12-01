@@ -506,7 +506,7 @@
       return plotTop + ((gmax - gap) / Math.max(1e-6, gmax - gmin)) * plotH;
     }
     var y0 = y(0);
-    var svg = title + '<svg class="v3-svg v3-gap-svg" viewBox="0 0 1240 380" role="img" aria-label="Gap to goal">';
+    var svg = title + '<svg class="v3-svg v3-gap-svg" viewBox="0 0 1240 380" preserveAspectRatio="none" role="img" aria-label="Gap to goal">';
     svg += '<rect x="' + x0 + '" y="' + plotTop + '" width="' + plotW + '" height="' + Math.max(0, y0 - plotTop) +
       '" fill="#fde8e8" fill-opacity="0.4"></rect>';
     svg += '<rect x="' + x0 + '" y="' + y0 + '" width="' + plotW + '" height="' + Math.max(0, plotBot - y0) +
