@@ -59,10 +59,14 @@ def test_race_list_toggle_and_even_tss_chips():
     assert "minmax(420px, 5fr)" in css
     assert "minmax(0,1fr) 76px 76px 52px" in css
     assert "weekCtl" in SEASON_JS
-    assert "v3-est-svg" in SEASON_JS
-    assert "nowShare" in SEASON_JS
-    assert "viewBox=\"0 0 800 540\"" in SEASON_JS
-    assert "v3-last-race" in SEASON_JS
+    assert "Gap to goal" in SEASON_JS
+    assert "nowShare" not in SEASON_JS
+    assert "v3-last-race" not in SEASON_JS
+    assert "viewBox=\"0 0 800 540\"" not in SEASON_JS
+    assert "SeasonGapChart" in SEASON_JS
+    assert "xForDate" in (REPO / "frontend/js/v3-gap-chart.js").read_text()
+    assert "backfill_race_prediction_history" in OVERVIEW_PY
+    assert "timedelta(days=14)" not in OVERVIEW_PY
 
 
 def test_load_plan_labels_and_timeline():

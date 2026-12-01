@@ -436,7 +436,26 @@
       "</span></div>" + tiles + chart + "</section>";
   }
 
+  function pillName(name) {
+    var s = String(name || "");
+    if (/osaka/i.test(s)) return "Osaka";
+    if (/bangsaen\s*21/i.test(s) || /bangsaen21/i.test(s)) return "Bangsaen21";
+    return s.replace(/\s+Marathon$/i, "").replace(/\s+Half.*$/i, "") || s;
+  }
+
+  function renderGapPills(r) {
+    var abs = listedRaces().filter(function (x) {
+      return !x.done && (x.priority === "A" || x.priority === "B");
+    });
+    if (abs.length < 2) return "";
+    return '<span class="v3-gap-pills">' + abs.map(function (x) {
+      return '<button type="button" class="v3-gap-pill' + (x.id === r.id ? " is-on" : "") +
+        '" data-select-race="' + esc(x.id) + '">' + esc(pillName(x.name)) + "</button>";
+    }).join("") + "</span>";
+  }
+
   function renderEstimateChart(r) {
+    var G = global.SeasonGapChart || {};
     var proj = ((ov().projections || []).filter(function (p) { return p.race_id === r.id; })[0]) || {};
     var series = proj.series || [];
     var goal = proj.goal_sec || r.goal_sec;
@@ -444,111 +463,143 @@
     var lo = proj.range_low_sec;
     var hi = proj.range_high_sec;
     var results = proj.results || [];
-    var half = r.distance_km && r.distance_km < 30;
-    var pad = half ? 8 * 60 : 15 * 60;
-    var yMin = (goal || now || 4 * 3600) - pad * 2;
-    var yMax = (goal || now || 4 * 3600) + pad;
-    [now, goal, lo, hi].forEach(function (v) {
-      if (v == null) return;
-      yMin = Math.min(yMin, v - 90);
-      yMax = Math.max(yMax, v + 90);
-    });
-    if (yMax - yMin < pad * 2) {
-      yMin -= pad;
-      yMax += pad;
-    }
-    var plotTop = 44, plotH = 300, plotBot = plotTop + plotH, x0 = 118, x1 = 760, plotW = x1 - x0;
-    var nowShare = 0.70;
-    function y(v) {
-      var yy = plotTop + ((v - yMin) / Math.max(1, yMax - yMin)) * plotH;
-      return Math.max(plotTop, Math.min(plotBot, yy));
-    }
-    var start = series[0] && series[0].date || String(r.date || "").slice(0, 10);
-    var end = String(r.date || r.race_date || "").slice(0, 10);
     var todayIso = (ov().today || "").slice(0, 10);
-    function x(iso) {
-      var t0 = Date.parse(start + "T00:00:00");
-      var t1 = Date.parse(end + "T00:00:00");
-      var tn = Date.parse((todayIso || start) + "T00:00:00");
-      var t = Date.parse(iso + "T00:00:00");
-      if (!t0 || !t1 || t1 === t0) return x0;
-      if (!tn || tn <= t0 || tn >= t1) return x0 + ((t - t0) / (t1 - t0)) * plotW;
-      if (t <= tn) return x0 + ((t - t0) / (tn - t0)) * nowShare * plotW;
-      return x0 + nowShare * plotW + ((t - tn) / (t1 - tn)) * (1 - nowShare) * plotW;
+    var start = proj.x_start || todayIso;
+    var end = proj.x_end || String(r.date || r.race_date || "").slice(0, 10);
+    var title = '<div class="v3-gap-h"><span class="rv-label">Gap to goal · ' + esc(r.name) +
+      "</span>" + renderGapPills(r) +
+      '<div class="v3-legend"><span class="v3-k"><i class="v3-sw v3-sw--est"></i>Estimate</span>' +
+      '<span class="v3-k"><i class="v3-sw" style="background:#dbe6fb"></i>Forecast range</span>' +
+      '<span class="v3-k"><i class="v3-sw v3-sw--goal"></i>Goal (0)</span></div></div>';
+    if (!goal) {
+      return title + '<div class="v3-gap-empty"><p class="rv-subtitle">Set a goal to see the gap</p>' +
+        '<button type="button" class="rv-btn" id="v3-set-goal-chart">Set a goal</button></div>';
     }
-    var lastRes = null;
-    results.forEach(function (res) {
-      if (!lastRes || String(res.date) > String(lastRes.date)) lastRes = res;
+    var gapNow = G.gapMinutes(now, goal);
+    var gapLo = G.gapMinutes(lo, goal);
+    var gapHi = G.gapMinutes(hi, goal);
+    var histStart = series[0] && series[0].date;
+    var carried = (G.carryForward && series.length)
+      ? G.carryForward(series, histStart || start, todayIso || end)
+      : series.slice();
+    var gaps = [];
+    carried.forEach(function (p) {
+      var g = G.gapMinutes(p.value, goal);
+      if (g != null) gaps.push(g);
     });
-    var svg = '<div class="v3-est-h"><span class="rv-label">Estimate over time</span><div class="v3-legend">' +
-      '<span class="v3-k"><i class="v3-sw v3-sw--est"></i>Estimate</span>' +
-      '<span class="v3-k"><i class="v3-sw v3-sw--dia"></i>Race, as marathon time</span>' +
-      '<span class="v3-k"><i class="v3-sw" style="background:#dbe6fb"></i>Range</span>' +
-      '<span class="v3-k"><i class="v3-sw v3-sw--goal"></i>Goal</span></div></div>';
-    svg += '<div class="v3-est-scroll"><svg class="v3-svg v3-est-svg" viewBox="0 0 800 540" role="img" aria-label="Estimate over time">';
-    [0, 0.33, 0.66, 1].forEach(function (f) {
-      var yy = plotTop + f * plotH;
-      var lab = clock(Math.round(yMin + f * (yMax - yMin)));
-      svg += '<text x="' + (x0 - 12) + '" y="' + (yy + 5) + '" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="16" fill="#56627f">' + lab + "</text>";
+    [gapNow, gapLo, gapHi, 0].forEach(function (g) { if (g != null) gaps.push(g); });
+    var gmin = Math.min.apply(null, gaps);
+    var gmax = Math.max.apply(null, gaps);
+    var ticks = G.gapTicks(gmin, gmax);
+    gmin = ticks[0];
+    gmax = ticks[ticks.length - 1];
+    var plotTop = 36, plotH = 210, plotBot = plotTop + plotH, x0 = 72, x1 = 1128, plotW = x1 - x0;
+    function x(iso) { return G.xForDate(iso, start, end, x0, x1); }
+    function y(gap) {
+      return plotTop + ((gmax - gap) / Math.max(1e-6, gmax - gmin)) * plotH;
+    }
+    var y0 = y(0);
+    var svg = title + '<svg class="v3-svg v3-gap-svg" viewBox="0 0 1240 380" role="img" aria-label="Gap to goal">';
+    svg += '<rect x="' + x0 + '" y="' + plotTop + '" width="' + plotW + '" height="' + Math.max(0, y0 - plotTop) +
+      '" fill="#fde8e8" fill-opacity="0.4"></rect>';
+    svg += '<rect x="' + x0 + '" y="' + y0 + '" width="' + plotW + '" height="' + Math.max(0, plotBot - y0) +
+      '" fill="#dff5d6" fill-opacity="0.4"></rect>';
+    ticks.forEach(function (tk) {
+      var yy = y(tk);
       svg += '<line x1="' + x0 + '" y1="' + yy + '" x2="' + x1 + '" y2="' + yy + '" stroke="#eef1f7"></line>';
+      svg += '<text x="' + (x0 - 10) + '" y="' + (yy + 4) + '" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#56627f">' +
+        G.formatGapTick(tk) + "</text>";
     });
     svg += '<line x1="' + x0 + '" y1="' + plotBot + '" x2="' + x1 + '" y2="' + plotBot + '" stroke="#dfe5f1"></line>';
-    if (now && lo && hi) {
-      var nx = x(todayIso);
-      svg += '<polygon points="' + nx + "," + y(now) + " " + x1 + "," + y(lo) + " " + x1 + "," + y(hi) + '" fill="#dbe6fb"></polygon>';
+    svg += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x1 + '" y2="' + y0 + '" stroke="#15803d" stroke-width="1.5" stroke-dasharray="5 4"></line>';
+    svg += '<text x="' + (x0 + 6) + '" y="' + (y0 - 6) + '" font-size="11" font-weight="700" fill="#15803d">Goal ' +
+      esc(clock(goal)) + "</text>";
+    if (now && lo != null && hi != null && todayIso) {
+      var nxBand = x(todayIso);
+      svg += '<polygon points="' + nxBand + "," + y(gapNow) + " " + x1 + "," + y(gapHi) + " " + x1 + "," + y(gapLo) +
+        '" fill="#dbe6fb"></polygon>';
     }
-    if (goal) svg += '<line x1="' + x0 + '" y1="' + y(goal) + '" x2="' + x1 + '" y2="' + y(goal) + '" stroke="#15803d" stroke-width="2" stroke-dasharray="6 5"></line>';
-    var resLine = results.map(function (p) { return x(p.date) + "," + y(p.equivalent_sec); }).join(" ");
-    if (resLine) svg += '<polyline points="' + resLine + '" fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round"></polyline>';
-    var seriesVaries = false;
-    for (var si = 1; si < series.length; si++) {
-      if (series[si].value !== series[0].value) { seriesVaries = true; break; }
+    if (carried.length >= 2) {
+      var xy = carried.map(function (p) { return { x: x(p.date), y: y(G.gapMinutes(p.value, goal)) }; });
+      var stepped = G.stepPoints(xy);
+      var pts = stepped.map(function (p) { return p.x + "," + p.y; }).join(" ");
+      svg += '<polyline points="' + pts + '" fill="none" stroke="#1f3b8a" stroke-width="2.5" stroke-linejoin="round"></polyline>';
     }
-    if (seriesVaries) {
-      var pts = series.map(function (p) { return x(p.date) + "," + y(p.value); }).join(" ");
-      if (pts) svg += '<polyline points="' + pts + '" fill="none" stroke="#1f3b8a" stroke-width="3" stroke-linejoin="round"></polyline>';
-    }
-    if (lastRes && now && todayIso && String(lastRes.date) < String(todayIso)) {
-      svg += '<line class="v3-last-race" x1="' + x(lastRes.date) + '" y1="' + y(lastRes.equivalent_sec) +
-        '" x2="' + x(todayIso) + '" y2="' + y(now) +
-        '" stroke="#1f3b8a" stroke-width="2.5" stroke-dasharray="7 5" stroke-linecap="round"></line>';
-    }
-    if (now) {
-      var nx = x(todayIso);
-      svg += '<line x1="' + nx + '" y1="' + y(now) + '" x2="' + x1 + '" y2="' + y(now) + '" stroke="#1f3b8a" stroke-width="2.5" stroke-dasharray="5 5"></line>';
-      svg += '<line x1="' + nx + '" y1="24" x2="' + nx + '" y2="' + plotBot + '" stroke="#0b1530" stroke-width="1.5"></line>';
-      svg += '<circle cx="' + nx + '" cy="' + y(now) + '" r="7" fill="#1f3b8a" stroke="#fff" stroke-width="2.5"></circle>';
-      svg += '<text x="' + (nx + 8) + '" y="22" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700">Now ' + clock(now) + "</text>";
-    }
-    svg += '<line x1="' + x1 + '" y1="24" x2="' + x1 + '" y2="' + plotBot + '" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 4"></line>';
-    svg += '<text x="' + (x1 - 4) + '" y="22" text-anchor="end" font-size="16" font-weight="700" fill="#7a3a10">Race day</text>';
-    if (now) {
-      svg += '<g font-family="JetBrains Mono, monospace" font-size="15" font-weight="700" text-anchor="end">';
-      if (lo) svg += '<text x="' + (x1 - 8) + '" y="' + (y(lo) + 5) + '" fill="#56627f">' + clock(lo) + "</text>";
-      svg += '<text x="' + (x1 - 8) + '" y="' + (y(now) + 5) + '" fill="#0b1530">' + clock(now) + "</text>";
-      if (hi) svg += '<text x="' + (x1 - 8) + '" y="' + (y(hi) + 5) + '" fill="#56627f">' + clock(hi) + "</text></g>";
-    }
-    var bound = yMax;
-    results.forEach(function (res, i) {
-      var rx = x(res.date);
-      var ry = y(res.equivalent_sec);
-      var clipped = res.equivalent_sec > bound;
-      svg += '<path d="M' + rx + "," + (ry - 10) + " l9,10 l-9,10 l-9,-10 Z" + '" fill="#b45309"></path>';
-      if (clipped) svg += '<text x="' + rx + '" y="' + (plotBot + 22) + '" text-anchor="middle" font-size="16" font-weight="800">↓</text>';
-      var row = plotBot + 52 + (i % 2) * 32;
-      var lab = fmtDay(res.date) + " · " + (res.label || "") + (clipped && res.real_time ? " " + res.real_time : "");
-      svg += '<rect x="' + (rx - 78) + '" y="' + (row - 16) + '" width="156" height="26" rx="7" fill="' + (clipped ? "#f3f4f8" : "#fff1dc") + '"></rect>';
-      svg += '<text x="' + rx + '" y="' + row + '" text-anchor="middle" font-size="14" font-weight="700" fill="' + (clipped ? "#56627f" : "#7a3a10") + '">' + esc(lab) + "</text>";
+    (G.monthFirsts ? G.monthFirsts(start, end) : []).forEach(function (iso) {
+      var mx = x(iso);
+      svg += '<text x="' + mx + '" y="' + (plotBot + 16) + '" font-family="JetBrains Mono, monospace" font-size="11" fill="#56627f">' +
+        esc(fmtDay(iso).replace(/^\d+\s/, "1 ")) + "</text>";
     });
-    svg += '<text x="' + x0 + '" y="' + (plotBot + 22) + '" font-family="JetBrains Mono, monospace" font-size="14" fill="#56627f">' + esc(fmtDay(start)) + "</text>";
-    svg += '<text x="' + x1 + '" y="' + (plotBot + 22) + '" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="14" fill="#56627f">' + esc(fmtDay(end)) + "</text>";
-    svg += "</svg></div>";
+    svg += '<text x="' + x1 + '" y="' + (plotBot + 16) + '" text-anchor="end" font-size="11" font-weight="700" fill="#7a3a10">Race day</text>';
+    svg += '<line x1="' + x1 + '" y1="' + (plotTop - 8) + '" x2="' + x1 + '" y2="' + plotBot + '" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 4"></line>';
+    if (now && todayIso) {
+      var nx = x(todayIso);
+      svg += '<line x1="' + nx + '" y1="' + y(gapNow) + '" x2="' + x1 + '" y2="' + y(gapNow) +
+        '" stroke="#1f3b8a" stroke-width="2" stroke-dasharray="5 5"></line>';
+      svg += '<line x1="' + nx + '" y1="' + (plotTop - 8) + '" x2="' + nx + '" y2="' + plotBot + '" stroke="#0b1530" stroke-width="1"></line>';
+      svg += '<circle cx="' + nx + '" cy="' + y(gapNow) + '" r="5.5" fill="#1f3b8a" stroke="#fff" stroke-width="2"></circle>';
+      var flip = nx > x1 - 150;
+      var nowX = flip ? nx - 8 : nx + 8;
+      var nowAnchor = flip ? "end" : "start";
+      svg += '<text x="' + nowX + '" y="' + (plotTop - 10) + '" text-anchor="' + nowAnchor +
+        '" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#0b1530">Now ' +
+        G.formatGapMinutes(gapNow) + "</text>";
+      svg += '<text x="' + nowX + '" y="' + (plotTop + 6) + '" text-anchor="' + nowAnchor +
+        '" font-family="JetBrains Mono, monospace" font-size="11" fill="#8792a8">' + esc(clock(now)) + "</text>";
+      if (lo != null && hi != null && gapLo != null && gapHi != null) {
+        var rawYs = [y(gapHi), y(gapNow), y(gapLo)];
+        var placedYs = G.placeForecastLabels(rawYs, 6, plotTop + 8, plotBot - 4);
+        var labs = [
+          { y: placedYs[0], fill: "#56627f", t: G.formatGapMinutes(gapHi) + " (" + clock(hi) + ")" },
+          { y: placedYs[1], fill: "#0b1530", t: G.formatGapMinutes(gapNow) + " (" + clock(now) + ")" },
+          { y: placedYs[2], fill: "#56627f", t: G.formatGapMinutes(gapLo) + " (" + clock(lo) + ")" }
+        ];
+        svg += '<g font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" text-anchor="end">';
+        labs.forEach(function (lb) {
+          svg += '<text x="' + (x1 - 8) + '" y="' + (lb.y + 4) + '" fill="' + lb.fill + '">' + esc(lb.t) + "</text>";
+        });
+        svg += "</g>";
+      }
+    }
+    var rowGap = 18;
+    var placedLabs = [];
+    results.forEach(function (res) {
+      var rx = x(res.date);
+      var row = 0;
+      var collide = placedLabs.some(function (p) { return p.row === 0 && Math.abs(p.x - rx) < 130; });
+      if (collide) row = 1;
+      var still = placedLabs.some(function (p) { return p.row === row && Math.abs(p.x - rx) < 130; });
+      if (still) rowGap = 26;
+      placedLabs.push({ x: rx, row: row, res: res });
+    });
+    placedLabs.forEach(function (p) {
+      var res = p.res;
+      var rx = p.x;
+      var dayEst = null;
+      carried.forEach(function (pt) { if (pt.date <= res.date) dayEst = pt.value; });
+      var eq = res.equivalent_sec;
+      var deltaMin = (dayEst != null && eq != null) ? Math.round((eq - dayEst) / 60) : null;
+      var arrow = deltaMin == null ? "" : (deltaMin > 0 ? " ↑" : (deltaMin < 0 ? " ↓" : ""));
+      var asMarathon = Number(r.distance_km) >= 40;
+      var vs = deltaMin == null ? "" : ((deltaMin >= 0 ? "+" : "−") + Math.abs(deltaMin) + " vs estimate");
+      var tip = (asMarathon ? ("as marathon " + clock(res.marathon_sec || eq)) : ("as " + kmLabel(r.distance_km) + " " + clock(eq))) +
+        (vs ? " · " + vs : "");
+      var lab = fmtDay(res.date) + " · " + kmLabel(res.distance_km) + " · " + (res.real_time || clock(res.actual_sec)) + arrow;
+      var ly = plotBot + 36 + p.row * rowGap;
+      svg += '<g><title>' + esc(tip) + "</title>";
+      svg += '<circle cx="' + rx + '" cy="' + (plotBot + 6) + '" r="4" fill="#0b1530"></circle>';
+      svg += '<text x="' + rx + '" y="' + ly + '" text-anchor="middle" font-size="11" font-weight="700" fill="#33405e">' +
+        esc(lab) + "</text></g>";
+    });
+    svg += "</svg>";
+    if (series.length < 2 || (proj.history_start && proj.history_start > start)) {
+      svg += '<span class="rv-subtitle">Estimate history starts ' + esc(fmtDay(proj.history_start || (series[0] && series[0].date) || todayIso)) + "</span>";
+    }
     var how = proj.how || {};
     var howLine = "Endurance " + Math.round(how.endurance || 0) + " + Speed " + Math.round(how.speed || 0) +
       " · race-day fitness ×" + (how.race_day_fitness != null ? Number(how.race_day_fitness).toFixed(2) : "—") +
       " · correction ×" + (how.model_correction != null ? Number(how.model_correction).toFixed(2) : "—");
     return svg +
-      '<span class="rv-subtitle" style="font-size:12px">Results slower than the top of this scale sit on the bottom edge with an arrow. The dashed navy line is the last race, as marathon time, joined to today\'s estimate.</span>' +
       '<div class="v3-how"><span>How it\'s built · <span class="v3-mono" style="color:#56627f">' + esc(howLine) +
       '</span></span><button type="button" class="v3-lk" id="v3-how-toggle">' + (state.howOpen ? "Hide details" : "Show details ›") + "</button></div>" +
       (state.howOpen ? '<div class="rv-subtitle">Base paces, blend, race-day fitness and model correction come from Status. Recalibration uses A and B results.</div>' : "");
@@ -653,6 +704,8 @@
     if (earlier) earlier.onclick = function () { state.pastOpen = !state.pastOpen; renderSeason(); };
     var edit = document.getElementById("v3-edit-race");
     if (edit) edit.onclick = function () { var r = selectedRace(); if (r) openRaceModal(r.id); };
+    var setGoalChart = document.getElementById("v3-set-goal-chart");
+    if (setGoalChart) setGoalChart.onclick = function () { var r = selectedRace(); if (r) openRaceModal(r.id); };
     var rec = document.getElementById("v3-recalibrate");
     if (rec) rec.onclick = function () {
       var r = selectedRace();
