@@ -214,7 +214,7 @@ body.rv-page .v3-week-kpis { gap: 28px; }
 body.rv-page .v3-rule { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
 
 body.rv-page .v3-v4 { display: flex; flex-direction: column; gap: 16px; }
-body.rv-page .v3-v4-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+body.rv-page .v3-v4-split { display: grid; grid-template-columns: minmax(0, 4.2fr) minmax(0, 7.8fr); gap: 16px; align-items: start; }
 body.rv-page .v3-v4-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 body.rv-page .v3-range { text-transform: none; letter-spacing: 0; font-weight: 600; color: #8792a8; }
 body.rv-page .v3-card-h-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -232,9 +232,16 @@ body.rv-page .v3-tk { width: 30px; height: 18px; border-radius: 999px; backgroun
 body.rv-page .v3-tk::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
 body.rv-page .v3-tgl.on .v3-tk { background: #0b1530; }
 body.rv-page .v3-tgl.on .v3-tk::after { left: 14px; }
-body.rv-page .v3-rl-head, body.rv-page .v3-rl-row { display: grid; grid-template-columns: 28px minmax(0,1fr) 62px 66px 70px 60px; gap: 12px; align-items: center; padding: 8px 10px; }
+body.rv-page .v3-rl { display: flex; flex-direction: column; gap: 2px; }
+body.rv-page .v3-rl-head, body.rv-page .v3-rl-row { display: grid; grid-template-columns: 28px minmax(0,1.4fr) 58px 82px 78px 48px; column-gap: 8px; align-items: center; padding: 8px 10px; }
 body.rv-page .v3-rl-head { padding: 0 10px; }
 body.rv-page .v3-hd { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #5f6b84; text-transform: uppercase; }
+body.rv-page .v3-rl-name { min-width: 0; }
+body.rv-page .v3-rl-tss { text-align: right; justify-self: end; }
+body.rv-page .v3-rl-result { color: #b91c1c; font-weight: 700; }
+body.rv-page .v3-rl-row.is-on .v3-rl-result { color: #fecaca; }
+body.rv-page .v3-est-scroll { overflow-x: auto; }
+body.rv-page .v3-est-svg { min-width: 640px; min-height: 480px; }
 body.rv-page .v3-rl-row { appearance: none; font: inherit; text-align: left; width: 100%; background: transparent; border: 0; border-radius: 10px; cursor: pointer; color: #0b1530; }
 body.rv-page .v3-rl-row.is-b { background: #fffaf2; }
 body.rv-page .v3-rl-row.is-a { background: #f2f6ff; }

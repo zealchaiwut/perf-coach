@@ -46,8 +46,17 @@ def test_calibrate_is_a_popover():
 def test_race_list_toggle_and_even_tss_chips():
     assert "C-race targets" in SEASON_JS
     assert "show_c_race_targets" in SEASON_JS
+    assert "show_completed_races" in SEASON_JS
+    assert "Past races" in SEASON_JS
+    assert 'v3-hd">Time<' in SEASON_JS
+    assert "v3-rl-tss" in SEASON_JS
     assert "v3-ts--real" in SEASON_JS
     assert "data-select-race" in SEASON_JS
+    assert "weekCtl" in SEASON_JS
+    assert "v3-est-svg" in SEASON_JS
+    assert "nowShare" in SEASON_JS
+    assert "viewBox=\"0 0 800 540\"" in SEASON_JS
+    assert "v3-last-race" in SEASON_JS
 
 
 def test_goal_check_rule():

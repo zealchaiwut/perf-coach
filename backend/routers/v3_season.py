@@ -84,6 +84,7 @@ def get_season_overview(date_q: Optional[str] = None, user: User = Depends(resol
 
 class _SeasonUi(BaseModel):
     show_c_race_targets: Optional[bool] = None
+    show_completed_races: Optional[bool] = None
     goal_check_keep: Optional[dict[str, Any]] = None
 
 

@@ -52,6 +52,7 @@ def _read_ui(row: Optional[RevampLoadSettings]) -> dict[str, Any]:
     ui = phase.get(_UI_KEY) if isinstance(phase.get(_UI_KEY), dict) else {}
     return {
         "show_c_race_targets": bool(ui.get("show_c_race_targets")),
+        "show_completed_races": bool(ui.get("show_completed_races")),
         "goal_check_keep": dict(ui.get("goal_check_keep") or {}),
     }
 
@@ -65,6 +66,8 @@ def write_ui(session: Session, user_id, patch: dict[str, Any]) -> dict[str, Any]
     ui = dict(phase.get(_UI_KEY) or {}) if isinstance(phase.get(_UI_KEY), dict) else {}
     if "show_c_race_targets" in patch:
         ui["show_c_race_targets"] = bool(patch["show_c_race_targets"])
+    if "show_completed_races" in patch:
+        ui["show_completed_races"] = bool(patch["show_completed_races"])
     if "goal_check_keep" in patch and isinstance(patch["goal_check_keep"], dict):
         keep = dict(ui.get("goal_check_keep") or {})
         keep.update(patch["goal_check_keep"])
@@ -447,6 +450,7 @@ def build_overview(
                 "race_tss": race_tss,
                 "race_id": race_id,
                 "ctl_projected": int(round(w.get("ctl_end") or 0)),
+                "ctl_end": int(round(w.get("ctl_end") or 0)),
                 "tsb_end": w.get("tsb_end"),
                 "key_sessions": _key_sessions(session, user_id, ws if isinstance(ws, date) else date.fromisoformat(str(ws)[:10]), w.get("races") or []),
                 "blocked_reason": blocked,
