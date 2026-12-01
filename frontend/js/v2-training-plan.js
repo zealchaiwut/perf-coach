@@ -536,7 +536,13 @@
     var anchor = ac.nowBangkok ? ac.nowBangkok() : new Date();
     var dow = anchor.getDay();
     var monOffset = dow === 0 ? -6 : 1 - dow;
-    var state = { ws: ac.addDaysISO ? ac.addDaysISO(ac.todayISO(), monOffset) : ac.todayISO() };
+    var qWeek = new URLSearchParams(location.search).get('week');
+    var startIso = ac.todayISO ? ac.todayISO() : new Date().toISOString().slice(0, 10);
+    if (qWeek && /^\d{4}-\d{2}-\d{2}$/.test(qWeek)) startIso = qWeek;
+    var qDate = startIso.split('-');
+    var qDow = qDate.length === 3 ? new Date(Date.UTC(+qDate[0], +qDate[1] - 1, +qDate[2])).getUTCDay() : dow;
+    var qOff = qDow === 0 ? -6 : 1 - qDow;
+    var state = { ws: ac.addDaysISO ? ac.addDaysISO(startIso, qWeek ? qOff : monOffset) : startIso };
 
     renderUpcomingSubtitle([]);
 

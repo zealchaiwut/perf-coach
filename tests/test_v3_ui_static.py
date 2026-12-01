@@ -18,6 +18,8 @@ README = (REPO / "docs/revamp/README.md").read_text()
 
 def test_v3_api_literals():
     for path in (
+        "/api/v2/season/overview",
+        "/api/v2/season/ui",
         "/api/season",
         "/api/load-plan",
         "/api/load-plan/preview",
