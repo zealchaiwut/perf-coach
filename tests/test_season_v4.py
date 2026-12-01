@@ -65,6 +65,16 @@ def test_race_list_toggle_and_even_tss_chips():
     assert "v3-last-race" in SEASON_JS
 
 
+def test_load_plan_labels_and_timeline():
+    assert "fitSeasonName" in SEASON_JS
+    assert 'fill="#0b1530">' in SEASON_JS
+    assert 'fill="#4d5600"' not in SEASON_JS
+    assert 'y="200" text-anchor="middle"' not in SEASON_JS
+    assert "CTL ' + Math.round(lastCtl)" not in SEASON_JS
+    assert "n + \" races: \"" in SEASON_JS or "races: " in SEASON_JS
+    assert "a_race_name" in SEASON_JS
+
+
 def test_goal_check_rule():
     assert "goal_checks" in SEASON_JS
     assert "Keep " in SEASON_JS

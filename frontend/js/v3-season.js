@@ -779,6 +779,14 @@
     if (body.summary && body.summary.starting_ctl != null) state.startingCtl = body.summary.starting_ctl;
   }
 
+  function fitSeasonName(name, maxPx) {
+    var s = String(name || "Season");
+    var maxChars = Math.floor(Math.max(0, maxPx) / 8.4);
+    if (s.length <= maxChars) return s;
+    if (maxChars <= 1) return "…";
+    return s.slice(0, Math.max(1, maxChars - 1)) + "…";
+  }
+
   function renderTimeline() {
     var seasons = (ov().seasons || (state.season && state.season.seasons) || []);
     var races = listedRaces();
@@ -799,12 +807,16 @@
     });
     seasons.forEach(function (s, i) {
       if (!s.start || !s.end) return;
-      var x = tx(s.start), x2 = tx(s.end);
+      var x = Math.max(60, tx(s.start)), x2 = Math.min(1190, tx(s.end));
+      var barW = Math.max(20, x2 - x);
       var fill = s.is_current ? "#0b1530" : "#dfe5f1";
       var ink = s.is_current ? "#e4ff52" : "#33405e";
-      svg += '<rect x="' + x + '" y="56" width="' + Math.max(20, x2 - x) + '" height="36" rx="8" fill="' + fill + '"></rect>';
-      svg += '<text x="' + (x + 16) + '" y="79" font-size="15" font-weight="700" fill="' + ink + '">' +
-        esc(s.name || "Season") + "</text>";
+      var name = s.name || (s.a_race_name ? s.a_race_name + " season" : "Season");
+      var padR = (s.is_current && s.days_to_a != null) ? 72 : 16;
+      svg += '<rect x="' + x + '" y="56" width="' + barW + '" height="36" rx="8" fill="' + fill + '"><title>' +
+        esc(name) + "</title></rect>";
+      svg += '<text x="' + (x + 16) + '" y="79" font-size="15" font-weight="700" fill="' + ink + '"><title>' +
+        esc(name) + "</title>" + esc(fitSeasonName(name, barW - 16 - padR)) + "</text>";
       if (s.is_current && s.days_to_a != null) {
         svg += '<text x="' + (x2 - 8) + '" y="79" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#e3ecff">' +
           esc(String(s.days_to_a)) + " days</text>";
@@ -831,15 +843,22 @@
       if (last && Math.abs(x - last.x) < 12) {
         last.n += 1;
         last.pri = r.priority === "A" || last.pri === "A" ? "A" : r.priority;
+        last.races.push(r);
         return;
       }
-      placed.push({ x: x, pri: r.priority || "C", n: 1, past: !!r.done });
+      placed.push({ x: x, pri: r.priority || "C", n: 1, past: !!r.done, races: [r] });
     });
     placed.forEach(function (d) {
+      var tip = d.n > 1
+        ? (d.n + " races: " + d.races.map(function (r) {
+          return (r.name || "Race") + " " + fmtDay(r.date || r.race_date);
+        }).join(" · "))
+        : ((d.races[0] && d.races[0].name) || d.pri);
+      svg += '<g><title>' + esc(tip) + "</title>";
       svg += '<circle cx="' + d.x + '" cy="34" r="' + (d.pri === "A" ? 12 : 10) + '" fill="' + priColor(d.pri) +
         '"' + (d.past ? ' opacity="0.55"' : "") + "></circle>";
       svg += '<text x="' + d.x + '" y="38" text-anchor="middle" font-size="11" font-weight="800" fill="' +
-        (d.pri === "A" && !d.past ? "#e4ff52" : "#fff") + '">' + esc(d.n > 1 ? String(d.n) : (d.pri || "?")) + "</text>";
+        (d.pri === "A" && !d.past ? "#e4ff52" : "#fff") + '">' + esc(d.n > 1 ? String(d.n) : (d.pri || "?")) + "</text></g>";
     });
     var todayIso = ov().today || (state.season && state.season.today);
     if (todayIso) {
@@ -878,14 +897,26 @@
       if (typeof ws !== "string") ws = String(ws);
       svg += '<g data-week="' + esc(ws.slice(0, 10)) + '" tabindex="0" role="img" aria-label="Week of ' + esc(fmtDay(ws)) + '">';
       svg += '<rect x="' + x + '" y="' + yTrain + '" width="' + barW + '" height="' + Math.max(2, base - yTrain) + '" fill="' + col + '"></rect>';
+      var totY = yTss(tot) - 8;
+      if ((w.races || []).length && totY < 36) totY = 36;
+      var totLabel = String(Math.round(tot));
       if (race > 0) {
         var yRace = yTss(tot);
-        svg += '<rect x="' + x + '" y="' + yRace + '" width="' + barW + '" height="' + Math.max(2, yTrain - yRace) + '" fill="#d4e600"></rect>';
-        svg += '<text x="' + cx + '" y="' + (yTrain - 6) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#4d5600">' +
-          Math.round(race) + "</text>";
+        var raceH = Math.max(2, yTrain - yRace);
+        svg += '<rect x="' + x + '" y="' + yRace + '" width="' + barW + '" height="' + raceH + '" fill="#d4e600"></rect>';
+        var cHere = weekCtl(w);
+        var ctlYHere = cHere != null ? yCtl(cHere) : null;
+        var insideY = yRace + raceH / 2 + 4;
+        var raceInside = raceH >= 18 && (ctlYHere == null || Math.abs(ctlYHere - insideY) >= 8);
+        if (raceInside) {
+          svg += '<text x="' + cx + '" y="' + insideY + '" text-anchor="middle" font-size="11" font-weight="700" fill="#0b1530">' +
+            Math.round(race) + "</text>";
+        } else {
+          totLabel = Math.round(tot) + " +" + Math.round(race);
+        }
       }
-      svg += '<text x="' + cx + '" y="' + (yTss(tot) - 8) + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0b1530">' +
-        Math.round(tot) + "</text>";
+      svg += '<text x="' + cx + '" y="' + totY + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0b1530">' +
+        totLabel + "</text>";
       (w.races || []).forEach(function (rr) {
         svg += '<circle cx="' + cx + '" cy="18" r="' + (rr.priority === "A" ? 10 : 9) + '" fill="' + priColor(rr.priority) + '"></circle>';
         svg += '<text x="' + cx + '" y="22" text-anchor="middle" font-size="10" font-weight="800" fill="' +
@@ -909,12 +940,6 @@
       svg += '<polyline points="' + left + "," + yCtl(startCtl) + " " + ctlPts.join(" ") +
         '" fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round"></polyline>';
       svg += '<circle cx="' + left + '" cy="' + yCtl(startCtl) + '" r="4.5" fill="#b45309"></circle>';
-      var lastCtl = weekCtl(weeks[weeks.length - 1]);
-      var lxCtl = left + (weeks.length - 0.5) * (plot / n);
-      if (lastCtl != null) {
-        svg += '<text x="' + Math.min(1230, lxCtl + 10) + '" y="' + yCtl(lastCtl) +
-          '" font-size="11" font-weight="700" fill="#7a3a10">CTL ' + Math.round(lastCtl) + "</text>";
-      }
       var peakIdx = 0, peakCtl = null;
       weeks.forEach(function (w, i) {
         var wc = weekCtl(w);
@@ -923,16 +948,15 @@
       });
       if (peakCtl != null) {
         var pcx = left + (peakIdx + 0.5) * (plot / n);
-        svg += '<circle cx="' + pcx + '" cy="' + yCtl(peakCtl) + '" r="4.5" fill="#b45309"></circle>';
-        svg += '<text x="' + Math.min(1220, pcx + 48) + '" y="' + (yCtl(peakCtl) - 8) +
-          '" font-size="11" font-weight="700" fill="#7a3a10">CTL ' + Math.round(peakCtl) + "</text>";
-      }
-      var last = weeks[weeks.length - 1];
-      var lx = left + (weeks.length - 0.5) * (plot / n);
-      if (last && last.tsb_end != null) {
-        var tsb = Number(last.tsb_end);
-        svg += '<text x="' + lx + '" y="200" text-anchor="middle" font-size="11" font-weight="700" fill="#7a3a10">TSB ' +
-          (tsb >= 0 ? "+" : "") + Math.round(tsb) + "</text>";
+        var pw = weeks[peakIdx];
+        var pTot = (Number(pw.training_tss) || 0) + (Number(pw.race_tss) || 0);
+        var barTop = yTss(pTot);
+        var ctlY = yCtl(peakCtl);
+        var labY = Math.min(ctlY - 12, barTop - 12);
+        if (labY < 14) labY = 14;
+        svg += '<circle cx="' + pcx + '" cy="' + ctlY + '" r="4.5" fill="#b45309"></circle>';
+        svg += '<text x="' + pcx + '" y="' + labY + '" text-anchor="middle" font-size="11" font-weight="700" fill="#7a3a10">CTL ' +
+          Math.round(peakCtl) + "</text>";
       }
     }
     svg += renderPhaseBands(weeks, left, plot, n);
