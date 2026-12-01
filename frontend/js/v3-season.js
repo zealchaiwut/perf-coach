@@ -426,6 +426,13 @@
         (gapSec == null ? "—" : ((gapGood ? "−" : "+") + clock(Math.abs(gapSec)))) + "</b><span>" + (gapGood ? "on track" : "behind") + "</span></div>" +
         '<div class="v3-kpi"><i>Planned effort</i><b>RPE ' + esc(String(r.planned_rpe)) + "</b><span>IF " + (r.if != null ? Number(r.if).toFixed(2) : "") + "</span></div>" +
         '<div class="v3-kpi"><i>Race TSS</i><b>' + esc(String(r.tss != null ? r.tss : "—")) + "</b><span>est. from " + esc(r.estimate || clock(r.estimate_sec)) + "</span></div></div>";
+      var mv = r.estimate_move;
+      if (mv && mv.delta_sec) {
+        var G = global.SeasonGapChart || {};
+        var signed = G.formatGapMinutes ? G.formatGapMinutes(mv.delta_sec / 60) : clock(Math.abs(mv.delta_sec));
+        tiles += '<span class="rv-subtitle">Moved ' + signed + " since " + esc(fmtDay(mv.since)) + ": " +
+          esc(mv.reason || "fitness inputs changed") + "</span>";
+      }
     }
     var chart = (pri === "A" || pri === "B") && !done ? renderEstimateChart(r) : "";
     return '<section class="rv-card v3-card"><div class="v3-card-h"><div style="display:flex;gap:12px;align-items:center">' +

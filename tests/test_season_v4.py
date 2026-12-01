@@ -67,6 +67,8 @@ def test_race_list_toggle_and_even_tss_chips():
     assert "xForDate" in (REPO / "frontend/js/v3-gap-chart.js").read_text()
     assert "backfill_race_prediction_history" in OVERVIEW_PY
     assert "timedelta(days=14)" not in OVERVIEW_PY
+    assert "estimate_move" in SEASON_JS
+    assert "Moved " in SEASON_JS
 
 
 def test_load_plan_labels_and_timeline():

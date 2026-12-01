@@ -47,3 +47,5 @@ tests/test_v3_ui_static.py
 tests/test_v3_refine_week_draft_load_plan.py
 tests/test_v3_refine_ui.py
 tests/test_season_v4.py
+tests/test_gap_chart.py
+tests/test_estimate_daily_jump.py

@@ -375,7 +375,7 @@ def record_todays_predictions(db, user_id, today: Optional[date] = None) -> int:
     Returns how many races were recorded. Best-effort per race (#1937).
     """
     from backend.models import Race
-    from backend.services.race_finish_estimate import estimate_on
+    from backend.services.race_finish_estimate import estimate_on, warn_if_daily_estimate_jump
 
     day = today or today_bangkok()
     races = (
@@ -393,6 +393,7 @@ def record_todays_predictions(db, user_id, today: Optional[date] = None) -> int:
             est = estimate_on(db, user_id, race, day)
             if est.get("unavailable") or est.get("est_sec") is None:
                 continue
+            warn_if_daily_estimate_jump(db, user_id, race, day, int(est["est_sec"]))
             record_prediction(user_id, race.id, int(est["est_sec"]), est.get("band_sec"), db, prediction_date=day)
             n += 1
         except Exception:

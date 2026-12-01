@@ -23,6 +23,72 @@ _log = get_logger(__name__)
 
 _TIME_CURVE_CEILING_TSB = 20.0
 _WARMUP_DAYS = 180
+DAILY_JUMP_WARN_SEC = 5 * 60
+
+
+def estimate_move_from_history(
+    history: list[tuple[date, int]],
+    current_sec: int,
+    today: date,
+    *,
+    min_sec: int = DAILY_JUMP_WARN_SEC,
+    window_days: int = 7,
+) -> dict[str, Any] | None:
+    """Newest-first ``(date, predicted_seconds)`` older than ``today``.
+
+    Skips days already within ``min_sec`` of the current estimate so a jump
+    that happened yesterday still annotates as 'since {the last different day}'.
+    """
+    cutoff = today - timedelta(days=window_days)
+    for day, sec in history:
+        if day >= today or day < cutoff:
+            continue
+        if abs(int(current_sec) - int(sec)) >= min_sec:
+            return {
+                "since": day.isoformat(),
+                "from_sec": int(sec),
+                "delta_sec": int(current_sec) - int(sec),
+            }
+    return None
+
+
+def warn_if_daily_estimate_jump(db, user_id, race, today: date, new_sec: int) -> None:
+    """Log when the estimate moves more than 5 minutes with no new race/recal."""
+    from backend.models import Race, RaceCalibration, RacePrediction
+
+    prev = (
+        db.query(RacePrediction)
+        .filter(RacePrediction.race_id == race.id, RacePrediction.prediction_date < today)
+        .order_by(RacePrediction.prediction_date.desc())
+        .first()
+    )
+    if prev is None or prev.predicted_seconds is None:
+        return
+    delta = int(new_sec) - int(prev.predicted_seconds)
+    if abs(delta) <= DAILY_JUMP_WARN_SEC:
+        return
+    new_race = (
+        db.query(Race.id)
+        .filter(Race.user_id == user_id, Race.status == "done", Race.race_date == today)
+        .first()
+    )
+    recal = (
+        db.query(RaceCalibration.id)
+        .filter(RaceCalibration.user_id == user_id, RaceCalibration.race_date == today)
+        .first()
+    )
+    if new_race is not None or recal is not None:
+        return
+    _log.warning(
+        "race estimate moved %ss from %s to %s for race %s between %s and %s "
+        "with no new race, recalibration or settings change",
+        delta,
+        prev.predicted_seconds,
+        new_sec,
+        getattr(race, "id", None),
+        prev.prediction_date,
+        today,
+    )
 
 
 def _fmt_hms(seconds: int | None) -> str | None:

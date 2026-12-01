@@ -27,6 +27,7 @@ from backend.services.v3_load_plan import (
 )
 from backend.services.weekly_rollup import normalize_week_start
 from backend.utils.time import today_bangkok
+from backend.services.race_finish_estimate import estimate_move_from_history
 
 _MARATHON_KM = 42.195
 _UI_KEY = "_ui"
@@ -144,6 +145,33 @@ def _longest_run(session: Session, user_id, start: Optional[date], end: Optional
     if row is None or row.distance_km is None:
         return {"km": None, "date": None}
     return {"km": round(float(row.distance_km), 1), "date": _iso(row.workout_date)}
+
+
+def _estimate_move(session: Session, race, today: date, est: dict[str, Any]) -> Optional[dict[str, Any]]:
+    from backend.models import RacePrediction
+
+    est_sec = est.get("est_sec")
+    if est_sec is None:
+        return None
+    try:
+        rows = (
+            session.query(RacePrediction.prediction_date, RacePrediction.predicted_seconds)
+            .filter(RacePrediction.race_id == race.id, RacePrediction.prediction_date < today)
+            .order_by(RacePrediction.prediction_date.desc())
+            .limit(14)
+            .all()
+        )
+    except Exception:
+        return None
+    history = [(d, int(s)) for d, s in rows if s]
+    move = estimate_move_from_history(history, int(est_sec), today)
+    if not move:
+        return None
+    if est.get("end_score") is not None and est.get("spd_score") is not None:
+        move["reason"] = "Endurance and Speed scores began informing the estimate"
+    else:
+        move["reason"] = "fitness inputs changed"
+    return move
 
 
 def _estimate_for(session: Session, race) -> dict[str, Any]:
@@ -449,6 +477,7 @@ def build_overview(
                 "result_sec": fields.get("result_sec"),
                 "notes": notes,
                 "days": (race.race_date - today).days,
+                "estimate_move": _estimate_move(session, race, today, est),
             }
         )
         if fields["priority"] in ("A", "B") and not fields.get("done"):
