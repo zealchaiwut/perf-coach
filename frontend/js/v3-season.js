@@ -42,7 +42,7 @@
   var state = {
     season: null, plan: null, settings: null, startingCtl: 41, previewTimer: 0, raceDraft: null,
     overview: null, selectedRaceId: null, hoverWeek: null, gearOpen: false, dirty: false,
-    savedSettings: null, weeksTable: false, howOpen: false, hoverTimer: 0
+    savedSettings: null, weeksTable: false, howOpen: false, hoverTimer: 0, pastOpen: false
   };
 
   function tab() {
@@ -244,6 +244,7 @@
       '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderGoalCheck() + "</div>" +
       "</div></div>";
     bindV4();
+    syncRaceCardHeight();
   }
 
   function collectSeasonRaces() {
@@ -302,69 +303,93 @@
     return '<span class="v3-ts' + (real ? " v3-ts--real" : "") + '">' + esc(String(n)) + "</span>";
   }
 
+  function raceRowHtml(r, sel, hoverId, gc) {
+    var done = !!r.done;
+    var pri = r.priority || "A";
+    var on = sel && sel.id === r.id;
+    var hl = hoverId && hoverId === r.id;
+    var cls = "v3-rl-row";
+    if (on) cls += " is-on";
+    else if (pri === "B" && !done) cls += " is-b";
+    else if (pri === "A" && !done) cls += " is-a";
+    if (done) cls += " is-done";
+    if (hl) cls += " is-hover";
+    var time = done
+      ? '<span class="v3-mono v3-rl-result">' + esc(r.result_time || clock(r.result_sec)) + "</span>"
+      : (pri === "C" && !showCTargets()
+        ? '<span class="muted" style="font-size:12px">' + esc(r.run_as || r.role || "long run") + "</span>"
+        : '<span class="v3-mono" style="font-weight:700">' + esc(r.goal_time || clock(r.goal_sec)) + "</span>");
+    var estInner = "";
+    if (!done && pri !== "C") {
+      estInner = '<span class="v3-mono" style="font-weight:700;color:' +
+        ((r.estimate_sec != null && r.goal_sec != null && r.estimate_sec > r.goal_sec) ? "#b91c1c" : (on ? "#e4ff52" : "#0b1530")) +
+        '">' + esc(r.estimate || clock(r.estimate_sec)) + "</span>";
+    }
+    var rpe = done
+      ? '<span class="v3-rpe">done</span>'
+      : '<span class="' + rpeChipClass(r.planned_rpe) + '">RPE ' + esc(String(r.planned_rpe)) + "</span>";
+    var extra = "";
+    if (gc && gc.race_id === r.id) {
+      extra = '<div class="v3-gc-inline">Est ' + esc(clock(gc.gap_sec)) + ' slower than goal · <a href="#v3-goal-check" class="v3-lk" data-scroll-goal>Review goal ›</a></div>';
+    }
+    var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km);
+    return '<button type="button" class="' + cls + '" data-select-race="' + esc(r.id) + '" tabindex="0" title="' + esc(r.name) + '">' +
+      '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(pri, done) +
+      "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b></span>" +
+      '<span class="v3-rm v3-rl-meta">' + esc(meta) + " · " + rpe + "</span></span>" +
+      '<span class="v3-rl-time">' + time + "</span>" +
+      '<span class="v3-rl-est">' + estInner + "</span>" +
+      '<span class="v3-rl-tss">' + tssChip(r) + "</span></button>" + extra;
+  }
+
   function renderRaceList() {
     var all = listedRaces();
-    var races = visibleRaces();
+    var upcoming = all.filter(function (r) { return !r.done; });
+    var past = all.filter(function (r) { return r.done; });
     var sel = selectedRace();
     var hoverId = state.hoverWeek && state.hoverWeek.race_id;
     var gc = (ov().goal_checks || [])[0];
-    var pastN = all.filter(function (r) { return r.done; }).length;
-    var rows = races.map(function (r) {
-      var done = !!r.done;
-      var pri = r.priority || "A";
-      var on = sel && sel.id === r.id;
-      var hl = hoverId && hoverId === r.id;
-      var cls = "v3-rl-row";
-      if (on) cls += " is-on";
-      else if (pri === "B" && !done) cls += " is-b";
-      else if (pri === "A" && !done) cls += " is-a";
-      if (done) cls += " is-done";
-      if (hl) cls += " is-hover";
-      var time = done
-        ? '<span class="v3-mono v3-rl-result">' + esc(r.result_time || clock(r.result_sec)) + "</span>"
-        : (pri === "C" && !showCTargets()
-          ? '<span class="muted" style="font-size:12px">' + esc(r.run_as || r.role || "long run") + "</span>"
-          : '<span class="v3-mono" style="font-weight:700">' + esc(r.goal_time || clock(r.goal_sec)) + "</span>");
-      var estInner = "";
-      if (!done && pri !== "C") {
-        estInner = '<span class="v3-mono" style="font-weight:700;color:' +
-          ((r.estimate_sec != null && r.goal_sec != null && r.estimate_sec > r.goal_sec) ? "#b91c1c" : (on ? "#e4ff52" : "#0b1530")) +
-          '">' + esc(r.estimate || clock(r.estimate_sec)) + "</span>";
-      }
-      var rpe = done
-        ? '<span class="v3-rpe">done</span>'
-        : '<span class="' + rpeChipClass(r.planned_rpe) + '">RPE ' + esc(String(r.planned_rpe)) + "</span>";
-      var extra = "";
-      if (gc && gc.race_id === r.id) {
-        extra = '<div class="v3-gc-inline">Est ' + esc(clock(gc.gap_sec)) + ' slower than goal · <a href="#v3-goal-check" class="v3-lk" data-scroll-goal>Review goal ›</a></div>';
-      }
-      return '<button type="button" class="' + cls + '" data-select-race="' + esc(r.id) + '" tabindex="0">' +
-        badgeHtml(pri, done) +
-        '<span class="v3-rl-name"><b>' + esc(r.name) + '</b><br><span class="v3-rm">' +
-        esc((r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km)) +
-        "</span></span>" +
-        '<span class="v3-rl-rpe">' + rpe + "</span>" +
-        '<span class="v3-rl-time">' + time + "</span>" +
-        '<span class="v3-rl-est">' + estInner + "</span>" +
-        '<span class="v3-rl-tss">' + tssChip(r) + "</span></button>" + extra;
-    }).join("");
+    var pastN = past.length;
     var onC = showCTargets();
     var onPast = showCompleted();
-    return '<section class="rv-card v3-card"><div class="v3-card-h"><div class="v3-card-h-col"><span class="rv-label">Races</span>' +
-      '<span class="rv-subtitle">Pick a race to see its plan and estimate.</span></div>' +
-      '<div class="v3-card-h-actions"><button type="button" class="v3-tgl' + (onPast ? " on" : "") +
+    var earlier = "";
+    if (onPast && pastN) {
+      earlier = '<button type="button" class="v3-rl-earlier' + (state.pastOpen ? " is-open" : "") +
+        '" id="v3-earlier" aria-expanded="' + (state.pastOpen ? "true" : "false") + '">Earlier · ' +
+        pastN + " race" + (pastN === 1 ? "" : "s") + " ›</button>";
+      if (state.pastOpen) {
+        earlier += past.map(function (r) { return raceRowHtml(r, sel, hoverId, gc); }).join("");
+      }
+    }
+    var rows = upcoming.map(function (r) { return raceRowHtml(r, sel, hoverId, gc); }).join("");
+    return '<section class="rv-card v3-card v3-v4-races"><div class="v3-rl-title"><span class="rv-label">Races</span>' +
+      '<button type="button" class="rv-btn" id="v3-add-race" style="min-height:36px;padding:7px 11px">+ Add</button></div>' +
+      '<span class="rv-subtitle">Pick a race to see its plan and estimate.</span>' +
+      '<div class="v3-rl-toggles"><button type="button" class="v3-tgl' + (onPast ? " on" : "") +
       '" role="switch" aria-checked="' + (onPast ? "true" : "false") + '" id="v3-past-races"><span class="v3-tk"></span>Past races' +
       (pastN ? " · " + pastN : "") + "</button>" +
       '<button type="button" class="v3-tgl' + (onC ? " on" : "") +
-      '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span>C-race targets</button>' +
-      '<button type="button" class="rv-btn" id="v3-add-race" style="min-height:36px;padding:7px 11px">+ Add</button></div></div>' +
-      '<div class="v3-rl">' +
-      '<div class="v3-rl-head"><span></span><span class="v3-hd">Race</span><span class="v3-hd">RPE</span><span class="v3-hd">Time</span><span class="v3-hd">Est</span><span class="v3-hd v3-rl-tss">TSS</span></div>' +
-      rows + "</div>" +
+      '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span>C-race targets</button></div>' +
+      '<div class="v3-rl-head"><span class="v3-hd">Race</span><span class="v3-hd">Time</span><span class="v3-hd">Est</span><span class="v3-hd v3-rl-tss">TSS</span></div>' +
+      '<div class="v3-rl-scroll">' + earlier + rows + "</div>" +
       '<div class="v3-tss-key"><span>TSS</span><span class="v3-k">' + tssChip({ tss: 296, tss_source: "real", done: true }) + " real</span>" +
       '<span class="v3-k">' + tssChip({ tss: 121, tss_source: "estimated" }) + " estimated</span></div>" +
       crowdingWarning(all) +
-      '<span class="rv-subtitle" style="font-size:12px">Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours × IF² × 100. IF from planned RPE: <span class="v3-mono">5 · 0.72 · 6 · 0.76 · 7 · 0.80 · 8 · 0.80 · 9 · 0.90</span>. Real TSS replaces the estimate after the race.</span></section>';
+      '<span class="rv-subtitle v3-rl-foot">Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours × IF² × 100. IF from planned RPE: <span class="v3-mono">5 · 0.72 · 6 · 0.76 · 7 · 0.80 · 8 · 0.80 · 9 · 0.90</span>. Real TSS replaces the estimate after the race.</span></section>';
+  }
+
+  function syncRaceCardHeight() {
+    var card = document.querySelector(".v3-v4-races");
+    var right = document.querySelector(".v3-v4-right");
+    if (!card || !right) return;
+    if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
+      card.style.maxHeight = "";
+      card.style.height = "";
+      return;
+    }
+    var h = Math.max(560, right.offsetHeight);
+    card.style.maxHeight = h + "px";
+    card.style.height = h + "px";
   }
 
   function pacePerKm(sec, km) {
@@ -401,6 +426,13 @@
         (gapSec == null ? "—" : ((gapGood ? "−" : "+") + clock(Math.abs(gapSec)))) + "</b><span>" + (gapGood ? "on track" : "behind") + "</span></div>" +
         '<div class="v3-kpi"><i>Planned effort</i><b>RPE ' + esc(String(r.planned_rpe)) + "</b><span>IF " + (r.if != null ? Number(r.if).toFixed(2) : "") + "</span></div>" +
         '<div class="v3-kpi"><i>Race TSS</i><b>' + esc(String(r.tss != null ? r.tss : "—")) + "</b><span>est. from " + esc(r.estimate || clock(r.estimate_sec)) + "</span></div></div>";
+      var mv = r.estimate_move;
+      if (mv && mv.delta_sec) {
+        var G = global.SeasonGapChart || {};
+        var signed = G.formatGapMinutes ? G.formatGapMinutes(mv.delta_sec / 60) : clock(Math.abs(mv.delta_sec));
+        tiles += '<span class="rv-subtitle">Moved ' + signed + " since " + esc(fmtDay(mv.since)) + ": " +
+          esc(mv.reason || "fitness inputs changed") + "</span>";
+      }
     }
     var chart = (pri === "A" || pri === "B") && !done ? renderEstimateChart(r) : "";
     return '<section class="rv-card v3-card"><div class="v3-card-h"><div style="display:flex;gap:12px;align-items:center">' +
@@ -411,7 +443,26 @@
       "</span></div>" + tiles + chart + "</section>";
   }
 
+  function pillName(name) {
+    var s = String(name || "");
+    if (/osaka/i.test(s)) return "Osaka";
+    if (/bangsaen\s*21/i.test(s) || /bangsaen21/i.test(s)) return "Bangsaen21";
+    return s.replace(/\s+Marathon$/i, "").replace(/\s+Half.*$/i, "") || s;
+  }
+
+  function renderGapPills(r) {
+    var abs = listedRaces().filter(function (x) {
+      return !x.done && (x.priority === "A" || x.priority === "B");
+    });
+    if (abs.length < 2) return "";
+    return '<span class="v3-gap-pills">' + abs.map(function (x) {
+      return '<button type="button" class="v3-gap-pill' + (x.id === r.id ? " is-on" : "") +
+        '" data-select-race="' + esc(x.id) + '">' + esc(pillName(x.name)) + "</button>";
+    }).join("") + "</span>";
+  }
+
   function renderEstimateChart(r) {
+    var G = global.SeasonGapChart || {};
     var proj = ((ov().projections || []).filter(function (p) { return p.race_id === r.id; })[0]) || {};
     var series = proj.series || [];
     var goal = proj.goal_sec || r.goal_sec;
@@ -419,111 +470,143 @@
     var lo = proj.range_low_sec;
     var hi = proj.range_high_sec;
     var results = proj.results || [];
-    var half = r.distance_km && r.distance_km < 30;
-    var pad = half ? 8 * 60 : 15 * 60;
-    var yMin = (goal || now || 4 * 3600) - pad * 2;
-    var yMax = (goal || now || 4 * 3600) + pad;
-    [now, goal, lo, hi].forEach(function (v) {
-      if (v == null) return;
-      yMin = Math.min(yMin, v - 90);
-      yMax = Math.max(yMax, v + 90);
-    });
-    if (yMax - yMin < pad * 2) {
-      yMin -= pad;
-      yMax += pad;
-    }
-    var plotTop = 44, plotH = 300, plotBot = plotTop + plotH, x0 = 118, x1 = 760, plotW = x1 - x0;
-    var nowShare = 0.70;
-    function y(v) {
-      var yy = plotTop + ((v - yMin) / Math.max(1, yMax - yMin)) * plotH;
-      return Math.max(plotTop, Math.min(plotBot, yy));
-    }
-    var start = series[0] && series[0].date || String(r.date || "").slice(0, 10);
-    var end = String(r.date || r.race_date || "").slice(0, 10);
     var todayIso = (ov().today || "").slice(0, 10);
-    function x(iso) {
-      var t0 = Date.parse(start + "T00:00:00");
-      var t1 = Date.parse(end + "T00:00:00");
-      var tn = Date.parse((todayIso || start) + "T00:00:00");
-      var t = Date.parse(iso + "T00:00:00");
-      if (!t0 || !t1 || t1 === t0) return x0;
-      if (!tn || tn <= t0 || tn >= t1) return x0 + ((t - t0) / (t1 - t0)) * plotW;
-      if (t <= tn) return x0 + ((t - t0) / (tn - t0)) * nowShare * plotW;
-      return x0 + nowShare * plotW + ((t - tn) / (t1 - tn)) * (1 - nowShare) * plotW;
+    var start = proj.x_start || todayIso;
+    var end = proj.x_end || String(r.date || r.race_date || "").slice(0, 10);
+    var title = '<div class="v3-gap-h"><span class="rv-label">Gap to goal · ' + esc(r.name) +
+      "</span>" + renderGapPills(r) +
+      '<div class="v3-legend"><span class="v3-k"><i class="v3-sw v3-sw--est"></i>Estimate</span>' +
+      '<span class="v3-k"><i class="v3-sw" style="background:#dbe6fb"></i>Forecast range</span>' +
+      '<span class="v3-k"><i class="v3-sw v3-sw--goal"></i>Goal (0)</span></div></div>';
+    if (!goal) {
+      return title + '<div class="v3-gap-empty"><p class="rv-subtitle">Set a goal to see the gap</p>' +
+        '<button type="button" class="rv-btn" id="v3-set-goal-chart">Set a goal</button></div>';
     }
-    var lastRes = null;
-    results.forEach(function (res) {
-      if (!lastRes || String(res.date) > String(lastRes.date)) lastRes = res;
+    var gapNow = G.gapMinutes(now, goal);
+    var gapLo = G.gapMinutes(lo, goal);
+    var gapHi = G.gapMinutes(hi, goal);
+    var histStart = series[0] && series[0].date;
+    var carried = (G.carryForward && series.length)
+      ? G.carryForward(series, histStart || start, todayIso || end)
+      : series.slice();
+    var gaps = [];
+    carried.forEach(function (p) {
+      var g = G.gapMinutes(p.value, goal);
+      if (g != null) gaps.push(g);
     });
-    var svg = '<div class="v3-est-h"><span class="rv-label">Estimate over time</span><div class="v3-legend">' +
-      '<span class="v3-k"><i class="v3-sw v3-sw--est"></i>Estimate</span>' +
-      '<span class="v3-k"><i class="v3-sw v3-sw--dia"></i>Race, as marathon time</span>' +
-      '<span class="v3-k"><i class="v3-sw" style="background:#dbe6fb"></i>Range</span>' +
-      '<span class="v3-k"><i class="v3-sw v3-sw--goal"></i>Goal</span></div></div>';
-    svg += '<div class="v3-est-scroll"><svg class="v3-svg v3-est-svg" viewBox="0 0 800 540" role="img" aria-label="Estimate over time">';
-    [0, 0.33, 0.66, 1].forEach(function (f) {
-      var yy = plotTop + f * plotH;
-      var lab = clock(Math.round(yMin + f * (yMax - yMin)));
-      svg += '<text x="' + (x0 - 12) + '" y="' + (yy + 5) + '" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="16" fill="#56627f">' + lab + "</text>";
+    [gapNow, gapLo, gapHi, 0].forEach(function (g) { if (g != null) gaps.push(g); });
+    var gmin = Math.min.apply(null, gaps);
+    var gmax = Math.max.apply(null, gaps);
+    var ticks = G.gapTicks(gmin, gmax);
+    gmin = ticks[0];
+    gmax = ticks[ticks.length - 1];
+    var plotTop = 36, plotH = 210, plotBot = plotTop + plotH, x0 = 72, x1 = 1128, plotW = x1 - x0;
+    function x(iso) { return G.xForDate(iso, start, end, x0, x1); }
+    function y(gap) {
+      return plotTop + ((gmax - gap) / Math.max(1e-6, gmax - gmin)) * plotH;
+    }
+    var y0 = y(0);
+    var svg = title + '<svg class="v3-svg v3-gap-svg" viewBox="0 0 1240 380" preserveAspectRatio="none" role="img" aria-label="Gap to goal">';
+    svg += '<rect x="' + x0 + '" y="' + plotTop + '" width="' + plotW + '" height="' + Math.max(0, y0 - plotTop) +
+      '" fill="#fde8e8" fill-opacity="0.4"></rect>';
+    svg += '<rect x="' + x0 + '" y="' + y0 + '" width="' + plotW + '" height="' + Math.max(0, plotBot - y0) +
+      '" fill="#dff5d6" fill-opacity="0.4"></rect>';
+    ticks.forEach(function (tk) {
+      var yy = y(tk);
       svg += '<line x1="' + x0 + '" y1="' + yy + '" x2="' + x1 + '" y2="' + yy + '" stroke="#eef1f7"></line>';
+      svg += '<text x="' + (x0 - 10) + '" y="' + (yy + 4) + '" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#56627f">' +
+        G.formatGapTick(tk) + "</text>";
     });
     svg += '<line x1="' + x0 + '" y1="' + plotBot + '" x2="' + x1 + '" y2="' + plotBot + '" stroke="#dfe5f1"></line>';
-    if (now && lo && hi) {
-      var nx = x(todayIso);
-      svg += '<polygon points="' + nx + "," + y(now) + " " + x1 + "," + y(lo) + " " + x1 + "," + y(hi) + '" fill="#dbe6fb"></polygon>';
+    svg += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x1 + '" y2="' + y0 + '" stroke="#15803d" stroke-width="1.5" stroke-dasharray="5 4"></line>';
+    svg += '<text x="' + (x0 + 6) + '" y="' + (y0 - 6) + '" font-size="11" font-weight="700" fill="#15803d">Goal ' +
+      esc(clock(goal)) + "</text>";
+    if (now && lo != null && hi != null && todayIso) {
+      var nxBand = x(todayIso);
+      svg += '<polygon points="' + nxBand + "," + y(gapNow) + " " + x1 + "," + y(gapHi) + " " + x1 + "," + y(gapLo) +
+        '" fill="#dbe6fb"></polygon>';
     }
-    if (goal) svg += '<line x1="' + x0 + '" y1="' + y(goal) + '" x2="' + x1 + '" y2="' + y(goal) + '" stroke="#15803d" stroke-width="2" stroke-dasharray="6 5"></line>';
-    var resLine = results.map(function (p) { return x(p.date) + "," + y(p.equivalent_sec); }).join(" ");
-    if (resLine) svg += '<polyline points="' + resLine + '" fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round"></polyline>';
-    var seriesVaries = false;
-    for (var si = 1; si < series.length; si++) {
-      if (series[si].value !== series[0].value) { seriesVaries = true; break; }
+    if (carried.length >= 2) {
+      var xy = carried.map(function (p) { return { x: x(p.date), y: y(G.gapMinutes(p.value, goal)) }; });
+      var stepped = G.stepPoints(xy);
+      var pts = stepped.map(function (p) { return p.x + "," + p.y; }).join(" ");
+      svg += '<polyline points="' + pts + '" fill="none" stroke="#1f3b8a" stroke-width="2.5" stroke-linejoin="round"></polyline>';
     }
-    if (seriesVaries) {
-      var pts = series.map(function (p) { return x(p.date) + "," + y(p.value); }).join(" ");
-      if (pts) svg += '<polyline points="' + pts + '" fill="none" stroke="#1f3b8a" stroke-width="3" stroke-linejoin="round"></polyline>';
-    }
-    if (lastRes && now && todayIso && String(lastRes.date) < String(todayIso)) {
-      svg += '<line class="v3-last-race" x1="' + x(lastRes.date) + '" y1="' + y(lastRes.equivalent_sec) +
-        '" x2="' + x(todayIso) + '" y2="' + y(now) +
-        '" stroke="#1f3b8a" stroke-width="2.5" stroke-dasharray="7 5" stroke-linecap="round"></line>';
-    }
-    if (now) {
-      var nx = x(todayIso);
-      svg += '<line x1="' + nx + '" y1="' + y(now) + '" x2="' + x1 + '" y2="' + y(now) + '" stroke="#1f3b8a" stroke-width="2.5" stroke-dasharray="5 5"></line>';
-      svg += '<line x1="' + nx + '" y1="24" x2="' + nx + '" y2="' + plotBot + '" stroke="#0b1530" stroke-width="1.5"></line>';
-      svg += '<circle cx="' + nx + '" cy="' + y(now) + '" r="7" fill="#1f3b8a" stroke="#fff" stroke-width="2.5"></circle>';
-      svg += '<text x="' + (nx + 8) + '" y="22" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700">Now ' + clock(now) + "</text>";
-    }
-    svg += '<line x1="' + x1 + '" y1="24" x2="' + x1 + '" y2="' + plotBot + '" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 4"></line>';
-    svg += '<text x="' + (x1 - 4) + '" y="22" text-anchor="end" font-size="16" font-weight="700" fill="#7a3a10">Race day</text>';
-    if (now) {
-      svg += '<g font-family="JetBrains Mono, monospace" font-size="15" font-weight="700" text-anchor="end">';
-      if (lo) svg += '<text x="' + (x1 - 8) + '" y="' + (y(lo) + 5) + '" fill="#56627f">' + clock(lo) + "</text>";
-      svg += '<text x="' + (x1 - 8) + '" y="' + (y(now) + 5) + '" fill="#0b1530">' + clock(now) + "</text>";
-      if (hi) svg += '<text x="' + (x1 - 8) + '" y="' + (y(hi) + 5) + '" fill="#56627f">' + clock(hi) + "</text></g>";
-    }
-    var bound = yMax;
-    results.forEach(function (res, i) {
-      var rx = x(res.date);
-      var ry = y(res.equivalent_sec);
-      var clipped = res.equivalent_sec > bound;
-      svg += '<path d="M' + rx + "," + (ry - 10) + " l9,10 l-9,10 l-9,-10 Z" + '" fill="#b45309"></path>';
-      if (clipped) svg += '<text x="' + rx + '" y="' + (plotBot + 22) + '" text-anchor="middle" font-size="16" font-weight="800">↓</text>';
-      var row = plotBot + 52 + (i % 2) * 32;
-      var lab = fmtDay(res.date) + " · " + (res.label || "") + (clipped && res.real_time ? " " + res.real_time : "");
-      svg += '<rect x="' + (rx - 78) + '" y="' + (row - 16) + '" width="156" height="26" rx="7" fill="' + (clipped ? "#f3f4f8" : "#fff1dc") + '"></rect>';
-      svg += '<text x="' + rx + '" y="' + row + '" text-anchor="middle" font-size="14" font-weight="700" fill="' + (clipped ? "#56627f" : "#7a3a10") + '">' + esc(lab) + "</text>";
+    (G.monthFirsts ? G.monthFirsts(start, end) : []).forEach(function (iso) {
+      var mx = x(iso);
+      svg += '<text x="' + mx + '" y="' + (plotBot + 16) + '" font-family="JetBrains Mono, monospace" font-size="11" fill="#56627f">' +
+        esc(fmtDay(iso).replace(/^\d+\s/, "1 ")) + "</text>";
     });
-    svg += '<text x="' + x0 + '" y="' + (plotBot + 22) + '" font-family="JetBrains Mono, monospace" font-size="14" fill="#56627f">' + esc(fmtDay(start)) + "</text>";
-    svg += '<text x="' + x1 + '" y="' + (plotBot + 22) + '" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="14" fill="#56627f">' + esc(fmtDay(end)) + "</text>";
-    svg += "</svg></div>";
+    svg += '<text x="' + x1 + '" y="' + (plotBot + 16) + '" text-anchor="end" font-size="11" font-weight="700" fill="#7a3a10">Race day</text>';
+    svg += '<line x1="' + x1 + '" y1="' + (plotTop - 8) + '" x2="' + x1 + '" y2="' + plotBot + '" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 4"></line>';
+    if (now && todayIso) {
+      var nx = x(todayIso);
+      svg += '<line x1="' + nx + '" y1="' + y(gapNow) + '" x2="' + x1 + '" y2="' + y(gapNow) +
+        '" stroke="#1f3b8a" stroke-width="2" stroke-dasharray="5 5"></line>';
+      svg += '<line x1="' + nx + '" y1="' + (plotTop - 8) + '" x2="' + nx + '" y2="' + plotBot + '" stroke="#0b1530" stroke-width="1"></line>';
+      svg += '<circle cx="' + nx + '" cy="' + y(gapNow) + '" r="5.5" fill="#1f3b8a" stroke="#fff" stroke-width="2"></circle>';
+      var flip = nx > x1 - 150;
+      var nowX = flip ? nx - 8 : nx + 8;
+      var nowAnchor = flip ? "end" : "start";
+      svg += '<text x="' + nowX + '" y="' + (plotTop - 10) + '" text-anchor="' + nowAnchor +
+        '" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#0b1530">Now ' +
+        G.formatGapMinutes(gapNow) + "</text>";
+      svg += '<text x="' + nowX + '" y="' + (plotTop + 6) + '" text-anchor="' + nowAnchor +
+        '" font-family="JetBrains Mono, monospace" font-size="11" fill="#8792a8">' + esc(clock(now)) + "</text>";
+      if (lo != null && hi != null && gapLo != null && gapHi != null) {
+        var rawYs = [y(gapHi), y(gapNow), y(gapLo)];
+        var placedYs = G.placeForecastLabels(rawYs, 6, plotTop + 8, plotBot - 4);
+        var labs = [
+          { y: placedYs[0], fill: "#56627f", t: G.formatGapMinutes(gapHi) + " (" + clock(hi) + ")" },
+          { y: placedYs[1], fill: "#0b1530", t: G.formatGapMinutes(gapNow) + " (" + clock(now) + ")" },
+          { y: placedYs[2], fill: "#56627f", t: G.formatGapMinutes(gapLo) + " (" + clock(lo) + ")" }
+        ];
+        svg += '<g font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" text-anchor="end">';
+        labs.forEach(function (lb) {
+          svg += '<text x="' + (x1 - 8) + '" y="' + (lb.y + 4) + '" fill="' + lb.fill + '">' + esc(lb.t) + "</text>";
+        });
+        svg += "</g>";
+      }
+    }
+    var rowGap = 18;
+    var placedLabs = [];
+    results.forEach(function (res) {
+      var rx = x(res.date);
+      var row = 0;
+      var collide = placedLabs.some(function (p) { return p.row === 0 && Math.abs(p.x - rx) < 130; });
+      if (collide) row = 1;
+      var still = placedLabs.some(function (p) { return p.row === row && Math.abs(p.x - rx) < 130; });
+      if (still) rowGap = 26;
+      placedLabs.push({ x: rx, row: row, res: res });
+    });
+    placedLabs.forEach(function (p) {
+      var res = p.res;
+      var rx = p.x;
+      var dayEst = null;
+      carried.forEach(function (pt) { if (pt.date <= res.date) dayEst = pt.value; });
+      var eq = res.equivalent_sec;
+      var deltaMin = (dayEst != null && eq != null) ? Math.round((eq - dayEst) / 60) : null;
+      var arrow = deltaMin == null ? "" : (deltaMin > 0 ? " ↑" : (deltaMin < 0 ? " ↓" : ""));
+      var asMarathon = Number(r.distance_km) >= 40;
+      var vs = deltaMin == null ? "" : ((deltaMin >= 0 ? "+" : "−") + Math.abs(deltaMin) + " vs estimate");
+      var tip = (asMarathon ? ("as marathon " + clock(res.marathon_sec || eq)) : ("as " + kmLabel(r.distance_km) + " " + clock(eq))) +
+        (vs ? " · " + vs : "");
+      var lab = fmtDay(res.date) + " · " + kmLabel(res.distance_km) + " · " + (res.real_time || clock(res.actual_sec)) + arrow;
+      var ly = plotBot + 36 + p.row * rowGap;
+      svg += '<g><title>' + esc(tip) + "</title>";
+      svg += '<circle cx="' + rx + '" cy="' + (plotBot + 6) + '" r="4" fill="#0b1530"></circle>';
+      svg += '<text x="' + rx + '" y="' + ly + '" text-anchor="middle" font-size="11" font-weight="700" fill="#33405e">' +
+        esc(lab) + "</text></g>";
+    });
+    svg += "</svg>";
+    if (series.length < 2 || (proj.history_start && proj.history_start > start)) {
+      svg += '<span class="rv-subtitle">Estimate history starts ' + esc(fmtDay(proj.history_start || (series[0] && series[0].date) || todayIso)) + "</span>";
+    }
     var how = proj.how || {};
     var howLine = "Endurance " + Math.round(how.endurance || 0) + " + Speed " + Math.round(how.speed || 0) +
       " · race-day fitness ×" + (how.race_day_fitness != null ? Number(how.race_day_fitness).toFixed(2) : "—") +
       " · correction ×" + (how.model_correction != null ? Number(how.model_correction).toFixed(2) : "—");
     return svg +
-      '<span class="rv-subtitle" style="font-size:12px">Results slower than the top of this scale sit on the bottom edge with an arrow. The dashed navy line is the last race, as marathon time, joined to today\'s estimate.</span>' +
       '<div class="v3-how"><span>How it\'s built · <span class="v3-mono" style="color:#56627f">' + esc(howLine) +
       '</span></span><button type="button" class="v3-lk" id="v3-how-toggle">' + (state.howOpen ? "Hide details" : "Show details ›") + "</button></div>" +
       (state.howOpen ? '<div class="rv-subtitle">Base paces, blend, race-day fitness and model correction come from Status. Recalibration uses A and B results.</div>' : "");
@@ -614,6 +697,7 @@
     var pastTgl = document.getElementById("v3-past-races");
     if (pastTgl) pastTgl.onclick = function () {
       var next = !showCompleted();
+      if (!next) state.pastOpen = false;
       csrfFetch(SEASON_UI_API, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ show_completed_races: next })
@@ -623,8 +707,12 @@
         renderSeason();
       });
     };
+    var earlier = document.getElementById("v3-earlier");
+    if (earlier) earlier.onclick = function () { state.pastOpen = !state.pastOpen; renderSeason(); };
     var edit = document.getElementById("v3-edit-race");
     if (edit) edit.onclick = function () { var r = selectedRace(); if (r) openRaceModal(r.id); };
+    var setGoalChart = document.getElementById("v3-set-goal-chart");
+    if (setGoalChart) setGoalChart.onclick = function () { var r = selectedRace(); if (r) openRaceModal(r.id); };
     var rec = document.getElementById("v3-recalibrate");
     if (rec) rec.onclick = function () {
       var r = selectedRace();
@@ -751,6 +839,14 @@
     if (body.summary && body.summary.starting_ctl != null) state.startingCtl = body.summary.starting_ctl;
   }
 
+  function fitSeasonName(name, maxPx) {
+    var s = String(name || "Season");
+    var maxChars = Math.floor(Math.max(0, maxPx) / 8.4);
+    if (s.length <= maxChars) return s;
+    if (maxChars <= 1) return "…";
+    return s.slice(0, Math.max(1, maxChars - 1)) + "…";
+  }
+
   function renderTimeline() {
     var seasons = (ov().seasons || (state.season && state.season.seasons) || []);
     var races = listedRaces();
@@ -771,12 +867,16 @@
     });
     seasons.forEach(function (s, i) {
       if (!s.start || !s.end) return;
-      var x = tx(s.start), x2 = tx(s.end);
+      var x = Math.max(60, tx(s.start)), x2 = Math.min(1190, tx(s.end));
+      var barW = Math.max(20, x2 - x);
       var fill = s.is_current ? "#0b1530" : "#dfe5f1";
       var ink = s.is_current ? "#e4ff52" : "#33405e";
-      svg += '<rect x="' + x + '" y="56" width="' + Math.max(20, x2 - x) + '" height="36" rx="8" fill="' + fill + '"></rect>';
-      svg += '<text x="' + (x + 16) + '" y="79" font-size="15" font-weight="700" fill="' + ink + '">' +
-        esc(s.name || "Season") + "</text>";
+      var name = s.name || (s.a_race_name ? s.a_race_name + " season" : "Season");
+      var padR = (s.is_current && s.days_to_a != null) ? 72 : 16;
+      svg += '<rect x="' + x + '" y="56" width="' + barW + '" height="36" rx="8" fill="' + fill + '"><title>' +
+        esc(name) + "</title></rect>";
+      svg += '<text x="' + (x + 16) + '" y="79" font-size="15" font-weight="700" fill="' + ink + '"><title>' +
+        esc(name) + "</title>" + esc(fitSeasonName(name, barW - 16 - padR)) + "</text>";
       if (s.is_current && s.days_to_a != null) {
         svg += '<text x="' + (x2 - 8) + '" y="79" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#e3ecff">' +
           esc(String(s.days_to_a)) + " days</text>";
@@ -803,15 +903,22 @@
       if (last && Math.abs(x - last.x) < 12) {
         last.n += 1;
         last.pri = r.priority === "A" || last.pri === "A" ? "A" : r.priority;
+        last.races.push(r);
         return;
       }
-      placed.push({ x: x, pri: r.priority || "C", n: 1, past: !!r.done });
+      placed.push({ x: x, pri: r.priority || "C", n: 1, past: !!r.done, races: [r] });
     });
     placed.forEach(function (d) {
+      var tip = d.n > 1
+        ? (d.n + " races: " + d.races.map(function (r) {
+          return (r.name || "Race") + " " + fmtDay(r.date || r.race_date);
+        }).join(" · "))
+        : ((d.races[0] && d.races[0].name) || d.pri);
+      svg += '<g><title>' + esc(tip) + "</title>";
       svg += '<circle cx="' + d.x + '" cy="34" r="' + (d.pri === "A" ? 12 : 10) + '" fill="' + priColor(d.pri) +
         '"' + (d.past ? ' opacity="0.55"' : "") + "></circle>";
       svg += '<text x="' + d.x + '" y="38" text-anchor="middle" font-size="11" font-weight="800" fill="' +
-        (d.pri === "A" && !d.past ? "#e4ff52" : "#fff") + '">' + esc(d.n > 1 ? String(d.n) : (d.pri || "?")) + "</text>";
+        (d.pri === "A" && !d.past ? "#e4ff52" : "#fff") + '">' + esc(d.n > 1 ? String(d.n) : (d.pri || "?")) + "</text></g>";
     });
     var todayIso = ov().today || (state.season && state.season.today);
     if (todayIso) {
@@ -850,14 +957,26 @@
       if (typeof ws !== "string") ws = String(ws);
       svg += '<g data-week="' + esc(ws.slice(0, 10)) + '" tabindex="0" role="img" aria-label="Week of ' + esc(fmtDay(ws)) + '">';
       svg += '<rect x="' + x + '" y="' + yTrain + '" width="' + barW + '" height="' + Math.max(2, base - yTrain) + '" fill="' + col + '"></rect>';
+      var totY = yTss(tot) - 8;
+      if ((w.races || []).length && totY < 36) totY = 36;
+      var totLabel = String(Math.round(tot));
       if (race > 0) {
         var yRace = yTss(tot);
-        svg += '<rect x="' + x + '" y="' + yRace + '" width="' + barW + '" height="' + Math.max(2, yTrain - yRace) + '" fill="#d4e600"></rect>';
-        svg += '<text x="' + cx + '" y="' + (yTrain - 6) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#4d5600">' +
-          Math.round(race) + "</text>";
+        var raceH = Math.max(2, yTrain - yRace);
+        svg += '<rect x="' + x + '" y="' + yRace + '" width="' + barW + '" height="' + raceH + '" fill="#d4e600"></rect>';
+        var cHere = weekCtl(w);
+        var ctlYHere = cHere != null ? yCtl(cHere) : null;
+        var insideY = yRace + raceH / 2 + 4;
+        var raceInside = raceH >= 18 && (ctlYHere == null || Math.abs(ctlYHere - insideY) >= 8);
+        if (raceInside) {
+          svg += '<text x="' + cx + '" y="' + insideY + '" text-anchor="middle" font-size="11" font-weight="700" fill="#0b1530">' +
+            Math.round(race) + "</text>";
+        } else {
+          totLabel = Math.round(tot) + " +" + Math.round(race);
+        }
       }
-      svg += '<text x="' + cx + '" y="' + (yTss(tot) - 8) + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0b1530">' +
-        Math.round(tot) + "</text>";
+      svg += '<text x="' + cx + '" y="' + totY + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0b1530">' +
+        totLabel + "</text>";
       (w.races || []).forEach(function (rr) {
         svg += '<circle cx="' + cx + '" cy="18" r="' + (rr.priority === "A" ? 10 : 9) + '" fill="' + priColor(rr.priority) + '"></circle>';
         svg += '<text x="' + cx + '" y="22" text-anchor="middle" font-size="10" font-weight="800" fill="' +
@@ -881,12 +1000,6 @@
       svg += '<polyline points="' + left + "," + yCtl(startCtl) + " " + ctlPts.join(" ") +
         '" fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round"></polyline>';
       svg += '<circle cx="' + left + '" cy="' + yCtl(startCtl) + '" r="4.5" fill="#b45309"></circle>';
-      var lastCtl = weekCtl(weeks[weeks.length - 1]);
-      var lxCtl = left + (weeks.length - 0.5) * (plot / n);
-      if (lastCtl != null) {
-        svg += '<text x="' + Math.min(1230, lxCtl + 10) + '" y="' + yCtl(lastCtl) +
-          '" font-size="11" font-weight="700" fill="#7a3a10">CTL ' + Math.round(lastCtl) + "</text>";
-      }
       var peakIdx = 0, peakCtl = null;
       weeks.forEach(function (w, i) {
         var wc = weekCtl(w);
@@ -895,16 +1008,15 @@
       });
       if (peakCtl != null) {
         var pcx = left + (peakIdx + 0.5) * (plot / n);
-        svg += '<circle cx="' + pcx + '" cy="' + yCtl(peakCtl) + '" r="4.5" fill="#b45309"></circle>';
-        svg += '<text x="' + Math.min(1220, pcx + 48) + '" y="' + (yCtl(peakCtl) - 8) +
-          '" font-size="11" font-weight="700" fill="#7a3a10">CTL ' + Math.round(peakCtl) + "</text>";
-      }
-      var last = weeks[weeks.length - 1];
-      var lx = left + (weeks.length - 0.5) * (plot / n);
-      if (last && last.tsb_end != null) {
-        var tsb = Number(last.tsb_end);
-        svg += '<text x="' + lx + '" y="200" text-anchor="middle" font-size="11" font-weight="700" fill="#7a3a10">TSB ' +
-          (tsb >= 0 ? "+" : "") + Math.round(tsb) + "</text>";
+        var pw = weeks[peakIdx];
+        var pTot = (Number(pw.training_tss) || 0) + (Number(pw.race_tss) || 0);
+        var barTop = yTss(pTot);
+        var ctlY = yCtl(peakCtl);
+        var labY = Math.min(ctlY - 12, barTop - 12);
+        if (labY < 14) labY = 14;
+        svg += '<circle cx="' + pcx + '" cy="' + ctlY + '" r="4.5" fill="#b45309"></circle>';
+        svg += '<text x="' + pcx + '" y="' + labY + '" text-anchor="middle" font-size="11" font-weight="700" fill="#7a3a10">CTL ' +
+          Math.round(peakCtl) + "</text>";
       }
     }
     svg += renderPhaseBands(weeks, left, plot, n);

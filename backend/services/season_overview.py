@@ -27,6 +27,7 @@ from backend.services.v3_load_plan import (
 )
 from backend.services.weekly_rollup import normalize_week_start
 from backend.utils.time import today_bangkok
+from backend.services.race_finish_estimate import estimate_move_from_history
 
 _MARATHON_KM = 42.195
 _UI_KEY = "_ui"
@@ -146,6 +147,33 @@ def _longest_run(session: Session, user_id, start: Optional[date], end: Optional
     return {"km": round(float(row.distance_km), 1), "date": _iso(row.workout_date)}
 
 
+def _estimate_move(session: Session, race, today: date, est: dict[str, Any]) -> Optional[dict[str, Any]]:
+    from backend.models import RacePrediction
+
+    est_sec = est.get("est_sec")
+    if est_sec is None:
+        return None
+    try:
+        rows = (
+            session.query(RacePrediction.prediction_date, RacePrediction.predicted_seconds)
+            .filter(RacePrediction.race_id == race.id, RacePrediction.prediction_date < today)
+            .order_by(RacePrediction.prediction_date.desc())
+            .limit(14)
+            .all()
+        )
+    except Exception:
+        return None
+    history = [(d, int(s)) for d, s in rows if s]
+    move = estimate_move_from_history(history, int(est_sec), today)
+    if not move:
+        return None
+    if est.get("end_score") is not None and est.get("spd_score") is not None:
+        move["reason"] = "Endurance and Speed scores began informing the estimate"
+    else:
+        move["reason"] = "fitness inputs changed"
+    return move
+
+
 def _estimate_for(session: Session, race) -> dict[str, Any]:
     pri = str(getattr(race, "priority", "") or "A").upper()
     if pri == "C":
@@ -161,24 +189,58 @@ def _estimate_for(session: Session, race) -> dict[str, Any]:
         return {}
 
 
-def _projection_for(session: Session, race, today: date, est: dict[str, Any]) -> dict[str, Any]:
+def _projection_for(
+    session: Session,
+    race,
+    today: date,
+    est: dict[str, Any],
+    *,
+    chart_start: Optional[date] = None,
+) -> dict[str, Any]:
     pri = str(getattr(race, "priority", "") or "A").upper()
     if pri not in ("A", "B"):
         return {}
+    from backend.models import RacePrediction
+    from backend.services.gap_chart import chart_window_start
+    from backend.services.race_calibration import backfill_race_prediction_history
+
     goal = int(race.goal_time_seconds) if race.goal_time_seconds else None
     now_sec = est.get("est_sec")
     band = est.get("band_sec")
     race_day = race.race_date
+    x_start = chart_window_start(chart_start, today)
+    target_km = float(race.distance_km) if race.distance_km else _MARATHON_KM
+
+    def _load_series():
+        rows = (
+            session.query(RacePrediction)
+            .filter(RacePrediction.race_id == race.id)
+            .order_by(RacePrediction.prediction_date.asc())
+            .all()
+        )
+        return [
+            {
+                "date": r.prediction_date.isoformat(),
+                "value": int(r.predicted_seconds),
+                "band": int(r.band_seconds) if r.band_seconds else None,
+            }
+            for r in rows
+            if r.prediction_date <= today
+        ]
+
     series = []
-    if now_sec:
-        # Sparse history: season-ish window of weekly points ending at today.
-        start = race_day - timedelta(days=180)
-        cursor = start
-        while cursor <= today:
-            series.append({"date": cursor.isoformat(), "value": int(now_sec)})
-            cursor += timedelta(days=14)
-        if not series or series[-1]["date"] != today.isoformat():
-            series.append({"date": today.isoformat(), "value": int(now_sec)})
+    try:
+        series = _load_series()
+        if len(series) < 2:
+            backfill_race_prediction_history(
+                session, race.user_id, today, race_id=race.id,
+            )
+            session.flush()
+            series = _load_series()
+    except Exception:
+        series = []
+    history_start = series[0]["date"] if series else None
+
     results = []
     try:
         sibs = (
@@ -193,21 +255,21 @@ def _projection_for(session: Session, race, today: date, est: dict[str, Any]) ->
             .all()
         )
         for sib in sibs:
+            if sib.race_date < x_start or sib.race_date > race_day:
+                continue
             km = float(sib.distance_km or 0)
             if km < 5:
                 continue
-            eq = _riegel(int(sib.actual_time_seconds), km, _MARATHON_KM)
-            dist_label = format_distance_km(km) or f"{km:g}"
-            if abs(km - 21.1) < 0.2 or abs(km - 21.0975) < 0.2:
-                dist_label = "Half"
-            elif abs(km - 10) < 0.3:
-                dist_label = "10K"
+            eq = _riegel(int(sib.actual_time_seconds), km, target_km)
+            marathon_eq = _riegel(int(sib.actual_time_seconds), km, _MARATHON_KM)
             results.append(
                 {
                     "date": sib.race_date.isoformat(),
-                    "label": dist_label,
+                    "distance_km": km,
                     "real_time": _clock(int(sib.actual_time_seconds)),
                     "equivalent_sec": eq,
+                    "marathon_sec": marathon_eq,
+                    "actual_sec": int(sib.actual_time_seconds),
                 }
             )
     except Exception:
@@ -215,6 +277,7 @@ def _projection_for(session: Session, race, today: date, est: dict[str, Any]) ->
     how = {
         "endurance": est.get("end_score"),
         "speed": est.get("spd_score"),
+        "blend_weight": est.get("blend_weight") or est.get("speed_weight"),
         "race_day_fitness": est.get("fitness_factor") or est.get("form_factor"),
         "model_correction": est.get("correction_factor") or est.get("correction"),
         "last_recalibration": None,
@@ -231,6 +294,9 @@ def _projection_for(session: Session, race, today: date, est: dict[str, Any]) ->
         "goal_sec": goal,
         "results": results,
         "how": how,
+        "x_start": x_start.isoformat(),
+        "x_end": race_day.isoformat(),
+        "history_start": history_start,
     }
 
 
@@ -411,10 +477,20 @@ def build_overview(
                 "result_sec": fields.get("result_sec"),
                 "notes": notes,
                 "days": (race.race_date - today).days,
+                "estimate_move": _estimate_move(session, race, today, est),
             }
         )
         if fields["priority"] in ("A", "B") and not fields.get("done"):
-            proj = _projection_for(session, race, today, est)
+            starts = []
+            for s in seasons_out:
+                raw = s.get("start")
+                if raw:
+                    try:
+                        starts.append(date.fromisoformat(str(raw)[:10]))
+                    except ValueError:
+                        pass
+            earliest = min(starts) if starts else today - timedelta(weeks=12)
+            proj = _projection_for(session, race, today, est, chart_start=earliest)
             if proj:
                 projections.append(proj)
             gc = _goal_check(race, fields.get("status_estimate_sec"), keep, all_races, today)
