@@ -19920,11 +19920,6 @@ def get_plan_revamp_week(
             detail={"unknown": exc.unknown, "allowed": exc.allowed},
         )
     with Session(engine) as db:
-        if "board" in wanted:
-            from backend.services.week_draft import ensure_week_drafted
-
-            if ensure_week_drafted(db, user.id, ws):
-                db.commit()
         etag = revamp_week_etag(db, user.id, today, ws, wanted)
         if not_modified(request, etag):
             return not_modified_response(etag)

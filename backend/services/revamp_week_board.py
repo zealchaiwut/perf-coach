@@ -38,6 +38,8 @@ def _planned_board_item(
     logged = float(workout.tss) if workout is not None and workout.tss is not None else None
     struct = row.structure if isinstance(row.structure, dict) else {}
     duration_min = struct.get("duration_minutes")
+    if workout is not None and workout.duration_seconds:
+        duration_min = max(1, int(round(workout.duration_seconds / 60.0)))
     distance_km = struct.get("distance_km")
     run_subtype = struct.get("run_subtype")
     race = struct.get("race") if isinstance(struct.get("race"), dict) else None

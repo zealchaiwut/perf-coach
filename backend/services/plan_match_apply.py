@@ -156,8 +156,11 @@ def apply_planned_session_to_workout(session, planned, workout) -> dict:
         return stats
 
     structure = getattr(planned, "structure", None)
+    synced = (getattr(workout, "source", None) or "").lower() in ("strava", "stryd")
 
-    if getattr(workout, "tss", None) is None:
+    # Synced lifts already carry duration; don't overwrite with the plan pin (45 min / 30 TSS
+    # onto an 84 min Strava session) or invent exercise rows the athlete hasn't logged.
+    if getattr(workout, "tss", None) is None and not synced:
         tss = resolve_planned_tss(structure)
         if tss is not None and tss >= 0:
             workout.tss = tss
@@ -170,7 +173,7 @@ def apply_planned_session_to_workout(session, planned, workout) -> dict:
         .filter(WorkoutExercise.workout_id == workout.id)
         .count()
     )
-    if existing == 0:
+    if existing == 0 and not synced:
         rows = _exercise_rows_from_structure(structure)
         for i, row in enumerate(rows):
             session.add(
