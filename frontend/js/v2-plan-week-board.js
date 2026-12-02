@@ -100,15 +100,16 @@
     var sub = String(item.run_subtype || '').toLowerCase();
     var isRace = kind.indexOf('race') >= 0 || sub === 'race';
     var done = item.status === 'done' || item.status === 'done_auto' || item.status === 'done_manual';
-    var who = done ? '✓' : (isRace ? 'RACE' : '');
-    var whoCls = done ? 'rv-sess-who--done' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support');
-    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--locked rv-sess--locked' : '') + (done ? ' rv-sess--done' : '') + (isRace ? ' rv-sess--race-dash' : '');
+    var missed = item.status === 'missed' || item.status === 'missed_auto' || item.status === 'missed_manual';
+    var who = done ? '✓' : (missed ? 'MISSED' : (isRace ? 'RACE' : ''));
+    var whoCls = done ? 'rv-sess-who--done' : (missed ? 'rv-sess-who--missed' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support'));
+    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--locked rv-sess--locked' : '') + (done ? ' rv-sess--done' : '') + (missed ? ' rv-sess--missed' : '') + (isRace ? ' rv-sess--race-dash' : '');
     var drag = locked || done ? '' : ' draggable="true"';
     var meta = [];
     if (item.distance_km != null) meta.push((Math.round(item.distance_km * 10) / 10) + ' km');
     else if (item.duration_min != null) meta.push(Math.round(item.duration_min) + ' min');
     if (done && item.logged_tss != null) meta.push(Math.round(item.logged_tss) + ' TSS');
-    else if (item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
+    else if (!done && item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
     if (item.note) meta.push(item.note);
     return (
       '<article class="' + cls + '"' + drag +

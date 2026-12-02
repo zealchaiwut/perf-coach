@@ -124,9 +124,9 @@
       var reason = ex.blocked ? ' title="' + esc(ex.block_reason || 'Blocked by plan rules') + '"' : '';
       var delta = ex.week_delta_tss != null ? ('+' + ex.week_delta_tss + ' wk') : '';
       return (
-        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small v2-lib-pick" data-name="' + esc(ex.name) + '"' +
-        dis + reason + ' style="justify-content:space-between;width:100%">' +
-        '<span>' + esc(ex.name) + '</span><span class="rv-subtitle">' + esc(delta) + '</span></button>'
+        '<button type="button" class="v3-se-lib-item v2-lib-pick" data-name="' + esc(ex.name) + '"' +
+        dis + reason + '>' +
+        '<span>' + esc(ex.name) + '</span><span>' + esc(delta) + '</span></button>'
       );
     }).join('');
   }
@@ -191,53 +191,56 @@
     var km = liveKm(ctx);
     var mins = (ctx.structure && ctx.structure.duration_minutes) || ctx.duration_min || '';
     var rules = ((ctx.rules && ctx.rules.results) || []).map(function (r) {
-      return '<div class="rv-row"><span class="rv-chip">' + (r.level === 'block' ? 'WARN' : 'OK') + '</span>' +
+      var chip = r.level === 'block' ? 'v3-chip-q' : 'v3-chip-c';
+      return '<div class="v3-se-rule"><span class="' + chip + '">' + (r.level === 'block' ? 'Warn' : 'Ok') + '</span>' +
         '<span class="rv-subtitle">' + esc(r.message || r.rule_id) + '</span></div>';
-    }).join('') || '<p class="rv-subtitle">OK · no rule warnings for this day.</p>';
+    }).join('') || '<p class="rv-subtitle">No warnings for this day.</p>';
     var days = weekDays(ctx.week_start || ctx.planned_date);
     var dayOpts = '<option value="">Pick a day</option>' + days.map(function (d) {
       return '<option value="' + esc(d.iso) + '"' + (d.iso === ctx.planned_date ? ' selected' : '') + '>' + esc(d.label) + '</option>';
     }).join('');
     var kinds = ['run', 'strength', 'plyo', 'mobility'];
     var kindBtns = kinds.map(function (k) {
-      return '<button type="button" class="rv-chip' + (k === kind ? ' on' : '') + '" data-kind="' + k + '">' +
+      return '<button type="button" class="v3-sg' + (k === kind ? ' on' : '') + '" data-kind="' + k + '">' +
         (k === 'run' ? 'Run' : k === 'strength' ? 'Strength' : k === 'plyo' ? 'Plyo' : 'Mobility') + '</button>';
     }).join('');
     e.body.innerHTML =
-      '<h2 class="rv-label" id="v2-session-editor-title">Plan session</h2>' +
-      '<div class="rv-row" style="flex-wrap:wrap;gap:6px">' + chips + '</div>' +
-      '<label class="rv-label">Title<input class="rv-input" id="v2-se-name" value="' + esc(ctx.name || '') + '"></label>' +
-      '<div class="rv-row" style="flex-wrap:wrap;gap:8px;align-items:flex-end">' +
-      '<div><span class="rv-label">Type</span><div class="rv-row" style="gap:4px">' + kindBtns + '</div></div>' +
-      '<label class="rv-label">Day<select class="rv-input" id="v2-se-day">' + dayOpts + '</select></label></div>' +
+      '<div class="v3-se">' +
+      '<header class="v3-se-head"><div><span class="v3-drawer-title" id="v2-session-editor-title">Plan session</span>' +
+      '<div class="v3-se-chips">' + chips + '</div></div></header>' +
+      '<div class="v3-se-body">' +
+      '<label class="v3-f">Title<input class="v3-in" id="v2-se-name" value="' + esc(ctx.name || '') + '"></label>' +
+      '<div class="v3-se-meta">' +
+      '<div class="v3-f">Type<div class="v3-seg">' + kindBtns + '</div></div>' +
+      '<label class="v3-f">Day<select class="v3-in" id="v2-se-day">' + dayOpts + '</select></label></div>' +
       '<div class="v3-se-tiles">' +
-      '<div><span class="rv-subtitle" style="color:#c9d5ef">This session</span><strong id="v2-se-live-tss">' + esc(String(sessTss)) + '</strong><span class="rv-subtitle"> TSS</span></div>' +
-      '<div><span class="rv-subtitle" style="color:#c9d5ef">Duration</span><strong id="v2-se-live-min">' + esc(String(mins || '—')) + '</strong><span class="rv-subtitle"> min</span></div>' +
-      '<div><span class="rv-subtitle" style="color:#c9d5ef">Distance</span><strong id="v2-se-live-km">' + esc(km != null ? String(km) : '—') + '</strong><span class="rv-subtitle"> km</span></div>' +
-      '<div><span class="rv-subtitle" style="color:#c9d5ef">Week</span><strong>' + esc(String(weekPl)) + ' / ' + esc(String(weekTgt)) + '</strong></div>' +
+      '<div class="v3-se-tile"><i>Session</i><b id="v2-se-live-tss">' + esc(String(sessTss)) + '</b><span>TSS</span></div>' +
+      '<div class="v3-se-tile"><i>Duration</i><b id="v2-se-live-min">' + esc(String(mins || '—')) + '</b><span>min</span></div>' +
+      '<div class="v3-se-tile"><i>Distance</i><b id="v2-se-live-km">' + esc(km != null ? String(km) : '—') + '</b><span>km</span></div>' +
+      '<div class="v3-se-tile"><i>Week</i><b>' + esc(String(weekPl)) + '/' + esc(String(weekTgt)) + '</b><span>planned</span></div>' +
       '</div>' +
-      '<section class="rv-card rv-stack"><h3 class="rv-label">Rules for this day</h3>' + rules + '</section>' +
-      '<div class="rv-row"><button type="button" class="rv-chip on" data-kind-tab="form">Form</button>' +
-      '<button type="button" class="rv-chip" data-kind-tab="json">JSON</button></div>' +
-      '<section class="rv-card rv-stack" id="v2-se-blocks"><h3 class="rv-label">Blocks</h3>' + renderBlocks(ctx.structure) +
-      '<div class="rv-row" style="flex-wrap:wrap"><span class="rv-subtitle">+ Add block:</span>' +
+      '<section class="v3-sec"><span class="rv-label">Rules for this day</span>' + rules + '</section>' +
+      '<div class="v3-seg"><button type="button" class="v3-sg on" data-kind-tab="form">Form</button>' +
+      '<button type="button" class="v3-sg" data-kind-tab="json">JSON</button></div>' +
+      '<section class="v3-sec" id="v2-se-blocks"><span class="rv-label">Blocks</span>' + renderBlocks(ctx.structure) +
+      '<div class="v3-se-add">' +
       '<button type="button" class="rv-btn rv-btn--secondary" data-add-kind="straight">Warm-up</button>' +
       '<button type="button" class="rv-btn rv-btn--secondary" data-add-kind="interval">Repeats</button>' +
       '<button type="button" class="rv-btn rv-btn--secondary" data-add-kind="straight">Cool-down</button>' +
       '<button type="button" class="rv-btn rv-btn--secondary" data-add-kind="superset">Superset</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-se-add-block">+ Add block</button></div></section>' +
-      '<pre class="rv-mono" id="v2-se-json" hidden>' + esc(JSON.stringify(ctx.structure, null, 2)) + '</pre>' +
-      '<label class="rv-label">Notes<textarea class="rv-input" id="v2-se-notes" rows="2">' + esc(ctx.notes || '') + '</textarea></label>' +
-      '<section class="rv-card rv-stack"><h3 class="rv-label">Add from library</h3>' +
-      '<input class="rv-input" id="v2-se-lib-search" placeholder="Search">' +
-      '<div class="rv-stack" id="v2-se-library">' + renderLibrary(ctx) + '</div></section>' +
-      '<section class="rv-card rv-stack"><h3 class="rv-label">How TSS is worked out</h3>' +
-      '<p class="rv-subtitle">Session TSS comes from duration × intensity, then the week total is compared to the Season target.</p></section>' +
-      '<div class="rv-row">' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-se-add-block">+ Block</button></div></section>' +
+      '<pre class="rv-mono v3-se-json" id="v2-se-json" hidden>' + esc(JSON.stringify(ctx.structure, null, 2)) + '</pre>' +
+      '<label class="v3-f">Notes<textarea class="v3-in v3-se-notes" id="v2-se-notes" rows="3">' + esc(ctx.notes || '') + '</textarea></label>' +
+      '<section class="v3-sec"><span class="rv-label">Add from library</span>' +
+      '<input class="v3-in" id="v2-se-lib-search" placeholder="Search">' +
+      '<div class="v3-se-lib" id="v2-se-library">' + renderLibrary(ctx) + '</div></section>' +
+      '</div>' +
+      '<footer class="v3-se-foot">' +
       '<button type="button" class="rv-btn rv-btn--secondary" id="v2-se-del">Delete</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-se-tpl">Save as template</button>' +
+      '<span class="v3-se-foot-r">' +
+      '<button type="button" class="v3-lk" id="v2-se-tpl">Save as template</button>' +
       '<button type="button" class="rv-btn rv-btn--secondary" id="v2-se-cancel">Cancel</button>' +
-      '<button type="button" class="rv-btn" id="v2-se-save">Save</button></div>';
+      '<button type="button" class="rv-btn" id="v2-se-save">Save</button></span></footer></div>';
 
     e.body.querySelector('#v2-se-cancel').onclick = close;
     e.body.querySelector('#v2-se-save').onclick = save;
@@ -255,6 +258,9 @@
         var on = b.getAttribute('data-kind-tab') === 'json';
         if (json) json.hidden = !on;
         if (blocks) blocks.hidden = on;
+        e.body.querySelectorAll('[data-kind-tab]').forEach(function (x) {
+          x.classList.toggle('on', x === b);
+        });
       };
     });
     e.body.querySelectorAll('[data-add-ex]').forEach(function (b) {
@@ -448,12 +454,20 @@
     });
   }
 
+  function loadingHtml() {
+    return '<div class="v3-se">' +
+      '<header class="v3-se-head"><span class="v3-drawer-title" id="v2-session-editor-title">Plan session</span></header>' +
+      '<div class="v3-se-loading" role="status" aria-live="polite">' +
+      '<span class="v3-se-spin" aria-hidden="true"></span>' +
+      '<span>Loading session</span></div></div>';
+  }
+
   function openPlanned(opts) {
     state.onSaved = opts.onSaved || null;
     state.prevFocus = document.activeElement;
     state.lastOpts = opts;
     var e0 = els();
-    if (e0.body) e0.body.innerHTML = '<p class="rv-subtitle">Loading session…</p>';
+    if (e0.body) e0.body.innerHTML = loadingHtml();
     showDrawer();
     var planned = opts.plannedDate || opts.weekStart || '';
     var q =
@@ -480,9 +494,10 @@
         var elsNow = els();
         if (elsNow.body) {
           elsNow.body.innerHTML =
-            '<p class="rv-subtitle" role="alert">' + esc(err.message || 'Could not open session editor') +
-            '</p><button type="button" class="rv-btn" id="v3-se-retry">Retry</button>' +
-            '<button type="button" class="rv-btn rv-btn--secondary" id="v3-se-close">Close</button>';
+            '<div class="v3-se"><header class="v3-se-head"><span class="v3-drawer-title" id="v2-session-editor-title">Plan session</span></header>' +
+            '<div class="v3-se-loading"><p class="rv-subtitle" role="alert">' + esc(err.message || 'Could not open session editor') +
+            '</p><div class="v3-se-add"><button type="button" class="rv-btn" id="v3-se-retry">Retry</button>' +
+            '<button type="button" class="rv-btn rv-btn--secondary" id="v3-se-close">Close</button></div></div></div>';
           var retry = elsNow.body.querySelector('#v3-se-retry');
           if (retry) retry.onclick = function () { openPlanned(opts); };
           var c = elsNow.body.querySelector('#v3-se-close');

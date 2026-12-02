@@ -5741,6 +5741,13 @@ body.rv-page .rv-sess-who {
 body.rv-page .rv-sess-who--coach { color: #1e3fb0; }
 body.rv-page .rv-sess-who--support { color: #4c1d95; }
 body.rv-page .rv-sess-who--race { color: #6b4408; }
+body.rv-page .rv-sess-who--missed { color: #9a3412; }
+body.rv-page .rv-sess--missed {
+  border: 1.5px dashed #e0a56b;
+  background: #fff7ed;
+  color: #7a3a10;
+  opacity: 0.92;
+}
 body.rv-page .rv-sess-title { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
 body.rv-page .rv-sess-meta {
   font-family: var(--rv-mono);
