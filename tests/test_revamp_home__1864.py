@@ -28,7 +28,7 @@ def test_this_week_uses_week_board_items():
     session = MagicMock()
     session.query.return_value.filter.return_value.all.return_value = []
     with patch.object(rh, "revamp_week_load", return_value={"target_tss": 150, "logged_tss": 80, "planned_tss": 38, "phase": "taper"}), \
-            patch.object(rh, "weekly_rollup", return_value={"partial": True}):
+            patch.object(rh, "week_view", return_value={"partial": True}):
         out = rh.build_this_week(session, UID, TODAY, board)
     row = out["days"][0]
     assert row["is_today"] is True

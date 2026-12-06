@@ -112,8 +112,8 @@ def test_log_endpoints_emit_query_count(client, caplog, path, expected):
     with (
         caplog.at_level(logging.INFO, logger="backend.query_log"),
         patch("backend.main.Session", Sess),
-        patch("backend.services.weekly_rollup.weekly_rollup", side_effect=_fire_rollup),
-        patch("backend.services.weekly_rollup.weekly_rollups", side_effect=_fire_rollups),
+        patch("backend.services.week_view.week_view", side_effect=_fire_rollup),
+        patch("backend.services.week_view.week_views", side_effect=_fire_rollups),
         patch("backend.main._training_month", side_effect=_fire_month),
         patch("backend.services.training_month.training_month", side_effect=_fire_month),
     ):

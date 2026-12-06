@@ -30,7 +30,7 @@ def test_gap_at_or_below_min_returns_no_proposals(monkeypatch):
             return []
 
     monkeypatch.setattr(
-        "backend.services.revamp_suggest_sessions.weekly_rollup",
+        "backend.services.revamp_suggest_sessions.week_view",
         lambda *a, **k: {"target_tss": 100.0, "planned_tss": 98.0, "phase": "build"},
     )
     monkeypatch.setattr("backend.services.revamp_suggest_sessions._build_ctx", lambda *a, **k: None)

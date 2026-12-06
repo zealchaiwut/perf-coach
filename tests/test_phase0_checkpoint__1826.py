@@ -11,5 +11,5 @@ def test_p0_reader_modules_exist():
 
 def test_weekly_rollup_referenced_in_export():
     text = Path("backend/services/coach_export.py").read_text(encoding="utf-8")
-    assert "weekly_rollups" in text
-    assert "from backend.services.weekly_rollup import" in text
+    assert "week_views" in text
+    assert "from backend.services.week_view import" in text

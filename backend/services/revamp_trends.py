@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from backend.services import axis_durability, axis_economy, axis_strength
 from backend.services.revamp_load_plan import week_target_and_phase
 from backend.services.training_load import get_snapshot_series
-from backend.services.weekly_rollup import bangkok_week_start, normalize_week_start, weekly_rollups
+from backend.services.weekly_rollup import bangkok_week_start, normalize_week_start
+from backend.services.week_view import week_views
 from backend.utils.time import today_bangkok
 
 RANGE_KEYS = frozenset({"4w", "3m", "6m", "12m", "8w", "16w", "season", "1yr"})
@@ -138,7 +139,7 @@ def build_weekly_load(
     fw = bangkok_week_start(from_d)
     tw = bangkok_week_start(to_d)
     current_ws = normalize_week_start(today)
-    rollups = weekly_rollups(user_id, fw, tw, session=session, today=today)
+    rollups = week_views(user_id, fw, tw, session=session, today=today)
     prev_target: Optional[float] = None
     weeks: list[dict[str, Any]] = []
     sum_tss = 0.0

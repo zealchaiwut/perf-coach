@@ -59,8 +59,8 @@ def test_road_to_chart_calls_weekly_rollups_once():
     session = MagicMock()
     with (
         patch.object(rlp, "week_starts_in_block", return_value=weeks),
-        patch("backend.services.weekly_rollup.weekly_rollup") as single,
-        patch("backend.services.weekly_rollup.weekly_rollups", return_value=rolls) as batched,
+        patch("backend.services.week_view.week_view") as single,
+        patch("backend.services.week_view.week_views", return_value=rolls) as batched,
         patch("backend.services.revamp_plan_settings.plan_context", return_value=_ctx()),
     ):
         out = rlp.road_to_chart(UID, session=session, today=TODAY)
@@ -100,7 +100,7 @@ def test_road_chart_parity_with_per_week_columns():
     session = MagicMock()
     with (
         patch.object(rlp, "week_starts_in_block", return_value=weeks),
-        patch("backend.services.weekly_rollup.weekly_rollups", return_value=rolls),
+        patch("backend.services.week_view.week_views", return_value=rolls),
         patch("backend.services.revamp_plan_settings.plan_context", return_value=_ctx()),
     ):
         out = rlp.road_to_chart(UID, session=session, today=TODAY)
@@ -115,8 +115,8 @@ def test_generic_road_chart_batches_and_keeps_span_weeks():
     session = MagicMock()
     with (
         patch.object(rlp, "chronic_weekly_tss", return_value=200.0),
-        patch("backend.services.weekly_rollup.weekly_rollup") as single,
-        patch("backend.services.weekly_rollup.weekly_rollups", return_value=rolls) as batched,
+        patch("backend.services.week_view.week_view") as single,
+        patch("backend.services.week_view.week_views", return_value=rolls) as batched,
     ):
         out = rlp.generic_road_chart(UID, session=session, today=TODAY, span_weeks=14)
     batched.assert_called_once()
@@ -129,7 +129,7 @@ def test_generic_road_chart_batches_and_keeps_span_weeks():
 
 
 def test_weekly_rollups_chronic_only_skips_snapshot_and_plan_lookup():
-    from backend.services.weekly_rollup import weekly_rollups
+    from backend.services.week_view import week_views as weekly_rollups
 
     session = MagicMock()
     q = session.query.return_value
@@ -201,7 +201,7 @@ def test_warnings_and_week_load_reuse_ctx():
     with (
         patch("backend.services.revamp_plan_settings.plan_context") as pc2,
         patch.object(rlp, "week_target_and_phase", return_value={"target_tss": 100, "phase": "build", "peak_tss": 120}),
-        patch("backend.services.weekly_rollup.weekly_rollup", return_value={"tss_total": 0, "planned_tss_training": 0, "race_items": []}),
+        patch("backend.services.week_view.week_view", return_value={"tss_total": 0, "planned_tss_training": 0, "race_items": []}),
     ):
         rlp.revamp_week_load(UID, CURRENT_WS, session=session, today=TODAY, ctx=ctx)
     pc2.assert_not_called()
@@ -271,7 +271,7 @@ def test_road_chart_query_count_bounded(client, caplog):
         patch("backend.main.Session", Sess),
         patch("backend.services.revamp_plan_settings.plan_context", side_effect=_fire_select(sql_engine, ctx)),
         patch.object(rlp, "week_starts_in_block", return_value=weeks),
-        patch("backend.services.weekly_rollup.weekly_rollups", side_effect=_fire_select(sql_engine, rolls)),
+        patch("backend.services.week_view.week_views", side_effect=_fire_select(sql_engine, rolls)),
     ):
         res = client.get("/api/plan/revamp-road-chart")
 

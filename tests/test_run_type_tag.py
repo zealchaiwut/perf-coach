@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 from backend.main import _RUN_SUBTYPE_VALUES, _canonical_run_subtype
 from backend.services.plan_match_payload import session_kind_for_workout
 from backend.services.race_day_tss import race_week_payload
-from backend.services.weekly_rollup import _assemble_week
+from backend.services.week_view import _assemble_week
 
 REPO = Path(__file__).resolve().parents[1]
 FEEL_JS = (REPO / "frontend" / "js" / "lib" / "v2-feel-buttons.js").read_text(encoding="utf-8")

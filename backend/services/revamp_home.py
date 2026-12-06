@@ -20,7 +20,8 @@ from backend.services.race_finish_estimate import estimate_race_finish
 from backend.services.revamp_week_board import week_board
 from backend.services.sync_provider_status import build_providers, dot_state
 from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
-from backend.services.weekly_rollup import normalize_week_start, weekly_rollup
+from backend.services.weekly_rollup import normalize_week_start
+from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok
 
 FUEL_DEFAULT = "Gels every 30 min from 40"
@@ -371,7 +372,7 @@ def build_this_week(
 ) -> dict[str, Any]:
     ws = normalize_week_start(today)
     wl = revamp_week_load(user_id, ws, session=session, today=today)
-    rollup = weekly_rollup(user_id, ws, session=session, today=today)
+    rollup = week_view(session, user_id, ws, today=today)
     we = ws + timedelta(days=6)
     races = _races_in_week(session, user_id, ws, we)
     days_out: list[dict[str, Any]] = []
@@ -452,6 +453,15 @@ def build_this_week(
         )
     load_bar = None
     subtitle = None
+    view = board.get("view") or {}
+    totals = view.get("totals") or {}
+    if wl and totals:
+        # #2051: one number everywhere — done TSS / target from week_view.
+        wl = dict(wl)
+        wl["logged_tss"] = totals.get("done_tss")
+        wl["planned_tss"] = totals.get("planned_tss")
+        if totals.get("target_tss") is not None:
+            wl["target_tss"] = totals["target_tss"]
     if wl:
         target = float(wl.get("target_tss") or 0)
         logged = float(wl.get("logged_tss") or 0)
@@ -476,6 +486,10 @@ def build_this_week(
         "subtitle": subtitle,
         "load_bar": load_bar,
         "rollup_partial": bool(rollup.get("partial")),
+        "week_end": we.isoformat(),
+        "totals": totals or None,
+        "day_states": {d["date"]: d["state"] for d in view.get("days") or []},
+        "next": view.get("next"),
         "days": days_out,
         "plan_href": "/v2/training/plan",
     }

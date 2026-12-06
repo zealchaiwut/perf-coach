@@ -46,7 +46,7 @@ def test_merge_phase_spans():
 
 @patch.object(rt, "get_snapshot_series")
 @patch.object(rt, "week_target_and_phase", return_value=None)
-@patch.object(rt, "weekly_rollups")
+@patch.object(rt, "week_views")
 def test_trends_payload_series_from_pipeline(mock_rollups, _phase, mock_series):
     mock_series.return_value = [
         {

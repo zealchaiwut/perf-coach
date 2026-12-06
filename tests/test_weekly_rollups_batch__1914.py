@@ -10,7 +10,11 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session as SASession
 
 from backend.models import LoadPlanWeekSnapshot, PlannedSession, Race, UserPreferences, Workout
-from backend.services.weekly_rollup import weekly_rollup, weekly_rollups
+from backend.services.week_view import week_view as _wv, week_views as weekly_rollups
+
+
+def weekly_rollup(uid, ws, *, session=None, today=None):
+    return _wv(session, uid, ws, today=today)
 
 _USER = uuid.uuid4()
 TODAY = date(2026, 11, 23)  # Monday
@@ -123,7 +127,7 @@ def test_weekly_rollups_query_count_bounded_independent_of_weeks():
     }
     sess = CountingSession(sql, store)
     with (
-        patch("backend.services.weekly_rollup.chronic_weekly_tss", create=True),
+        patch("backend.services.week_view.chronic_weekly_tss", create=True),
         patch(
             "backend.services.revamp_load_plan.chronic_weekly_tss",
             return_value=300.0,
@@ -189,7 +193,7 @@ def test_weekly_rollups_parity_with_per_week():
 
     with (
         patch(
-            "backend.services.weekly_rollup._estimate_planned_tss_remaining",
+            "backend.services.week_view._estimate_planned_tss_remaining",
             return_value=0.0,
         ),
         patch("backend.services.race_day_tss.race_week_payload", side_effect=_payload),

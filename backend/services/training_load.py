@@ -1422,12 +1422,13 @@ def get_weekly_volume(user_id: str, week_start: date, week_end: date) -> dict:
         vals = [_to_float(getattr(w, attr)) for w in workouts if getattr(w, attr, None) is not None]
         return round(sum(vals), 3) if vals else None
 
-    from backend.services.weekly_rollup import normalize_week_start, weekly_rollup
+    from backend.services.weekly_rollup import normalize_week_start
+    from backend.services.week_view import week_view
 
     ws = normalize_week_start(week_start)
 
     with Session(engine) as session:
-        roll = weekly_rollup(str(uid), ws, session=session)
+        roll = week_view(session, str(uid), ws)
         workouts = (
             session.query(Workout)
             .filter(

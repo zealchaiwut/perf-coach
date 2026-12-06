@@ -20,7 +20,8 @@ from backend.services.plan_match_payload import (
 )
 from backend.services.session_tss import session_tss
 from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
-from backend.services.weekly_rollup import normalize_week_start, weekly_rollup
+from backend.services.weekly_rollup import normalize_week_start
+from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok
 
 
@@ -254,7 +255,10 @@ def training_month(
                     "items": items,
                 }
             )
-        rollup = weekly_rollup(uid, week_start, session=session, today=today)
+        rollup = week_view(session, uid, week_start, today=today)
+        states = {v["date"]: v["state"] for v in rollup.get("days") or []}
+        for cell in week_days:
+            cell["state"] = states.get(cell["date"])
         weeks.append({
             "week_start": week_start.isoformat(),
             "days": week_days,
