@@ -265,6 +265,7 @@ def _zone2_week(session: Session, user_id, today: date) -> dict[str, Any]:
     planned_rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date > today,
             PlannedSession.planned_date <= end,
@@ -368,6 +369,7 @@ def build_bundle(
     planned = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == uid,
             PlannedSession.planned_date >= today,
             PlannedSession.planned_date <= end,

@@ -289,6 +289,7 @@ def apply_coach_week_import(
                 removed += 1
 
     created = 0
+    batch_id = uuid.uuid4().hex[:32]
     for r in rows:
         if r.get("session_type") == "rest":
             st = "rest"
@@ -302,6 +303,7 @@ def apply_coach_week_import(
             name=r.get("name"),
             structure=r.get("structure"),
             plan_source="coach",
+            import_batch_id=batch_id,
             status="planned",
         )
         session.add(row)

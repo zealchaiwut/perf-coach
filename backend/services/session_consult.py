@@ -751,7 +751,7 @@ def build_session_consult(
         if kind == "session":
             planned = (
                 session.query(PlannedSession)
-                .filter(PlannedSession.matched_workout_id == workout.id)
+                .filter(PlannedSession.status != "draft", PlannedSession.matched_workout_id == workout.id)
                 .first()
             )
             tss_plan = NOT_AVAILABLE

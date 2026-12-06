@@ -103,6 +103,7 @@ def _longest_run(session: Session, user_id: uuid.UUID, ws: date, we: date) -> di
     for p in (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,
@@ -130,6 +131,7 @@ def _foot_blocks(session: Session, user_id: uuid.UUID, ws: date, we: date, run_c
     mobility_done = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,
@@ -186,6 +188,7 @@ def build_week_snapshot(session: Session, user_id: uuid.UUID, week_start: date, 
     planned_count = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,

@@ -23,7 +23,9 @@ def planned_source(session_type: str) -> str:
 def effective_plan_source_for_row(row) -> str:
     """Prefer persisted plan_source; fall back to type heuristic until backfill."""
     ps = getattr(row, "plan_source", None)
-    if ps and str(ps).strip().lower() in ("coach", "support", "user"):
+    if ps and str(ps).strip().lower() in (
+        "coach", "support", "user", "draft", "mine",
+    ):
         return str(ps).strip().lower()
     return planned_source(getattr(row, "session_type", ""))
 
@@ -31,7 +33,7 @@ def effective_plan_source_for_row(row) -> str:
 def plan_match_for_workout(session: Session, workout_id: uuid.UUID) -> Optional[dict[str, Any]]:
     row = (
         session.query(PlannedSession)
-        .filter(PlannedSession.matched_workout_id == workout_id)
+        .filter(PlannedSession.status != "draft", PlannedSession.matched_workout_id == workout_id)
         .order_by(PlannedSession.planned_date.desc())
         .first()
     )
@@ -51,7 +53,7 @@ def plan_match_map(session: Session, workout_ids: list[uuid.UUID]) -> dict[str, 
         return {}
     rows = (
         session.query(PlannedSession)
-        .filter(PlannedSession.matched_workout_id.in_(workout_ids))
+        .filter(PlannedSession.status != "draft", PlannedSession.matched_workout_id.in_(workout_ids))
         .all()
     )
     by_wid: dict[uuid.UUID, PlannedSession] = {}
@@ -122,7 +124,9 @@ def who_label(*, kind: str, source: str, status: str) -> str:
             return "STRENGTH · UNPLANNED" if kind == "strength" else "PLYO · UNPLANNED"
         return "RUN" if kind.startswith("run") or kind == "quality_run" else kind.upper()
     if source == "coach":
-        return "COACH · LOCKED" if st == "planned" else "COACH"
+        return "COACH"
+    if source == "draft":
+        return "DRAFT"
     if source == "support":
         return "SUPPORT"
     return kind.replace("_", " ").upper()

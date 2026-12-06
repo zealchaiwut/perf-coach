@@ -1885,9 +1885,13 @@ class PlannedSession(Base):
     # blocks[] for runs / exercises[] for strength·plyo; null for rest
     structure = Column(JSONB, nullable=True)
     notes = Column(Text, nullable=True)
-    # coach | support | user — who owns edits (revamp P3-5)
+    # coach | draft | mine — coach = created by coach_week_import; draft = app
+    # suggestion (status 'draft', never counted); mine = user-added or accepted draft.
+    # Legacy 'user' / 'support' are migrated to 'mine'.
     plan_source = Column(String(20), nullable=False, server_default=text("'user'"))
-    # planned | missed | missed_auto | missed_manual | needs_review | done_auto | done_manual | skipped
+    # Set by coach_week_import; lets an accepted draft keep the coach source.
+    import_batch_id = Column(String(40), nullable=True)
+    # draft | planned | missed | missed_auto | missed_manual | needs_review | done_auto | done_manual | skipped
     status = Column(String(20), nullable=False, server_default=text("'planned'"))
     matched_workout_id = Column(
         UUID(as_uuid=True),

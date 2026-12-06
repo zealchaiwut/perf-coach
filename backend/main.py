@@ -8127,7 +8127,7 @@ def _validate_planned_type(t: str) -> str:
     return t
 
 
-_PLAN_SOURCE_VALUES = frozenset({"coach", "support", "user"})
+_PLAN_SOURCE_VALUES = frozenset({"coach", "support", "user", "mine"})
 
 
 def _validate_plan_source(s: Optional[str], *, default: str = "support") -> str:
@@ -8211,7 +8211,6 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "structure": p.structure,
         "notes": p.notes,
         "plan_source": (p.plan_source or "user"),
-        "locked": (p.plan_source or "user").lower() == "coach",
         "status": p.status,
         "matched_workout_id": str(p.matched_workout_id) if p.matched_workout_id else None,
         "actual": _workout_actual_summary(matched) if matched is not None else None,
@@ -8317,6 +8316,7 @@ def get_planned_sessions(
         rows = (
             session.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date >= start,
                 PlannedSession.planned_date <= end,
@@ -11127,6 +11127,7 @@ def get_training_log(
             missed_rows = (
                 session.query(PlannedSession)
                 .filter(
+                    PlannedSession.status != "draft",
                     PlannedSession.user_id == uid,
                     PlannedSession.planned_date >= from_d,
                     PlannedSession.planned_date <= to_d,
@@ -14403,6 +14404,7 @@ def get_today_recommendation(user: User = Depends(resolve_user)):
         planned_rows = (
             db.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date == today,
                 PlannedSession.status.in_(["planned", "needs_review"]),
@@ -19932,6 +19934,62 @@ def get_plan_revamp_week(
         return JSONResponse(body, headers=etag_headers(etag))
 
 
+# ── Plan drafts (A-1) ─────────────────────────────────────────────────────
+
+class PlanDraftAcceptIn(BaseModel):
+    planned_date: Optional[str] = None
+
+
+def _plan_week_start_or_422(week_start: str) -> _date:
+    try:
+        d = _date.fromisoformat(week_start)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+    return d - _timedelta(days=d.weekday())
+
+
+@app.post("/api/plan/drafts/{ps_id}/accept")
+def accept_plan_draft(
+    ps_id: str,
+    body: Optional[PlanDraftAcceptIn] = None,
+    user: User = Depends(resolve_user),
+):
+    from backend.services.week_draft import accept_draft_row
+
+    new_date = None
+    if body is not None and body.planned_date:
+        new_date = _validate_planned_date(body.planned_date)
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        if (row.plan_source or "") != "draft":
+            raise HTTPException(status_code=409, detail="Session is not a draft")
+        accept_draft_row(row, new_date)
+        session.commit()
+        return JSONResponse(_planned_session_dict(row))
+
+
+@app.post("/api/plan/weeks/{week_start}/accept-drafts")
+def accept_plan_week_drafts(week_start: str, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import accept_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = accept_week_drafts(session, user.id, ws)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "accepted": n})
+
+
+@app.delete("/api/plan/weeks/{week_start}/drafts")
+def discard_plan_week_drafts(week_start: str, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import discard_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = discard_week_drafts(session, user.id, ws)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "discarded": n})
+
+
 @app.get("/api/plan/revamp-planned-editor/context")
 def get_plan_revamp_planned_editor_context(
     planned_date: str = Query(...),
@@ -20014,6 +20072,7 @@ def _week_planned_tss(
     q = (
         db.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= week_start,
             PlannedSession.planned_date <= week_end,

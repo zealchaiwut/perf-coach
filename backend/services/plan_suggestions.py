@@ -1041,6 +1041,7 @@ def assemble_facts(
         week_planned = (
             db.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == user_id,
                 PlannedSession.planned_date >= target_week_start,
                 PlannedSession.planned_date <= target_week_start + timedelta(days=6),

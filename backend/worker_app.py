@@ -1090,6 +1090,7 @@ def plan_today(date: str | None = None, user: str | None = None):
         rows = (
             s.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == resolved_user.id,
                 PlannedSession.planned_date == plan_date,
             )

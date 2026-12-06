@@ -68,6 +68,7 @@ def _session_views(session: Session, user_id: uuid.UUID, ws: date, we: date) -> 
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,

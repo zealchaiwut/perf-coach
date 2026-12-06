@@ -131,7 +131,7 @@ def _spec(
         "session_type": session_type,
         "name": name,
         "notes": notes,
-        "plan_source": "coach",
+        "plan_source": "draft",
         "structure": struct,
         "estimated_tss": round(float(tss), 1),
     }
@@ -373,11 +373,11 @@ def draft_week(
 
 def _is_user_kept(row: PlannedSession) -> bool:
     src = (row.plan_source or "user").lower()
-    if src == "user":
+    if src in ("user", "mine", "support"):
         return True
     if row.matched_workout_id is not None:
         return True
-    if (row.status or "") not in ("planned", "skipped", ""):
+    if (row.status or "") not in ("planned", "skipped", "draft", ""):
         return True
     return False
 
@@ -403,10 +403,10 @@ def persist_draft(
     )
     kept_dates: set[date] = set()
     for row in existing:
-        if keep_user and _is_user_kept(row):
+        if (row.plan_source or "") == "coach" or (keep_user and _is_user_kept(row)):
             kept_dates.add(row.planned_date)
             continue
-        if replace_coach and (row.plan_source or "") == "coach":
+        if replace_coach and (row.plan_source or "") == "draft":
             db.delete(row)
     db.flush()
     created: list[PlannedSession] = []
@@ -420,8 +420,8 @@ def persist_draft(
             name=spec["name"],
             structure=spec.get("structure"),
             notes=spec.get("notes"),
-            plan_source="coach",
-            status="planned",
+            plan_source="draft",
+            status="draft",
         )
         db.add(row)
         created.append(row)
@@ -513,7 +513,8 @@ def apply_draft(
 
 
 def ensure_week_drafted(db: Session, user_id: uuid.UUID, week_start: date) -> bool:
-    """Draft this week if it has no coach sessions. Returns True if a draft was written."""
+    """Draft this week if it has no coach sessions or drafts. Drafts only; never
+    replaces coach or mine rows. Returns True if a draft was written."""
     ws = monday(week_start)
     if week_from_applied(db, user_id, ws) is None:
         try:
@@ -528,7 +529,7 @@ def ensure_week_drafted(db: Session, user_id: uuid.UUID, week_start: date) -> bo
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= ws + timedelta(days=6),
-            PlannedSession.plan_source == "coach",
+            PlannedSession.plan_source.in_(("coach", "draft")),
         )
         .count()
     )
@@ -554,7 +555,7 @@ def auto_draft_empty_weeks(
                 PlannedSession.user_id == user_id,
                 PlannedSession.planned_date >= ws,
                 PlannedSession.planned_date <= ws + timedelta(days=6),
-                PlannedSession.plan_source == "coach",
+                PlannedSession.plan_source.in_(("coach", "draft")),
             )
             .count()
         )
@@ -573,3 +574,47 @@ def auto_draft_all_users(db: Session, *, today: Optional[date] = None) -> int:
         drafted = auto_draft_empty_weeks(db, uid, today=today)
         n += len(drafted)
     return n
+
+
+
+# ── Draft lifecycle (A-1) ─────────────────────────────────────────────────
+
+def _week_drafts(db: Session, user_id: uuid.UUID, week_start: date) -> list[PlannedSession]:
+    ws = monday(week_start)
+    return (
+        db.query(PlannedSession)
+        .filter(
+            PlannedSession.user_id == user_id,
+            PlannedSession.planned_date >= ws,
+            PlannedSession.planned_date <= ws + timedelta(days=6),
+            PlannedSession.plan_source == "draft",
+        )
+        .all()
+    )
+
+
+def accept_draft_row(row: PlannedSession, new_date: Optional[date] = None) -> PlannedSession:
+    """draft -> mine (or coach when it came from a coach import), status planned."""
+    if (row.plan_source or "") != "draft":
+        raise ValueError("not a draft")
+    row.plan_source = "coach" if getattr(row, "import_batch_id", None) else "mine"
+    row.status = "planned"
+    if new_date is not None:
+        row.planned_date = new_date
+    return row
+
+
+def accept_week_drafts(db: Session, user_id: uuid.UUID, week_start: date) -> int:
+    rows = _week_drafts(db, user_id, week_start)
+    for r in rows:
+        accept_draft_row(r)
+    db.flush()
+    return len(rows)
+
+
+def discard_week_drafts(db: Session, user_id: uuid.UUID, week_start: date) -> int:
+    rows = _week_drafts(db, user_id, week_start)
+    for r in rows:
+        db.delete(r)
+    db.flush()
+    return len(rows)

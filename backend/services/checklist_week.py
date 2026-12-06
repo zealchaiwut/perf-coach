@@ -200,6 +200,7 @@ def build_checklist_week(
     planned = (
         db.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= week_start,
             PlannedSession.planned_date <= week_end,

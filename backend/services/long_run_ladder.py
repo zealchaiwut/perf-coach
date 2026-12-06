@@ -223,6 +223,7 @@ def long_run_ladder_payload(
     planned_rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= from_week,
             PlannedSession.planned_date <= to_week + timedelta(days=6),
