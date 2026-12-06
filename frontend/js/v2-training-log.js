@@ -1228,12 +1228,20 @@
         })
           .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
           .then(function () {
+            var prior = state.entriesByPlanId[pid];
             var ws = applySkipInPlace(pid);
             if (ws) refreshWeekRollup(ws);
             else paintList();
             toastUndo('Skipped planned session', function () {
               fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
-                .then(function () { refreshAll(); });
+                .then(function () {
+                  if (ws && prior && state.weekCache[ws] && state.weekCache[ws].entries) {
+                    state.weekCache[ws].entries.push(prior);
+                    state.entriesByPlanId[pid] = prior;
+                    paintList();
+                  }
+                  refreshWeekRollup(ws);
+                });
             });
           })
           .catch(function () { toast('Could not skip session'); });
