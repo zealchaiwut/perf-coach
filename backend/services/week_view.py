@@ -61,7 +61,15 @@ def build_week_view(
     """Pure core: no DB access. ``planned_rows`` may include drafts (dropped)."""
     ws, we = week_bounds(week_start)
     estimate_tss = estimate_tss or (lambda r: None)
-    rows = [r for r in planned_rows if is_accepted(r) and ws <= r.planned_date <= we]
+    rows = [
+        r for r in planned_rows
+        if is_accepted(r) and ws <= r.planned_date <= we and (r.session_type or "").lower() != "rest"
+    ]
+    # Rest rows are a plain label only: never missed, never listed (#2052).
+    rest_dates = {
+        r.planned_date for r in planned_rows
+        if is_accepted(r) and (r.session_type or "").lower() == "rest" and ws <= r.planned_date <= we
+    }
     wk = [w for w in workouts if ws <= _local_date(w) <= we]
     by_wid = {w.id: w for w in wk}
     matched = {r.matched_workout_id for r in rows if r.matched_workout_id}
@@ -85,6 +93,7 @@ def build_week_view(
                     "source": getattr(r, "plan_source", None) or "mine",
                     "status": st,
                     "swapped": bool(getattr(r, "match_swapped", False)),
+                    "skip_reason": getattr(r, "skip_reason", None),
                     "estimated_tss": _tss_int(est) if est is not None else None,
                     "match": (
                         {"workout_id": str(w.id), "name": getattr(w, "name", None), "tss": _tss_int(w.tss)}
@@ -112,7 +121,9 @@ def build_week_view(
                 }
             )
         outstanding = [p for p in planned_items if p["status"] == "planned"]
-        if d > today:
+        if not planned_items and not done_items and d in rest_dates:
+            state = "rest"  # done on a rest day => unplanned, label goes away
+        elif d > today:
             state = "upcoming" if planned_items else "rest"
         elif d == today:
             if done_items and not outstanding:

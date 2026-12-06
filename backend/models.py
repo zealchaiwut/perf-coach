@@ -1898,6 +1898,8 @@ class PlannedSession(Base):
         ForeignKey("workouts.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # sick | travel | coach_changed | other — set when status == 'skipped' (#2052)
+    skip_reason = Column(String(20), nullable=True)
     # True when the matched workout is a different run type than planned
     # (e.g. tempo done on a long-run day): the plan is shown as replaced (#2050).
     match_swapped = Column(Boolean, nullable=False, server_default=text("false"))

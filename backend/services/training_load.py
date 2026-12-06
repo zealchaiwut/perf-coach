@@ -1575,6 +1575,8 @@ def _planned_duration_minutes(workout_type: str, structure) -> Optional[float]:
                 dur = float(dur)
             except (TypeError, ValueError):
                 continue
+            if dur <= 0:  # negative/zero block duration (bad draft) — ignore (#2052)
+                continue
             repeat = b.get("repeat")
             try:
                 repeat = max(1, int(repeat)) if repeat is not None else 1
@@ -1582,7 +1584,7 @@ def _planned_duration_minutes(workout_type: str, structure) -> Optional[float]:
                 repeat = 1
             rest = b.get("rest_min")
             try:
-                rest = float(rest) if rest is not None else 0.0
+                rest = max(0.0, float(rest)) if rest is not None else 0.0
             except (TypeError, ValueError):
                 rest = 0.0
             total += dur * repeat + rest * max(0, repeat - 1)
@@ -1622,13 +1624,13 @@ def estimate_planned_session_metrics(baseline: dict, workout_type: str, structur
         except Exception:
             actual = None
         if actual is not None and actual.get("actual_tss") is not None:
-            out["estimated_tss"] = int(round(float(actual["actual_tss"])))
+            out["estimated_tss"] = max(0, int(round(float(actual["actual_tss"]))))
             return out
 
     pinned_tss = None
     if isinstance(structure, dict) and structure.get("target_tss") is not None:
         try:
-            pinned_tss = round(float(structure["target_tss"]))
+            pinned_tss = max(0, round(float(structure["target_tss"])))
         except (TypeError, ValueError):
             pinned_tss = None
 
@@ -1658,9 +1660,9 @@ def estimate_planned_session_metrics(baseline: dict, workout_type: str, structur
 
     if wt == "run":
         if baseline.get("run_tss_per_min"):
-            out["estimated_tss"] = round(dur_min * baseline["run_tss_per_min"])
+            out["estimated_tss"] = max(0, round(dur_min * baseline["run_tss_per_min"]))
     elif wt in ("strength", "plyo"):
         if baseline.get("strength_tss_per_min"):
-            out["estimated_tss"] = round(dur_min * baseline["strength_tss_per_min"])
+            out["estimated_tss"] = max(0, round(dur_min * baseline["strength_tss_per_min"]))
 
     return out

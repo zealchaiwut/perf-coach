@@ -72,8 +72,16 @@
     loadMonth();
   }
 
+  var SKIP_LABELS = { sick: 'sick', travel: 'travel', coach_changed: 'coach changed', other: 'other' };
+  function skipLabelText(item) {
+    var r = item.skip_reason;
+    if (!r) return 'Skipped';
+    return 'Skipped \u00b7 ' + (SKIP_LABELS[r] || String(r).replace(/_/g, ' '));
+  }
+
   function sessionCardClass(kind, status) {
     if (status === 'missed') return 'rv-session--missed';
+    if (status === 'skipped') return 'rv-session--skipped';
     if (status === 'planned') {
       if (kind === 'mobility' || kind === 'plyo') return 'rv-month-card--planned-mobility';
       return 'rv-month-card--planned';
@@ -170,15 +178,21 @@
           }
           var who = item.who || String(item.kind || '').replace('_', ' ').toUpperCase();
           if (item.kind === 'race') who = 'RACE' + (item.priority ? ' · ' + item.priority : '');
-          var planned = item.status === 'planned' || (!item.workout_id && item.status !== 'done');
+          var planned = item.status === 'planned' || (!item.workout_id && item.status !== 'done' && item.status !== 'skipped');
           if (planned) cardCls += ' v3-month-card--planned';
           if (item.kind === 'race' && planned) cardCls += ' v3-month-card--race';
           if (item.status === 'missed') cardCls += ' rv-session--missed';
+          var skipLine = '';
+          if (item.status === 'skipped') {
+            cardCls += ' rv-session--skipped';
+            skipLine = '<div class="rv-month-card-meta rv-skip-label">' + esc(skipLabelText(item)) + '</div>';
+          }
           html.push(
             '<h3 class="' + cardCls + '" tabindex="' + (clickable ? '0' : '-1') + '" data-workout-id="' + esc(item.workout_id || '') + '" data-session-kind="' + esc(item.kind || '') + '"' +
             (item.kind === 'race' && item.race_id ? ' data-race-id="' + esc(item.race_id) + '"' : '') + '>' +
             whoChipHtml(item.kind, who) +
             '<span class="rv-month-card-title">' + esc(item.name) + '</span>' +
+            skipLine +
             (meta.length ? '<div class="rv-month-card-meta">' + esc(meta.join(' · ')) + '</div>' : '') +
             '</h3>'
           );
@@ -873,12 +887,14 @@
   function renderSessionRow(entry, highlight, roll) {
     roll = roll || state.rollupsByWeek[mondayISO(entry.date)] || {};
     var missed = entry.row_kind === 'missed_plan';
+    var skipped = entry.row_kind === 'skipped_plan';
     var tpe = (entry.type || '').toLowerCase();
-    var run = isRunType(entry) && !missed;
-    var str = !missed && window.V2StrengthDrawer && window.V2StrengthDrawer.isStrengthType(tpe);
+    var run = isRunType(entry) && !missed && !skipped;
+    var str = !missed && !skipped && window.V2StrengthDrawer && window.V2StrengthDrawer.isStrengthType(tpe);
     var race = isRaceLike(entry, roll);
     var rowCls = 'rv-session-row';
     if (missed) rowCls += ' rv-session-row--missed';
+    if (skipped) rowCls += ' rv-session-row--skipped';
     if (highlight) rowCls += ' rv-session-row--today';
     if (race) rowCls += ' rv-session-row--race';
     if (run || str) rowCls += ' rv-session-row--clickable';
@@ -890,7 +906,7 @@
       : '';
     var weekTss = Number(roll.tss_total) || 0;
     var share = '';
-    if (!missed && entry.tss != null && weekTss > 0) {
+    if (!missed && !skipped && entry.tss != null && weekTss > 0) {
       var pct = Math.round((Number(entry.tss) / weekTss) * 100);
       share =
         '<span class="rv-session-share" title="share of week"><span class="rv-session-sbar"><span class="rv-session-share-fill' +
@@ -898,7 +914,7 @@
         '" style="width:' + pct + '%"></span></span><span class="rv-session-share-pct">' + pct + '%</span></span>';
     }
     var feel = '';
-    if (!missed && entry.id && String(entry.id).indexOf('plan:') !== 0) {
+    if (!missed && !skipped && entry.id && String(entry.id).indexOf('plan:') !== 0) {
       var isRun = isRunType(entry) ? '1' : '0';
       var subtype = entry.run_subtype || inferSubtype(entry);
       var rpe = entry.session_effort != null ? String(entry.session_effort) : '';
@@ -908,17 +924,23 @@
         '" data-rpe="' + esc(rpe) + '"></span>';
     }
     var tssBlock;
-    if (missed) {
+    if (skipped) {
+      tssBlock = '<span class="rv-session-tss-block"><span class="rv-skip-label">' + esc(skipLabelText(entry)) + '</span></span>';
+    } else if (missed) {
       var pid = (entry.plan_match && entry.plan_match.planned_id) || String(entry.id).replace('plan:', '');
       tssBlock =
         '<div class="rv-missed-actions">' +
         '<button type="button" class="rv-btn rv-btn--ghost-amber" data-log-late="' + esc(pid) + '">Log it late</button>' +
+        '<select class="rv-skip-reason" data-skip-reason="' + esc(pid) + '" aria-label="Skip reason">' +
+        '<option value="">Reason (optional)</option><option value="sick">Sick</option>' +
+        '<option value="travel">Travel</option><option value="coach_changed">Coach changed it</option>' +
+        '<option value="other">Other</option></select>' +
         '<button type="button" class="rv-btn rv-btn--ghost-amber" data-plan-skip="' + esc(pid) + '">Skip</button>' +
         '</div><span class="rv-session-tss-block" aria-hidden="true"></span>';
     } else {
       tssBlock =
         '<span class="rv-session-tss-block"><span class="rv-session-tss">' +
-        (entry.tss != null ? Math.round(entry.tss) : '—') +
+        (entry.tss != null ? Math.max(0, Math.round(entry.tss)) : '—') +
         '</span>' + share + '</span>';
     }
     return (
@@ -1197,13 +1219,30 @@
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         var pid = btn.getAttribute('data-plan-skip');
-        fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', { method: 'POST', credentials: 'same-origin' })
+        var sel = el.querySelector('[data-skip-reason="' + pid + '"]');
+        var reason = sel && sel.value ? sel.value : null;
+        fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: reason }),
+        })
           .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
           .then(function () {
+            var prior = state.entriesByPlanId[pid];
             var ws = applySkipInPlace(pid);
             if (ws) refreshWeekRollup(ws);
             else paintList();
-            toast('Skipped planned session');
+            toastUndo('Skipped planned session', function () {
+              fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
+                .then(function () {
+                  if (ws && prior && state.weekCache[ws] && state.weekCache[ws].entries) {
+                    state.weekCache[ws].entries.push(prior);
+                    state.entriesByPlanId[pid] = prior;
+                    paintList();
+                  }
+                  refreshWeekRollup(ws);
+                });
+            });
           })
           .catch(function () { toast('Could not skip session'); });
       });
@@ -1674,6 +1713,21 @@
     t.textContent = msg;
     t.classList.add('is-visible');
     setTimeout(function () { t.classList.remove('is-visible'); }, 2800);
+  }
+
+  // Toast with an Undo button, visible for 8 s (#2052).
+  function toastUndo(msg, onUndo) {
+    var t = document.getElementById('v2-toast');
+    if (!t) return;
+    t.textContent = msg + ' ';
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rv-btn rv-btn--ghost-amber';
+    b.textContent = 'Undo';
+    b.addEventListener('click', function () { t.classList.remove('is-visible'); onUndo(); });
+    t.appendChild(b);
+    t.classList.add('is-visible');
+    setTimeout(function () { t.classList.remove('is-visible'); }, 8000);
   }
 
   function refreshAll() {
