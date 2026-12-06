@@ -3681,84 +3681,43 @@ def _build_readiness_block(uid, today_bkk):
     }
 
 
-def _build_training_week_block(uid, today_bkk, ws):
-    """Return training_week block with 7-day daily_load array."""
-    we = ws + _timedelta(days=6)
-    prev_ws = ws - _timedelta(days=7)
-    prev_we = ws - _timedelta(days=1)
+def _training_week_from_view(uid, today_bkk, ws):
+    """Home ``training_week`` shape, read straight from week_view (#2051)."""
+    from backend.services.week_view import week_view
 
     with Session(engine) as session:
-        all_workouts = (
-            session.query(Workout)
-            .filter(
-                Workout.user_id == uid,
-                Workout.workout_date >= prev_ws,
-                Workout.workout_date <= we,
-            )
-            .all()
-        )
+        cur = week_view(session, uid, ws, today=today_bkk)
+        prev = week_view(session, uid, ws - _timedelta(days=7), today=today_bkk)
 
-    current_week = [w for w in all_workouts if ws <= w.workout_date <= we]
-    prev_week = [w for w in all_workouts if prev_ws <= w.workout_date <= prev_we]
+    def _cnt(v):
+        return sum(len(d["done"]) for d in v["days"])
 
-    def _sf(val):
-        try:
-            return float(val) if val is not None else None
-        except Exception:
-            return None
+    def _z2(v, days=None):
+        vals = [x["zone2_minutes"] for d in (days or v["days"]) for x in d["done"] if x.get("zone2_minutes") is not None]
+        return sum(vals) if vals else None
 
-    def _si(val):
-        try:
-            return int(val) if val is not None else None
-        except Exception:
-            return None
-
-    def _sum_attr(workouts, attr, cast):
-        try:
-            vals = [cast(getattr(w, attr)) for w in workouts if getattr(w, attr, None) is not None]
-            return sum(vals) if vals else None
-        except Exception:
-            return None
-
-    distance_km = _sum_attr(current_week, "distance_km", _sf)
-    if distance_km is not None:
-        distance_km = round(distance_km, 3)
-
-    zone2_minutes = _sum_attr(current_week, "zone2_minutes", _si)
-
-    prev_distance = _sum_attr(prev_week, "distance_km", _sf) or 0.0
-    prev_zone2 = _sum_attr(prev_week, "zone2_minutes", _si) or 0
-
-    vs_last_week = {
-        "workouts_count": len(current_week) - len(prev_week),
-        "distance_km": round(
-            (distance_km if distance_km is not None else 0.0) - prev_distance, 3
-        ),
-        "zone2_minutes": (zone2_minutes if zone2_minutes is not None else 0) - prev_zone2,
-    }
-
-    # daily_load: exactly 7 entries, one per day of current Bangkok week
-    daily_load = []
-    workout_dates = {w.workout_date for w in current_week}
-    for i in range(7):
-        day = ws + _timedelta(days=i)
-        day_workouts = [w for w in current_week if w.workout_date == day]
-        day_tss_vals = [_sf(getattr(w, "tss", None)) for w in day_workouts if getattr(w, "tss", None) is not None]
-        day_tss = round(sum(day_tss_vals), 2) if day_tss_vals else None
-        day_z2 = _sum_attr(day_workouts, "zone2_minutes", _si)
-        daily_load.append({
-            "date": day.isoformat(),
-            "tss": day_tss,
-            "zone2_minutes": day_z2,
-            "is_rest": day not in workout_dates,
-        })
-
+    km, pkm = cur["totals"]["km"], prev["totals"]["km"]
+    z2, pz2 = _z2(cur), _z2(prev)
+    daily = [
+        {
+            "date": d["date"],
+            "tss": sum(x["tss"] for x in d["done"]) if d["done"] else None,
+            "zone2_minutes": _z2(cur, [d]),
+            "is_rest": not d["done"],
+            "state": d["state"],
+        }
+        for d in cur["days"]
+    ]
     return {
-        "workouts_count": len(current_week),
-        "distance_km": distance_km,
-        "zone2_minutes": zone2_minutes,
-        "vs_last_week": vs_last_week,
-        "daily_load": daily_load,
+        "workouts_count": _cnt(cur),
+        "distance_km": km if _cnt(cur) and km else None,
+        "zone2_minutes": z2,
+        "vs_last_week": {
+            "workouts_count": _cnt(cur) - _cnt(prev),
+            "distance_km": round((km or 0.0) - (pkm or 0.0), 3),
+            "zone2_minutes": (z2 or 0) - (pz2 or 0),
+        },
+        "daily_load": daily,
     }
 
 
@@ -3938,7 +3897,7 @@ def get_home_summary(current_user: User = Depends(resolve_user)):
 
     training_week_block = None
     try:
-        training_week_block = _build_training_week_block(uid, today_bkk, ws)
+        training_week_block = _training_week_from_view(uid, today_bkk, ws)
     except Exception as _e:
         _HOME_SUMMARY_LOG.error("home/summary training_week block error for user %s: %s", uid, _e)
 
@@ -11193,9 +11152,11 @@ def get_training_log(
                 )
 
         if canonical_week_totals:
-            from backend.services.weekly_rollup import bangkok_week_start, weekly_rollups as _weekly_rollups
+            from backend.services.weekly_rollup import bangkok_week_start
+            from backend.services.week_view import week_views as _week_views
+            from backend.services.week_view import week_views as _week_views
 
-            for r in _weekly_rollups(
+            for r in _week_views(
                 str(uid),
                 bangkok_week_start(from_d),
                 bangkok_week_start(to_d),
@@ -13949,7 +13910,8 @@ def get_training_load_weekly(
     total_distance_km — no per-workout serialization.  Week boundaries are
     Monday-to-Sunday (Bangkok semantics via weekly_rollup).
     """
-    from backend.services.weekly_rollup import bangkok_week_start, weekly_rollups
+    from backend.services.weekly_rollup import bangkok_week_start
+    from backend.services.week_view import week_views
 
     uid = current_user.id
     today = _today_bkk()
@@ -13966,7 +13928,7 @@ def get_training_load_weekly(
     if (to_d - from_d).days > 365:
         raise HTTPException(status_code=422, detail="Date range cannot exceed 365 days")
 
-    rollups = weekly_rollups(str(uid), bangkok_week_start(from_d), bangkok_week_start(to_d), today=today)
+    rollups = week_views(str(uid), bangkok_week_start(from_d), bangkok_week_start(to_d), today=today)
     weeks = []
     for row in rollups:
         strength_tss = round(row["tss_strength"] + row["tss_support_other"], 2)
@@ -13979,23 +13941,6 @@ def get_training_load_weekly(
         })
 
     return JSONResponse({"weeks": weeks})
-
-
-def _overlay_week_view(session, user_id, body: dict, today) -> dict:
-    """#2051: Log headers read done TSS / target / day states from week_view."""
-    from backend.services.week_view import week_view
-
-    try:
-        wv = week_view(session, user_id, _date.fromisoformat(body["week_start"]), today=today)
-    except Exception:
-        return body
-    t = wv["totals"]
-    body["tss_total"] = t["done_tss"]
-    if t["target_tss"] is not None:
-        body["target_tss"] = t["target_tss"]
-    body["day_states"] = {d["date"]: d["state"] for d in wv["days"]}
-    body["week_view_totals"] = t
-    return body
 
 
 @app.get("/api/weekly-rollup")
@@ -14013,9 +13958,8 @@ def get_weekly_rollup_endpoint(
         next_race_brief,
         upcoming_races_brief,
         normalize_week_start,
-        weekly_rollup,
-        weekly_rollups,
     )
+    from backend.services.week_view import week_view, week_views
 
     today = _today_bkk()
     if week_start is not None:
@@ -14029,7 +13973,7 @@ def get_weekly_rollup_endpoint(
             etag = range_etag(session, user.id, ws, we, today, params)
             if not_modified(request, etag):
                 return not_modified_response(etag)
-            body = _overlay_week_view(session, user.id, weekly_rollup(str(user.id), ws, session=session, today=today), today)
+            body = week_view(session, user.id, ws, today=today)
         return JSONResponse(body, headers=etag_headers(etag))
 
     if from_week is not None and to_week is not None:
@@ -14056,8 +14000,8 @@ def get_weekly_rollup_endpoint(
                 block_start = None
             body = {
                 "weeks": [
-                    _overlay_week_view(session, user.id, w, today)
-                    for w in weekly_rollups(str(user.id), fw, tw, session=session, today=today)
+                    w
+                    for w in week_views(str(user.id), fw, tw, session=session, today=today)
                 ],
                 "next_race": next_race_brief(session, user.id, today),
                 "upcoming_races": upcoming_races_brief(session, user.id, today),
@@ -14072,7 +14016,7 @@ def get_weekly_rollup_endpoint(
         etag = range_etag(session, user.id, ws, we, today, params)
         if not_modified(request, etag):
             return not_modified_response(etag)
-        body = _overlay_week_view(session, user.id, weekly_rollup(str(user.id), ws, session=session, today=today), today)
+        body = week_view(session, user.id, ws, today=today)
     return JSONResponse(body, headers=etag_headers(etag))
 
 
@@ -20208,9 +20152,9 @@ def get_plan_week_load(
         clamped = target_week["clamped"] if target_week else False
         acwr_ceiling = target_week["ceiling"] if target_week else _static_acwr_ceiling
 
-        from backend.services.weekly_rollup import weekly_rollup as _weekly_rollup
+        from backend.services.week_view import week_view as _week_view
 
-        logged_tss = _weekly_rollup(str(user.id), query_week_start, today=today)["tss_total"]
+        logged_tss = _week_view(None, str(user.id), query_week_start, today=today)["tss_total"]
         planned_tss = _week_planned_tss(
             db, user.id, query_week_start, query_week_end, estimate_baseline, today
         )

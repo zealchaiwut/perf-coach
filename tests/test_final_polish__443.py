@@ -321,7 +321,7 @@ def test_home_summary_endpoint_shape_with_mock(monkeypatch):
              patch("backend.main._build_habits_block", return_value=None), \
              patch("backend.main._build_weight_block", return_value=None), \
              patch("backend.main._build_readiness_block", return_value=None), \
-             patch("backend.main._build_training_week_block", return_value=None), \
+             patch("backend.main._training_week_from_view", return_value=None), \
              patch("backend.main.get_athlete_performance", return_value=None), \
              patch("backend.main._build_recent_workouts_block", return_value=None), \
              patch("backend.main._build_sleep_block", return_value=None), \

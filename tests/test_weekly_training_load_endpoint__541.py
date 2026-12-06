@@ -122,7 +122,7 @@ def test_weekly_endpoint_returns_200_with_valid_range():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([]),
         ):
             resp = client.get(
@@ -168,7 +168,7 @@ def test_weekly_endpoint_response_has_weeks_array():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([]),
         ):
             resp = client.get(
@@ -187,7 +187,7 @@ def test_weekly_endpoint_week_has_required_fields():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([run]),
         ):
             resp = client.get(
@@ -210,7 +210,7 @@ def test_weekly_endpoint_no_full_workout_objects_in_response():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([run]),
         ):
             resp = client.get(
@@ -233,7 +233,7 @@ def test_weekly_endpoint_aggregates_tss_correctly():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([run, lift]),
         ):
             resp = client.get(
@@ -253,7 +253,7 @@ def test_weekly_endpoint_aggregates_distance_correctly():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([w1, w2]),
         ):
             resp = client.get(
@@ -274,7 +274,7 @@ def test_weekly_endpoint_splits_run_and_strength_tss():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([run, lift]),
         ):
             resp = client.get(
@@ -296,7 +296,7 @@ def test_weekly_endpoint_returns_correct_week_start():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([run]),
         ):
             resp = client.get(
@@ -316,7 +316,7 @@ def test_weekly_endpoint_groups_multiple_weeks():
     client = _make_client()
     try:
         with patch(
-            "backend.services.weekly_rollup.weekly_rollups",
+            "backend.services.week_view.week_views",
             return_value=_rollup_weeks_from_rows([w1, w2]),
         ):
             resp = client.get(

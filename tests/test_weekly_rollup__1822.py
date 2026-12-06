@@ -9,12 +9,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from backend.services.weekly_rollup import (
-    bangkok_week_start,
-    session_local_date,
-    weekly_rollup,
-    weekly_rollups,
-)
+from backend.services.week_view import week_view as _wv, week_views as weekly_rollups
+from backend.services.weekly_rollup import bangkok_week_start, session_local_date
+
+
+def weekly_rollup(uid, ws, *, session=None, today=None):
+    return _wv(session, uid, ws, today=today)
 
 _BKK = ZoneInfo("Asia/Bangkok")
 _USER = uuid.uuid4()
@@ -54,7 +54,7 @@ def test_two_runs_sum_tss_total():
 
     with (
         patch(
-            "backend.services.weekly_rollup._estimate_planned_tss_remaining",
+            "backend.services.week_view._estimate_planned_tss_remaining",
             return_value=0.0,
         ),
         patch("backend.services.race_day_tss.race_week_payload", return_value=[]),
@@ -104,7 +104,7 @@ def test_weekly_rollups_range():
         patch("backend.services.revamp_load_plan.chronic_weekly_tss", return_value=300.0),
         patch("backend.services.revamp_plan_settings.resolve_a_race", return_value=None),
         patch("backend.services.training_load.estimate_historical_pace_and_tss", return_value={}),
-        patch("backend.services.weekly_rollup._estimate_planned_tss_remaining", return_value=0.0),
+        patch("backend.services.week_view._estimate_planned_tss_remaining", return_value=0.0),
         patch("backend.services.race_day_tss.race_week_payload", return_value=[]),
     ):
         rows = weekly_rollups(str(_USER), date(2026, 11, 2), date(2026, 11, 16), session=inst, today=date(2026, 11, 16))

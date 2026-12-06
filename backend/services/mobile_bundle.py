@@ -25,7 +25,8 @@ from backend.services.plan_match_payload import planned_tss_estimate
 from backend.services.session_exercises import enrich_generated_exercises
 from backend.services.session_tss import session_tss
 from backend.services.sync_provider_status import build_providers
-from backend.services.weekly_rollup import bangkok_week_start, weekly_rollup
+from backend.services.weekly_rollup import bangkok_week_start
+from backend.services.week_view import week_view
 from backend.services.weight_ewma import compute_ewma
 from backend.utils.time import today_bangkok
 
@@ -440,7 +441,7 @@ def numbers_for_parity(session: Session, user_id, today: date) -> dict[str, Any]
     trend, _ = fetch_trend_mass(session, uid, today)
     from backend.services.weekly_rollup import normalize_week_start
 
-    roll = weekly_rollup(uid, normalize_week_start(today), session=session, today=today)
+    roll = week_view(session, uid, normalize_week_start(today), today=today)
     strength = get_strength(session, uid, today)
     return {
         "trend_kg": round(float(trend), 2) if trend is not None else None,

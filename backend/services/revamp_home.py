@@ -20,7 +20,8 @@ from backend.services.race_finish_estimate import estimate_race_finish
 from backend.services.revamp_week_board import week_board
 from backend.services.sync_provider_status import build_providers, dot_state
 from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
-from backend.services.weekly_rollup import normalize_week_start, weekly_rollup
+from backend.services.weekly_rollup import normalize_week_start
+from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok
 
 FUEL_DEFAULT = "Gels every 30 min from 40"
@@ -371,7 +372,7 @@ def build_this_week(
 ) -> dict[str, Any]:
     ws = normalize_week_start(today)
     wl = revamp_week_load(user_id, ws, session=session, today=today)
-    rollup = weekly_rollup(user_id, ws, session=session, today=today)
+    rollup = week_view(session, user_id, ws, today=today)
     we = ws + timedelta(days=6)
     races = _races_in_week(session, user_id, ws, we)
     days_out: list[dict[str, Any]] = []
