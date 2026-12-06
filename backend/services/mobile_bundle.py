@@ -355,6 +355,14 @@ def _today_meta(session: Session, user_id, today: date) -> dict[str, Any]:
     }
 
 
+def _week_for_phone(session: Session, uid, today: date) -> dict[str, Any]:
+    """#2051: the same Mon–Sun week as Home/Week/Log; next never a past day."""
+    from backend.services.week_view import next_session_for, week_bounds, week_view
+
+    wv = week_view(session, uid, week_bounds(today)[0], today=today)
+    return {**wv, "next": next_session_for(session, uid, today)}
+
+
 def build_bundle(
     session: Session,
     user_id,
@@ -412,6 +420,7 @@ def build_bundle(
         "today": _today_meta(session, uid, today),
         "sessions": sessions_out,
         "week_sessions": sessions_out,
+        "week": _week_for_phone(session, uid, today),
         "last_numbers": _last_numbers(session, uid, names),
         "anchors": get_anchor_lifts(session, uid),
         "library": _library(session),

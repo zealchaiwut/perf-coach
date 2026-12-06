@@ -452,6 +452,15 @@ def build_this_week(
         )
     load_bar = None
     subtitle = None
+    view = board.get("view") or {}
+    totals = view.get("totals") or {}
+    if wl and totals:
+        # #2051: one number everywhere — done TSS / target from week_view.
+        wl = dict(wl)
+        wl["logged_tss"] = totals.get("done_tss")
+        wl["planned_tss"] = totals.get("planned_tss")
+        if totals.get("target_tss") is not None:
+            wl["target_tss"] = totals["target_tss"]
     if wl:
         target = float(wl.get("target_tss") or 0)
         logged = float(wl.get("logged_tss") or 0)
@@ -476,6 +485,10 @@ def build_this_week(
         "subtitle": subtitle,
         "load_bar": load_bar,
         "rollup_partial": bool(rollup.get("partial")),
+        "week_end": we.isoformat(),
+        "totals": totals or None,
+        "day_states": {d["date"]: d["state"] for d in view.get("days") or []},
+        "next": view.get("next"),
         "days": days_out,
         "plan_href": "/v2/training/plan",
     }

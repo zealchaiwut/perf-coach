@@ -20,6 +20,12 @@ from backend.utils.time import today_bangkok
 from backend.services.weekly_rollup import normalize_week_start
 
 
+def _week_view(session, user_id, ws, today):
+    from backend.services.week_view import week_view
+
+    return week_view(session, user_id, ws, today=today)
+
+
 def effective_plan_source(row: PlannedSession) -> str:
     ps = (getattr(row, "plan_source", None) or "user").strip().lower()
     if ps in ("coach", "support", "user", "draft", "mine"):
@@ -154,5 +160,7 @@ def week_board(
         "preferred_rest_days": rest_days,
         "days": days,
         "drafts": draft_items,
+        # #2051: canonical days/states/totals/next shared by every screen.
+        "view": _week_view(session, user_id, ws, today),
         "estimate_baseline": estimate_baseline is not None,
     }
