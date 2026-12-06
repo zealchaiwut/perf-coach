@@ -1,5 +1,6 @@
 import json as _json
 import os
+import urllib.error as _urllib_error
 import urllib.request as _urllib_request
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode as _urlencode
@@ -12,6 +13,18 @@ from backend.services.crypto import decrypt_oauth_token as _decrypt, encrypt_oau
 
 _STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token"
 _REFRESH_BUFFER_SECONDS = 300  # 5 minutes
+
+
+class StravaReauthRequired(Exception):
+    """Refresh token was revoked/rejected — the user must reconnect Strava."""
+
+    def __init__(self, message: str = "Strava authorization was revoked — reconnect Strava") -> None:
+        super().__init__(message)
+
+
+def is_revoked_error(exc: BaseException) -> bool:
+    """True for a definitive Strava rejection (400/401/403), not a transient 5xx/network blip."""
+    return isinstance(exc, _urllib_error.HTTPError) and exc.code in (400, 401, 403)
 
 
 def _call_strava_refresh(client_id: str, client_secret: str, refresh_token: str) -> dict:
@@ -41,11 +54,16 @@ def refresh_token_if_needed(user_id: str) -> str | None:
         if token_row.expires_at > now + timedelta(seconds=_REFRESH_BUFFER_SECONDS):
             return _decrypt(token_row.access_token_encrypted)
 
-        resp = _call_strava_refresh(
-            os.getenv("STRAVA_CLIENT_ID"),
-            os.getenv("STRAVA_CLIENT_SECRET"),
-            _decrypt(token_row.refresh_token_encrypted),
-        )
+        try:
+            resp = _call_strava_refresh(
+                os.getenv("STRAVA_CLIENT_ID"),
+                os.getenv("STRAVA_CLIENT_SECRET"),
+                _decrypt(token_row.refresh_token_encrypted),
+            )
+        except _urllib_error.HTTPError as exc:
+            if is_revoked_error(exc):
+                raise StravaReauthRequired() from exc
+            raise
 
         token_row.access_token_encrypted = _encrypt(resp["access_token"])
         token_row.refresh_token_encrypted = _encrypt(resp["refresh_token"])

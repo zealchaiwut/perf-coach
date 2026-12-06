@@ -266,10 +266,27 @@ def record_provider_sync_outcome(
 
 
 def _needs_reauth(source: str, last_error: Optional[str]) -> bool:
-    if source != "stryd" or not last_error:
+    if not last_error:
         return False
     blob = last_error.lower()
+    if source == "strava":
+        return STRAVA_REAUTH_MARKER in blob
+    if source != "stryd":
+        return False
     return any(hint in blob for hint in _REAUTH_HINTS)
+
+
+# Matches the StravaReauthRequired message recorded in the sync log (#2055).
+STRAVA_REAUTH_MARKER = "reconnect strava"
+STRAVA_CATCHUP_AFTER = timedelta(hours=6)
+
+
+def strava_catchup_needed(last_success_at: Optional[datetime], *, now: Optional[datetime] = None) -> bool:
+    """On app open: sync if the last Strava sync is older than 6 hours (or never ran)."""
+    last = _as_utc(last_success_at)
+    if last is None:
+        return True
+    return ((now or _utc_now()) - last) > STRAVA_CATCHUP_AFTER
 
 
 def stryd_state(
@@ -333,6 +350,7 @@ def _one_provider(
     last_success_at = last_success_dt.isoformat() if last_success_dt is not None else None
 
     return {
+        "provider": source,
         "connected": connected,
         "last_success_at": last_success_at,
         "pending_count": _pending_count(session, user_id, source),
@@ -484,7 +502,7 @@ def nav_ui_label(provider: dict[str, Any], state: str, *, now: Optional[datetime
         return "Syncing…"
     action = nav_ui_action(provider, state)
     if action == "reauth":
-        return "Sign in again"
+        return "Reconnect" if provider.get("provider") == "strava" else "Sign in again"
     if action == "reconnect":
         return "Reconnect"
     if action == "retry":
@@ -540,6 +558,8 @@ def overall_label(
         p = providers.get(key) or {}
         name = _PROVIDER_NAMES[key]
         if overall == "attention" and p.get("ui_state") == "attention":
+            if key == "strava" and (p.get("needs_reauth") or p.get("ui_action") == "reauth"):
+                return "Settings · Strava needs reconnecting"
             if p.get("needs_reauth") or p.get("ui_action") == "reauth":
                 return f"Settings · {name} needs your password"
             return f"Settings · {name} needs attention"

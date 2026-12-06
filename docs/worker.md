@@ -877,3 +877,15 @@ banister refit), `status` (`running` / `success` / `error`), `phase`,
 `items_synced`, `error`, `triggered_by` (`manual` / `schedule`), `stats`
 (JSONB, free-form per-job-type summary), `started_at`, `finished_at`. Query
 it directly for ops visibility, or via `GET /internal/jobs`.
+
+## Strava 2-hourly sync and token refresh (#2055)
+
+- A dedicated `worker-strava-interval` thread enqueues an incremental `strava_sync`
+  per connected user every `STRAVA_SYNC_INTERVAL_SECONDS` (default 7200). The dedupe
+  key includes the 2h bucket, so each tick is its own job and every run lands in
+  `sync_jobs` / `worker_job_runs` (the sync log) with its result.
+- The access token is refreshed before expiry in `services/strava.refresh_token_if_needed`.
+  A 400/401/403 from Strava raises `StravaReauthRequired`; the sync log records
+  "reconnect Strava", `needs_reauth` becomes true and the UI shows **Reconnect**.
+- On app open, Home calls `POST /api/strava/sync-if-stale`, which starts a sync only
+  when the last success is more than 6 hours old.
