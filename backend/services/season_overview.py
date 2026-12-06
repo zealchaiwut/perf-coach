@@ -153,8 +153,8 @@ def _planned_longest_run(session: Session, user_id, start: Optional[date], end: 
     from backend.services.daily_brief import extract_session_target
 
     q = session.query(PlannedSession).filter(
-        PlannedSession.user_id == user_id,
         PlannedSession.status != "draft",
+        PlannedSession.user_id == user_id,
         PlannedSession.session_type != "rest",
     )
     if start:
