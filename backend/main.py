@@ -13981,6 +13981,23 @@ def get_training_load_weekly(
     return JSONResponse({"weeks": weeks})
 
 
+def _overlay_week_view(session, user_id, body: dict, today) -> dict:
+    """#2051: Log headers read done TSS / target / day states from week_view."""
+    from backend.services.week_view import week_view
+
+    try:
+        wv = week_view(session, user_id, _date.fromisoformat(body["week_start"]), today=today)
+    except Exception:
+        return body
+    t = wv["totals"]
+    body["tss_total"] = t["done_tss"]
+    if t["target_tss"] is not None:
+        body["target_tss"] = t["target_tss"]
+    body["day_states"] = {d["date"]: d["state"] for d in wv["days"]}
+    body["week_view_totals"] = t
+    return body
+
+
 @app.get("/api/weekly-rollup")
 @_query_logged("/api/weekly-rollup")
 def get_weekly_rollup_endpoint(
@@ -14012,7 +14029,7 @@ def get_weekly_rollup_endpoint(
             etag = range_etag(session, user.id, ws, we, today, params)
             if not_modified(request, etag):
                 return not_modified_response(etag)
-            body = weekly_rollup(str(user.id), ws, session=session, today=today)
+            body = _overlay_week_view(session, user.id, weekly_rollup(str(user.id), ws, session=session, today=today), today)
         return JSONResponse(body, headers=etag_headers(etag))
 
     if from_week is not None and to_week is not None:
@@ -14038,7 +14055,10 @@ def get_weekly_rollup_endpoint(
             except Exception:
                 block_start = None
             body = {
-                "weeks": weekly_rollups(str(user.id), fw, tw, session=session, today=today),
+                "weeks": [
+                    _overlay_week_view(session, user.id, w, today)
+                    for w in weekly_rollups(str(user.id), fw, tw, session=session, today=today)
+                ],
                 "next_race": next_race_brief(session, user.id, today),
                 "upcoming_races": upcoming_races_brief(session, user.id, today),
                 "block_start": block_start,
@@ -14052,7 +14072,7 @@ def get_weekly_rollup_endpoint(
         etag = range_etag(session, user.id, ws, we, today, params)
         if not_modified(request, etag):
             return not_modified_response(etag)
-        body = weekly_rollup(str(user.id), ws, session=session, today=today)
+        body = _overlay_week_view(session, user.id, weekly_rollup(str(user.id), ws, session=session, today=today), today)
     return JSONResponse(body, headers=etag_headers(etag))
 
 
