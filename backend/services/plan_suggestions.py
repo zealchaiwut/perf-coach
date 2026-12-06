@@ -1157,6 +1157,7 @@ def assemble_facts(
                 for _p in (
                     db.query(_PlannedSession)
                     .filter(
+                        _PlannedSession.status != "draft",
                         _PlannedSession.user_id == user_id,
                         _PlannedSession.planned_date >= baseline_week_start,
                         _PlannedSession.planned_date <= baseline_week_end,
