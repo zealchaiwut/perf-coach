@@ -53,7 +53,7 @@ def test_snapshot_uses_rollup_not_zero(monkeypatch):
     ws = date(2026, 11, 2)
     monkeypatch.setattr(
         wc,
-        "weekly_rollup",
+        "week_view",
         lambda *a, **kw: {
             "session_count": 0,
             "runs": 0,

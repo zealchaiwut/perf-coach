@@ -27,7 +27,7 @@ def test_no_a_race_road_is_empty_generic_without_rollups():
     with (
         patch.object(rw, "plan_context", return_value=None),
         patch.object(rw, "generic_week_load", return_value={"mode": "generic", "logged_tss": 10, "planned_tss": 20, "target_tss": 100}),
-        patch("backend.services.weekly_rollup.weekly_rollups") as rolls,
+        patch("backend.services.week_view.week_views") as rolls,
         patch.object(rlp, "generic_road_chart") as chart,
     ):
         out = rw.build_revamp_week(session, UID, week_start=WS, today=TODAY, sections=["road"])

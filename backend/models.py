@@ -318,6 +318,8 @@ class Workout(Base):
     tss_method = Column(String(20), nullable=True)
     strength_tss_method = Column(String(20), nullable=True)
     session_effort = Column(Integer, nullable=True)
+    # Set when the athlete clicks Done · next / Skip review (#2053); NULL = in review queue.
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
     source = Column(String(20), nullable=True)
     strava_activity_url = Column(Text, nullable=True)
     distance_km = Column(Numeric(8, 3), nullable=True)
@@ -1885,15 +1887,24 @@ class PlannedSession(Base):
     # blocks[] for runs / exercises[] for strength·plyo; null for rest
     structure = Column(JSONB, nullable=True)
     notes = Column(Text, nullable=True)
-    # coach | support | user — who owns edits (revamp P3-5)
+    # coach | draft | mine — coach = created by coach_week_import; draft = app
+    # suggestion (status 'draft', never counted); mine = user-added or accepted draft.
+    # Legacy 'user' / 'support' are migrated to 'mine'.
     plan_source = Column(String(20), nullable=False, server_default=text("'user'"))
-    # planned | missed | missed_auto | missed_manual | needs_review | done_auto | done_manual | skipped
+    # Set by coach_week_import; lets an accepted draft keep the coach source.
+    import_batch_id = Column(String(40), nullable=True)
+    # draft | planned | missed | missed_auto | missed_manual | needs_review | done_auto | done_manual | skipped
     status = Column(String(20), nullable=False, server_default=text("'planned'"))
     matched_workout_id = Column(
         UUID(as_uuid=True),
         ForeignKey("workouts.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # sick | travel | coach_changed | other — set when status == 'skipped' (#2052)
+    skip_reason = Column(String(20), nullable=True)
+    # True when the matched workout is a different run type than planned
+    # (e.g. tempo done on a long-run day): the plan is shown as replaced (#2050).
+    match_swapped = Column(Boolean, nullable=False, server_default=text("false"))
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
     updated_at = Column(DateTime(timezone=True), nullable=True)
 

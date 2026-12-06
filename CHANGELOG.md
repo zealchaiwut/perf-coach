@@ -1,5 +1,14 @@
 # Changelog
 
+## Sprint 159 — rest/skip, review queue, Stryd/Strava sync status, week progress, season footer
+
+- #2052: rest days are never "missed" and carry no actions; any planned session type can be skipped with an optional reason (`sick`, `travel`, `coach_changed`, `other`) via `POST /api/plan/.../skip` and undone via `/unskip`. Skipped sessions render greyed as "Skipped · reason" and are excluded from missed and planned TSS. Planned-TSS estimates are clamped at 0 (negative block durations from drafts are ignored). The Undo toast restores the entry in place and refetches only that week's rollup (not the whole page). Migration `7d5ceaa9f935` adds `planned_sessions.skip_reason`. See `docs/rest-skip-tss-2052.md`
+- #2053: the review queue now empties — new `workouts.reviewed_at` (migration `7ac66185a18a`), `GET /api/workouts/review-queue`, `POST /api/workouts/{id}/review` ("Skip review"), and a Retry action when a review save fails
+- #2054: Stryd connection status has one source of truth (`sync_provider_status`); `auth_failed_at` is cleared by any successful Stryd call (`clear_stryd_auth_failed`), and the "Sign in again" link goes to the password field in Settings → Integrations
+- #2055: Strava syncs incrementally every 2 hours from the compute worker (`STRAVA_SYNC_INTERVAL_SECONDS`, default 7200, independent of `WORKER_SYNC_TIMES`); a revoked/rejected refresh token raises `StravaReauthRequired` and surfaces a reconnect state; `POST /api/strava/sync-if-stale` starts a catch-up sync on page open when the last success is >6h old. See `docs/worker.md`
+- #2056: week progress bar shows TSS bar + km for every week; the tick / over-under marker appears only when a target exists; future weeks show "Target N"
+- #2057: Season footer shows the planned longest run; the readiness bar fills from the left; new `estimate_guard.py` caps an A-marathon race-day estimate at 0.9 × the best marathon-equivalent of the last 120 days unless a 30 km+ run has been logged since (note "Capped by recent results")
+
 ## Sprint 132 — PRD deploy-blocker fixes (render.yaml secret, release-doc rollback guidance)
 
 - #1734: add `OAUTH_FERNET_KEY` to `render.yaml` for both `perf-coach-uat` and `perf-coach-prd` with `sync: false` — the OAuth-token encryption key (shipped in #1702, separate from `STRYD_FERNET_KEY`) was undeclared, so the `alembic upgrade head` preDeployCommand hard-failed on deploy. The key value must still be set manually in the Render dashboard per service; the secrets comment block now documents it alongside the Fernet key generation command

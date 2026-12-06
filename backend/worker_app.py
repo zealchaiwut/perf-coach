@@ -57,6 +57,8 @@ _BANISTER_REFIT_INTERVAL_SECONDS = 7 * 24 * 3600  # weekly
 # The worker polls the Neon job_queue and claims work (FOR UPDATE SKIP LOCKED)
 # instead of being reached over HTTP — outbound-only, so home NAT is a non-issue.
 QUEUE_POLL_ENABLED = os.getenv("QUEUE_POLL_ENABLED", "1") == "1"
+# Strava runs on its own 2-hourly cadence (#2055), separate from WORKER_SYNC_TIMES.
+STRAVA_SYNC_INTERVAL_SECONDS = int(os.getenv("STRAVA_SYNC_INTERVAL_SECONDS", "7200"))
 QUEUE_POLL_INTERVAL_SECONDS = int(os.getenv("QUEUE_POLL_INTERVAL_SECONDS", "5"))
 QUEUE_POLL_IDLE_INTERVAL_SECONDS = int(os.getenv("QUEUE_POLL_IDLE_INTERVAL_SECONDS", "300"))
 # Within QUEUE_POLL_FAST_WINDOWS (see backend.services.queue_window), an idle
@@ -231,6 +233,39 @@ def _run_batch_sync(user_id: str | None, sources: list[str], full: bool, trigger
             _executor.submit(_run_one_sync, uid, source, full, triggered_by)
             count += 1
     return count
+
+
+def _enqueue_strava_interval_sync(now: datetime) -> int:
+    """Enqueue an incremental Strava sync per connected user for this 2-hour bucket.
+
+    The dedupe key carries the bucket so each 2h tick is its own job (a stuck
+    or finished job from an earlier tick can't swallow later ticks), while a
+    double-fire inside one bucket still collapses to one job.
+    """
+    bucket = int(now.timestamp()) // STRAVA_SYNC_INTERVAL_SECONDS
+    count = 0
+    for uid in _users_with_strava_tokens():
+        job_queue.enqueue(
+            "strava_sync",
+            {"user_id": uid, "full": False, "triggered_by": "schedule"},
+            enqueued_by="schedule",
+            dedupe_key=f"strava_sync:{uid}:{bucket}",
+        )
+        count += 1
+    return count
+
+
+def _strava_interval_loop() -> None:
+    """Every 2 hours, enqueue Strava syncs (independent of the WORKER_SYNC_TIMES sweep)."""
+    logger.info("strava interval scheduler started (every %ss)", STRAVA_SYNC_INTERVAL_SECONDS)
+    while True:
+        try:
+            n = _enqueue_strava_interval_sync(datetime.now(timezone.utc))
+            logger.info("scheduled strava interval sync enqueued: %d job(s)", n)
+            wake_queue_poll()
+        except Exception as exc:
+            logger.error("scheduled strava interval sync failed to enqueue: %s", exc, exc_info=True)
+        time.sleep(STRAVA_SYNC_INTERVAL_SECONDS)
 
 
 def _enqueue_batch_sync(user_id: str | None, sources: list[str], full: bool, enqueued_by: str) -> int:
@@ -1090,6 +1125,7 @@ def plan_today(date: str | None = None, user: str | None = None):
         rows = (
             s.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == resolved_user.id,
                 PlannedSession.planned_date == plan_date,
             )
@@ -1824,5 +1860,6 @@ def _scheduler_loop() -> None:
 @app.on_event("startup")
 def _start_scheduler() -> None:
     threading.Thread(target=_scheduler_loop, daemon=True, name="worker-scheduler").start()
+    threading.Thread(target=_strava_interval_loop, daemon=True, name="worker-strava-interval").start()
     # Second daemon: the pull-queue poll loop (claims + runs enqueued jobs).
     threading.Thread(target=_queue_poll_loop, daemon=True, name="worker-queue-poll").start()

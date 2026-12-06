@@ -3,7 +3,7 @@ from backend.services.training_month import _week_target_meta
 
 
 def test_who_label_coach_locked_planned():
-    assert who_label(kind="run", source="coach", status="planned") == "COACH · LOCKED"
+    assert who_label(kind="run", source="coach", status="planned") == "COACH"
 
 
 def test_who_label_missed():

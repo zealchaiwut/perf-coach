@@ -16,7 +16,8 @@ from backend.services.checkpoint_detector import is_run_workout
 from backend.services.perf_a_race import next_a_race
 from backend.services.checkin_changes import PROMPT_VERSION_WEEKLY, changes_to_raw_text, parse_changes_block
 from backend.services.race_roles import compute_role_result, race_role
-from backend.services.weekly_rollup import normalize_week_start, session_local_date, weekly_rollup
+from backend.services.weekly_rollup import normalize_week_start, session_local_date
+from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok, to_bangkok
 
 NA = "not_available"
@@ -103,6 +104,7 @@ def _longest_run(session: Session, user_id: uuid.UUID, ws: date, we: date) -> di
     for p in (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,
@@ -130,6 +132,7 @@ def _foot_blocks(session: Session, user_id: uuid.UUID, ws: date, we: date, run_c
     mobility_done = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,
@@ -182,10 +185,11 @@ def _races_in_week(session: Session, user_id: uuid.UUID, ws: date, we: date) -> 
 def build_week_snapshot(session: Session, user_id: uuid.UUID, week_start: date, today: date) -> dict[str, Any]:
     ws = normalize_week_start(week_start)
     we = ws + timedelta(days=6)
-    rollup = weekly_rollup(user_id, ws, session=session, today=today)
+    rollup = week_view(session, user_id, ws, today=today)
     planned_count = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,

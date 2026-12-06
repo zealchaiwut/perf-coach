@@ -28,6 +28,15 @@ _UID = str(uuid.uuid4())
 _TODAY = datetime.date.today()
 
 
+def _empty_q():
+    q = MagicMock()
+    q.filter.return_value = q
+    q.order_by.return_value = q
+    q.all.return_value = []
+    q.first.return_value = None
+    return q
+
+
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 def _mock_user(uid=None):
@@ -125,7 +134,7 @@ _ALL_BLOCKS = {
     "backend.main._build_habits_block": _valid_habits(),
     "backend.main._build_weight_block": _valid_weight(),
     "backend.main._build_readiness_block": _valid_readiness(),
-    "backend.main._build_training_week_block": _valid_training_week(),
+    "backend.main._training_week_from_view": _valid_training_week(),
     "backend.main.get_athlete_performance": _valid_performance(),
     "backend.main._build_recent_workouts_block": _valid_recent_workouts(),
     "backend.main._build_sleep_block": _valid_sleep(),
@@ -232,7 +241,7 @@ def test_unknown_user_returns_404(as_user):
     ("backend.main._build_habits_block", "habits"),
     ("backend.main._build_weight_block", "weight"),
     ("backend.main._build_readiness_block", "readiness"),
-    ("backend.main._build_training_week_block", "training_week"),
+    ("backend.main._training_week_from_view", "training_week"),
     ("backend.main.get_athlete_performance", "performance"),
     ("backend.main._build_recent_workouts_block", "recent_workouts"),
     ("backend.main._build_sleep_block", "sleep"),
@@ -550,7 +559,7 @@ def test_weight_block_null_when_no_target(as_user):
 def test_training_week_daily_load_7_entries(as_user):
     """training_week.daily_load has exactly 7 entries regardless of workout data."""
     as_user(_UID)
-    from backend.main import _build_training_week_block
+    from backend.main import _training_week_from_view
 
     uid = uuid.UUID(_UID)
     today_bkk = _TODAY
@@ -560,14 +569,14 @@ def test_training_week_daily_load_7_entries(as_user):
     q = MagicMock()
     q.filter.return_value = q
     q.all.return_value = []  # no workouts
-    mock_session.query.return_value = q
+    mock_session.query.side_effect = lambda m, *a: q if getattr(m, '__name__', '') == 'Workout' else _empty_q()
 
     mock_cm = MagicMock()
     mock_cm.__enter__.return_value = mock_session
     mock_cm.__exit__.return_value = False
 
     with patch("backend.main.Session", return_value=mock_cm):
-        result = _build_training_week_block(uid, today_bkk, ws)
+        result = _training_week_from_view(uid, today_bkk, ws)
 
     assert result is not None
     assert len(result["daily_load"]) == 7
@@ -581,7 +590,7 @@ def test_training_week_daily_load_7_entries(as_user):
 def test_training_week_daily_load_7_entries_with_workouts(as_user):
     """training_week.daily_load has exactly 7 entries even with some workout data."""
     as_user(_UID)
-    from backend.main import _build_training_week_block
+    from backend.main import _training_week_from_view
 
     uid = uuid.UUID(_UID)
     today_bkk = _TODAY
@@ -593,19 +602,21 @@ def test_training_week_daily_load_7_entries_with_workouts(as_user):
     w.zone2_minutes = 30
     w.distance_km = Decimal("5.0")
     w.duration_seconds = 1800
+    w.workout_type = "run"
+    w.start_time = None
 
     mock_session = MagicMock()
     q = MagicMock()
     q.filter.return_value = q
     q.all.return_value = [w]
-    mock_session.query.return_value = q
+    mock_session.query.side_effect = lambda m, *a: q if getattr(m, '__name__', '') == 'Workout' else _empty_q()
 
     mock_cm = MagicMock()
     mock_cm.__enter__.return_value = mock_session
     mock_cm.__exit__.return_value = False
 
     with patch("backend.main.Session", return_value=mock_cm):
-        result = _build_training_week_block(uid, today_bkk, ws)
+        result = _training_week_from_view(uid, today_bkk, ws)
 
     assert len(result["daily_load"]) == 7
 
@@ -706,7 +717,7 @@ def test_bangkok_week_boundaries(as_user):
             bkk_monday if tz is not None else bkk_monday.replace(tzinfo=None)
         )
         # Just verify the endpoint returns 200; Bangkok boundary correctness
-        # is verified in _build_training_week_block / _build_habits_block tests
+        # is verified in _training_week_from_view / _build_habits_block tests
         res = client.get(f"/api/home/summary")
     assert res.status_code == 200
 
@@ -714,7 +725,7 @@ def test_bangkok_week_boundaries(as_user):
 def test_training_week_start_is_monday(as_user):
     """daily_load first entry date is always a Monday (Bangkok week start)."""
     as_user(_UID)
-    from backend.main import _build_training_week_block
+    from backend.main import _training_week_from_view
 
     uid = uuid.UUID(_UID)
 
@@ -733,7 +744,7 @@ def test_training_week_start_is_monday(as_user):
     mock_cm.__exit__.return_value = False
 
     with patch("backend.main.Session", return_value=mock_cm):
-        result = _build_training_week_block(uid, bkk_monday, ws)
+        result = _training_week_from_view(uid, bkk_monday, ws)
 
     assert result is not None
     first_date = datetime.date.fromisoformat(result["daily_load"][0]["date"])

@@ -356,6 +356,7 @@ def planned_today_for_day(user_id, day: date, db: Session | None = None) -> dict
         rows = (
             db.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == user_id,
                 PlannedSession.planned_date == day,
             )

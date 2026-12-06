@@ -73,6 +73,14 @@
       inner + "</div>";
   }
 
+  function guardNote(g) {
+    if (!g || !g.applied) return "";
+    var tip = "Uncapped " + fmtHMS(g.uncapped_sec) + " · best recent marathon-equivalent " + fmtHMS(g.best_equiv_sec) +
+      " (" + g.best_date + ") × " + g.factor + " = " + fmtHMS(g.floor_sec) +
+      ". Lifts after a " + g.long_run_km + " km run is logged.";
+    return '<span class="rv-subtitle" data-estimate-guard title="' + esc(tip) + '">' + esc(g.note || "Capped by recent results") + "</span>";
+  }
+
   function renderHero(hero) {
     var r = hero.race;
     var g = hero.goal || {};
@@ -87,7 +95,8 @@
     var estInner = e.available
       ? '<span class="rv-perf-hero-tile-val rv-perf-hero-tile-val--good rv-mono">' + esc(fmtHMS(e.est_sec)) + "</span>" +
         (e.band_sec != null ? '<span class="rv-subtitle rv-mono">±' + esc(fmtHMS(e.band_sec)) + "</span>" : "") +
-        (e.pace_seconds_per_km ? '<span class="rv-mono rv-subtitle">' + esc(fmtPace(e.pace_seconds_per_km)) + " /km</span>" : "")
+        (e.pace_seconds_per_km ? '<span class="rv-mono rv-subtitle">' + esc(fmtPace(e.pace_seconds_per_km)) + " /km</span>" : "") +
+        guardNote(e.guard)
       : '<span class="rv-subtitle">not available</span>';
     var statusInner =
       '<span class="sr-status ' + esc(statusClass(st.status)) + ' rv-perf-hero-tile-val" style="font-size:1.25rem" data-track-status="' + esc(st.status || "") + '">' +

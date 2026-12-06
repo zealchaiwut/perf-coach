@@ -50,8 +50,8 @@ def test_weekly_rollup_200_then_304_then_write_200():
         with (
             patch("backend.main.Session", return_value=sess),
             patch("backend.services.log_etag.range_etag", side_effect=fake_range),
-            patch("backend.services.weekly_rollup.weekly_rollup", side_effect=fake_week),
-            patch("backend.services.weekly_rollup.weekly_rollups", return_value=[]),
+            patch("backend.services.week_view.week_view", side_effect=fake_week),
+            patch("backend.services.week_view.week_views", return_value=[]),
         ):
             r1 = client.get("/api/weekly-rollup?week_start=2026-11-17")
             assert r1.status_code == 200, r1.text

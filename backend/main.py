@@ -78,6 +78,7 @@ from backend.services.sync_provider_status import (
     decorate_sync_status as _decorate_sync_status,
 )
 from backend.services.training_month import training_month as _training_month
+from backend.services.training_month import skip_label as _skip_label
 from backend.services.tss import recompute_user_running_tss as _recompute_user_running_tss
 from backend.services.training_load import (
     current_load,
@@ -3681,84 +3682,43 @@ def _build_readiness_block(uid, today_bkk):
     }
 
 
-def _build_training_week_block(uid, today_bkk, ws):
-    """Return training_week block with 7-day daily_load array."""
-    we = ws + _timedelta(days=6)
-    prev_ws = ws - _timedelta(days=7)
-    prev_we = ws - _timedelta(days=1)
+def _training_week_from_view(uid, today_bkk, ws):
+    """Home ``training_week`` shape, read straight from week_view (#2051)."""
+    from backend.services.week_view import week_view
 
     with Session(engine) as session:
-        all_workouts = (
-            session.query(Workout)
-            .filter(
-                Workout.user_id == uid,
-                Workout.workout_date >= prev_ws,
-                Workout.workout_date <= we,
-            )
-            .all()
-        )
+        cur = week_view(session, uid, ws, today=today_bkk)
+        prev = week_view(session, uid, ws - _timedelta(days=7), today=today_bkk)
 
-    current_week = [w for w in all_workouts if ws <= w.workout_date <= we]
-    prev_week = [w for w in all_workouts if prev_ws <= w.workout_date <= prev_we]
+    def _cnt(v):
+        return sum(len(d["done"]) for d in v["days"])
 
-    def _sf(val):
-        try:
-            return float(val) if val is not None else None
-        except Exception:
-            return None
+    def _z2(v, days=None):
+        vals = [x["zone2_minutes"] for d in (days or v["days"]) for x in d["done"] if x.get("zone2_minutes") is not None]
+        return sum(vals) if vals else None
 
-    def _si(val):
-        try:
-            return int(val) if val is not None else None
-        except Exception:
-            return None
-
-    def _sum_attr(workouts, attr, cast):
-        try:
-            vals = [cast(getattr(w, attr)) for w in workouts if getattr(w, attr, None) is not None]
-            return sum(vals) if vals else None
-        except Exception:
-            return None
-
-    distance_km = _sum_attr(current_week, "distance_km", _sf)
-    if distance_km is not None:
-        distance_km = round(distance_km, 3)
-
-    zone2_minutes = _sum_attr(current_week, "zone2_minutes", _si)
-
-    prev_distance = _sum_attr(prev_week, "distance_km", _sf) or 0.0
-    prev_zone2 = _sum_attr(prev_week, "zone2_minutes", _si) or 0
-
-    vs_last_week = {
-        "workouts_count": len(current_week) - len(prev_week),
-        "distance_km": round(
-            (distance_km if distance_km is not None else 0.0) - prev_distance, 3
-        ),
-        "zone2_minutes": (zone2_minutes if zone2_minutes is not None else 0) - prev_zone2,
-    }
-
-    # daily_load: exactly 7 entries, one per day of current Bangkok week
-    daily_load = []
-    workout_dates = {w.workout_date for w in current_week}
-    for i in range(7):
-        day = ws + _timedelta(days=i)
-        day_workouts = [w for w in current_week if w.workout_date == day]
-        day_tss_vals = [_sf(getattr(w, "tss", None)) for w in day_workouts if getattr(w, "tss", None) is not None]
-        day_tss = round(sum(day_tss_vals), 2) if day_tss_vals else None
-        day_z2 = _sum_attr(day_workouts, "zone2_minutes", _si)
-        daily_load.append({
-            "date": day.isoformat(),
-            "tss": day_tss,
-            "zone2_minutes": day_z2,
-            "is_rest": day not in workout_dates,
-        })
-
+    km, pkm = cur["totals"]["km"], prev["totals"]["km"]
+    z2, pz2 = _z2(cur), _z2(prev)
+    daily = [
+        {
+            "date": d["date"],
+            "tss": sum(x["tss"] for x in d["done"]) if d["done"] else None,
+            "zone2_minutes": _z2(cur, [d]),
+            "is_rest": not d["done"],
+            "state": d["state"],
+        }
+        for d in cur["days"]
+    ]
     return {
-        "workouts_count": len(current_week),
-        "distance_km": distance_km,
-        "zone2_minutes": zone2_minutes,
-        "vs_last_week": vs_last_week,
-        "daily_load": daily_load,
+        "workouts_count": _cnt(cur),
+        "distance_km": km if _cnt(cur) and km else None,
+        "zone2_minutes": z2,
+        "vs_last_week": {
+            "workouts_count": _cnt(cur) - _cnt(prev),
+            "distance_km": round((km or 0.0) - (pkm or 0.0), 3),
+            "zone2_minutes": (z2 or 0) - (pz2 or 0),
+        },
+        "daily_load": daily,
     }
 
 
@@ -3938,7 +3898,7 @@ def get_home_summary(current_user: User = Depends(resolve_user)):
 
     training_week_block = None
     try:
-        training_week_block = _build_training_week_block(uid, today_bkk, ws)
+        training_week_block = _training_week_from_view(uid, today_bkk, ws)
     except Exception as _e:
         _HOME_SUMMARY_LOG.error("home/summary training_week block error for user %s: %s", uid, _e)
 
@@ -7116,6 +7076,65 @@ def get_recent_workouts(
         return JSONResponse([_recent_workout_dict(w) for w in workouts])
 
 
+@app.get("/api/workouts/review-queue")
+def get_review_queue(user: User = Depends(resolve_user)):
+    """Unreviewed workouts dated in the last 7 days (Bangkok workout_date), oldest first (#2053).
+
+    Keyed on workout_date, not created_at, so a re-sync of old activities never
+    refills the queue.
+    """
+    today = _today_bkk()
+    with Session(engine) as session:
+        rows = (
+            session.query(Workout)
+            .filter(
+                Workout.user_id == user.id,
+                Workout.reviewed_at.is_(None),
+                Workout.workout_date >= today - _timedelta(days=6),
+                Workout.workout_date <= today,
+            )
+            .order_by(Workout.workout_date.asc(), Workout.start_time.asc().nullsfirst(), Workout.created_at.asc())
+            .all()
+        )
+        matches = _plan_match_map(session, [w.id for w in rows])
+        return JSONResponse([_review_queue_dict(w, matches.get(str(w.id))) for w in rows])
+
+
+def _review_queue_dict(w, plan_match) -> dict:
+    return {
+        "id": str(w.id),
+        "date": w.workout_date.isoformat(),
+        "name": w.name,
+        "type": w.workout_type,
+        "run_subtype": w.run_subtype,
+        "km": float(w.distance_km) if w.distance_km is not None else None,
+        "duration_seconds": w.duration_seconds,
+        "tss": max(0, round(float(w.tss))) if w.tss is not None else None,
+        "session_effort": w.session_effort,
+        "remarks": w.remarks,
+        "plan_match": plan_match,
+    }
+
+
+@app.post("/api/workouts/{workout_id}/review")
+def mark_workout_reviewed(workout_id: str, user: User = Depends(resolve_user)):
+    """Mark a workout reviewed (Done · next / Skip review). No RPE needed (#2053)."""
+    try:
+        wid = _uuid.UUID(workout_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workout_id")
+    with Session(engine) as session:
+        w = session.get(Workout, wid)
+        if w is None:
+            raise HTTPException(status_code=404, detail="Workout not found")
+        if w.user_id != user.id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        if w.reviewed_at is None:
+            w.reviewed_at = _datetime.now(_timezone.utc)
+            session.commit()
+        return JSONResponse({"id": str(w.id), "reviewed_at": w.reviewed_at.isoformat()})
+
+
 @app.get("/api/workouts/recent-type")
 def get_recent_workout_type(user: User = Depends(resolve_user)):
     """Most recently logged workout_type for the session user (issue #525).
@@ -8127,7 +8146,7 @@ def _validate_planned_type(t: str) -> str:
     return t
 
 
-_PLAN_SOURCE_VALUES = frozenset({"coach", "support", "user"})
+_PLAN_SOURCE_VALUES = frozenset({"coach", "support", "user", "mine"})
 
 
 def _validate_plan_source(s: Optional[str], *, default: str = "support") -> str:
@@ -8211,9 +8230,10 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "structure": p.structure,
         "notes": p.notes,
         "plan_source": (p.plan_source or "user"),
-        "locked": (p.plan_source or "user").lower() == "coach",
         "status": p.status,
         "matched_workout_id": str(p.matched_workout_id) if p.matched_workout_id else None,
+        "match_swapped": bool(getattr(p, "match_swapped", False)),
+        "skip_reason": getattr(p, "skip_reason", None),
         "actual": _workout_actual_summary(matched) if matched is not None else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
@@ -8317,6 +8337,7 @@ def get_planned_sessions(
         rows = (
             session.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date >= start,
                 PlannedSession.planned_date <= end,
@@ -8622,17 +8643,47 @@ def mark_done_planned_session(ps_id: str, user: User = Depends(resolve_user)):
         return JSONResponse(_planned_session_dict(row))
 
 
+_SKIP_REASONS = ("sick", "travel", "coach_changed", "other")
+
+
+class PlannedSkipIn(BaseModel):
+    reason: Optional[str] = None
+
+
 @app.post("/api/planned-sessions/{ps_id}/skip")
-def skip_planned_session(ps_id: str, user: User = Depends(resolve_user)):
-    """Skip an optional session (mobility) — never counted as missed."""
+def skip_planned_session(
+    ps_id: str,
+    body: Optional[PlannedSkipIn] = None,
+    user: User = Depends(resolve_user),
+):
+    """Skip any planned session, with an optional reason — never counted as
+    missed or in planned TSS. Rest days are a label and cannot be skipped."""
+    reason = body.reason if body else None
+    if reason is not None and reason not in _SKIP_REASONS:
+        raise HTTPException(status_code=422, detail="reason must be one of: " + ", ".join(_SKIP_REASONS))
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
-        if row.session_type != "mobility":
-            raise HTTPException(status_code=422, detail="only mobility sessions may be skipped")
+        if row.session_type == "rest":
+            raise HTTPException(status_code=422, detail="rest days cannot be skipped")
         row.status = "skipped"
+        row.skip_reason = reason
         row.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(row)
+        return JSONResponse(_planned_session_dict(row))
+
+
+@app.post("/api/planned-sessions/{ps_id}/unskip")
+def unskip_planned_session(ps_id: str, user: User = Depends(resolve_user)):
+    """Undo a skip (toast Undo, 8 s)."""
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        if row.status == "skipped":
+            row.status = "planned"
+            row.skip_reason = None
+            row.updated_at = _datetime.now(_timezone.utc)
+            session.commit()
+            session.refresh(row)
         return JSONResponse(_planned_session_dict(row))
 
 
@@ -11127,6 +11178,7 @@ def get_training_log(
             missed_rows = (
                 session.query(PlannedSession)
                 .filter(
+                    PlannedSession.status != "draft",
                     PlannedSession.user_id == uid,
                     PlannedSession.planned_date >= from_d,
                     PlannedSession.planned_date <= to_d,
@@ -11135,14 +11187,15 @@ def get_training_log(
                 .all()
             )
             for p in missed_rows:
-                if not _is_missed_planned(p, today):
+                _is_skipped = (p.status or "") == "skipped"
+                if not _is_skipped and not _is_missed_planned(p, today):
                     continue
                 if search:
                     term = search.lower()
                     hay = ((p.name or "") + " " + (p.notes or "")).lower()
                     if term not in hay:
                         continue
-                planned_tss = _planned_tss_estimate(session, p)
+                planned_tss = None if _is_skipped else _planned_tss_estimate(session, p)
                 planned_duration = None
                 try:
                     from backend.services.training_load import _planned_duration_minutes as _pdm
@@ -11184,16 +11237,20 @@ def get_training_log(
                         "exercise_count": 0,
                         "start_time": None,
                         "avg_power": None,
-                        "row_kind": "missed_plan",
+                        "row_kind": "skipped_plan" if _is_skipped else "missed_plan",
+                        "skip_reason": p.skip_reason if _is_skipped else None,
+                        "skip_label": _skip_label(p.skip_reason) if _is_skipped else None,
                         "planned_status": _planned_item_status(p, today),
                         "planned_structure": p.structure,
                     }
                 )
 
         if canonical_week_totals:
-            from backend.services.weekly_rollup import bangkok_week_start, weekly_rollups as _weekly_rollups
+            from backend.services.weekly_rollup import bangkok_week_start
+            from backend.services.week_view import week_views as _week_views
+            from backend.services.week_view import week_views as _week_views
 
-            for r in _weekly_rollups(
+            for r in _week_views(
                 str(uid),
                 bangkok_week_start(from_d),
                 bangkok_week_start(to_d),
@@ -11975,35 +12032,50 @@ def stryd_status(user: User = Depends(resolve_user)):
         session_expires_at = cred.session_token_expires_at
         auth_failed_at = cred.auth_failed_at
 
-    status = "ok"
+    from backend.services.stryd_sync import probe_cached_token
+    from backend.services.sync_provider_status import stryd_state
+
+    unreachable = False
+    reauth = False
     if auth_failed_at is not None:
-        status = "reauth_required"
+        # Try the cached token once before saying reauth_required; success clears the flag.
+        try:
+            probe_cached_token(user_id)
+        except StrydAuthError:
+            # No usable cached token: attempt a full sign-in with the stored password.
+            try:
+                refresh_stryd_session_if_needed(user_id, force=True)
+            except StrydAuthError:
+                mark_stryd_auth_failed(user_id)
+                reauth = True
+            except Exception:
+                unreachable = True
+        except Exception:
+            unreachable = True
     else:
         try:
             refresh_stryd_session_if_needed(user_id)
         except StrydAuthError:
             mark_stryd_auth_failed(user_id)
-            status = "reauth_required"
-            with Session(engine) as session:
-                cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
-                if cred is not None:
-                    auth_failed_at = cred.auth_failed_at
-        except StrydUnavailable:
-            status = "unreachable"
+            reauth = True
         except Exception:
-            status = "unreachable"
+            unreachable = True
 
-    if status == "reauth_required":
-        with Session(engine) as session:
-            cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
-            if cred is not None:
-                auth_failed_at = cred.auth_failed_at
-    elif status == "ok":
-        with Session(engine) as session:
-            cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
-            if cred is not None:
-                session_expires_at = cred.session_token_expires_at
-                auth_failed_at = None
+    with Session(engine) as session:
+        cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
+        if cred is not None:
+            auth_failed_at = cred.auth_failed_at
+            session_expires_at = cred.session_token_expires_at
+            athlete_id = cred.athlete_id
+
+    state = stryd_state(
+        connected=True,
+        auth_failed=reauth,
+        token_usable=False,
+        unreachable=unreachable,
+        last_success_at=_datetime.now(_timezone.utc).isoformat(),
+    )
+    status = {"reauth": "reauth_required", "unreachable": "unreachable"}.get(state, "ok")
 
     return JSONResponse({
         "connected": True,
@@ -12177,6 +12249,34 @@ def strava_sync(body: _StravaSyncBody = Body(default=None), user: User = Depends
 
     _sync_pool.submit(_strava_sync_worker, str(uid), since, full=full)
     return JSONResponse({"started": True}, status_code=202)
+
+
+@app.post("/api/strava/sync-if-stale")
+def strava_sync_if_stale(user: User = Depends(resolve_user)):
+    """On-open catch-up (#2055): start a sync only if the last one is >6h old.
+
+    Never errors the page: a missing connection, a fresh sync, a reauth state
+    or an already-running job all return 200 with started=false.
+    """
+    from backend.services.sync_provider_status import (
+        build_providers as _bp,
+        strava_catchup_needed as _needed,
+    )
+
+    with Session(engine) as session:
+        p = _bp(session, user.id)["strava"]
+    if not p["connected"] or p["needs_reauth"] or p["running"]:
+        return JSONResponse({"started": False, "reason": "not_eligible"})
+    last = None
+    if p["last_success_at"]:
+        last = _datetime.fromisoformat(p["last_success_at"])
+    if not _needed(last):
+        return JSONResponse({"started": False, "reason": "fresh"})
+    try:
+        res = strava_sync(None, user)
+    except HTTPException:
+        return JSONResponse({"started": False, "reason": "busy"})
+    return JSONResponse({"started": res.status_code == 202, "reason": "stale"})
 
 
 def _stryd_sync_worker(user_id: str, since_date: Optional[str] = None, *, full: bool = False) -> None:
@@ -13947,7 +14047,8 @@ def get_training_load_weekly(
     total_distance_km — no per-workout serialization.  Week boundaries are
     Monday-to-Sunday (Bangkok semantics via weekly_rollup).
     """
-    from backend.services.weekly_rollup import bangkok_week_start, weekly_rollups
+    from backend.services.weekly_rollup import bangkok_week_start
+    from backend.services.week_view import week_views
 
     uid = current_user.id
     today = _today_bkk()
@@ -13964,7 +14065,7 @@ def get_training_load_weekly(
     if (to_d - from_d).days > 365:
         raise HTTPException(status_code=422, detail="Date range cannot exceed 365 days")
 
-    rollups = weekly_rollups(str(uid), bangkok_week_start(from_d), bangkok_week_start(to_d), today=today)
+    rollups = week_views(str(uid), bangkok_week_start(from_d), bangkok_week_start(to_d), today=today)
     weeks = []
     for row in rollups:
         strength_tss = round(row["tss_strength"] + row["tss_support_other"], 2)
@@ -13994,9 +14095,8 @@ def get_weekly_rollup_endpoint(
         next_race_brief,
         upcoming_races_brief,
         normalize_week_start,
-        weekly_rollup,
-        weekly_rollups,
     )
+    from backend.services.week_view import week_view, week_views
 
     today = _today_bkk()
     if week_start is not None:
@@ -14010,7 +14110,7 @@ def get_weekly_rollup_endpoint(
             etag = range_etag(session, user.id, ws, we, today, params)
             if not_modified(request, etag):
                 return not_modified_response(etag)
-            body = weekly_rollup(str(user.id), ws, session=session, today=today)
+            body = week_view(session, user.id, ws, today=today)
         return JSONResponse(body, headers=etag_headers(etag))
 
     if from_week is not None and to_week is not None:
@@ -14036,7 +14136,10 @@ def get_weekly_rollup_endpoint(
             except Exception:
                 block_start = None
             body = {
-                "weeks": weekly_rollups(str(user.id), fw, tw, session=session, today=today),
+                "weeks": [
+                    w
+                    for w in week_views(str(user.id), fw, tw, session=session, today=today)
+                ],
                 "next_race": next_race_brief(session, user.id, today),
                 "upcoming_races": upcoming_races_brief(session, user.id, today),
                 "block_start": block_start,
@@ -14050,7 +14153,7 @@ def get_weekly_rollup_endpoint(
         etag = range_etag(session, user.id, ws, we, today, params)
         if not_modified(request, etag):
             return not_modified_response(etag)
-        body = weekly_rollup(str(user.id), ws, session=session, today=today)
+        body = week_view(session, user.id, ws, today=today)
     return JSONResponse(body, headers=etag_headers(etag))
 
 
@@ -14403,6 +14506,7 @@ def get_today_recommendation(user: User = Depends(resolve_user)):
         planned_rows = (
             db.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date == today,
                 PlannedSession.status.in_(["planned", "needs_review"]),
@@ -19932,6 +20036,62 @@ def get_plan_revamp_week(
         return JSONResponse(body, headers=etag_headers(etag))
 
 
+# ── Plan drafts (A-1) ─────────────────────────────────────────────────────
+
+class PlanDraftAcceptIn(BaseModel):
+    planned_date: Optional[str] = None
+
+
+def _plan_week_start_or_422(week_start: str) -> _date:
+    try:
+        d = _date.fromisoformat(week_start)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+    return d - _timedelta(days=d.weekday())
+
+
+@app.post("/api/plan/drafts/{ps_id}/accept")
+def accept_plan_draft(
+    ps_id: str,
+    body: Optional[PlanDraftAcceptIn] = None,
+    user: User = Depends(resolve_user),
+):
+    from backend.services.week_draft import accept_draft_row
+
+    new_date = None
+    if body is not None and body.planned_date:
+        new_date = _validate_planned_date(body.planned_date)
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        if (row.plan_source or "") != "draft":
+            raise HTTPException(status_code=409, detail="Session is not a draft")
+        accept_draft_row(row, new_date)
+        session.commit()
+        return JSONResponse(_planned_session_dict(row))
+
+
+@app.post("/api/plan/weeks/{week_start}/accept-drafts")
+def accept_plan_week_drafts(week_start: str, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import accept_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = accept_week_drafts(session, user.id, ws)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "accepted": n})
+
+
+@app.delete("/api/plan/weeks/{week_start}/drafts")
+def discard_plan_week_drafts(week_start: str, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import discard_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = discard_week_drafts(session, user.id, ws)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "discarded": n})
+
+
 @app.get("/api/plan/revamp-planned-editor/context")
 def get_plan_revamp_planned_editor_context(
     planned_date: str = Query(...),
@@ -20014,6 +20174,7 @@ def _week_planned_tss(
     q = (
         db.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= week_start,
             PlannedSession.planned_date <= week_end,
@@ -20128,9 +20289,9 @@ def get_plan_week_load(
         clamped = target_week["clamped"] if target_week else False
         acwr_ceiling = target_week["ceiling"] if target_week else _static_acwr_ceiling
 
-        from backend.services.weekly_rollup import weekly_rollup as _weekly_rollup
+        from backend.services.week_view import week_view as _week_view
 
-        logged_tss = _weekly_rollup(str(user.id), query_week_start, today=today)["tss_total"]
+        logged_tss = _week_view(None, str(user.id), query_week_start, today=today)["tss_total"]
         planned_tss = _week_planned_tss(
             db, user.id, query_week_start, query_week_end, estimate_baseline, today
         )

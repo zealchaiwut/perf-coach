@@ -341,7 +341,7 @@ def week_target_and_phase(
     """Return target_tss + phase for a week inside the A-race block, else None.
 
     ``ctx`` / ``snapshot`` skip the per-week plan_context and snapshot queries
-    used by batched ``weekly_rollups()``. Pass ``snapshot=None`` when the batch
+    used by batched ``week_views()``. Pass ``snapshot=None`` when the batch
     already looked up the row and missed — that live-derives without a write.
     """
     uid = uuid.UUID(str(user_id))
@@ -463,7 +463,7 @@ def generic_road_chart(
     chronic: Optional[float] = None,
 ) -> dict[str, Any]:
     """Rolling weekly load when no A-race plan context (still shows real logged/planned TSS)."""
-    from backend.services.weekly_rollup import weekly_rollups
+    from backend.services.week_view import week_views
 
     uid = uuid.UUID(str(user_id))
     today = today or today_bangkok()
@@ -472,7 +472,7 @@ def generic_road_chart(
         chronic = chronic_weekly_tss(session, uid, today)
     target = round(chronic, 1)
     oldest = ws - timedelta(weeks=max(span_weeks, 1) - 1)
-    rolls = weekly_rollups(
+    rolls = week_views(
         uid,
         oldest,
         ws,
@@ -519,7 +519,7 @@ def generic_week_load(
 ) -> dict[str, Any]:
     """This-week load card without an A-race block — uses chronic as the training target."""
     from backend.services.load_plan import ACWR_CEILING_MULT
-    from backend.services.weekly_rollup import weekly_rollup
+    from backend.services.week_view import week_view
 
     uid = uuid.UUID(str(user_id))
     today = today or today_bangkok()
@@ -537,7 +537,7 @@ def generic_week_load(
         target = None
         race_extra = 0
         phase = None
-    rollup = weekly_rollup(uid, ws, session=session, today=today)
+    rollup = week_view(session, uid, ws, today=today)
     ceiling = round(ACWR_CEILING_MULT * chronic, 1) if chronic else None
     logged = float(rollup.get("tss_total") or 0)
     planned = float(rollup.get("planned_tss_training") or 0)
@@ -587,7 +587,7 @@ def road_to_chart(
     ctx: Optional[dict[str, Any]] = None,
 ) -> Optional[dict[str, Any]]:
     """Block weeks with target/actual/planned/race stacks for the revamp chart."""
-    from backend.services.weekly_rollup import weekly_rollups
+    from backend.services.week_view import week_views
 
     uid = uuid.UUID(str(user_id))
     today = today or today_bangkok()
@@ -609,7 +609,7 @@ def road_to_chart(
         if not weeks:
             rolls: list[dict[str, Any]] = []
         else:
-            rolls = weekly_rollups(
+            rolls = week_views(
                 uid, weeks[0], weeks[-1], session=session, today=today, plan_ctx=ctx
             )
         by_start = {r["week_start"]: r for r in rolls}
@@ -649,7 +649,7 @@ def revamp_week_load(
 ) -> Optional[dict[str, Any]]:
     """This-week load card payload (P3-4)."""
     from backend.services.load_plan import ACWR_CEILING_MULT
-    from backend.services.weekly_rollup import weekly_rollup
+    from backend.services.week_view import week_view
 
     uid = uuid.UUID(str(user_id))
     today = today or today_bangkok()
@@ -676,7 +676,7 @@ def revamp_week_load(
         )
         if not meta:
             return None
-        rollup = weekly_rollup(uid, ws, session=session, today=today)
+        rollup = week_view(session, uid, ws, today=today)
         target = meta["target_tss"]
         peak = meta.get("peak_tss") or target
         phase = meta.get("phase") or "build"
