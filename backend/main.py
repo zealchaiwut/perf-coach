@@ -12032,35 +12032,50 @@ def stryd_status(user: User = Depends(resolve_user)):
         session_expires_at = cred.session_token_expires_at
         auth_failed_at = cred.auth_failed_at
 
-    status = "ok"
+    from backend.services.stryd_sync import probe_cached_token
+    from backend.services.sync_provider_status import stryd_state
+
+    unreachable = False
+    reauth = False
     if auth_failed_at is not None:
-        status = "reauth_required"
+        # Try the cached token once before saying reauth_required; success clears the flag.
+        try:
+            probe_cached_token(user_id)
+        except StrydAuthError:
+            # No usable cached token: attempt a full sign-in with the stored password.
+            try:
+                refresh_stryd_session_if_needed(user_id, force=True)
+            except StrydAuthError:
+                mark_stryd_auth_failed(user_id)
+                reauth = True
+            except Exception:
+                unreachable = True
+        except Exception:
+            unreachable = True
     else:
         try:
             refresh_stryd_session_if_needed(user_id)
         except StrydAuthError:
             mark_stryd_auth_failed(user_id)
-            status = "reauth_required"
-            with Session(engine) as session:
-                cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
-                if cred is not None:
-                    auth_failed_at = cred.auth_failed_at
-        except StrydUnavailable:
-            status = "unreachable"
+            reauth = True
         except Exception:
-            status = "unreachable"
+            unreachable = True
 
-    if status == "reauth_required":
-        with Session(engine) as session:
-            cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
-            if cred is not None:
-                auth_failed_at = cred.auth_failed_at
-    elif status == "ok":
-        with Session(engine) as session:
-            cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
-            if cred is not None:
-                session_expires_at = cred.session_token_expires_at
-                auth_failed_at = None
+    with Session(engine) as session:
+        cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
+        if cred is not None:
+            auth_failed_at = cred.auth_failed_at
+            session_expires_at = cred.session_token_expires_at
+            athlete_id = cred.athlete_id
+
+    state = stryd_state(
+        connected=True,
+        auth_failed=reauth,
+        token_usable=False,
+        unreachable=unreachable,
+        last_success_at=_datetime.now(_timezone.utc).isoformat(),
+    )
+    status = {"reauth": "reauth_required", "unreachable": "unreachable"}.get(state, "ok")
 
     return JSONResponse({
         "connected": True,
