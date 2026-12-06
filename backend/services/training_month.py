@@ -191,7 +191,7 @@ def training_month(
         if p.matched_workout_id and p.matched_workout_id in matched_ids:
             continue
         st = planned_item_status(p, today)
-        if st == "skipped":
+        if st in ("skipped", "rest"):
             continue
         if st == "done":
             continue
@@ -231,18 +231,17 @@ def training_month(
             if not items and any(
                 pr.planned_date == d and (pr.session_type or "").lower() == "rest"
                 for pr in planned_rows
-                if planned_item_status(pr, today) == "planned"
             ):
                 items.append(
                     {
                         "id": f"rest:{key}",
                         "kind": "rest",
                         "source": "coach",
-                        "name": "Rest day",
+                        "name": "Rest",
                         "tss": None,
                         "distance_km": None,
                         "duration_min": None,
-                        "status": "planned",
+                        "status": "rest",
                         "workout_id": None,
                         "planned_id": None,
                     }

@@ -8173,6 +8173,7 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "status": p.status,
         "matched_workout_id": str(p.matched_workout_id) if p.matched_workout_id else None,
         "match_swapped": bool(getattr(p, "match_swapped", False)),
+        "skip_reason": getattr(p, "skip_reason", None),
         "actual": _workout_actual_summary(matched) if matched is not None else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
@@ -8582,17 +8583,47 @@ def mark_done_planned_session(ps_id: str, user: User = Depends(resolve_user)):
         return JSONResponse(_planned_session_dict(row))
 
 
+_SKIP_REASONS = ("sick", "travel", "coach_changed", "other")
+
+
+class PlannedSkipIn(BaseModel):
+    reason: Optional[str] = None
+
+
 @app.post("/api/planned-sessions/{ps_id}/skip")
-def skip_planned_session(ps_id: str, user: User = Depends(resolve_user)):
-    """Skip an optional session (mobility) — never counted as missed."""
+def skip_planned_session(
+    ps_id: str,
+    body: Optional[PlannedSkipIn] = None,
+    user: User = Depends(resolve_user),
+):
+    """Skip any planned session, with an optional reason — never counted as
+    missed or in planned TSS. Rest days are a label and cannot be skipped."""
+    reason = body.reason if body else None
+    if reason is not None and reason not in _SKIP_REASONS:
+        raise HTTPException(status_code=422, detail="reason must be one of: " + ", ".join(_SKIP_REASONS))
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
-        if row.session_type != "mobility":
-            raise HTTPException(status_code=422, detail="only mobility sessions may be skipped")
+        if row.session_type == "rest":
+            raise HTTPException(status_code=422, detail="rest days cannot be skipped")
         row.status = "skipped"
+        row.skip_reason = reason
         row.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(row)
+        return JSONResponse(_planned_session_dict(row))
+
+
+@app.post("/api/planned-sessions/{ps_id}/unskip")
+def unskip_planned_session(ps_id: str, user: User = Depends(resolve_user)):
+    """Undo a skip (toast Undo, 8 s)."""
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        if row.status == "skipped":
+            row.status = "planned"
+            row.skip_reason = None
+            row.updated_at = _datetime.now(_timezone.utc)
+            session.commit()
+            session.refresh(row)
         return JSONResponse(_planned_session_dict(row))
 
 

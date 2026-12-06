@@ -22,7 +22,7 @@ def _session_state(ps: PlannedSession, today: date) -> str:
         return "done"
     if st in _MISSED_STATUSES:
         return "missed"
-    if ps.planned_date < today and ps.session_type != "mobility":
+    if ps.planned_date < today and ps.session_type not in ("mobility", "rest"):
         return "missed"
     return "pending"
 

@@ -913,12 +913,16 @@
       tssBlock =
         '<div class="rv-missed-actions">' +
         '<button type="button" class="rv-btn rv-btn--ghost-amber" data-log-late="' + esc(pid) + '">Log it late</button>' +
+        '<select class="rv-skip-reason" data-skip-reason="' + esc(pid) + '" aria-label="Skip reason">' +
+        '<option value="">Reason (optional)</option><option value="sick">Sick</option>' +
+        '<option value="travel">Travel</option><option value="coach_changed">Coach changed it</option>' +
+        '<option value="other">Other</option></select>' +
         '<button type="button" class="rv-btn rv-btn--ghost-amber" data-plan-skip="' + esc(pid) + '">Skip</button>' +
         '</div><span class="rv-session-tss-block" aria-hidden="true"></span>';
     } else {
       tssBlock =
         '<span class="rv-session-tss-block"><span class="rv-session-tss">' +
-        (entry.tss != null ? Math.round(entry.tss) : '—') +
+        (entry.tss != null ? Math.max(0, Math.round(entry.tss)) : '—') +
         '</span>' + share + '</span>';
     }
     return (
@@ -1197,13 +1201,22 @@
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         var pid = btn.getAttribute('data-plan-skip');
-        fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', { method: 'POST', credentials: 'same-origin' })
+        var sel = el.querySelector('[data-skip-reason="' + pid + '"]');
+        var reason = sel && sel.value ? sel.value : null;
+        fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: reason }),
+        })
           .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
           .then(function () {
             var ws = applySkipInPlace(pid);
             if (ws) refreshWeekRollup(ws);
             else paintList();
-            toast('Skipped planned session');
+            toastUndo('Skipped planned session', function () {
+              fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
+                .then(function () { refreshAll(); });
+            });
           })
           .catch(function () { toast('Could not skip session'); });
       });
@@ -1674,6 +1687,21 @@
     t.textContent = msg;
     t.classList.add('is-visible');
     setTimeout(function () { t.classList.remove('is-visible'); }, 2800);
+  }
+
+  // Toast with an Undo button, visible for 8 s (#2052).
+  function toastUndo(msg, onUndo) {
+    var t = document.getElementById('v2-toast');
+    if (!t) return;
+    t.textContent = msg + ' ';
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rv-btn rv-btn--ghost-amber';
+    b.textContent = 'Undo';
+    b.addEventListener('click', function () { t.classList.remove('is-visible'); onUndo(); });
+    t.appendChild(b);
+    t.classList.add('is-visible');
+    setTimeout(function () { t.classList.remove('is-visible'); }, 8000);
   }
 
   function refreshAll() {
