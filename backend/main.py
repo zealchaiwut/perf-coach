@@ -8213,6 +8213,7 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "plan_source": (p.plan_source or "user"),
         "status": p.status,
         "matched_workout_id": str(p.matched_workout_id) if p.matched_workout_id else None,
+        "match_swapped": bool(getattr(p, "match_swapped", False)),
         "actual": _workout_actual_summary(matched) if matched is not None else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,

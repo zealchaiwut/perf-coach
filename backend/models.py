@@ -1898,6 +1898,9 @@ class PlannedSession(Base):
         ForeignKey("workouts.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # True when the matched workout is a different run type than planned
+    # (e.g. tempo done on a long-run day): the plan is shown as replaced (#2050).
+    match_swapped = Column(Boolean, nullable=False, server_default=text("false"))
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
     updated_at = Column(DateTime(timezone=True), nullable=True)
 
