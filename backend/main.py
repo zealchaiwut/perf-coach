@@ -7076,6 +7076,65 @@ def get_recent_workouts(
         return JSONResponse([_recent_workout_dict(w) for w in workouts])
 
 
+@app.get("/api/workouts/review-queue")
+def get_review_queue(user: User = Depends(resolve_user)):
+    """Unreviewed workouts dated in the last 7 days (Bangkok workout_date), oldest first (#2053).
+
+    Keyed on workout_date, not created_at, so a re-sync of old activities never
+    refills the queue.
+    """
+    today = _today_bkk()
+    with Session(engine) as session:
+        rows = (
+            session.query(Workout)
+            .filter(
+                Workout.user_id == user.id,
+                Workout.reviewed_at.is_(None),
+                Workout.workout_date >= today - _timedelta(days=6),
+                Workout.workout_date <= today,
+            )
+            .order_by(Workout.workout_date.asc(), Workout.start_time.asc().nullsfirst(), Workout.created_at.asc())
+            .all()
+        )
+        matches = _plan_match_map(session, [w.id for w in rows])
+        return JSONResponse([_review_queue_dict(w, matches.get(str(w.id))) for w in rows])
+
+
+def _review_queue_dict(w, plan_match) -> dict:
+    return {
+        "id": str(w.id),
+        "date": w.workout_date.isoformat(),
+        "name": w.name,
+        "type": w.workout_type,
+        "run_subtype": w.run_subtype,
+        "km": float(w.distance_km) if w.distance_km is not None else None,
+        "duration_seconds": w.duration_seconds,
+        "tss": max(0, round(float(w.tss))) if w.tss is not None else None,
+        "session_effort": w.session_effort,
+        "remarks": w.remarks,
+        "plan_match": plan_match,
+    }
+
+
+@app.post("/api/workouts/{workout_id}/review")
+def mark_workout_reviewed(workout_id: str, user: User = Depends(resolve_user)):
+    """Mark a workout reviewed (Done · next / Skip review). No RPE needed (#2053)."""
+    try:
+        wid = _uuid.UUID(workout_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workout_id")
+    with Session(engine) as session:
+        w = session.get(Workout, wid)
+        if w is None:
+            raise HTTPException(status_code=404, detail="Workout not found")
+        if w.user_id != user.id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        if w.reviewed_at is None:
+            w.reviewed_at = _datetime.now(_timezone.utc)
+            session.commit()
+        return JSONResponse({"id": str(w.id), "reviewed_at": w.reviewed_at.isoformat()})
+
+
 @app.get("/api/workouts/recent-type")
 def get_recent_workout_type(user: User = Depends(resolve_user)):
     """Most recently logged workout_type for the session user (issue #525).
