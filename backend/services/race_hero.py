@@ -82,6 +82,7 @@ def build_estimate_block(est: dict[str, Any], distance_km: Optional[float]) -> d
         "range_low_sec": (est_sec - band_sec) if band_sec is not None else None,
         "range_high_sec": (est_sec + band_sec) if band_sec is not None else None,
         "source": est.get("source"),
+        "guard": est.get("guard"),
     }
 
 
