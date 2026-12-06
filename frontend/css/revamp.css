@@ -639,6 +639,7 @@ body.rv-page .rv-month-target-bar > span {
 body.rv-page .rv-month-target-bar--good > span { background: #15803d; }
 body.rv-page .rv-month-target-bar--warn > span { background: #ca8a04; }
 body.rv-page .rv-month-target-bar--bad > span { background: #ca8a04; }
+body.rv-page .rv-month-target-bar--over > span { background: #ca8a04; }
 
 body.rv-page .rv-month-target-tick {
   position: absolute;
@@ -4920,7 +4921,7 @@ body.rv-page .rv-log-wkbar-big--empty {
 
 body.rv-page .rv-log-wkbar-big--over,
 body.rv-page .rv-log-wkbar-over {
-  color: #ffb27a;
+  color: #f5b82e;
 }
 
 body.rv-page .rv-log-wkbar-mid {
@@ -4965,7 +4966,7 @@ body.rv-page .rv-log-wkbar-fill {
 }
 
 body.rv-page .rv-log-wkbar-fill--over {
-  background: #ffb27a;
+  background: #f5b82e;
 }
 
 body.rv-page .rv-log-wkbar-tick {

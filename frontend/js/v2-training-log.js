@@ -147,6 +147,12 @@
     });
     html.push('<div class="rv-month-head rv-month-head--week">Week</div>');
     state.knownRaces = [];
+    var maxTss = 0, peakKm = 0;
+    (data.weeks || []).forEach(function (wk) {
+      var rr = wk.rollup || {};
+      maxTss = Math.max(maxTss, Number(rr.tss_total) || 0);
+      peakKm = Math.max(peakKm, Number(rr.distance_km) || 0);
+    });
     (data.weeks || []).forEach(function (week) {
       week.days.forEach(function (day) {
         var cls = 'rv-month-day';
@@ -201,41 +207,45 @@
       });
       var r = week.rollup || {};
       var tm = week.target_meta || {};
-      var bar = '';
-      var kmBar = '';
       var cap = '';
-      if (tm.bar_pct != null && tm.target_tss != null) {
-        var tone = tm.tone || (tm.on_target ? 'good' : 'warn');
-        if (tone === 'bad') tone = 'warn';
-        var fill = tm.fill_pct != null ? tm.fill_pct : tm.bar_pct;
-        var tick = tm.target_pct != null ? tm.target_pct : 100;
-        var tgt = Math.round(tm.target_tss);
-        var runShare = r.tss_total ? Math.round(100 * (r.tss_run || 0) / r.tss_total) : 0;
-        var strShare = r.tss_total ? Math.round(100 * ((r.tss_strength || 0) + (r.tss_support_other || 0)) / r.tss_total) : 0;
-        var raceShare = r.tss_total ? Math.max(0, 100 - runShare - strShare) : 0;
-        bar = '<div class="rv-month-target-bar rv-month-target-bar--' + esc(tone) + '">' +
-          '<span style="width:' + fill + '%;display:flex">' +
-          (runShare ? '<i style="flex:' + runShare + ';background:#1f3b8a;height:100%"></i>' : '') +
-          (strShare ? '<i style="flex:' + strShare + ';background:#8b6fe0;height:100%"></i>' : '') +
-          (raceShare ? '<i style="flex:' + raceShare + ';background:#d4e400;height:100%"></i>' : '') +
-          '</span>' +
-          '<i class="rv-month-target-tick" style="left:' + tick + '%" title="target ' + tgt + '"></i></div>';
+      var capTone = '';
+      var tssTot = Math.max(0, Number(r.tss_total) || 0);
+      var tgtN = tm.target_tss != null ? Math.round(tm.target_tss) : null;
+      var started = tm.started !== false;
+      var showTick = tgtN != null && started;
+      // #2056: every week gets a bar, scaled to the largest week in view.
+      var scale = Math.max(maxTss, showTick ? tgtN : 0, 1);
+      var fillW = Math.min(100, Math.round(100 * tssTot / scale));
+      var runShare = tssTot ? Math.round(100 * (r.tss_run || 0) / tssTot) : 0;
+      var strShare = tssTot ? Math.round(100 * ((r.tss_strength || 0) + (r.tss_support_other || 0)) / tssTot) : 0;
+      var raceShare = tssTot ? Math.max(0, 100 - runShare - strShare) : 0;
+      var over = showTick && tm.delta != null && Number(tm.delta) > 0 && tm.tone !== 'good';
+      var barCls = 'rv-month-target-bar' + (over ? ' rv-month-target-bar--over' : '');
+      var bar = '<div class="' + barCls + '">' +
+        '<span style="width:' + fillW + '%;display:flex">' +
+        (runShare ? '<i style="flex:' + runShare + ';background:#1f3b8a;height:100%"></i>' : '') +
+        (strShare ? '<i style="flex:' + strShare + ';background:#8b6fe0;height:100%"></i>' : '') +
+        (raceShare ? '<i style="flex:' + raceShare + ';background:#d4e400;height:100%"></i>' : '') +
+        '</span>' +
+        (showTick ? '<i class="rv-month-target-tick" style="left:' + Math.min(100, Math.round(100 * tgtN / scale)) + '%" title="target ' + tgtN + '"></i>' : '') +
+        '</div>';
+      if (tgtN != null && !started) {
+        cap = 'Target ' + tgtN;
+      } else if (showTick) {
         var delta = Math.round(Number(tm.delta) || 0);
-        if (tone === 'good' || Math.abs(delta) <= Math.round(tgt * 0.05)) cap = 'on target';
-        else if (delta > 0) cap = '+' + delta + ' over';
-        else cap = '\u2212' + Math.abs(delta) + ' under';
-      } else if (tm.target_tss != null) {
-        cap = 'target ' + Math.round(tm.target_tss);
+        if (tm.tone === 'good' || Math.abs(delta) <= Math.round(tgtN * 0.05)) { cap = 'on target'; capTone = 'good'; }
+        else if (delta > 0) { cap = '+' + delta + ' over'; capTone = 'warn'; }
+        else { cap = '\u2212' + Math.abs(delta) + ' under'; capTone = 'warn'; }
       }
       var km = Number(r.distance_km) || 0;
-      var kmPct = Math.min(100, km ? Math.round((km / Math.max(km, 40)) * 100) : 0);
-      kmBar = '<div class="rv-month-km-bar"><span style="width:' + kmPct + '%"></span></div>';
+      var kmPct = Math.min(100, km ? Math.round(100 * km / Math.max(peakKm, 1)) : 0);
+      var kmBar = '<div class="rv-month-km-bar"><span style="width:' + kmPct + '%"></span></div>';
       html.push(
         '<div class="rv-month-week" role="gridcell">' +
         '<strong class="rv-mono" style="font-size:1.1rem">' + Math.round(r.tss_total || 0) + '</strong>' +
         '<span class="rv-subtitle" style="margin:0;font-family:var(--rv-mono)">' + (Math.round(km * 10) / 10) + ' km</span>' +
         '<div class="rv-month-week-bars">' + bar + kmBar + '</div>' +
-        (cap ? '<span class="rv-month-target-cap' + (tm.tone && tm.tone !== 'bad' ? ' rv-month-target-cap--' + esc(tm.tone) : ' rv-month-target-cap--warn') + '">' + esc(cap) + '</span>' : '') +
+        (cap ? '<span class="rv-month-target-cap' + (capTone ? ' rv-month-target-cap--' + capTone : '') + '">' + esc(cap) + '</span>' : '') +
         '</div>'
       );
     });
@@ -976,7 +986,7 @@
     var target = roll.target_tss;
     var hasTarget = target != null && isFinite(Number(target));
     var tnum = hasTarget ? Number(target) : 0;
-    var over = hasTarget && !emptyCurrent && tss > tnum;
+    var over = hasTarget && !emptyCurrent && ws <= today && tss > tnum;
     var tssCls = 'rv-log-wkbar-big';
     if (emptyCurrent) tssCls += ' rv-log-wkbar-big--empty';
     else if (over) tssCls += ' rv-log-wkbar-big--over';
@@ -1005,15 +1015,24 @@
       sub.push('planned ' + Math.round(planned));
     }
     var meter = '';
-    if (hasTarget) {
-      var scale = Math.max(tnum / 0.87, tss);
-      var fillPct = scale > 0 ? Math.min(100, (tss / scale) * 100) : 0;
-      var tickPct = scale > 0 ? Math.min(100, (tnum / scale) * 100) : 87;
-      var fillEl = '';
-      if (!emptyCurrent && (over || fillPct > 0)) {
-        fillEl = '<span class="rv-log-wkbar-fill' + (over ? ' rv-log-wkbar-fill--over' : '') + '" style="width:' + (over ? 100 : fillPct) + '%"></span>';
-      }
-      var label;
+    var started = ws <= today;
+    var maxT = Number(opts.maxTss) || 0;
+    // Scaled to the largest week in view; per-week scale only when no view max is known.
+    var scale = maxT > 0
+      ? Math.max(maxT, tss, hasTarget && started ? tnum : 0, 1)
+      : Math.max(hasTarget && started ? Math.max(tnum / 0.87, tss) : tss, 1);
+    var fillPct = Math.min(100, (tss / scale) * 100);
+    var fillEl = '';
+    if (!emptyCurrent && tss > 0) {
+      fillEl = '<span class="rv-log-wkbar-fill' + (over ? ' rv-log-wkbar-fill--over' : '') + '" style="width:' + fillPct + '%"></span>';
+    }
+    var tickEl = '';
+    var label = '';
+    if (hasTarget && !started) {
+      label = 'Target ' + Math.round(tnum);
+    } else if (hasTarget) {
+      var tickPct = Math.min(100, (tnum / scale) * 100);
+      tickEl = '<span class="rv-log-wkbar-tick" style="left:' + tickPct + '%"></span>';
       if (emptyCurrent) {
         label = '<b>0%</b> of ' + Math.round(tnum) + ' target · <a class="rv-log-wkbar-plan" href="/v2/training/plan">Open in Plan ›</a>';
       } else if (over) {
@@ -1027,20 +1046,16 @@
         var deltaCls = 'rv-log-wkbar-delta' + (delta < 0 ? ' rv-log-wkbar-delta--down' : '');
         label += ' · <span class="' + deltaCls + '">' + fmtSignedDelta(delta) + ' vs prev</span>';
       }
-      meter =
-        '<div class="rv-log-wkbar-meter">' +
-        '<div class="rv-log-wkbar-track">' + fillEl +
-        '<span class="rv-log-wkbar-tick" style="left:' + tickPct + '%"></span></div>' +
-        '<span class="rv-log-wkbar-ml">' + label + '</span></div>';
     }
+    meter =
+      '<div class="rv-log-wkbar-meter">' +
+      '<div class="rv-log-wkbar-track">' + fillEl + tickEl + '</div>' +
+      (label ? '<span class="rv-log-wkbar-ml">' + label + '</span>' : '') + '</div>';
     var kmHtml = '';
     if (!emptyCurrent && roll.distance_km) {
       kmHtml = '<div class="rv-log-wkbar-stat"><span class="rv-log-wkbar-mid">' +
         esc(Number(roll.distance_km).toFixed(1)) +
         '</span><span class="rv-log-wkbar-unit">km</span></div>';
-    }
-    if (emptyCurrent && !meter) {
-      meter = '<a class="rv-log-wkbar-plan" href="/v2/training/plan">Open in Plan ›</a>';
     }
     var cls = 'rv-log-wkbar' + (emptyCurrent ? ' rv-log-wkbar--empty' : '');
     var inner =
@@ -1093,6 +1108,8 @@
       });
     }
     var newest = newestTwoMondays();
+    var maxTssView = 0;
+    weeks.forEach(function (w) { maxTssView = Math.max(maxTssView, Number(w.tss_total) || 0); });
     var searching = !!state.search;
     if (searching) {
       weeks = (state.searchWeeks || []).slice().sort(function (a, b) {
@@ -1131,7 +1148,7 @@
       });
       var expanded = searching || !!state.expandedWeeks[ws] || newest.indexOf(ws) !== -1;
       html.push('<section class="rv-week-block" id="week-' + esc(ws) + '" tabindex="-1">');
-      html.push(weekBarHtml(roll, entries, { collapsed: !expanded }));
+      html.push(weekBarHtml(roll, entries, { collapsed: !expanded, maxTss: maxTssView }));
       if (!expanded) {
         html.push('</section>');
         shown += 1;

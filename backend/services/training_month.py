@@ -118,7 +118,7 @@ def _planned_item(session: Session, row: PlannedSession, today: date) -> dict[st
     }
 
 
-def _week_target_meta(rollup: dict) -> dict:
+def _week_target_meta(rollup: dict, today: Optional[date] = None) -> dict:
     """Target bar helpers for the month WEEK column.
 
     ``on_target`` stays the original ±5% flag. ``tone`` is the WEEK-column
@@ -134,9 +134,17 @@ def _week_target_meta(rollup: dict) -> dict:
     if target is None or target <= 0:
         return {
             "target_tss": None, "delta": None, "on_target": None, "bar_pct": None,
-            "tone": None, "fill_pct": None, "target_pct": None,
+            "tone": None, "fill_pct": None, "target_pct": None, "started": True,
         }
     target_f = float(target)
+    ws = rollup.get("week_start")
+    if today is not None and ws and str(ws) > today.isoformat():
+        # #2056: a week that has not started shows "Target N" only -- never a deficit.
+        return {
+            "target_tss": round(target_f, 1), "delta": None, "on_target": None,
+            "bar_pct": None, "tone": None, "fill_pct": None, "target_pct": None,
+            "started": False,
+        }
     delta = round(actual - target_f, 1)
     on_target = abs(delta) <= target_f * 0.05
     if abs(delta) <= target_f * 0.10:
@@ -157,6 +165,7 @@ def _week_target_meta(rollup: dict) -> dict:
         "tone": tone,
         "fill_pct": fill_pct,
         "target_pct": target_pct,
+        "started": True,
     }
 
 
@@ -281,7 +290,7 @@ def training_month(
             "week_start": week_start.isoformat(),
             "days": week_days,
             "rollup": rollup,
-            "target_meta": _week_target_meta(rollup),
+            "target_meta": _week_target_meta(rollup, today),
         })
         cursor = week_start + timedelta(days=7)
 
