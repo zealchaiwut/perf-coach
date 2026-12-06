@@ -318,6 +318,8 @@ class Workout(Base):
     tss_method = Column(String(20), nullable=True)
     strength_tss_method = Column(String(20), nullable=True)
     session_effort = Column(Integer, nullable=True)
+    # Set when the athlete clicks Done · next / Skip review (#2053); NULL = in review queue.
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
     source = Column(String(20), nullable=True)
     strava_activity_url = Column(Text, nullable=True)
     distance_km = Column(Numeric(8, 3), nullable=True)
