@@ -78,22 +78,41 @@ def _workout_item(
     }
 
 
+SKIP_REASON_LABELS = {
+    "sick": "sick",
+    "travel": "travel",
+    "coach_changed": "coach changed",
+    "other": "other",
+}
+
+
+def skip_label(reason: Optional[str]) -> str:
+    """'Skipped · sick' with a human reason label; 'Skipped' with no reason."""
+    if not reason:
+        return "Skipped"
+    return "Skipped · " + SKIP_REASON_LABELS.get(reason, str(reason).replace("_", " "))
+
+
 def _planned_item(session: Session, row: PlannedSession, today: date) -> dict[str, Any]:
     st = planned_item_status(row, today)
     kind = _planned_kind(row.session_type)
     from backend.services.plan_match_payload import effective_plan_source_for_row
 
     src = effective_plan_source_for_row(row)
+    skipped = st == "skipped"
+    reason = getattr(row, "skip_reason", None) if skipped else None
     return {
         "id": f"plan:{row.id}",
         "kind": kind,
         "source": src,
         "who": who_label(kind=kind, source=src, status=st),
         "name": row.name or row.session_type.title(),
-        "tss": planned_tss_estimate(session, row),
+        "tss": None if skipped else planned_tss_estimate(session, row),
         "distance_km": None,
         "duration_min": None,
         "status": st,
+        "skip_reason": reason,
+        "skip_label": skip_label(reason) if skipped else None,
         "workout_id": str(row.matched_workout_id) if row.matched_workout_id else None,
         "planned_id": str(row.id),
     }
@@ -191,7 +210,7 @@ def training_month(
         if p.matched_workout_id and p.matched_workout_id in matched_ids:
             continue
         st = planned_item_status(p, today)
-        if st in ("skipped", "rest"):
+        if st == "rest":
             continue
         if st == "done":
             continue

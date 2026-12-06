@@ -78,6 +78,7 @@ from backend.services.sync_provider_status import (
     decorate_sync_status as _decorate_sync_status,
 )
 from backend.services.training_month import training_month as _training_month
+from backend.services.training_month import skip_label as _skip_label
 from backend.services.tss import recompute_user_running_tss as _recompute_user_running_tss
 from backend.services.training_load import (
     current_load,
@@ -11127,14 +11128,15 @@ def get_training_log(
                 .all()
             )
             for p in missed_rows:
-                if not _is_missed_planned(p, today):
+                _is_skipped = (p.status or "") == "skipped"
+                if not _is_skipped and not _is_missed_planned(p, today):
                     continue
                 if search:
                     term = search.lower()
                     hay = ((p.name or "") + " " + (p.notes or "")).lower()
                     if term not in hay:
                         continue
-                planned_tss = _planned_tss_estimate(session, p)
+                planned_tss = None if _is_skipped else _planned_tss_estimate(session, p)
                 planned_duration = None
                 try:
                     from backend.services.training_load import _planned_duration_minutes as _pdm
@@ -11176,7 +11178,9 @@ def get_training_log(
                         "exercise_count": 0,
                         "start_time": None,
                         "avg_power": None,
-                        "row_kind": "missed_plan",
+                        "row_kind": "skipped_plan" if _is_skipped else "missed_plan",
+                        "skip_reason": p.skip_reason if _is_skipped else None,
+                        "skip_label": _skip_label(p.skip_reason) if _is_skipped else None,
                         "planned_status": _planned_item_status(p, today),
                         "planned_structure": p.structure,
                     }

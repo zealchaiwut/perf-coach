@@ -62,11 +62,72 @@ def test_skip_not_missed_not_in_planned_tss():
         assert day["planned"][0]["skip_reason"] is None
 
 
-def test_skip_endpoint_source_allows_every_type():
-    import inspect
-    from backend.main import skip_planned_session
-    src = inspect.getsource(skip_planned_session)
-    assert "mobility" not in src
+class _FakeSession:
+    def __init__(self, *a, **k): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def commit(self): pass
+    def refresh(self, row): pass
+
+
+def _row(uid, typ, name):
+    from backend.models import PlannedSession
+    return PlannedSession(id=uuid4(), user_id=uid, planned_date=FRI, session_type=typ,
+                          name=name, status="planned", structure=None)
+
+
+def test_skip_returns_200_for_every_type_and_unskip_round_trips(as_user, monkeypatch):
+    import backend.main as m
+    uid = uuid4()
+    as_user(uid)
+    rows = {str(r.id): r for r in (
+        _row(uid, "strength", "Strength A · lower"),
+        _row(uid, "plyo", "Plyo + heavy calf raise"),
+        _row(uid, "run", "Easy run"),
+    )}
+    monkeypatch.setattr(m, "Session", _FakeSession)
+    monkeypatch.setattr(m, "_get_planned_session_or_404", lambda s, pid, u: rows[pid])
+    c = TestClient(app)
+    for pid, r in rows.items():
+        res = c.post(f"/api/planned-sessions/{pid}/skip", json={"reason": "sick"})
+        assert res.status_code == 200, (r.name, res.text)
+        assert res.json()["status"] == "skipped" and res.json()["skip_reason"] == "sick"
+        res = c.post(f"/api/planned-sessions/{pid}/unskip")
+        assert res.status_code == 200
+        assert res.json()["status"] == "planned" and res.json()["skip_reason"] is None
+        assert c.post(f"/api/planned-sessions/{pid}/skip").status_code == 200  # no reason
+        assert rows[pid].skip_reason is None
+
+
+def test_rest_row_cannot_be_skipped(as_user, monkeypatch):
+    import backend.main as m
+    uid = uuid4()
+    as_user(uid)
+    r = _row(uid, "rest", "Rest")
+    monkeypatch.setattr(m, "Session", _FakeSession)
+    monkeypatch.setattr(m, "_get_planned_session_or_404", lambda s, pid, u: r)
+    assert TestClient(app).post(f"/api/planned-sessions/{r.id}/skip").status_code == 422
+
+
+def test_skip_label_is_human_readable():
+    from backend.services.training_month import skip_label
+    assert skip_label(None) == "Skipped"
+    assert skip_label("sick") == "Skipped · sick"
+    assert skip_label("travel") == "Skipped · travel"
+    assert skip_label("coach_changed") == "Skipped · coach changed"
+    assert skip_label("other") == "Skipped · other"
+
+
+def test_month_item_keeps_skipped_session_with_label():
+    from backend.services.training_month import _planned_item
+    row = _row(uuid4(), "run", "Easy run")
+    row.status, row.skip_reason = "skipped", "coach_changed"
+    item = _planned_item(None, row, TODAY)
+    assert item["status"] == "skipped"
+    assert item["skip_label"] == "Skipped · coach changed"
+    assert item["tss"] is None
+    row.skip_reason = None
+    assert _planned_item(None, row, TODAY)["skip_label"] == "Skipped"
 
 
 def test_negative_duration_does_not_make_negative_tss():
