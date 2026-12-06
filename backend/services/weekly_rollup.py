@@ -92,6 +92,7 @@ def _estimate_planned_tss_remaining(
         rows = (
             session.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == user_id,
                 PlannedSession.planned_date >= week_start,
                 PlannedSession.planned_date <= week_end,
@@ -248,6 +249,7 @@ def weekly_rollup(
         planned_rows = (
             session.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date >= ws,
                 PlannedSession.planned_date <= we,
@@ -335,6 +337,7 @@ def weekly_rollups(
         planned_rows = (
             session.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date >= start,
                 PlannedSession.planned_date <= we_last,

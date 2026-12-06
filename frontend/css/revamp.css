@@ -1840,7 +1840,7 @@ body.rv-page .rv-week-col-head {
   font-weight: 600;
 }
 
-body.rv-page .rv-session--locked {
+body.rv-page .rv-session--coach {
   opacity: 0.95;
   cursor: default;
 }

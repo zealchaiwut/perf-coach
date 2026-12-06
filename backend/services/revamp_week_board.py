@@ -22,7 +22,7 @@ from backend.services.weekly_rollup import normalize_week_start
 
 def effective_plan_source(row: PlannedSession) -> str:
     ps = (getattr(row, "plan_source", None) or "user").strip().lower()
-    if ps in ("coach", "support", "user"):
+    if ps in ("coach", "support", "user", "draft", "mine"):
         return ps
     return "support"
 
@@ -51,7 +51,6 @@ def _planned_board_item(
         "kind": kind,
         "run_subtype": run_subtype,
         "plan_source": src,
-        "locked": src == "coach",
         "name": row.name or row.session_type.replace("_", " ").title(),
         "notes": row.notes,
         "status": st,
@@ -71,7 +70,6 @@ def _logged_board_item(workout: Workout) -> dict[str, Any]:
         "session_type": workout.workout_type,
         "kind": session_kind_for_workout(workout),
         "plan_source": "logged",
-        "locked": False,
         "name": workout.name,
         "notes": workout.remarks,
         "status": "done",
@@ -118,7 +116,13 @@ def week_board(
     by_wid = {w.id: w for w in workouts}
     matched_ids = {r.matched_workout_id for r in rows if r.matched_workout_id}
     by_date: dict[str, list[dict[str, Any]]] = {}
+    draft_items: list[dict[str, Any]] = []
     for r in rows:
+        if (r.status or "") == "draft":
+            it = _planned_board_item(session, r, today, None)
+            it["status"] = "draft"
+            draft_items.append(it)
+            continue
         by_date.setdefault(r.planned_date.isoformat(), []).append(
             _planned_board_item(session, r, today, by_wid.get(r.matched_workout_id))
         )
@@ -149,5 +153,6 @@ def week_board(
         "week_end": we.isoformat(),
         "preferred_rest_days": rest_days,
         "days": days,
+        "drafts": draft_items,
         "estimate_baseline": estimate_baseline is not None,
     }

@@ -124,7 +124,7 @@ def review_candidates(session: _Session, user_id, planned) -> list:
     claimed = {
         r.matched_workout_id
         for r in session.query(PlannedSession)
-        .filter(PlannedSession.user_id == uid, PlannedSession.matched_workout_id.isnot(None))
+        .filter(PlannedSession.status != "draft", PlannedSession.user_id == uid, PlannedSession.matched_workout_id.isnot(None))
         .all()
     }
     planned_secs = _planned_duration_seconds(planned.structure)
@@ -166,7 +166,7 @@ def reconcile_user(session: _Session, user_id) -> dict:
 
     planned = (
         session.query(PlannedSession)
-        .filter(PlannedSession.user_id == uid)
+        .filter(PlannedSession.status != "draft", PlannedSession.user_id == uid)
         .filter(PlannedSession.session_type != "mobility")
         .filter(PlannedSession.status != "skipped")
         .all()

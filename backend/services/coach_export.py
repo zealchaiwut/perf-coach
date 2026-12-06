@@ -979,6 +979,7 @@ def _assemble_training(db: Session, user, today: _date, window_days: int) -> dic
         for p in (
             db.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == user.id,
                 PlannedSession.planned_date >= window_start,
                 PlannedSession.planned_date < today,
@@ -1174,6 +1175,7 @@ def _assemble_plan(db: Session, user, today: _date) -> dict:
     rows = (
         db.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user.id,
             PlannedSession.planned_date >= week_start,
             PlannedSession.planned_date <= week_end,

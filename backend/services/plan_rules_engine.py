@@ -437,6 +437,7 @@ def evaluate(user_id: uuid.UUID, change: dict[str, Any], session: Session) -> li
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= span_start,
             PlannedSession.planned_date <= span_end,

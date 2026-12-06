@@ -113,6 +113,7 @@ def _key_sessions(session: Session, user_id, week_start: date, week_races: list[
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= week_start,
             PlannedSession.planned_date <= we,

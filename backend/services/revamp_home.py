@@ -158,6 +158,7 @@ def _fuel_timing_line(session: Session, user_id: uuid.UUID, race: Race) -> str:
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date == race.race_date,
         )
@@ -236,7 +237,7 @@ def build_today_hero(
     src = primary.get("plan_source") or "support"
     kind = (primary.get("kind") or "").lower()
     is_run = kind.startswith("run") or (row and (row.session_type or "").lower() == "run")
-    mark_done = bool(row) and not is_run and src in ("support", "user") and status == "planned"
+    mark_done = bool(row) and not is_run and src in ("support", "user", "mine") and status == "planned"
 
     support_blocks: list[dict[str, Any]] = []
     for extra in items[1:]:
@@ -245,7 +246,7 @@ def build_today_hero(
         ex_status = extra.get("status") or "planned"
         ex_id = extra.get("id")
         ex_row = session.get(PlannedSession, uuid.UUID(ex_id)) if ex_id else None
-        can_done = bool(ex_row) and not (ex_kind.startswith("run")) and ex_src in ("support", "user") and ex_status == "planned"
+        can_done = bool(ex_row) and not (ex_kind.startswith("run")) and ex_src in ("support", "user", "mine") and ex_status == "planned"
         support_blocks.append(
             {
                 "id": ex_id,
@@ -286,6 +287,7 @@ def week_planned_over_ceiling(session: Session, user_id: uuid.UUID, today: date)
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,

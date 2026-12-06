@@ -118,6 +118,7 @@ def rail_section(
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= today,
             PlannedSession.status.notin_(("skipped", "missed", "missed_auto", "missed_manual")),

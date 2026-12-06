@@ -55,7 +55,7 @@ def planned_duration_map(session, workout_ids: list) -> dict:
 
     rows = (
         session.query(PlannedSession)
-        .filter(PlannedSession.matched_workout_id.in_(workout_ids))
+        .filter(PlannedSession.status != "draft", PlannedSession.matched_workout_id.in_(workout_ids))
         .all()
     )
     out = {}

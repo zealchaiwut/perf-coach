@@ -177,6 +177,7 @@ def training_month(
     planned_rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == uid,
             PlannedSession.planned_date >= grid_start,
             PlannedSession.planned_date <= grid_end,
