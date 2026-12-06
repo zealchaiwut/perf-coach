@@ -1238,9 +1238,10 @@
       var bd = b.state === "done" ? 0 : 1;
       return ad - bd;
     });
-    var segs = (data.items || []).map(function (it) {
-      return '<span class="' + (it.state === "done" ? "is-done" : "is-open") + '"></span>';
-    }).join("");
+    var segs = "";
+    for (var si = 0; si < total; si++) {
+      segs += '<span class="' + (si < done ? "is-done" : "is-open") + '"></span>';
+    }
     var items = sorted.map(function (it) {
       var action = "";
       if (it.action === "update_cp") {

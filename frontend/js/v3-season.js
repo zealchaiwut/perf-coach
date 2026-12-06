@@ -1083,7 +1083,14 @@
     var tsb = sum.race_day_tsb != null ? sum.race_day_tsb : (state.plan && state.plan.race_day_tsb);
     var peak = sum.biggest_week != null ? sum.biggest_week : (state.plan && state.plan.peak_week_tss);
     var longRun = "";
-    if (sum.longest_run_km) {
+    var soFar = "";
+    var kmTxt = function (k) { return String(Math.round(Number(k) * 10) / 10); };
+    if (sum.planned_longest_km) {
+      longRun = kmTxt(sum.planned_longest_km) + " km" + (sum.planned_longest_date ? " · " + fmtDay(sum.planned_longest_date) : "");
+      if (sum.longest_run_km && Number(sum.longest_run_km) !== Number(sum.planned_longest_km)) {
+        soFar = kmTxt(sum.longest_run_km) + " km";
+      }
+    } else if (sum.longest_run_km) {
       longRun = sum.longest_run_km + " km" + (sum.longest_run_date ? " · " + fmtDay(sum.longest_run_date) : "");
     } else {
       weeks.forEach(function (w) {
@@ -1094,7 +1101,8 @@
     return '<div class="v3-outcome"><div class="v3-outcome-stats">' +
       "<span>Race-day freshness <b class=\"v3-mono\" style=\"color:#15803d\">TSB " + esc(String(tsbN)) + "</b></span>" +
       "<span>Biggest week <b class=\"v3-mono\">" + esc(String(peak != null ? Math.round(peak) : "—")) + "</b></span>" +
-      (longRun ? "<span>Longest run <b class=\"v3-mono\">" + esc(longRun) + "</b></span>" : "") +
+      (longRun ? "<span>Longest run <b class=\"v3-mono\">" + esc(longRun) + "</b>" + (soFar ? " (planned)" : "") + "</span>" : "") +
+      (soFar ? "<span>Longest so far <b class=\"v3-mono\">" + esc(soFar) + "</b></span>" : "") +
       "</div>" +
       '<span style="display:flex;gap:8px;align-items:center"><a href="#" class="v3-lk" id="v3-weeks-table">Weeks as a table</a>' +
       '<button type="button" class="rv-btn" id="v3-apply-plan">Apply to Training</button></span></div>';
