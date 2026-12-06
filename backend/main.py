@@ -12251,6 +12251,34 @@ def strava_sync(body: _StravaSyncBody = Body(default=None), user: User = Depends
     return JSONResponse({"started": True}, status_code=202)
 
 
+@app.post("/api/strava/sync-if-stale")
+def strava_sync_if_stale(user: User = Depends(resolve_user)):
+    """On-open catch-up (#2055): start a sync only if the last one is >6h old.
+
+    Never errors the page: a missing connection, a fresh sync, a reauth state
+    or an already-running job all return 200 with started=false.
+    """
+    from backend.services.sync_provider_status import (
+        build_providers as _bp,
+        strava_catchup_needed as _needed,
+    )
+
+    with Session(engine) as session:
+        p = _bp(session, user.id)["strava"]
+    if not p["connected"] or p["needs_reauth"] or p["running"]:
+        return JSONResponse({"started": False, "reason": "not_eligible"})
+    last = None
+    if p["last_success_at"]:
+        last = _datetime.fromisoformat(p["last_success_at"])
+    if not _needed(last):
+        return JSONResponse({"started": False, "reason": "fresh"})
+    try:
+        res = strava_sync(None, user)
+    except HTTPException:
+        return JSONResponse({"started": False, "reason": "busy"})
+    return JSONResponse({"started": res.status_code == 202, "reason": "stale"})
+
+
 def _stryd_sync_worker(user_id: str, since_date: Optional[str] = None, *, full: bool = False) -> None:
     """Background daemon thread: pull Stryd activities, upsert, then reconcile."""
     _sync_runner.run_stryd_sync(user_id, since_date, full=full, recorder=_sync_recorder)
