@@ -104,3 +104,14 @@ port 9100 on zeal-server) — the shared implementation lives in
 Both paths are safe to overlap because every upsert is idempotent
 (`ON CONFLICT DO UPDATE`) — worst case is duplicate work, not duplicate data.
 Full worker reference (endpoints, auth, deploy): `docs/worker.md`.
+
+## Strava scheduled sync and catch-up (#2055)
+
+- The worker enqueues an incremental `strava_sync` per connected user every
+  `STRAVA_SYNC_INTERVAL_SECONDS` (default 7200); the dedupe key includes the
+  2-hour bucket. See `docs/worker.md`.
+- `POST /api/strava/sync-if-stale` starts a sync only when the last success is
+  over 6 h old. It always returns 200 with `started` / `reason`
+  (`fresh`, `not_eligible`, `busy`, `stale`).
+- A revoked refresh token (HTTP 400/401/403 on refresh) raises
+  `StravaReauthRequired`; provider status reports `needs_reauth`.

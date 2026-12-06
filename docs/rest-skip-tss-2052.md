@@ -10,3 +10,5 @@ Examples from the 6 Dec 2026 review (illustrative figures from the issue, not li
 
 Schema: `planned_sessions.skip_reason` (migration 7d5ceaa9f935).
 Tests: `tests/test_2052__rest_skip_tss.py`.
+
+Undo: the toast restores the cached entry and refetches only that week's rollup (`refreshWeekRollup`), keeping the #1918 in-place contract.
