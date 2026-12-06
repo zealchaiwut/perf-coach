@@ -272,6 +272,41 @@ def _needs_reauth(source: str, last_error: Optional[str]) -> bool:
     return any(hint in blob for hint in _REAUTH_HINTS)
 
 
+def stryd_state(
+    *,
+    connected: bool,
+    running: bool = False,
+    auth_failed: bool = False,
+    token_usable: bool = False,
+    unreachable: bool = False,
+    last_success_at: Optional[str] = None,
+    now: Optional[datetime] = None,
+) -> str:
+    """Single source of truth for Stryd: ok | syncing | stale | reauth | unreachable.
+
+    ``auth_failed`` (StrydCredentials.auth_failed_at set) only means reauth when
+    the cached session token can no longer be used; while the token works the
+    flag is stale and Sync new must stay available.
+    """
+    if not connected:
+        return "reauth"
+    if running:
+        return "syncing"
+    if auth_failed and not token_usable:
+        return "reauth"
+    if unreachable:
+        return "unreachable"
+    if not last_success_at:
+        return "stale"
+    try:
+        last = datetime.fromisoformat(str(last_success_at).replace("Z", "+00:00"))
+    except ValueError:
+        return "stale"
+    if ((now or _utc_now()) - _as_utc(last)) >= timedelta(hours=48):
+        return "stale"
+    return "ok"
+
+
 def _one_provider(
     session: Session,
     user_id: uuid.UUID,
@@ -320,7 +355,10 @@ def build_providers(
     )
     stryd_cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == uid).first()
     stryd_connected = stryd_cred is not None
-    stryd_needs_reauth = stryd_cred is not None and getattr(stryd_cred, "auth_failed_at", None) is not None
+    from backend.services.stryd import cached_token_usable
+
+    stryd_auth_failed = stryd_cred is not None and getattr(stryd_cred, "auth_failed_at", None) is not None
+    stryd_token_ok = stryd_cred is not None and cached_token_usable(stryd_cred)
     strava = _one_provider(
         session,
         uid,
@@ -335,8 +373,14 @@ def build_providers(
         connected=stryd_connected,
         job_snapshot=job_snapshot,
     )
-    if stryd_needs_reauth:
-        stryd["needs_reauth"] = True
+    if stryd_auth_failed:
+        if stryd_token_ok:
+            # Token still works: the flag is stale. Do not show Needs password.
+            stryd["needs_reauth"] = False
+            if stryd["last_error"] and _needs_reauth("stryd", stryd["last_error"]):
+                stryd["last_error"] = None
+        else:
+            stryd["needs_reauth"] = True
     return {"strava": strava, "stryd": stryd}
 
 

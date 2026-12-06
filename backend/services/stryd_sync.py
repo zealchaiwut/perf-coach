@@ -29,6 +29,8 @@ from backend.models import StrydActivity, StrydCredentials, SyncJob
 from backend.services.stryd import (
     StrydAuthError,
     StrydUnavailable,
+    cached_token_usable,
+    clear_stryd_auth_failed,
     refresh_stryd_session_if_needed,
 )
 from backend.utils.log import get_logger
@@ -56,7 +58,12 @@ def _stryd_http_json(user_id: str, url: str, *, timeout: int = 30) -> Any:
         req = _urllib_request.Request(url, headers={"Authorization": f"Bearer {token}"})
         try:
             with _urllib_request.urlopen(req, timeout=timeout) as resp:
-                return _json.loads(resp.read())
+                data = _json.loads(resp.read())
+            try:
+                clear_stryd_auth_failed(str(user_id))
+            except Exception:
+                logger.warning("could not clear stryd auth_failed_at", exc_info=True)
+            return data
         except _urllib_error.HTTPError as exc:
             if exc.code == 401 and attempt == 0:
                 token = refresh_stryd_session_if_needed(str(user_id), force=True)
@@ -74,6 +81,33 @@ def _stryd_http_json(user_id: str, url: str, *, timeout: int = 30) -> Any:
         except _urllib_error.URLError as exc:
             raise StrydUnavailable("Stryd is unavailable, try again later.") from exc
     raise StrydAuthError("Stryd session rejected — reconnect in Settings.")
+
+
+def probe_cached_token(user_id: str) -> None:
+    """Try the cached session token once (no re-sign-in). Clears auth_failed_at on success.
+
+    Raises StrydAuthError if there is no usable token or Stryd rejects it,
+    StrydUnavailable when Stryd cannot be reached.
+    """
+    with Session(engine) as session:
+        cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
+        if cred is None or not cached_token_usable(cred) or not cred.athlete_id:
+            raise StrydAuthError("No usable cached Stryd token")
+        token, athlete_id = cred.session_token, cred.athlete_id
+    today = datetime.now(tz=timezone.utc).date()
+    params = {"srtDate": _fmt(today), "endDate": _fmt(today), "sortBy": "StartDate"}
+    url = f"{_STRYD_API_BASE}/users/{athlete_id}/calendar?{urlencode(params)}"
+    req = _urllib_request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with _urllib_request.urlopen(req, timeout=15) as resp:
+            resp.read()
+    except _urllib_error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise StrydAuthError("Stryd session rejected") from exc
+        raise StrydUnavailable(f"Stryd API error: {exc.code}") from exc
+    except _urllib_error.URLError as exc:
+        raise StrydUnavailable("Stryd is unavailable, try again later.") from exc
+    clear_stryd_auth_failed(user_id)
 
 
 def fetch_stryd_activities(
