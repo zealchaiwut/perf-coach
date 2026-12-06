@@ -22,10 +22,17 @@ _MIG = pathlib.Path("alembic/versions/c480d333e3a2_plan_source_three_way.py")
 def _migration():
     import sys
 
+    saved = sys.modules.pop("helpers", None)
     sys.path.insert(0, "alembic")
-    spec = importlib.util.spec_from_file_location("mig_c480", _MIG)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
+    try:
+        spec = importlib.util.spec_from_file_location("mig_c480", _MIG)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+    finally:
+        sys.path.remove("alembic")
+        sys.modules.pop("helpers", None)
+        if saved is not None:
+            sys.modules["helpers"] = saved
     return m
 
 
