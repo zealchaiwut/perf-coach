@@ -102,21 +102,29 @@
     var done = item.status === 'done' || item.status === 'done_auto' || item.status === 'done_manual';
     var who = done ? '✓' : (isRace ? 'RACE' : '');
     var whoCls = done ? 'rv-sess-who--done' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support');
-    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--coach' : '') + (done ? ' rv-sess--done' : '') + (isRace ? ' rv-sess--race-dash' : '');
-    var drag = locked || done ? '' : ' draggable="true"';
+    var skipped = item.status === 'skipped';
+    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--coach' : '') + (done ? ' rv-sess--done' : '') + (skipped ? ' rv-sess--skipped' : '') + (isRace ? ' rv-sess--race-dash' : '');
+    var drag = locked || done || skipped ? '' : ' draggable="true"';
     var meta = [];
     if (item.distance_km != null) meta.push((Math.round(item.distance_km * 10) / 10) + ' km');
     else if (item.duration_min != null) meta.push(Math.round(item.duration_min) + ' min');
     if (done && item.logged_tss != null) meta.push(Math.round(item.logged_tss) + ' TSS');
     else if (item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
     if (item.note) meta.push(item.note);
+    var sub = '';
+    if (done && item.replaced && item.plan_name) sub = 'replaced ' + item.plan_name;
+    else if (done && item.plan_name && item.plan_name !== item.name) sub = 'planned: ' + item.plan_name;
+    else if (skipped) sub = 'skipped' + (item.skip_reason ? ' · ' + String(item.skip_reason).replace(/_/g, ' ') : '');
+    var coachTag = locked ? '<span class="rv-chip v3-coach-tag">Coach</span>' : '';
     return (
       '<article class="' + cls + '"' + drag +
       ' data-id="' + esc(item.id) + '" data-date="' + esc(item.planned_date) + '"' +
       ' data-readonly="' + (locked ? '1' : '0') + '" tabindex="0">' +
       (who ? '<span class="rv-sess-who ' + whoCls + '">' + esc(who) + '</span>' : '') +
       '<span class="rv-sess-title">' + esc(item.name) + '</span>' +
+      coachTag +
       (meta.length ? '<span class="rv-sess-meta">' + esc(meta.join(' · ')) + '</span>' : '') +
+      (sub ? '<span class="rv-sess-plan v3-plan-sub">' + esc(sub) + '</span>' : '') +
       (!locked && !done ? (
         '<div class="rv-week-card-actions">' +
         '<button type="button" class="rv-sess-edit" data-edit-id="' + esc(item.id) + '">Edit</button>' +
@@ -177,18 +185,24 @@
       var nextEnd = ac.addDaysISO ? ac.addDaysISO(data.week_start, 13) : data.week_end;
       function cellsFromBoard(board, wl) {
         var days = (board && board.days) || [];
+        var anyDraft = false;
         var mini = days.map(function (day) {
           var race = (day.items || []).some(function (it) {
             return String(it.kind || it.session_type || '').toLowerCase().indexOf('race') >= 0;
           });
-          var names = (day.items || []).map(function (it) { return it.name; }).filter(Boolean);
+          var dayDrafts = (board.drafts || []).filter(function (it) { return it.planned_date === day.date; });
+          var all = (day.items || []).concat(dayDrafts);
+          var names = all.map(function (it) { return it.name; }).filter(Boolean);
+          var dayTss = all.reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0);
+          if (dayDrafts.length) anyDraft = true;
           var label = (day.label || '').slice(0, 3);
           if (race) {
             var pri = ((day.items || []).find(function (it) { return it.priority; }) || {}).priority || 'C';
             label = label + ' · ' + pri;
           }
           return '<div class="v3-mc' + (race ? ' v3-mc--race' : '') + '"><b>' + esc(label) +
-            '</b><span>' + esc(names.join(' · ') || 'Rest') + '</span></div>';
+            '</b><span>' + esc(names.join(' · ') || 'Rest') + '</span>' +
+            (dayTss ? '<span class="rv-mono">' + Math.round(dayTss) + ' TSS</span>' : '') + '</div>';
         }).join('');
         var tgt = wl && wl.target_tss != null ? Math.round(wl.target_tss) : '—';
         host.innerHTML =
@@ -196,7 +210,7 @@
           '<span class="rv-label">Next week · ' + esc(fmtWeekOf(nextStart, nextEnd)) + '</span>' +
           '<span class="rv-mono rv-subtitle">target ' + esc(String(tgt)) + '</span></div>' +
           '<div class="v3-mini">' + mini + '</div>' +
-          '<p class="rv-subtitle">Drafted from the phase. Nothing is fixed until you open that week.</p></div>';
+          '<p class="rv-subtitle">' + (anyDraft ? '<span class="rv-chip">Drafted</span> ' : '') + 'Drafted from the phase. Nothing is fixed until you open that week.</p></div>';
       }
       if (!options.fetchWeek) {
         cellsFromBoard({ days: [] }, null);
@@ -211,8 +225,16 @@
 
     function applyPayload(payload) {
       if (!payload) return;
+      if (payload.board && payload.week_load) payload.week_load.rules = payload.board.rules;
+      if (payload.board && payload.rail) payload.board.coach_imported = !!payload.rail.coach_imported;
       if (payload.board) render(payload.board);
       if (payload.week_load !== undefined) applyWeekLoad(payload.week_load);
+    }
+
+    function shortDate(iso) {
+      var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      var p = String(iso || '').split('-');
+      return p.length === 3 ? parseInt(p[2], 10) + ' ' + months[parseInt(p[1], 10) - 1] : String(iso || '');
     }
 
     function dayNum(iso) {
@@ -245,7 +267,7 @@
         '<span class="rv-week-nav-tss" id="v2-week-nav-tss">' + esc(tssNavLine(state.lastWl)) + '</span>' +
         '</div>' +
         '<div class="rv-week-nav-actions">' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-coach-import-open">Import coach week</button>' +
+        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v2-week-new">+ New session</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v3-redraft">Redraft</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v2-suggest-open">Suggest sessions</button>' +
@@ -268,16 +290,20 @@
         );
       }).join('');
       var drafts = data.drafts || [];
+      var draftTss = drafts.reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0);
       var draftStrip = drafts.length
-        ? '<div class="rv-card rv-stack" id="v3-draft-strip"><strong>Draft · ' + drafts.length + ' sessions</strong>' +
+        ? '<div class="rv-card rv-stack v3-draft-strip" id="v3-draft-strip">' +
+          '<div class="rv-row" style="justify-content:space-between;align-items:center">' +
+          '<strong>Suggested by the plan · ' + drafts.length + ' session' + (drafts.length === 1 ? '' : 's') + ' · ' + Math.round(draftTss) + ' TSS</strong>' +
+          '<span><button type="button" class="rv-btn" id="v3-draft-accept-all">Accept all</button> ' +
+          '<button type="button" class="rv-btn rv-btn--secondary" id="v3-draft-discard">Discard</button></span></div>' +
+          '<div class="v3-draft-cards">' +
           drafts.map(function (it) {
-            return '<div class="rv-sess" data-draft-id="' + esc(it.id) + '"><span class="rv-sess-who">DRAFT</span> ' +
-              '<span class="rv-sess-title">' + esc(it.name) + '</span> <span class="rv-sess-meta">' + esc(it.planned_date) +
+            return '<article class="rv-sess v3-draft-card" draggable="true" data-draft-id="' + esc(it.id) + '">' +
+              '<span class="rv-sess-title">' + esc(it.name) + '</span> <span class="rv-sess-meta">' + esc(shortDate(it.planned_date)) +
               (it.estimated_tss != null ? ' · ' + Math.round(it.estimated_tss) + ' TSS' : '') + '</span> ' +
-              '<button type="button" class="rv-btn rv-btn--secondary" data-draft-accept="' + esc(it.id) + '">Accept</button></div>';
-          }).join('') +
-          '<div><button type="button" class="rv-btn" id="v3-draft-accept-all">Accept all</button> ' +
-          '<button type="button" class="rv-btn rv-btn--secondary" id="v3-draft-discard">Discard drafts</button></div></div>'
+              '<button type="button" class="rv-btn rv-btn--secondary" data-draft-accept="' + esc(it.id) + '">Accept</button></article>';
+          }).join('') + '</div></div>'
         : '';
       var suggestBar = draftStrip + '<div id="v2-suggest-panel" class="rv-card rv-stack rv-suggest-banner" hidden></div>';
       var empty = !(data.days || []).some(function (d) {
@@ -754,11 +780,32 @@
       });
     }
 
+    function acceptDraftOnDay(draftId, date) {
+      var post = window.AppCommon && window.AppCommon.fetchWithCsrf
+        ? window.AppCommon.fetchWithCsrf
+        : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+      post('/api/plan/drafts/' + encodeURIComponent(draftId) + '/accept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planned_date: date }),
+      }).then(function (r) {
+        if (!r.ok) throw new Error('accept failed');
+        if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
+        refresh();
+      }).catch(function () { toast('Draft action failed. Try again.'); });
+    }
+
     function bindDnD(host, data) {
       host.querySelectorAll('.rv-session[draggable="true"]').forEach(function (card) {
         card.addEventListener('dragstart', function (ev) {
           state.dragId = card.getAttribute('data-id');
           ev.dataTransfer.setData('text/plain', state.dragId);
+        });
+      });
+      var root = document;
+      root.querySelectorAll('.v3-draft-card').forEach(function (card) {
+        card.addEventListener('dragstart', function (ev) {
+          ev.dataTransfer.setData('text/plain', 'draft:' + card.getAttribute('data-draft-id'));
         });
       });
       host.querySelectorAll('.rv-week-col').forEach(function (col) {
@@ -767,6 +814,7 @@
           ev.preventDefault();
           var id = ev.dataTransfer.getData('text/plain') || state.dragId;
           var target = col.getAttribute('data-date');
+          if (id && id.indexOf('draft:') === 0 && target) { acceptDraftOnDay(id.slice(6), target); return; }
           if (id && target) applyMove(id, target);
         });
       });

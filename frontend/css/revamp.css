@@ -4435,13 +4435,11 @@ body.rv-page .perf-radar-swatch--missing {
 
 body.rv-page .rv-plan-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 316px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
-@media (max-width: 1100px) {
-  body.rv-page .rv-plan-layout { grid-template-columns: 1fr; }
-}
+body.rv-page .rv-plan-rail[hidden] { display: none; }
 body.rv-page .rv-plan-rail { position: static; }
 body.rv-page .rv-log-chart-legend {
   display: flex;
@@ -6488,3 +6486,11 @@ body.rv-page .rv-session-row--skipped {
   color: #8a8a8a;
 }
 body.rv-page .rv-skip-label { color: #8a8a8a; font-style: italic; }
+
+/* #2061 Training > Week */
+body.rv-page .v3-draft-strip { border: 1px dashed #8ba7e6; }
+body.rv-page .v3-draft-cards { display: flex; flex-wrap: wrap; gap: 10px; }
+body.rv-page .v3-draft-card { border-style: dashed; cursor: grab; min-width: 160px; }
+body.rv-page .rv-sess--skipped { opacity: .55; filter: grayscale(1); }
+body.rv-page .v3-plan-sub { font-size: 12px; color: #56627f; }
+body.rv-page .v3-coach-tag { align-self: flex-start; }
