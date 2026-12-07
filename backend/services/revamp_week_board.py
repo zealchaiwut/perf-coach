@@ -44,8 +44,9 @@ def _planned_board_item(
     logged = float(workout.tss) if workout is not None and workout.tss is not None else None
     struct = row.structure if isinstance(row.structure, dict) else {}
     duration_min = struct.get("duration_minutes")
-    if workout is not None and workout.duration_seconds:
-        duration_min = max(1, int(round(workout.duration_seconds / 60.0)))
+    logged_secs = getattr(workout, "duration_seconds", None) if workout is not None else None
+    if logged_secs:
+        duration_min = max(1, int(round(logged_secs / 60.0)))
     distance_km = struct.get("distance_km")
     run_subtype = struct.get("run_subtype")
     race = struct.get("race") if isinstance(struct.get("race"), dict) else None
@@ -54,7 +55,7 @@ def _planned_board_item(
         kind = "race"
     plan_name = row.name or row.session_type.replace("_", " ").title()
     # #2061: a done card shows the real session; the plan survives as small text.
-    real_name = (workout.name or None) if workout is not None else None
+    real_name = (getattr(workout, "name", None) or None) if workout is not None else None
     swapped = bool(getattr(row, "match_swapped", False)) and workout is not None
     return {
         "id": str(row.id),
