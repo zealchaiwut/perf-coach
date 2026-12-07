@@ -50,14 +50,21 @@ def _planned_board_item(
     kind = _planned_kind(row.session_type)
     if race or run_subtype == "race":
         kind = "race"
+    plan_name = row.name or row.session_type.replace("_", " ").title()
+    # #2061: a done card shows the real session; the plan survives as small text.
+    real_name = (workout.name or None) if workout is not None else None
+    swapped = bool(getattr(row, "match_swapped", False)) and workout is not None
     return {
         "id": str(row.id),
         "planned_date": row.planned_date.isoformat(),
         "session_type": row.session_type,
         "kind": kind,
+        "plan_name": plan_name if real_name else None,
+        "replaced": swapped,
+        "skip_reason": getattr(row, "skip_reason", None) if st == "skipped" else None,
         "run_subtype": run_subtype,
         "plan_source": src,
-        "name": row.name or row.session_type.replace("_", " ").title(),
+        "name": real_name or plan_name,
         "notes": row.notes,
         "status": st,
         "estimated_tss": logged if logged is not None else planned_tss_estimate(session, row),
@@ -104,7 +111,6 @@ def week_board(
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,
-            PlannedSession.status.notin_(("skipped",)),
         )
         .order_by(PlannedSession.planned_date, PlannedSession.created_at)
         .all()
@@ -153,6 +159,12 @@ def week_board(
             }
         )
 
+    live = [
+        it
+        for d in days
+        for it in d["items"]
+        if it.get("kind") == "strength" and it.get("status") in ("done", "planned")
+    ]
     estimate_baseline = estimate_historical_pace_and_tss(user_id, session)
     return {
         "week_start": ws.isoformat(),
@@ -160,6 +172,8 @@ def week_board(
         "preferred_rest_days": rest_days,
         "days": days,
         "drafts": draft_items,
+        # #2061: rules count only done + still-planned sessions.
+        "rules": {"strength_sessions": len(live)},
         # #2051: canonical days/states/totals/next shared by every screen.
         "view": _week_view(session, user_id, ws, today),
         "estimate_baseline": estimate_baseline is not None,

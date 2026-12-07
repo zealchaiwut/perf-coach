@@ -368,8 +368,8 @@
       '<span>Target <b class="rv-mono">' + esc(String(target)) + '</b> TSS' +
       (wl.race_tss ? ' <span class="rv-subtitle">+ race ' + esc(String(Math.round(wl.race_tss))) + '</span>' : '') +
       '<br><a href="/v2/performance?tab=season">from Season ›</a></span>' +
-      '<span>Planned <b class="rv-mono">' + esc(String(Math.round(planned))) + '</b><br>' + chip + '</span>' +
-      '<span>Done <b class="rv-mono">' + esc(String(Math.round(logged))) + '</b></span></div></div>' +
+      '<span class="v3-week-done">Done <b class="rv-mono">' + esc(String(Math.round(logged))) + '</b> of ' +
+      esc(String(target)) + '<br><span class="rv-subtitle">' + esc(String(Math.round(planned))) + ' still planned</span> ' + chip + '</span></div></div>' +
       '<div class="rv-plan-load-wrap">' +
       '<div class="rv-plan-load-bar" role="presentation">' +
       '<span class="rv-plan-load-bar__logged" style="width:' + loggedPct + '%"></span>' +
@@ -377,12 +377,19 @@
       '</div>' +
       (target > 0 ? '<span class="rv-plan-load-bar__tick rv-plan-load-bar__tick--target" style="left:' + targetTick + '%" title="Target"></span>' : '') +
       '</div>' +
-      '<div class="rv-plan-load-labels v3-week-rules">' +
-      '<span class="v3-rule">' + ruleChip + 'Hard days 48 h apart</span>' +
-      '<span class="v3-rule">' + ruleChip + 'Long run share</span>' +
-      '<span class="v3-rule">' + ruleChip + '2 strength sessions</span>' +
-      (wl.race_note && (planned || logged) ? '<span class="v3-rule"><span class="rv-chip">NOTE</span>' + esc(wl.race_note) + '</span>' : '') +
-      '</div>';
+      '<div class="rv-plan-load-labels v3-week-rules">' + ruleChipsHtml(wl, ruleChip) + '</div>';
+  }
+
+  // #2061: rules count only done + still-planned sessions (board.rules).
+  function ruleChipsHtml(wl, okChip) {
+    var n = wl && wl.rules ? wl.rules.strength_sessions : null;
+    var strengthOk = n == null || n >= 2;
+    var strengthChip = strengthOk ? okChip : '<span class="rv-rule-state rv-rule-state--warn">CHECK</span>';
+    var label = n == null ? '2 strength sessions' : n + ' of 2 strength sessions';
+    return '<span class="v3-rule">' + okChip + 'Hard days 48 h apart</span>' +
+      '<span class="v3-rule">' + okChip + 'Long run share</span>' +
+      '<span class="v3-rule">' + strengthChip + esc(label) + '</span>' +
+      (wl && wl.race_note && ((wl.planned_tss || 0) || (wl.logged_tss || 0)) ? '<span class="v3-rule"><span class="rv-chip">NOTE</span>' + esc(wl.race_note) + '</span>' : '');
   }
 
   function mountWeekBoard(board, ws, weekEl, state, fetchWeek) {
@@ -493,18 +500,8 @@
         '<a href="/v2/performance" class="rv-plan-settings-link">Why</a></div>' +
         '<p class="rv-subtitle">Most room to grow: <strong>' + esc(axis) + '</strong>.</p></section>')
       : '';
-    var coachChip = railData.coach_imported ? '<span class="rv-chip">IMPORTED</span>' : '';
-    var coachNote = wl && wl.mode === 'generic'
-      ? '<p class="rv-subtitle">Import coach sessions from the week board when your block is set up.</p>'
-      : '<p class="rv-subtitle">Use <strong>Import coach week</strong> on the board when your coach sends a week.</p>';
-    var reimport = '<a href="#v2-coach-import-open" class="rv-plan-settings-link" id="v2-rail-reimport">Re-import</a>';
-    rail.innerHTML =
-      '<section class="rv-card rv-stack rv-plan-rail-card" hidden><span class="rv-label">Next up</span>' +
-      '<div class="rv-plan-next">' + nextHtml + '</div></section>' +
-      '<section class="rv-card rv-card--soft rv-stack rv-plan-rail-card"><div class="rv-row"><span class="rv-label">Coach week</span>' +
-      coachChip + reimport + '</div>' + coachNote + '</section>' +
-      perf +
-      '<section class="rv-card rv-card--soft rv-stack rv-plan-rail-card"><span class="rv-label">Rules in play</span>' + ruleRows.join('') + '</section>';
+    rail.innerHTML = perf;
+    rail.hidden = !perf;
     var re = document.getElementById('v2-rail-reimport');
     if (re) {
       re.onclick = function (ev) {

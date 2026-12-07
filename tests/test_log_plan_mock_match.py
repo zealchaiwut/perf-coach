@@ -95,7 +95,8 @@ def test_plan_page_order_is_road_then_board_beside_rail():
     board_i = PLAN_HTML.find('id="v2-plan-week-board"')
     rail_i = PLAN_HTML.find('id="v2-plan-rail"')
     assert road_i < load_i < head_i < board_i < rail_i
-    assert "minmax(0, 1fr) 316px" in CSS
+    # #2061: the narrow rail column is gone; the board uses the full width.
+    assert "minmax(0, 1fr) 316px" not in CSS
     assert "position: sticky" not in CSS.split("body.rv-page .rv-plan-rail")[1][:80]
     assert "v2-plan-week-head" in BOARD_JS
     assert "rv-week-board-card" in BOARD_JS
