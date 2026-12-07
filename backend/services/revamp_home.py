@@ -683,7 +683,7 @@ def home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] 
             unit = "day" if dtr == 1 else "days"
             header_race_pill = f"{nr.get('name', 'Race')} · {dtr} {unit}"
 
-    return {
+    result = {
         "as_of": today.isoformat(),
         "greeting_name": name,
         "header_race_pill": header_race_pill,
@@ -704,4 +704,191 @@ def home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] 
         "coach": build_coach_card(session, user_id, today),
         "daily_basics": body_log_day_payload(session, user_id, today),
         "weight_card": weight_card_payload(session, user_id, weight_rows=wrows, today=today),
+    }
+    result.update(build_home_v3(session, user_id, today, result))
+    return result
+
+# ---------------------------------------------------------------------------
+# #2064 Home v3: one payload for every card (display names, chips, form, races)
+# ---------------------------------------------------------------------------
+_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def fmt_day_short(d: date) -> str:
+    """6 Dec — never ISO or US dates on screen."""
+    return f"{d.day} {_MONTHS[d.month - 1]}"
+
+
+def display_name(raw: Optional[str]) -> Optional[str]:
+    """Profile name with its first letter capitalised (zeal -> Zeal)."""
+    name = (raw or "").strip()
+    if not name:
+        return None
+    return name[:1].upper() + name[1:]
+
+
+def form_meaning(tsb: Optional[float]) -> Optional[str]:
+    if tsb is None:
+        return None
+    n = int(round(tsb))
+    shown = f"−{abs(n)}" if n < 0 else str(n)
+    if n >= 5:
+        meaning = "fresh, ready for a quality day"
+    elif n >= -5:
+        meaning = "balanced"
+    elif n >= -15:
+        meaning = "normal in a build week"
+    else:
+        meaning = "heavy fatigue, keep it easy"
+    return f"Freshness {shown}: {meaning}"
+
+
+def build_form(user_id: uuid.UUID, today: date, phase: Optional[str]) -> dict[str, Any]:
+    out: dict[str, Any] = {"ctl": None, "atl": None, "tsb": None, "line": None, "phase": phase}
+    try:
+        from backend.services.training_load import current_load
+
+        load = current_load(str(user_id), as_of=today)
+        out["ctl"] = int(round(load["ctl"]))
+        out["atl"] = int(round(load["atl"]))
+        out["tsb"] = int(round(load["tsb"]))
+        out["line"] = form_meaning(load["tsb"])
+    except Exception:  # never block Home on the form card
+        pass
+    return out
+
+
+def build_races_list(session: Session, user_id: uuid.UUID, today: date, *, limit: int = 3) -> list[dict[str, Any]]:
+    """Upcoming races, always including the next A race."""
+    rows = (
+        session.query(Race)
+        .filter(Race.user_id == user_id, Race.status != "done", Race.race_date >= today)
+        .order_by(Race.race_date.asc())
+        .all()
+    )
+    next_a = next((r for r in rows if (r.priority or "A").upper() == "A"), None)
+    picked = rows[:limit]
+    if next_a is not None and next_a not in picked:
+        picked = rows[: limit - 1] + [next_a]
+    return [
+        {
+            "id": str(r.id),
+            "priority": (r.priority or "A").upper(),
+            "name": r.name,
+            "date_label": fmt_day_short(r.race_date),
+            "days_to_race": (r.race_date - today).days,
+        }
+        for r in picked
+    ]
+
+
+def _stale_days(p: dict[str, Any], now: datetime) -> Optional[int]:
+    h = _sync_freshness_hours(p.get("last_success_at"), now)
+    return None if h is None else int(h // 24)
+
+
+def build_chips(
+    providers: dict[str, Any], alerts: list[dict[str, Any]], *, now: Optional[datetime] = None
+) -> list[dict[str, Any]]:
+    """One row of attention chips, each carrying its own action."""
+    now = now or datetime.now(timezone.utc)
+    chips: list[dict[str, Any]] = []
+    for source in ("strava", "stryd"):
+        p = providers.get(source) or {}
+        if not p.get("connected"):
+            continue
+        if p.get("last_error"):
+            chips.append({"id": f"{source}_error", "label": f"{source.title()} sync failed",
+                          "action": "Retry", "href": "/v2/settings#integrations"})
+            continue
+        days = _stale_days(p, now)
+        if days is not None and days * 24 >= SYNC_STALE_HOURS:
+            chips.append({"id": f"{source}_stale", "label": f"{source.title()} {days} days old",
+                          "action": "Sync", "href": "/v2/settings#integrations", "sync": True})
+    for a in alerts:
+        rid = a.get("rule_id")
+        if rid == "weekly_checkin":
+            chips.append({"id": rid, "label": "Check-in due", "action": "Open", "href": a.get("href") or "/coach"})
+        elif rid == "review_due":
+            chips.append({"id": rid, "label": "Decision to review", "action": "Open", "href": a.get("href")})
+        elif rid not in ("sync_stale", "sync_error"):
+            chips.append({"id": rid or "alert", "label": (a.get("message") or "Needs attention")[:60],
+                          "action": "Open", "href": a.get("href")})
+    return chips
+
+
+def _tomorrow_line(board_next: Optional[dict[str, Any]], board: dict[str, Any], today: date) -> str:
+    iso = (today + timedelta(days=1)).isoformat()
+    for day in board.get("days") or []:
+        if day.get("date") == iso:
+            items = day.get("items") or []
+            return items[0].get("name") if items else "Rest"
+    return "Rest"
+
+
+def build_today_view(
+    session: Session, user_id: uuid.UUID, today: date, hero: dict[str, Any], board: dict[str, Any]
+) -> dict[str, Any]:
+    """Today card: title, one summary line (20.0 km easy · 97 TSS), done state, tomorrow."""
+    sess = hero.get("session") or {}
+    state = hero.get("state")
+    tomorrow = _tomorrow_line(None, board, today)
+    if not sess:
+        return {"state": state, "title": "Rest day" if state == "rest" else None,
+                "summary": None, "done": False, "tomorrow": tomorrow}
+    tiles = sess.get("tiles") or {}
+    parts: list[str] = []
+    effort = tiles.get("effort")
+    if tiles.get("duration_min"):
+        parts.append(f"{tiles['duration_min']} min" + (f" {effort.lower()}" if effort and effort != "—" else ""))
+    if tiles.get("target_tss") is not None:
+        parts.append(f"{int(round(float(tiles['target_tss'])))} TSS")
+    done = sess.get("status") == "done"
+    if done:
+        w = (
+            session.query(Workout)
+            .filter(Workout.user_id == user_id, Workout.workout_date == today)
+            .order_by(Workout.start_time.desc().nullslast())
+            .first()
+        )
+        if w is not None:
+            parts = []
+            if w.distance_km:
+                parts.append(f"{float(w.distance_km):.1f} km")
+            if w.duration_seconds:
+                parts.append(format_duration_hms(int(w.duration_seconds)) or "")
+            if w.tss is not None:
+                parts.append(f"{int(round(float(w.tss)))} TSS")
+    blocks = [{"name": b.get("name"), "done": b.get("status") == "done"} for b in sess.get("support_blocks") or []]
+    return {
+        "state": state,
+        "title": sess.get("name"),
+        "summary": " · ".join(p for p in parts if p) or None,
+        "done": done,
+        "blocks": blocks,
+        "tomorrow": tomorrow,
+    }
+
+
+def build_home_v3(
+    session: Session, user_id: uuid.UUID, today: date, payload: dict[str, Any], *, now: Optional[datetime] = None
+) -> dict[str, Any]:
+    """Extra keys the v3 Home needs; merged into the home_payload response."""
+    board = week_board(user_id, normalize_week_start(today), session=session, today=today)
+    phase = None
+    try:
+        wl = revamp_week_load(user_id, normalize_week_start(today), session=session, today=today)
+        phase = (wl.get("phase") or "").replace("_", " ").title() or None
+    except Exception:
+        pass
+    providers = build_providers(session, user_id)
+    ws = normalize_week_start(today)
+    return {
+        "display_name": display_name(payload.get("greeting_name")),
+        "date_label": f"{today.strftime('%A')} {fmt_day_short(today)}",
+        "chips": build_chips(providers, payload.get("alerts") or [], now=now),
+        "today_view": build_today_view(session, user_id, today, payload.get("hero") or {}, board),
+        "week_label": f"{fmt_day_short(ws)} – {fmt_day_short(ws + timedelta(days=6))}",
+        "form": build_form(user_id, today, phase),
+        "races": build_races_list(session, user_id, today),
     }

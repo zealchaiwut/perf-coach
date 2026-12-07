@@ -530,6 +530,10 @@ _PERMANENT_EXEMPT_API: dict[str, str] = {
 _BASELINE_ORPHANS_PAGES: dict[str, str] = {}
 
 _BASELINE_ORPHANS_API: dict[str, str] = {
+    "/api/training-load/current": (
+        "#2064: Home now reads form (CTL/ATL/TSB) from the single /api/home/revamp "
+        "payload instead of this endpoint; kept for API consumers."
+    ),
     # ── Found by this gate, NOT in review doc §3.1 ──────────────────────────
     #
     # The review doc predicted this ("greps undercount, ratchet tests find

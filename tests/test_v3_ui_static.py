@@ -57,8 +57,8 @@ def test_training_week_label():
 
 
 def test_home_next_races_by_date():
-    assert "/api/season" in HOME_JS
-    assert "races.sort" in HOME_JS
+    assert "/api/home/revamp" in HOME_JS  # #2064: races come from the one Home payload
+    assert "renderRaces" in HOME_JS
 
 
 def test_pwa_bottom_bar():
