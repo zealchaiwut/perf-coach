@@ -6,6 +6,7 @@ var PRECACHE = [
   "/m/body",
   "/css/m.css",
   "/js/lib/app-common.js",
+  "/js/m/format.js",
   "/js/m/store.js",
   "/js/m/sync.js",
   "/js/m/status.js",

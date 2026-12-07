@@ -22,6 +22,7 @@ from backend.models import (
 )
 from backend.services.axis_strength import fetch_trend_mass, get_anchor_lifts, get_strength
 from backend.services.plan_match_payload import planned_tss_estimate
+from backend.services.review_queue import review_queue
 from backend.services.session_exercises import enrich_generated_exercises
 from backend.services.session_tss import session_tss
 from backend.services.sync_provider_status import build_providers
@@ -422,6 +423,7 @@ def build_bundle(
         "sessions": sessions_out,
         "week_sessions": sessions_out,
         "week": _week_for_phone(session, uid, today),
+        "review_queue": review_queue(session, uid, today),
         "last_numbers": _last_numbers(session, uid, names),
         "anchors": get_anchor_lifts(session, uid),
         "library": _library(session),

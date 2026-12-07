@@ -38,6 +38,8 @@
   }
   var queue = [];
   var idx = 0;
+  var finishing = false;
+  var bound = false;
 
   function boot() {
     var host = document.getElementById("v3-log-review");
@@ -48,6 +50,7 @@
         var items = Array.isArray(rows) ? rows : (rows && (rows.items || rows.workouts)) || [];
         queue = items;
         idx = 0;
+        bind();
         render();
       })
       .catch(function () {
@@ -61,19 +64,30 @@
     var host = document.getElementById("v3-log-review");
     if (!host) return;
     if (!queue.length) {
+      if (finishing) {
+        finishing = false;
+        host.hidden = false;
+        host.classList.add("v3-review--done");
+        host.innerHTML = '<p class="v3-rv-all" role="status">All reviewed</p>';
+        setTimeout(function () { host.hidden = true; host.innerHTML = ""; host.classList.remove("v3-review--done"); }, 2000);
+        return;
+      }
       host.hidden = true;
       host.innerHTML = "";
       return;
     }
     host.hidden = false;
-    var w = queue[idx] || queue[0];
-    var more = Math.max(0, queue.length - 1);
+    host.classList.remove("v3-review--done");
+    if (idx >= queue.length) idx = 0;
+    var w = queue[idx];
     var savedRpe = w.session_effort || w.rpe;
     var tss = w.tss != null ? Math.max(0, Math.round(w.tss)) : null;
-    var km = (w.km != null ? w.km : w.distance_km) != null ? (Math.round(Number(w.km != null ? w.km : w.distance_km) * 10) / 10) : "—";
+    var rawKm = w.km != null ? w.km : w.distance_km;
+    var km = rawKm != null ? (Math.round(Number(rawKm) * 10) / 10).toFixed(1) : "—";
     var dur = clock(w.duration_seconds);
-    var against = (w.plan_match && (w.plan_match.planned_name || w.plan_match.name)) || "Unplanned";
-    var reps = w.reps_at_target;
+    var pace = (rawKm > 0 && w.duration_seconds > 0) ? clock(w.duration_seconds / Number(rawKm)) + " /km" : "";
+    var pm = w.plan_match && (w.plan_match.planned_name || w.plan_match.name);
+    var against = pm ? "Matched " + pm : "Unplanned";
     var typeOpts = TYPES.map(function (t) {
       return '<option value="' + esc(t) + '"' + (typeSelected(w, t) ? " selected" : "") + ">" + esc(t) + "</option>";
     }).join("");
@@ -81,23 +95,33 @@
     for (var i = 1; i <= 10; i++) {
       rpeOpts += '<option value="' + i + '"' + (savedRpe === i ? " selected" : "") + ">" + i + "</option>";
     }
+    var MAXDOTS = 7;
+    var shown = Math.min(queue.length, MAXDOTS);
+    var dots = "";
+    for (var d = 0; d < shown; d++) {
+      var cur = d === idx || (idx >= MAXDOTS && d === MAXDOTS - 1);
+      dots += '<button type="button" class="v3-dot' + (cur ? " on" : "") + '" data-dot="' + (cur && d !== idx ? idx : d) +
+        '" aria-label="Session ' + (d + 1) + '"' + (cur ? ' aria-current="true"' : "") + "></button>";
+    }
+    if (queue.length > MAXDOTS) dots += '<span class="v3-dot-more">+' + (queue.length - MAXDOTS) + "</span>";
     host.innerHTML =
-      '<div class="rv-row" style="justify-content:space-between;align-items:center">' +
-      '<span class="rv-label">Ready to review</span>' +
-      (more ? '<span class="rv-chip">' + more + " to review</span>" : "") + "</div>" +
-      "<strong>" + esc(w.name || "Session") + "</strong>" +
-      '<p class="rv-subtitle">' + esc(fmtDay(w.date || w.workout_date)) + " · " +
-      esc(String(km)) + " km · " + esc(dur) + (tss != null ? " · " + tss + " TSS" : "") + "</p>" +
-      '<div class="rv-row" style="gap:10px;flex-wrap:wrap">' +
-      '<label class="rv-subtitle">Type <select class="rv-input" id="v3-review-type" data-type-pill>' + typeOpts + "</select></label>" +
-      '<label class="rv-subtitle">RPE <select class="rv-input" id="v3-review-rpe" data-rpe>' +
-      '<option value="">RPE</option>' + rpeOpts + "</select></label></div>" +
-      '<p class="rv-subtitle">Against the plan · ' + esc(against) +
-      (reps != null ? " · Reps at target " + esc(String(reps)) : "") + "</p>" +
-      '<input class="rv-input" id="v3-review-notes" placeholder="Notes" value="' + esc(w.remarks || w.notes || "") + '">' +
-      '<div class="rv-row"><button type="button" class="rv-btn rv-btn-primary btn-primary" id="v3-review-save" data-id="' + esc(w.id) + '">Done · next</button>' +
-      '<button type="button" class="rv-btn" id="v3-review-skip">Skip review</button></div>' +
+      '<div class="v3-rv-l1"><strong>' + esc(w.name || "Session") + "</strong> " +
+      '<span class="v3-rv-date">' + esc(fmtDay(w.date || w.workout_date)) + "</span></div>" +
+      '<p class="rv-subtitle v3-rv-l2">' + esc(String(km)) + " km · " + esc(dur) +
+      (pace ? " · " + esc(pace) : "") + (tss != null ? " · " + tss + " TSS" : "") +
+      " · " + esc(against) + "</p>" +
+      '<div class="v3-rv-row">' +
+      '<select class="rv-input v3-pill" id="v3-review-type" data-type-pill aria-label="Type">' + typeOpts + "</select>" +
+      '<select class="rv-input v3-pill" id="v3-review-rpe" data-rpe aria-label="RPE">' +
+      '<option value="">RPE</option>' + rpeOpts + "</select>" +
+      '<input class="rv-input v3-rv-note" id="v3-review-notes" aria-label="Note" placeholder="Note" value="' + esc(w.remarks || w.notes || "") + '">' +
+      '<button type="button" class="rv-btn rv-btn-primary btn-primary" id="v3-review-save" data-id="' + esc(w.id) + '">Done · next</button></div>' +
+      '<div class="v3-rv-foot"><button type="button" class="v3-rv-skip" id="v3-review-skip">Skip review</button>' +
+      (queue.length > 1 ? '<div class="v3-dots" role="group" aria-label="Sessions waiting">' + dots + "</div>" : "") + "</div>" +
       '<p class="rv-subtitle" id="v3-review-error" role="alert" hidden></p>';
+    Array.prototype.forEach.call(host.querySelectorAll("[data-dot]"), function (b) {
+      b.onclick = function () { idx = parseInt(b.getAttribute("data-dot"), 10); render(); };
+    });
     document.getElementById("v3-review-save").onclick = function () { save(w, host, true); };
     document.getElementById("v3-review-skip").onclick = function () { save(w, host, false); };
   }
@@ -139,9 +163,35 @@
     }).then(function () {
       queue.splice(idx, 1);
       if (idx >= queue.length) idx = 0;
+      finishing = queue.length === 0;
       if (window.RevampUI) window.RevampUI.showToast("Saved");
       render();
     }).catch(fail);
+  }
+
+  function move(delta) {
+    if (queue.length < 2) return;
+    idx = (idx + delta + queue.length) % queue.length;
+    render();
+  }
+  function bind() {
+    var host = document.getElementById("v3-log-review");
+    if (bound || !host) return;
+    bound = true;
+    document.addEventListener("keydown", function (e) {
+      var t = e.target, tag = t && t.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowLeft") { move(-1); e.preventDefault(); }
+      else if (e.key === "ArrowRight") { move(1); e.preventDefault(); }
+    });
+    var x0 = null;
+    host.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+    host.addEventListener("touchend", function (e) {
+      if (x0 == null) return;
+      var dx = e.changedTouches[0].clientX - x0;
+      x0 = null;
+      if (Math.abs(dx) > 40) move(dx < 0 ? 1 : -1);
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

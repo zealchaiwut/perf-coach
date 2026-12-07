@@ -14,6 +14,7 @@ MAX_SETS_PER_EXERCISE = 30
 MAX_ERRORS = 10
 KG_MIN, KG_MAX = 0, 500
 REPS_INT_MIN, REPS_INT_MAX = 1, 200
+REST_MAX = 3600
 
 _REPS_PATTERN = re.compile(r"^\d+(/(side|each))?$", re.IGNORECASE)
 _DURATION_PATTERN = re.compile(
@@ -174,8 +175,19 @@ def _validate_duration_string(val: Any, field: str) -> Optional[str]:
 
 
 def _validate_set_object(raw: Any) -> tuple[Optional[dict[str, Any]], Optional[str]]:
+    """Validate one set. An optional ``rest`` (seconds) rides along with any form (#2062)."""
     if not isinstance(raw, dict):
         return None, "each set must be an object"
+    if "rest" in raw:
+        rest = raw["rest"]
+        if isinstance(rest, bool) or not isinstance(rest, (int, float)) or rest < 0 or rest > REST_MAX:
+            return None, f"rest must be between 0 and {REST_MAX} seconds"
+        base = {k: v for k, v in raw.items() if k != "rest"}
+        canon, err = _validate_set_object(base)
+        if err or canon is None:
+            return canon, err
+        canon["rest"] = int(rest)
+        return canon, None
     keys = set(raw.keys())
     if keys not in (_SET_KG_REPS, _SET_REPS, _SET_HOLD, _SET_TIME):
         if keys & _SET_HOLD and keys & _SET_REPS:
@@ -224,6 +236,9 @@ def _validate_set_object(raw: Any) -> tuple[Optional[dict[str, Any]], Optional[s
 
 
 def format_set_object(st: dict[str, Any]) -> str:
+    if "rest" in st:
+        base = format_set_object({k: v for k, v in st.items() if k != "rest"})
+        return base[:-2] + ', "rest": ' + str(st["rest"]) + " }"
     keys = set(st.keys())
     if keys == _SET_KG_REPS:
         rep = json.dumps(st["reps"]) if isinstance(st["reps"], str) else str(st["reps"])

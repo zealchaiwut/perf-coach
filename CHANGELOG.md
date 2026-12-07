@@ -1,5 +1,14 @@
 # Changelog
 
+## Sprint 160 — Training/Home/phone revamp polish, strength detail & editor
+
+- #2061: Training > Week header shows real numbers, real session names and a draft strip; skipped cards grey out (`revamp_week_board.py`, `v2-plan-week-board.js`)
+- #2062: strength session detail drawer (TSS / duration / RPE / volume tiles, superset-grouped exercises with e1RM and change vs last, fitness signal, last-3 loads, notes backfill) and a form editor (set rows with optional rest, library search, supersets, live TSS, Advanced JSON). New `strength_detail.py` service and endpoint in `main.py`; the strength axis now reads canonical kg/reps sets
+- #2063: Log calendar uses type-first labels and state badges; list view cleaned up
+- #2064: Home loads from a single-request payload (`revamp_home.py`) with skeleton loading, chips, a form line, and a races section that includes the A race
+- #2065: phone app — Week view counts from today, Gym shows the next strength session, Log review queue backed by `review_queue.py`; shared `frontend/js/m/format.js` helpers and service-worker cache entry
+- No schema migrations this sprint. Screenshot/pixel ACs are verified visually at UAT.
+
 ## Sprint 159 — rest/skip, review queue, Stryd/Strava sync status, week progress, season footer
 
 - #2052: rest days are never "missed" and carry no actions; any planned session type can be skipped with an optional reason (`sick`, `travel`, `coach_changed`, `other`) via `POST /api/plan/.../skip` and undone via `/unskip`. Skipped sessions render greyed as "Skipped · reason" and are excluded from missed and planned TSS. Planned-TSS estimates are clamped at 0 (negative block durations from drafts are ignored). The Undo toast restores the entry in place and refetches only that week's rollup (not the whole page). Migration `7d5ceaa9f935` adds `planned_sessions.skip_reason`. See `docs/rest-skip-tss-2052.md`

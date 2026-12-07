@@ -7083,21 +7083,10 @@ def get_review_queue(user: User = Depends(resolve_user)):
     Keyed on workout_date, not created_at, so a re-sync of old activities never
     refills the queue.
     """
-    today = _today_bkk()
+    from backend.services.review_queue import review_queue as _review_queue
+
     with Session(engine) as session:
-        rows = (
-            session.query(Workout)
-            .filter(
-                Workout.user_id == user.id,
-                Workout.reviewed_at.is_(None),
-                Workout.workout_date >= today - _timedelta(days=6),
-                Workout.workout_date <= today,
-            )
-            .order_by(Workout.workout_date.asc(), Workout.start_time.asc().nullsfirst(), Workout.created_at.asc())
-            .all()
-        )
-        matches = _plan_match_map(session, [w.id for w in rows])
-        return JSONResponse([_review_queue_dict(w, matches.get(str(w.id))) for w in rows])
+        return JSONResponse(_review_queue(session, user.id, _today_bkk(), _plan_match_map))
 
 
 def _review_queue_dict(w, plan_match) -> dict:
@@ -7257,6 +7246,22 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
         )
         data = _workout_dict(workout, exercises)
         data.update(_workout_signal_scores(session, workout, exercises=exercises))
+        from backend.utils.workout_types import is_strength_workout as _is_str
+
+        if _is_str(workout.workout_type):
+            from backend.services.strength_detail import build_detail, exercises_from_notes
+            from backend.services.strength_tss import canonical_from_workout_exercises
+
+            # exercises_json keeps superset section fields; rows are the fallback.
+            canon = getattr(workout, "exercises_json", None) or (
+                canonical_from_workout_exercises(exercises) if exercises else []
+            )
+            data["strength_detail"] = build_detail(
+                session, workout, canon, data.get("axis_signal") or []
+            )
+            data["notes_exercise_suggestion"] = (
+                exercises_from_notes(workout.remarks) if not exercises else []
+            )
         return JSONResponse(data)
 
 
