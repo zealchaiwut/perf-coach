@@ -297,3 +297,13 @@ body.rv-page .muted { color: #8792a8; }
   body.rv-page .v3-rl-est { display: none; }
   body.rv-page .v3-rl-toggles { flex-wrap: wrap; gap: 8px 12px; }
 }
+
+/* #2063 Log calendar: type-first cards */
+body.rv-page .v3-type-label { text-transform: none; font-weight: 600; letter-spacing: 0; }
+body.rv-page .v3-src-icon { float: right; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; font-size: 9px; line-height: 16px; text-align: center; background: #eef1f7; color: #56627f; box-sizing: border-box; }
+body.rv-page .v3-state-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10px; line-height: 16px; background: #e5e7eb; color: #4b5563; }
+body.rv-page .v3-month-card--dim { opacity: 0.6; }
+body.rv-page .rv-month-legend { flex-wrap: nowrap; gap: 14px; overflow-x: auto; white-space: nowrap; }
+body.rv-page .rv-month-legend .rv-key { font-size: 12px; flex: 0 0 auto; }
+body.rv-page .rv-month-target-bar--over > span { background: #f5b82e; }
+body.rv-page .rv-month-target-cap--warn, body.rv-page .rv-month-target-cap--bad { color: #8a5a00; }
