@@ -102,9 +102,9 @@
     var done = item.status === 'done' || item.status === 'done_auto' || item.status === 'done_manual';
     var who = done ? '✓' : (isRace ? 'RACE' : '');
     var whoCls = done ? 'rv-sess-who--done' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support');
+    var skipped = item.status === 'skipped';
     var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--coach' : '') + (done ? ' rv-sess--done' : '') + (skipped ? ' rv-sess--skipped' : '') + (isRace ? ' rv-sess--race-dash' : '');
     var drag = locked || done || skipped ? '' : ' draggable="true"';
-    var skipped = item.status === 'skipped';
     var meta = [];
     if (item.distance_km != null) meta.push((Math.round(item.distance_km * 10) / 10) + ' km');
     else if (item.duration_min != null) meta.push(Math.round(item.duration_min) + ' min');

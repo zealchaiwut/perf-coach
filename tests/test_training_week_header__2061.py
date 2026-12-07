@@ -70,3 +70,12 @@ def test_done_card_subtext_and_coach_tag():
 
 def test_next_week_preview_drafted_label_and_tss():
     assert "Drafted</span>" in BOARD and "' TSS</span>'" in BOARD
+
+
+def test_skipped_declared_before_use__2061():
+    """AC: skipped cards are greyed — `skipped` must be assigned before cls/drag use it."""
+    import pathlib, re
+    src = pathlib.Path("frontend/js/v2-plan-week-board.js").read_text()
+    decl = src.index("var skipped = item.status === 'skipped'")
+    assert decl < src.index("(skipped ? ' rv-sess--skipped'")
+    assert decl < src.index("locked || done || skipped ?")
