@@ -93,15 +93,42 @@
     return 'rv-session--support';
   }
 
-  function whoChipHtml(kind, who) {
-    var label = (who || String(kind || 'run').replace(/_/g, ' ')).toUpperCase();
-    if (label.length > 14) label = label.split(' ')[0];
+  var SOURCE_ICONS = {
+    coach: ['C', 'Coach plan'], draft: ['D', 'Draft plan'], mine: ['M', 'My plan'],
+    strava: ['S', 'Strava'], stryd: ['Sd', 'Stryd']
+  };
+  function sourceIconHtml(item) {
+    var key = String(item.source || '').toLowerCase();
+    if (item.status === 'done' && item.workout_source) key = String(item.workout_source).toLowerCase();
+    var ic = SOURCE_ICONS[key];
+    if (!ic) return '';
+    return '<span class="v3-src-icon v3-src-icon--' + key + '" title="' + esc(ic[1]) + '" aria-label="' + esc(ic[1]) + '">' + esc(ic[0]) + '</span>';
+  }
+
+  /* Card label is the session TYPE, never the source (no SUPPORT / COACH / LOCKED). */
+  function cardTypeLabel(item) {
+    var kind = String(item.kind || '').toLowerCase();
+    if (kind === 'race') return 'Race';
+    if (kind === 'strength' || kind === 'support') return 'Strength';
+    if (kind === 'plyo') return 'Plyo';
+    if (kind === 'mobility') return 'Mobility';
+    if (kind === 'rest') return 'Rest';
+    var hay = ((item.run_subtype || '') + ' ' + (item.name || '')).toLowerCase();
+    if (/interval|repeat|vo2|fartlek/.test(hay)) return 'Intervals';
+    if (/tempo|threshold/.test(hay)) return 'Tempo';
+    if (/long/.test(hay)) return 'Long';
+    if (/easy|recovery|base/.test(hay)) return 'Easy';
+    return kind === 'quality_run' ? 'Tempo' : 'Easy';
+  }
+
+  function whoChipHtml(kind, label) {
     var cls = 'rv-chip rv-chip--who';
     if (kind === 'strength' || kind === 'support') cls = 'rv-chip rv-chip--who-support';
+    else if (kind === 'plyo' || kind === 'mobility') cls = 'rv-chip rv-chip--who-support';
     else if (kind === 'quality_run') cls = 'rv-chip rv-chip--who-quality';
     else if (kind === 'race') cls = 'rv-chip rv-chip--who-race';
     else if (kind === 'rest') cls = 'rv-chip rv-chip--outline';
-    return '<span class="' + cls + '">' + esc(label) + '</span>';
+    return '<span class="' + cls + ' v3-type-label">' + esc(label) + '</span>';
   }
 
   function listTypeChip(entry) {
@@ -182,21 +209,22 @@
           } else if ((item.kind === 'strength' || item.kind === 'support' || item.kind === 'plyo') && item.duration_seconds) {
             meta.push(Math.round(item.duration_seconds / 60) + ' min');
           }
-          var who = item.who || String(item.kind || '').replace('_', ' ').toUpperCase();
-          if (item.kind === 'race') who = 'RACE' + (item.priority ? ' · ' + item.priority : '');
+          var who = cardTypeLabel(item);
           var planned = item.status === 'planned' || (!item.workout_id && item.status !== 'done' && item.status !== 'skipped');
           if (planned) cardCls += ' v3-month-card--planned';
           if (item.kind === 'race' && planned) cardCls += ' v3-month-card--race';
-          if (item.status === 'missed') cardCls += ' rv-session--missed';
+          if (item.status === 'missed') cardCls += ' rv-session--missed v3-month-card--dim';
           var skipLine = '';
+          var stateBadge = item.status === 'missed' ? '<span class="v3-state-badge">Missed</span>' : '';
           if (item.status === 'skipped') {
-            cardCls += ' rv-session--skipped';
+            cardCls += ' rv-session--skipped v3-month-card--dim';
+            stateBadge = '<span class="v3-state-badge">Skipped</span>';
             skipLine = '<div class="rv-month-card-meta rv-skip-label">' + esc(skipLabelText(item)) + '</div>';
           }
           html.push(
             '<h3 class="' + cardCls + '" tabindex="' + (clickable ? '0' : '-1') + '" data-workout-id="' + esc(item.workout_id || '') + '" data-session-kind="' + esc(item.kind || '') + '"' +
             (item.kind === 'race' && item.race_id ? ' data-race-id="' + esc(item.race_id) + '"' : '') + '>' +
-            whoChipHtml(item.kind, who) +
+            sourceIconHtml(item) + whoChipHtml(item.kind, who) + stateBadge +
             '<span class="rv-month-card-title">' + esc(item.name) + '</span>' +
             skipLine +
             (meta.length ? '<div class="rv-month-card-meta">' + esc(meta.join(' · ')) + '</div>' : '') +
@@ -251,13 +279,12 @@
     });
     html.push(
       '</div><div class="rv-month-legend">' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--run"></i>Run</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--quality"></i>Quality run</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--support"></i>Strength / mobility</span>' +
+      '<span class="rv-key"><i class="rv-swatch rv-swatch--run"></i>Easy / Long</span>' +
+      '<span class="rv-key"><i class="rv-swatch rv-swatch--quality"></i>Intervals / Tempo</span>' +
+      '<span class="rv-key"><i class="rv-swatch rv-swatch--support"></i>Strength / Plyo / Mobility</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--race"></i>Race</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span>' +
-      '<span class="rv-key">Dashed = planned</span>' +
-      '<span class="rv-key">Lime dash = planned race</span></div>'
+      '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span></div>'
     );
     body.innerHTML = html.join('');
     body.querySelectorAll('[data-workout-id]').forEach(function (el) {
@@ -919,9 +946,9 @@
     if (!missed && !skipped && entry.tss != null && weekTss > 0) {
       var pct = Math.round((Number(entry.tss) / weekTss) * 100);
       share =
-        '<span class="rv-session-share" title="share of week"><span class="rv-session-sbar"><span class="rv-session-share-fill' +
+        '<span class="rv-session-share" title="' + pct + '% share of week"><span class="rv-session-sbar"><span class="rv-session-share-fill' +
         (race ? ' rv-session-share-fill--race' : '') +
-        '" style="width:' + pct + '%"></span></span><span class="rv-session-share-pct">' + pct + '%</span></span>';
+        '" style="width:' + pct + '%"></span></span></span>';
     }
     var feel = '';
     if (!missed && !skipped && entry.id && String(entry.id).indexOf('plan:') !== 0) {
@@ -1449,9 +1476,9 @@
     if (weekTss <= 0) return;
     var pct = Math.round((Number(tss) / weekTss) * 100);
     var fill = row.querySelector('.rv-session-share-fill');
-    var pctEl = row.querySelector('.rv-session-share-pct');
+    var shareEl = row.querySelector('.rv-session-share');
     if (fill) fill.style.width = pct + '%';
-    if (pctEl) pctEl.textContent = pct + '%';
+    if (shareEl) shareEl.title = pct + '% share of week';
   }
 
   function applySkipInPlace(plannedId) {
