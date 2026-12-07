@@ -28,200 +28,130 @@
     var hello = hour < 12 ? "Good morning" : (hour < 18 ? "Good afternoon" : "Good evening");
     return name ? hello + ", " + name : hello;
   }
+  var SKELETON = '<div class="v3-skel" aria-hidden="true"><i></i><i></i><i></i></div>';
   function skeleton() {
-    ["rv-home-today", "rv-home-week", "rv-home-next-race"].forEach(function (id) {
+    ["rv-home-today", "rv-home-form", "rv-home-week", "rv-home-next-race", "rv-home-basics", "rv-home-focus"].forEach(function (id) {
       var el = document.getElementById(id);
-      if (el) el.innerHTML = '<p class="rv-subtitle">Loading…</p>';
+      if (el) { el.hidden = false; el.innerHTML = SKELETON; }
     });
   }
   function hideOld() {
-    ["rv-home-ladder", "rv-home-recent", "rv-home-status", "rv-home-road"].forEach(function (id) {
+    ["rv-home-ladder", "rv-home-recent", "rv-home-status", "rv-home-road", "rv-home-weight"].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) { el.hidden = true; el.innerHTML = ""; }
     });
     document.querySelectorAll("[data-perf-radar], .rv-home-radar").forEach(function (el) { el.hidden = true; });
+  }
+  function failed() {
+    var today = document.getElementById("rv-home-today");
+    if (today) today.innerHTML = '<p class="rv-subtitle">Could not load Home. <button type="button" class="rv-btn" id="v3-home-retry">Retry</button></p>';
+    ["rv-home-form", "rv-home-week", "rv-home-next-race", "rv-home-basics", "rv-home-focus"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = "";
+    });
+    var b = document.getElementById("v3-home-retry");
+    if (b) b.onclick = boot;
   }
   function boot() {
     hideOld();
     skeleton();
     var greet = document.getElementById("rv-home-greet");
     var dateEl = document.getElementById("rv-home-date");
-    Promise.all([
-      fetch("/api/home/revamp", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : {}; }),
-      fetch("/api/season", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : {}; }),
-      fetch("/api/load-plan", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : {}; }),
-      fetch("/api/training-load/current", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
-      fetch("/api/auth/me", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
-      fetch("/api/plan/revamp-week", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
-    ]).then(function (pair) {
-      var home = pair[0] || {};
-      var season = pair[1] || {};
-      var plan = pair[2] || {};
-      var load = pair[3] || {};
-      var me = pair[4] || {};
-      var week = pair[5] || {};
-      if (greet) greet.textContent = greetingText(home.user_name || home.name || me.name || me.display_name);
-      if (dateEl) {
-        var iso = season.today || home.today;
-        var p = String(iso || "").slice(0, 10).split("-");
-        if (p.length === 3) {
-          var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-          var days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-          var wd = days[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()];
-          dateEl.textContent = wd + " " + parseInt(p[2], 10) + " " + months[+p[1] - 1];
-        } else dateEl.textContent = fmtDay(iso);
-      }
-      renderAlerts(home.alerts);
-      renderToday(home, season, plan, week);
-      renderForm(load, plan);
-      renderWeek(home, plan, week);
-      renderRaces(season);
-      renderBasics(home);
-      renderFocus(home);
-    }).catch(function () {
-      var today = document.getElementById("rv-home-today");
-      if (today) today.innerHTML = '<p class="rv-subtitle">Could not load. <button type="button" class="rv-btn" id="v3-home-retry">Retry</button></p>';
-      var b = document.getElementById("v3-home-retry");
-      if (b) b.onclick = boot;
-    });
-    setTimeout(function () {
-      var today = document.getElementById("rv-home-today");
-      if (today && /Loading/.test(today.textContent || "")) {
-        today.innerHTML = '<p class="rv-subtitle">Could not load. <button type="button" class="rv-btn" id="v3-home-retry">Retry</button></p>';
-      }
-    }, 8000);
+    fetch("/api/home/revamp", { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("home"); return r.json(); })
+      .then(function (home) {
+        if (greet) greet.textContent = greetingText(home.display_name || home.greeting_name);
+        if (dateEl) dateEl.textContent = home.date_label || fmtDay(home.as_of);
+        renderChips(home.chips);
+        renderToday(home);
+        renderForm(home.form || {});
+        renderWeek(home);
+        renderRaces(home.races || []);
+        renderBasics(home);
+        renderFocus(home);
+      }).catch(failed);
   }
-  function renderAlerts(alerts) {
+  function renderChips(chips) {
     var host = document.getElementById("rv-home-alerts");
     if (!host) return;
-    if (!alerts || !alerts.length) { host.hidden = true; host.innerHTML = ""; return; }
+    if (!chips || !chips.length) { host.hidden = true; host.innerHTML = ""; return; }
     host.hidden = false;
-    host.innerHTML = alerts.map(function (a) {
-      var title = a.rule_id === "weekly_checkin" ? "Weekly check-in." : (a.rule_id === "sync_stale" ? "Sync needs attention." : "");
-      var cta = a.rule_id === "weekly_checkin" ? "Open check-in" : "Open";
-      return '<div class="rv-alert-strip"><span>' + (title ? "<b>" + esc(title) + "</b> " : "") + esc(a.message || "") +
-        '</span><a href="' + esc(a.href || "/v2/home") + '">' + esc(cta) + "</a></div>";
-    }).join("");
+    host.innerHTML = '<div class="v3-chips">' + chips.map(function (c) {
+      return '<span class="v3-chip"><span>' + esc(c.label) + ' · </span><a href="' + esc(c.href || "/v2/home") + '">' + esc(c.action || "Open") + "</a></span>";
+    }).join("") + "</div>";
   }
-  function dayFromBoard(week, iso) {
-    var days = ((week && week.board && week.board.days) || []);
-    for (var i = 0; i < days.length; i++) {
-      if (String(days[i].date || days[i].iso || "") === String(iso)) return days[i];
-    }
-    return null;
-  }
-  function firstItem(day) {
-    return (day && day.items && day.items[0]) || null;
-  }
-  function blocksLine(item) {
-    var blocks = (item && (item.blocks || item.structure && item.structure.blocks)) || [];
-    if (!blocks.length) return "";
-    return blocks.map(function (b) {
-      var n = b.name || b.title || b.kind || "";
-      var reps = b.reps && b.duration ? (b.reps + " × " + b.duration) : "";
-      return [n, reps].filter(Boolean).join(" ");
-    }).filter(Boolean).slice(0, 3).join(" · ");
-  }
-  function renderToday(home, season, plan, week) {
+  var ICON = { done: "✓", missed: "✕", skipped: "–", planned: "○", rest: "" };
+  function renderToday(home) {
     var host = document.getElementById("rv-home-today");
     if (!host) return;
     host.classList.add("v3-today");
-    var todayIso = season.today || home.today_date || (home.today && home.today.date);
-    var add = window.AppCommon && window.AppCommon.addDaysISO;
-    var tomIso = todayIso && add ? add(todayIso, 1) : "";
-    var sess = home.today_session || home.today || firstItem(dayFromBoard(week, todayIso)) || {};
-    var tomorrow = home.tomorrow_session || home.tomorrow || firstItem(dayFromBoard(week, tomIso)) || {};
-    var name = sess.name || (sess.rest ? "Rest day" : "");
-    var summary = blocksLine(sess) || sess.summary || "";
-    var empty = !name;
+    var t = home.today_view || {};
+    var empty = !t.title;
+    var blocks = (t.blocks || []).map(function (b) { return esc(b.name) + (b.done ? " ✓" : ""); }).join(" · ");
     host.innerHTML =
       '<div class="rv-row"><span class="rv-label" style="color:#e4ff52">Today</span>' +
-      (sess.done ? '<span class="rv-chip">done</span>' : "") + "</div>" +
+      (t.done ? '<span class="rv-chip">done</span>' : "") + "</div>" +
       (empty
         ? '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan">Draft this week</a></p>'
-        : "<strong style=\"font-size:22px\">" + esc(name) + "</strong>" +
-          (summary ? '<p class="rv-subtitle">' + esc(summary) + "</p>" : "") +
-          (sess.done
+        : '<strong class="v3-today-title">' + esc(t.title) + "</strong>" +
+          (t.summary ? '<p class="rv-subtitle">' + esc(t.summary) + "</p>" : "") +
+          (blocks ? '<p class="rv-subtitle">' + blocks + "</p>" : "") +
+          (t.done
             ? '<a class="rv-btn" href="/v2/training/log">Review it</a>'
-            : '<a class="rv-btn rv-btn--secondary" href="/m/week">Start on phone</a>')) +
-      '<p class="rv-subtitle">Tomorrow · ' + esc(tomorrow.name || (empty ? "Rest" : "Rest")) + "</p>";
+            : '<a class="v3-start-link" href="/m/week">Start on phone</a>')) +
+      '<p class="rv-subtitle v3-tomorrow"><b>Tomorrow</b> · ' + esc(t.tomorrow || "Rest") + "</p>";
   }
-  function renderForm(load, plan) {
-    var host = document.getElementById("rv-home-form") || document.getElementById("rv-home-weight");
+  function renderForm(f) {
+    var host = document.getElementById("rv-home-form");
     if (!host) return;
-    host.hidden = false;
-    var ctl = load.ctl != null ? Math.round(load.ctl) : "—";
-    var atl = load.atl != null ? Math.round(load.atl) : "—";
-    var tsb = load.tsb != null ? Math.round(load.tsb) : "—";
-    var tsbN = load.tsb != null ? Math.round(load.tsb) : null;
-    var phase = ((plan.weeks || [])[0] || {}).phase_label || "Build";
+    var n = function (v) { return v == null ? "—" : String(v < 0 ? "−" + Math.abs(v) : v); };
     host.innerHTML =
-      '<div class="rv-row"><span class="rv-label">Form</span><span class="rv-chip">' + esc(phase) + "</span></div>" +
-      '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' +
-      '<div><span class="rv-subtitle">Fitness</span><div class="rv-mono" style="font-size:26px;font-weight:700;color:#1f3b8a">' + esc(String(ctl)) + "</div></div>" +
-      '<div><span class="rv-subtitle">Fatigue</span><div class="rv-mono" style="font-size:26px;font-weight:700">' + esc(String(atl)) + "</div></div>" +
-      '<div><span class="rv-subtitle">Freshness</span><div class="rv-mono" style="font-size:26px;font-weight:700' +
-      (tsbN != null && tsbN < 0 ? ";color:#b45309" : "") + '">' + esc(String(tsb)) + "</div></div></div>";
+      '<div class="rv-row"><span class="rv-label">Form</span>' + (f.phase ? '<span class="rv-chip">' + esc(f.phase) + "</span>" : "") + "</div>" +
+      '<div class="v3-form-nums">' +
+      '<div><span class="rv-subtitle">Fitness</span><div class="rv-mono v3-num" style="color:#1f3b8a">' + esc(n(f.ctl)) + "</div></div>" +
+      '<div><span class="rv-subtitle">Fatigue</span><div class="rv-mono v3-num">' + esc(n(f.atl)) + "</div></div>" +
+      '<div><span class="rv-subtitle">Freshness</span><div class="rv-mono v3-num"' + (f.tsb != null && f.tsb < 0 ? ' style="color:#b45309"' : "") + ">" + esc(n(f.tsb)) + "</div></div></div>" +
+      (f.line ? '<p class="rv-subtitle">' + esc(f.line) + "</p>" : "");
   }
-  function renderWeek(home, plan, week) {
+  function renderWeek(home) {
     var host = document.getElementById("rv-home-week");
     if (!host) return;
-    var days = (week && week.board && week.board.days) || (home.week && home.week.days) || home.week_days || [];
-    var bar = (home.week && home.week.load_bar) || (week && week.week_load) || {};
-    var today = (home.today && home.today.date) || home.today_date;
-    var wl = (week && week.week_load) || {};
-    (plan.weeks || []).forEach(function (w) {
-      if (today && w.week_start && String(today) >= w.week_start && String(today) <= (w.week_end || w.week_start)) wl = w;
-    });
-    var target = Math.round(bar.target_tss != null ? bar.target_tss : (wl.target_tss || 0));
-    var logged = Math.round(bar.logged_tss != null ? bar.logged_tss : (bar.done_tss || 0));
-    var cells = "";
-    if (days.length) {
-      cells = days.map(function (d) {
-        var race = (d.items || []).some(function (i) { return String(i.kind || i.session_type || "").toLowerCase().indexOf("race") >= 0; });
-        var title = (d.items && d.items[0] && d.items[0].name) || "Rest";
-        return '<div class="v3-week-cell' + (race ? " v3-week-cell--race" : "") + '"><b>' +
-          esc((d.label || "").slice(0, 3)) + "</b><div>" + esc(title) + "</div></div>";
-      }).join("");
-    } else {
-      cells = '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan">Draft this week</a></p>';
-    }
+    var w = home.this_week || {};
+    var days = w.days || [];
+    var bar = w.load_bar || {};
+    var states = w.day_states || {};
+    var target = Math.round(bar.target_tss || 0);
+    var done = Math.round(bar.logged_tss || 0);
+    var pct = target > 0 ? Math.min(100, Math.round(100 * done / target)) : 0;
+    var cells = days.length ? days.map(function (d) {
+      var it = (d.items || [])[0] || {};
+      var st = states[d.date] || it.status || "planned";
+      var rest = it.kind === "rest";
+      var icon = rest ? "" : (ICON[st] != null ? ICON[st] : "○");
+      var tss = it.estimated_tss != null && !rest ? Math.round(it.estimated_tss) + " TSS" : "";
+      return '<div class="v3-week-cell' + (it.kind === "race" ? " v3-week-cell--race" : "") + (st === "done" ? " is-done" : "") + (d.is_today ? " is-today" : "") + '">' +
+        "<b>" + esc(d.weekday) + " " + esc(String(d.day_of_month)) + "</b><div>" + esc(it.name || "Rest") + "</div>" +
+        '<span class="rv-subtitle">' + esc(tss) + (icon ? ' <span class="v3-state">' + icon + "</span>" : "") + "</span></div>";
+    }).join("") : '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan">Draft this week</a></p>';
     host.innerHTML =
-      '<div class="rv-row" style="justify-content:space-between"><span class="rv-label">This week</span>' +
+      '<div class="rv-row" style="justify-content:space-between"><span class="rv-label">This week · ' + esc(home.week_label || "") + "</span>" +
       '<a href="/v2/training/plan">Plan next week ›</a></div>' +
-      '<p class="rv-subtitle">' + esc(String(logged)) + " of " + esc(String(target)) + "</p>" +
+      '<div class="v3-bar-wrap"><div class="v3-stack-bar"><i style="width:' + pct + '%;background:#1f3b8a"></i></div>' +
+      '<span class="rv-mono v3-bar-label">' + done + " of " + target + " TSS done</span></div>" +
       '<div class="v3-week-cells">' + cells + "</div>";
   }
-  function renderRaces(season) {
+  function renderRaces(races) {
     var host = document.getElementById("rv-home-next-race");
     if (!host) return;
-    var today = season.today;
-    var races = [];
-    (season.seasons || []).forEach(function (s) { (s.races || []).forEach(function (r) { races.push(r); }); });
-    if (season.current && season.current.races) races = races.concat(season.current.races);
-    var seen = {};
-    races = races.filter(function (r) {
-      if (!r.id || seen[r.id]) return false;
-      seen[r.id] = true;
-      return r.race_date >= today && !r.done;
-    });
-    races.sort(function (a, b) { return a.race_date < b.race_date ? -1 : 1; });
-    var next = races.slice(0, 3);
+    var colors = { A: "#0b1530", B: "#b45309", C: "#0f766e" };
     host.innerHTML =
-      '<div class="rv-row"><span class="rv-label">Races</span><a href="/v2/performance?tab=season">Season</a></div>' +
-      (next.length ? next.map(function (r) {
-        var days = Math.round((new Date(r.race_date) - new Date(today)) / 86400000);
-        var note = r.priority === "C" ? "train through" : r.priority === "B" ? "tune-up" : "season target";
-        var est = r.priority === "C" || r.status_estimate_sec == null ? "" : (" · est " + clock(r.status_estimate_sec));
-        return '<button type="button" class="rv-row" data-open-race="' + esc(r.id) + '" style="width:100%;text-align:left;appearance:none;background:transparent;border:0;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px">' +
-          "<span>" + (window.AppCommon && window.AppCommon.racePriorityBadge ? window.AppCommon.racePriorityBadge(r) : r.priority) +
-          " " + esc(r.name) + " · " + esc(fmtDay(r.race_date)) + " · " + esc(note) + est + "</span><strong class=\"rv-mono\">" + days + " d</strong></button>";
+      '<div class="rv-row"><span class="rv-label">Races</span><a href="/v2/performance?tab=season">Season ›</a></div>' +
+      (races.length ? races.map(function (r) {
+        return '<a class="v3-race" href="/v2/performance?tab=season&race=' + encodeURIComponent(r.id) + '">' +
+          '<span class="v3-pr" style="background:' + (colors[r.priority] || "#0b1530") + '">' + esc(r.priority) + "</span>" +
+          "<span><b>" + esc(r.name) + "</b> · " + esc(r.date_label) + "</span>" +
+          '<strong class="rv-mono">' + esc(String(r.days_to_race)) + " d</strong></a>";
       }).join("") : '<p class="rv-subtitle">No A race on the calendar yet.</p>');
-    host.querySelectorAll("[data-open-race]").forEach(function (btn) {
-      btn.onclick = function () {
-        location.href = "/v2/performance?tab=season&race=" + encodeURIComponent(btn.getAttribute("data-open-race"));
-      };
-    });
   }
   function renderBasics(home) {
     var host = document.getElementById("rv-home-basics") || document.getElementById("rv-home-recent");
@@ -231,15 +161,15 @@
     var lunchOn = function (v) { return b.lunch_rule === v ? " is-on" : ""; };
     var feetOn = function (n) { return b.feet === n ? " is-on" : ""; };
     host.innerHTML =
-      '<div class="rv-row"><span class="rv-label">Daily basics</span><span class="rv-subtitle">under 10 s</span></div>' +
+      '<div class="rv-row"><span class="rv-label">Daily basics</span><span class="rv-subtitle" title="Four quick inputs; they save as you tap">Takes seconds</span></div>' +
       '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">' +
-      '<label class="rv-subtitle">Morning weight<input class="rv-input rv-daily-input" id="v3-db-weight" type="number" step="0.1" value="' +
-      esc(b.weight_kg != null ? b.weight_kg : "") + '"></label>' +
+      '<label class="rv-subtitle">Morning weight (kg)<input class="rv-input rv-daily-input" id="v3-db-weight" type="number" step="0.1" placeholder="' +
+      esc(b.weight_kg != null ? b.weight_kg + " kg" : "kg") + '"></label>' +
       '<div><span class="rv-subtitle">Lunch rule</span><div class="rv-daily-toggle" data-bl-field="lunch_rule">' +
       '<button type="button" class="' + lunchOn(true) + '" data-val="true">Yes</button>' +
       '<button type="button" class="' + lunchOn(false) + '" data-val="false">No</button></div></div>' +
-      '<div><span class="rv-subtitle">Steps</span><span class="rv-mono" style="font-size:18px;font-weight:700">' +
-      esc(b.steps != null ? String(b.steps) : "from the watch") + "</span></div>" +
+      '<div><span class="rv-subtitle">Steps</span><span class="v3-steps">' +
+      esc(b.steps != null ? Number(b.steps).toLocaleString("en-GB") : "from the watch") + "</span></div>" +
       '<div><span class="rv-subtitle">Feet numbness</span><div class="rv-daily-toggle" data-bl-field="feet">' +
       [0, 1, 2, 3].map(function (n) {
         return '<button type="button" class="' + feetOn(n) + '" data-val="' + n + '">' + n + "</button>";
@@ -276,14 +206,15 @@
     var host = document.getElementById("rv-home-focus");
     if (!host) return;
     var f = home.focus || {};
-    if (!f.axis && !f.label) { host.hidden = true; return; }
+    if (!f.axis) { host.hidden = true; return; }
     host.hidden = false;
-    var label = (f.label || f.axis || "").replace(/_/g, " ");
-    label = label ? label.charAt(0).toUpperCase() + label.slice(1) : "";
+    var label = String(f.axis).replace(/_/g, " ");
+    label = label.charAt(0).toUpperCase() + label.slice(1);
     host.innerHTML =
-      '<span class="rv-label">Focus</span><strong>' + esc(label) + " " +
-      esc(String(f.score != null ? Math.round(f.score) : "—")) + " / 100</strong>" +
-      '<p class="rv-subtitle">' + esc(f.plan_note || "") + '</p><a href="/v2/performance?tab=status">Status ›</a>';
+      '<span class="rv-label">Focus</span><strong class="v3-focus-h">' + esc(label) + ' <span class="rv-mono" style="color:#b45309">' +
+      esc(f.score != null ? String(Math.round(f.score)) : "—") + "</span></strong>" +
+      (f.advice ? '<p class="rv-subtitle">' + esc(f.advice) + "</p>" : "") +
+      '<a href="/v2/performance?tab=status">Queue ›</a>';
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

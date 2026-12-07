@@ -11,14 +11,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/revamp.css?v=20261130c">
-  <link rel="stylesheet" href="/css/v3.css?v=20261130c">
+  <link rel="stylesheet" href="/css/v3.css?v=20261207a">
 </head>
 <body class="rv-page">
   <div class="rv-shell rv-shell--wide">
     <header class="rv-shell-head rv-shell-head--home rv-home-top">
       <div class="rv-shell-head-text">
         <h1 class="rv-title rv-title--invert" id="rv-home-greet">Welcome</h1>
-        <p class="rv-subtitle rv-subtitle--invert" id="rv-home-date">Loading…</p>
+        <p class="rv-subtitle rv-subtitle--invert" id="rv-home-date">&nbsp;</p>
       </div>
       <div class="rv-home-top-actions">
         <span class="rv-home-race-pill rv-mono" id="rv-home-race-pill" hidden></span>
@@ -31,15 +31,15 @@
     <div class="v3-home">
       <div class="v3-home-r1">
         <section class="rv-card v3-today" id="rv-home-today">
-          <p class="rv-subtitle">Loading today…</p>
+          <div class="v3-skel" aria-hidden="true"><i></i><i></i><i></i></div>
         </section>
         <section class="rv-card" id="rv-home-form" aria-label="Form">
-          <p class="rv-subtitle">Loading…</p>
+          <div class="v3-skel" aria-hidden="true"><i></i><i></i><i></i></div>
         </section>
       </div>
       <div class="v3-home-r2">
         <section class="rv-card" id="rv-home-week" aria-labelledby="rv-week-h">
-          <p class="rv-subtitle">Loading week…</p>
+          <div class="v3-skel" aria-hidden="true"><i></i><i></i><i></i></div>
         </section>
         <section class="rv-card" id="rv-home-next-race"></section>
       </div>
@@ -61,6 +61,6 @@
   <script src="/js/lib/copy-for-claude.js"></script>
   <script src="/js/revamp-ui.js"></script>
   <script src="/js/v2-nav.js?v=20261124g"></script>
-  <script src="/js/v3-home.js?v=20261130c"></script>
+  <script src="/js/v3-home.js?v=20261207a"></script>
 </body>
 </html>

@@ -129,8 +129,7 @@ def test_r12_trends_one_call_and_ranges():
 def test_r13_home_one_renderer():
     assert "v2-home.js" not in HOME_HTML
     assert "v3-home.js" in HOME_HTML
-    assert "clock(r.status_estimate_sec)" in HOME_JS
-    assert "races.sort" in HOME_JS
+    assert "renderRaces" in HOME_JS  # #2064: single payload, races ordered server-side
 
 
 def test_r14_settings_opens_connections():
@@ -183,7 +182,7 @@ def test_r2_8_home_today_and_basics():
     assert "Lunch rule" in HOME_JS
     assert "Feet numbness" in HOME_JS
     assert "Draft this week" in HOME_JS
-    assert "/api/plan/revamp-week" in HOME_JS
+    assert "/api/home/revamp" in HOME_JS  # #2064: week data arrives in the one Home payload
 
 
 def test_r2_9_review_option_b_dropdowns():
