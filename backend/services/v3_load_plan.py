@@ -19,7 +19,7 @@ ACWR_CEILING_MULT = 1.3
 
 PHASE_LABELS = {
     "build": "Build",
-    "easier": "Easier",
+    "easier": "Deload",
     "mini_taper": "Mini-taper",
     "recovery": "Recovery",
     "blocked": "Blocked",
@@ -33,6 +33,7 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "max_ramp_ctl": 4.0,
     "easier_every": 3,
     "easier_pct": 0.25,
+    "build_ramp_pct": 0.05,
     "a_taper_factors": [0.77, 0.61, 0.39],  # marathon default; half uses default_a_taper_factors
     "b_mini_taper_days": 5,
     "b_mini_taper_pct": 0.30,
@@ -206,7 +207,10 @@ def build_load_plan(
 
     Solve backwards from race day: peak weeks, then A-taper (including race week
     as the last factor), then ramp from today's CTL at most max_ramp per week.
-    Mini-taper / blocked / recovery are local cuts, not a silent shortfall.
+    Mini-taper / blocked / recovery / deload are local cuts, not a ramp reset.
+    Build weeks rise by build_ramp_pct (5%) from the uncut series; a deload
+    week drops from that week's uncut value, and the next build week continues
+    the 5% series as if the deload had not happened.
     """
     cfg = merge_v3_settings(settings)
     start = season.get("start") or today
@@ -222,6 +226,7 @@ def build_load_plan(
     taper_n = max(1, len(taper_factors))
     easier_every = int(cfg["easier_every"] or 0)
     easier_pct = float(cfg["easier_pct"])
+    ramp_pct = float(cfg.get("build_ramp_pct") or 0.05)
     b_days = int(cfg["b_mini_taper_days"] or 5)
     b_pct = float(cfg["b_mini_taper_pct"])
     rec_b = int(cfg["recovery_after_b_days"])
@@ -266,7 +271,8 @@ def build_load_plan(
     ctl_now = float(ctl)
     atl_now = float(ctl)
     trailing: list[float] = [ctl_now * 7.0] * 4
-    build_count = 0
+    build_step = 0
+    prev_cut = False
     n_build = max(1, peak_start)
 
     for i, ws in enumerate(weeks_dates):
@@ -328,12 +334,13 @@ def build_load_plan(
                 phase = "peak"
                 base = float(peak_training)
             else:
-                t = i / n_build
-                base = start_training + t * (peak_training - start_training)
-                build_count += 1
-                if easier_every and build_count % easier_every == 0:
-                    base *= 1.0 - easier_pct
+                build_step += 1
+                uncut = min(peak_training, start_training * ((1.0 + ramp_pct) ** (build_step - 1)))
+                if easier_every and build_step % easier_every == 0:
+                    base = uncut * (1.0 - easier_pct)
                     phase = "easier"
+                else:
+                    base = uncut
         elif phase == "taper":
             base = peak_training * taper_idxs[i]
         elif phase == "race_week":
@@ -343,8 +350,8 @@ def build_load_plan(
         elif phase == "blocked":
             base = _tss_for_ctl(ctl_now, max(float(ctl), ctl_now - 1.0))
         else:
-            t = min(1.0, i / n_build)
-            base = start_training + t * (peak_training - start_training)
+            uncut = min(peak_training, start_training * ((1.0 + ramp_pct) ** max(0, build_step)))
+            base = uncut
 
         if mini_days and phase in ("mini_taper", "build", "easier"):
             # Cut only the days inside the window. Race day itself has no training.
@@ -354,7 +361,7 @@ def build_load_plan(
             phase = "mini_taper"
 
         ceiling = guard * (sum(trailing) / len(trailing) if trailing else base)
-        if base > ceiling and phase in ("build", "easier"):
+        if base > ceiling and phase in ("build", "easier") and not prev_cut:
             base = ceiling
 
         # C train-through: race TSS replaces long-run TSS, week total stays on the ramp.
@@ -370,7 +377,7 @@ def build_load_plan(
         # CTL/ATL follow training load only — race TSS is stacked on the chart, not Banister.
         load_for_ctl = float(training)
         ctl_end = _ctl_step_week(ctl_now, load_for_ctl)
-        if phase in ("build", "easier", "peak") and ctl_end - ctl_now > max_ramp + 0.05:
+        if phase in ("build", "peak") and not prev_cut and ctl_end - ctl_now > max_ramp + 0.05:
             load_for_ctl = _tss_for_ctl(ctl_now, ctl_now + max_ramp)
             if phase != "peak":
                 training = load_for_ctl
@@ -378,9 +385,9 @@ def build_load_plan(
                     training = max(0.0, load_for_ctl - c_tss)
                 target = training + race_tss_used
             ctl_end = _ctl_step_week(ctl_now, load_for_ctl)
-        if phase in ("mini_taper", "recovery", "blocked"):
+        if phase in ("mini_taper", "recovery", "blocked", "easier"):
             ctl_end = max(ctl_end, ctl_now - 0.4)
-        elif phase in ("build", "easier", "peak"):
+        elif phase in ("build", "peak"):
             step = max_ramp if i >= taper_start - 6 else rate
             ctl_end = min(peak_ctl, max(ctl_end, ctl_now + min(step, max_ramp)))
 
@@ -390,6 +397,7 @@ def build_load_plan(
         trailing.append(target)
         if len(trailing) > 4:
             trailing.pop(0)
+        prev_cut = phase in ("easier", "recovery", "blocked", "mini_taper")
 
         label = PHASE_LABELS.get(phase, phase.replace("_", " ").title())
         if phase == "blocked":

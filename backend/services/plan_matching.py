@@ -7,10 +7,9 @@ SEPARATE from reconcile.py (which merges raw Strava/Stryd activities into the
 reconciliation status per planned session.
 
 Link-only for identity: we set ``planned_sessions.matched_workout_id`` →
-``workouts.id``. For strength/plyo matches, ``plan_match_apply`` also stamps
-planned ``target_tss`` and exercise rows onto the workout when those fields are
-empty (Strava lifts often arrive with ``tss=NULL``), then recomputes muscle load.
-Existing workout TSS / exercises are never overwritten.
+``workouts.id``. For strength/plyo matches to empty *manual* rows,
+``plan_match_apply`` stamps planned ``target_tss`` and exercise rows.
+Synced Strava/Stryd rows keep their duration and are not filled from the plan.
 
 Thresholds are a documented FIRST PASS (see docs/calculations/plan-matching.md),
 tunable later — keep the constants here as the single source of truth.
@@ -99,6 +98,20 @@ def _duration_ratio(planned_secs: int | None, workout) -> float | None:
     if not actual or actual <= 0:
         return None
     return abs(actual - planned_secs) / float(planned_secs)
+
+
+def _is_synced_source(workout) -> bool:
+    return (getattr(workout, "source", None) or "").lower() in ("strava", "stryd")
+
+
+def _clear_plan_stamped_tss(workout) -> None:
+    """Drop TSS the matcher stamped onto an empty Strava/Stryd strength row."""
+    if workout is None or not _is_synced_source(workout):
+        return
+    if (getattr(workout, "tss_source", None) or "") != "manual":
+        return
+    workout.tss = None
+    workout.tss_source = None
 
 
 def review_candidates(session: _Session, user_id, planned) -> list:
@@ -298,6 +311,7 @@ def reconcile_user(session: _Session, user_id, *, since: _date | None = None) ->
         and p.planned_date is not None
         and _plan_kind(p.session_type) is not None
     ]
+    by_wid = {w.id: w for w in workouts}
     workouts = [w for w in workouts if w.workout_date is not None and w.id not in claimed]
 
     assigned: dict = {}  # plan.id -> (workout, swapped)
@@ -361,6 +375,9 @@ def reconcile_user(session: _Session, user_id, *, since: _date | None = None) ->
             new = ("planned", None, False)
         if new == old:
             continue
+        # A wrong done_auto link being undone: drop TSS it stamped on a synced row.
+        if old[0] == "done_auto" and old[1] is not None and old[1] != new[1]:
+            _clear_plan_stamped_tss(by_wid.get(old[1]))
         p.status, p.matched_workout_id = new[0], new[1]
         p.match_swapped = new[2]
         p.updated_at = _now()

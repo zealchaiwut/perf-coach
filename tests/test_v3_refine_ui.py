@@ -86,11 +86,12 @@ def test_r8_review_card_above_calendar():
     assert "session_effort" in REVIEW_JS
 
 
-def test_r2_1_week_auto_drafts_on_board_get():
+def test_r2_1_week_stays_empty_until_drafted():
     main = (REPO / "backend/main.py").read_text()
     week_draft = (REPO / "backend/services/week_draft.py").read_text()
     assert "def ensure_week_drafted" in week_draft
-    assert "ensure_week_drafted" in main
+    week_get = main.split("def get_plan_revamp_week", 1)[1].split("\n@app.", 1)[0]
+    assert "ensure_week_drafted" not in week_get
     board = (REPO / "frontend/js/v2-plan-week-board.js").read_text()
     assert "Draft this week" in board
     plan = (REPO / "frontend/js/v2-training-plan.js").read_text()

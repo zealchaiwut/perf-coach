@@ -64,12 +64,14 @@ def _session_no_row():
 
 
 def test_finding_get_handlers_never_commit():
-    """Road-chart GET never commits. Week GET may commit only an empty-week draft."""
+    """Road-chart and week GETs never commit."""
     from pathlib import Path
 
     main = Path("backend/main.py").read_text()
     assert "def get_plan_revamp_week" in main
-    assert "ensure_week_drafted" in main
+    week = inspect.getsource(get_plan_revamp_week)
+    assert "ensure_week_drafted" not in week
+    assert "commit(" not in week
     road = inspect.getsource(get_plan_revamp_road_chart)
     assert "commit(" not in road
 

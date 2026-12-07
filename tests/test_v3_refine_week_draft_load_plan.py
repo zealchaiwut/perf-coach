@@ -203,3 +203,33 @@ def test_r2_unreachable_peak_warning():
     plan = build_load_plan(season, settings, date(2026, 11, 29), ctl=41.0, races=[])
     assert "reachable_peak" in plan
     assert plan["warning"]
+
+
+def test_deload_week_does_not_reset_the_5pct_ramp():
+    """100 → 105 → deload dip → next is 105×1.05×1.05, not deload×1.05."""
+    season = {
+        "name": "Ramp",
+        "start": date(2026, 11, 30),
+        "end": date(2027, 2, 28),
+    }
+    settings = merge_v3_settings({
+        "easier_every": 3,
+        "easier_pct": 0.25,
+        "build_ramp_pct": 0.05,
+        "blocked_ranges": [],
+    })
+    plan = build_load_plan(season, settings, date(2026, 11, 29), ctl=41.0, races=[])
+    steps = [w for w in plan["weeks"] if w["phase"] in ("build", "easier")]
+    assert len(steps) >= 4
+    assert steps[0]["phase"] == "build"
+    assert steps[1]["phase"] == "build"
+    assert steps[2]["phase"] == "easier"
+    start = steps[0]["training_tss"]
+    assert abs(steps[1]["training_tss"] / start - 1.05) < 0.04
+    uncut3 = start * 1.05 * 1.05
+    assert steps[2]["training_tss"] < uncut3 * 0.85
+    nxt = steps[3]["training_tss"]
+    from_deload = steps[2]["training_tss"] * 1.05
+    from_series = start * (1.05 ** 3)
+    assert nxt > from_deload * 1.08
+    assert abs(nxt / from_series - 1) < 0.08
