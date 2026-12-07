@@ -72,6 +72,11 @@ run, so wrong `done_auto` links self-heal. `needs_review` is retired.
 | `missed_auto` | `planned_date < today` (Asia/Bangkok) and no match; rest is never missed |
 | `planned` | today / future with no match yet |
 
+Matching is two-pass: **same-day slots first**, then leftover ±1-day candidates.
+A Tuesday lift therefore ticks Tuesday's strength card, not Monday's. An
+adjacent-day auto-match still applies when that day's own same-family slot
+is empty (Friday plan, Saturday workout, no Saturday strength).
+
 Same-day planned sessions are **never** missed. `today` is the Bangkok
 calendar date (`Asia/Bangkok`). Example: a session planned for 2026-11-22 stays
 `planned` through 23:59 BKK that day; at 00:00 BKK on 2026-11-23
@@ -89,7 +94,8 @@ mapping (Map → `POST …/match`, or Ignore client-side).
 ## Link + content apply (strength)
 
 The matcher sets `planned_sessions.matched_workout_id → workouts.id`. For
-strength/plyo matches, `backend/services/plan_match_apply.py` also stamps
-planned `target_tss` and exercise rows onto the workout **when those fields are
-empty** (typical for Strava lifts), then recomputes muscle load. Existing
-workout TSS / exercises are never overwritten — runs keep Strava/Stryd TSS.
+strength/plyo matches to **manual** empty rows, `backend/services/plan_match_apply.py`
+stamps planned `target_tss` and exercise rows when those fields are empty.
+Synced Strava/Stryd rows keep their duration and are not filled with the plan's
+TSS or exercise list — the week card shows the logged minutes; TSS stays blank
+until the athlete logs effort or exercises. Runs keep Strava/Stryd TSS.

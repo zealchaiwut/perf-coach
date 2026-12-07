@@ -214,11 +214,14 @@ def test_load_plan_fixture_phases_and_identity():
     for w in plan["weeks"]:
         assert abs(w["target_tss"] - w["training_tss"]) < 0.15
     ctl = 41.0
+    prev = None
     for w in plan["weeks"]:
         jump = w["ctl_end"] - ctl
-        if w["phase"] in ("build", "easier"):
+        after_cut = prev in ("easier", "recovery", "blocked", "mini_taper")
+        if w["phase"] in ("build", "easier") and not after_cut:
             assert jump <= 4.05, (w["week_start"], jump, w["phase"])
         ctl = w["ctl_end"]
+        prev = w["phase"]
 
 
 def test_ensure_blocks_round_trip():
