@@ -176,7 +176,24 @@ body.rv-page .v3-week-tbl td { padding: 6px 8px; border-top: 1px solid #eef1f7; 
   body.rv-page .v3-grid-2, body.rv-page .v3-grid-2b { grid-template-columns: 1fr; }
 }
 
-body.rv-page .v3-review { border: 2px solid #e4ff52; background: #f7ffe8; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+body.rv-page .v3-review { border: 1px solid #e3e8f2; border-left: 4px solid #e4ff52; background: #fff; border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+body.rv-page .v3-review[hidden] { display: none; }
+body.rv-page .v3-rv-l1 { display: flex; gap: 8px; align-items: baseline; font-size: 15px; }
+body.rv-page .v3-rv-date { color: #56627f; font-size: 13px; }
+body.rv-page .v3-rv-l2 { margin: 0; font-family: "JetBrains Mono", monospace; letter-spacing: -0.04em; }
+body.rv-page .v3-rv-row { display: flex; gap: 8px; align-items: center; }
+body.rv-page .v3-rv-row .v3-pill { width: auto; flex: 0 0 auto; border-radius: 999px; padding: 4px 10px; }
+body.rv-page .v3-rv-row .v3-rv-note { flex: 1 1 auto; min-width: 0; }
+body.rv-page .v3-rv-row .btn-primary { flex: 0 0 auto; white-space: nowrap; }
+body.rv-page .v3-rv-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+body.rv-page .v3-rv-skip { appearance: none; background: none; border: 0; padding: 2px 0; font: inherit; font-size: 12.5px; color: #56627f; cursor: pointer; text-decoration: underline; }
+body.rv-page .v3-dots { display: flex; gap: 6px; align-items: center; }
+body.rv-page .v3-dot { appearance: none; width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 1.5px solid #9aa6bf; background: transparent; cursor: pointer; }
+body.rv-page .v3-dot.on { background: #0b1530; border-color: #0b1530; }
+body.rv-page .v3-dot:focus-visible { outline: 2px solid #0b1530; outline-offset: 2px; }
+body.rv-page .v3-dot-more { font-size: 11.5px; color: #56627f; }
+body.rv-page .v3-rv-all { margin: 0; font-weight: 700; color: #2d5e10; }
+@media (max-width: 600px) { body.rv-page .v3-rv-row { flex-wrap: wrap; } body.rv-page .v3-rv-row .v3-rv-note { flex-basis: 100%; order: 3; } body.rv-page .v3-rv-row .btn-primary { margin-left: auto; } }
 body.rv-page .v3-review-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
 body.rv-page .v3-review .on { background: #0b1530; color: #fff; }
 @media (max-width: 800px) { body.rv-page .v3-review-grid { grid-template-columns: 1fr; } }
