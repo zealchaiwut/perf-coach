@@ -63,6 +63,15 @@ _TODAY = datetime.date.today()
 _UID = uuid.uuid4()
 
 
+def _empty_q():
+    q = MagicMock()
+    q.filter.return_value = q
+    q.order_by.return_value = q
+    q.all.return_value = []
+    q.first.return_value = None
+    return q
+
+
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 def _mock_user(uid=None):
@@ -105,6 +114,10 @@ def _mk_workout(uid, date, tss=80, distance_km=10.0, zone2_minutes=30):
     w.tss = tss
     w.distance_km = distance_km
     w.zone2_minutes = zone2_minutes
+    w.workout_type = "run"
+    w.start_time = None
+    w.duration_seconds = 1800
+    w.name = "Run"
     return w
 
 
@@ -221,8 +234,8 @@ def test_R2_readiness_block_logged_true_with_score():
 # ── T1: training_week block fields ────────────────────────────────────────────
 
 def test_T1_training_week_block_has_required_fields():
-    """_build_training_week_block returns required fields and 7-entry daily_load."""
-    from backend.main import _build_training_week_block
+    """_training_week_from_view returns required fields and 7-entry daily_load."""
+    from backend.main import _training_week_from_view
     from datetime import timedelta
     uid = uuid.uuid4()
     ws = _TODAY - timedelta(days=_TODAY.weekday())  # Monday of current week
@@ -234,9 +247,9 @@ def test_T1_training_week_block_has_required_fields():
         q = MagicMock()
         q.filter.return_value = q
         q.all.return_value = [w]
-        mock_session.query.return_value = q
+        mock_session.query.side_effect = lambda m, *a: q if getattr(m, '__name__', '') == 'Workout' else _empty_q()
         MockSession.return_value = mock_session
-        result = _build_training_week_block(uid, _TODAY, ws)
+        result = _training_week_from_view(uid, _TODAY, ws)
     assert "workouts_count" in result
     assert "distance_km" in result
     assert "zone2_minutes" in result
@@ -252,7 +265,7 @@ def test_T1_training_week_block_has_required_fields():
 
 def test_T2_training_week_vs_last_week_fields():
     """training_week.vs_last_week includes workouts_count, distance_km, zone2_minutes."""
-    from backend.main import _build_training_week_block
+    from backend.main import _training_week_from_view
     from datetime import timedelta
     uid = uuid.uuid4()
     ws = _TODAY - timedelta(days=_TODAY.weekday())
@@ -263,9 +276,9 @@ def test_T2_training_week_vs_last_week_fields():
         q = MagicMock()
         q.filter.return_value = q
         q.all.return_value = []
-        mock_session.query.return_value = q
+        mock_session.query.side_effect = lambda m, *a: q if getattr(m, '__name__', '') == 'Workout' else _empty_q()
         MockSession.return_value = mock_session
-        result = _build_training_week_block(uid, _TODAY, ws)
+        result = _training_week_from_view(uid, _TODAY, ws)
     vl = result["vs_last_week"]
     assert "workouts_count" in vl
     assert "distance_km" in vl

@@ -113,6 +113,7 @@ def _key_sessions(session: Session, user_id, week_start: date, week_races: list[
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= week_start,
             PlannedSession.planned_date <= we,
@@ -145,6 +146,33 @@ def _longest_run(session: Session, user_id, start: Optional[date], end: Optional
     if row is None or row.distance_km is None:
         return {"km": None, "date": None}
     return {"km": round(float(row.distance_km), 1), "date": _iso(row.workout_date)}
+
+
+def _planned_longest_run(session: Session, user_id, start: Optional[date], end: Optional[date]) -> dict[str, Any]:
+    """Longest planned (non-draft) run in the window, from planned_sessions."""
+    from backend.services.daily_brief import extract_session_target
+
+    q = session.query(PlannedSession).filter(
+        PlannedSession.status != "draft",
+        PlannedSession.user_id == user_id,
+        PlannedSession.session_type != "rest",
+    )
+    if start:
+        q = q.filter(PlannedSession.planned_date >= start)
+    if end:
+        q = q.filter(PlannedSession.planned_date <= end)
+    best_km, best_d = None, None
+    for r in q.all():
+        km = extract_session_target(r.structure).get("distance_km")
+        try:
+            km = float(km)
+        except (TypeError, ValueError):
+            continue
+        if best_km is None or km > best_km:
+            best_km, best_d = km, r.planned_date
+    if best_km is None:
+        return {"km": None, "date": None}
+    return {"km": round(best_km, 1), "date": _iso(best_d)}
 
 
 def _estimate_move(session: Session, race, today: date, est: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -470,6 +498,7 @@ def build_overview(
                 "estimate": _clock(fields.get("status_estimate_sec")),
                 "estimate_sec": fields.get("status_estimate_sec"),
                 "estimate_range_sec": est.get("band_sec"),
+                "estimate_guard": est.get("guard"),
                 "tss": fields.get("race_tss_estimate"),
                 "tss_source": tss_src,
                 "done": fields.get("done"),
@@ -552,6 +581,12 @@ def build_overview(
         date.fromisoformat(current["start"]) if current and current.get("start") else None,
         date.fromisoformat(current["end"]) if current and current.get("end") else None,
     )
+    planned_longest = _planned_longest_run(
+        session,
+        user_id,
+        date.fromisoformat(current["start"]) if current and current.get("start") else None,
+        date.fromisoformat(current["end"]) if current and current.get("end") else None,
+    )
     subtitle = _subtitle(current, today, weeks_out)
 
     settings_out = {
@@ -585,6 +620,8 @@ def build_overview(
             "biggest_week": int(round(plan.get("peak_week_tss") or biggest or 0)),
             "longest_run_km": longest.get("km"),
             "longest_run_date": longest.get("date"),
+            "planned_longest_km": planned_longest.get("km"),
+            "planned_longest_date": planned_longest.get("date"),
             "applied_to_training_at": applied_on,
             "starting_ctl": plan.get("starting_ctl") or _live_ctl(session, user_id, today),
         },

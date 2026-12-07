@@ -172,7 +172,7 @@ def test_worker_registers_load_plan_snapshots_job():
 
 
 def test_weekly_rollups_does_not_ensure_snapshots():
-    src = inspect.getsource(__import__("backend.services.weekly_rollup", fromlist=["weekly_rollups"]).weekly_rollups)
+    src = inspect.getsource(__import__("backend.services.week_view", fromlist=["week_views"]).week_views)
     assert "ensure_snapshots" not in src
 
 

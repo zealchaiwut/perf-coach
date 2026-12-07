@@ -691,6 +691,12 @@
           '<label for="stryd-password">Password</label>' +
           '<input type="password" id="stryd-password" placeholder="Stryd password" autocomplete="current-password" aria-label="Stryd password">' +
           '</div>';
+        try {
+          if (new URLSearchParams(window.location.search).get('focus') === 'stryd-password') {
+            var pw = document.getElementById('stryd-password');
+            if (pw) { pw.scrollIntoView({ block: 'center' }); pw.focus(); }
+          }
+        } catch (_e) {}
         var actions = document.getElementById('stryd-actions');
         actions.innerHTML = '';
         var btn = document.createElement('button');

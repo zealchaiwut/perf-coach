@@ -3,7 +3,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from backend.services.weekly_rollup import _attach_tss_delta_prev, weekly_rollups
+from backend.services.week_view import _attach_tss_delta_prev, week_views as weekly_rollups
 
 REPO = Path(__file__).resolve().parents[1]
 LOG_JS = (REPO / "frontend" / "js" / "v2-training-log.js").read_text(encoding="utf-8")
@@ -51,7 +51,7 @@ def test_weekly_rollups_sets_delta_on_empty_adjacent_weeks():
         patch("backend.services.revamp_load_plan.chronic_weekly_tss", return_value=300.0),
         patch("backend.services.revamp_plan_settings.resolve_a_race", return_value=None),
         patch("backend.services.training_load.estimate_historical_pace_and_tss", return_value={}),
-        patch("backend.services.weekly_rollup._estimate_planned_tss_remaining", return_value=0.0),
+        patch("backend.services.week_view._estimate_planned_tss_remaining", return_value=0.0),
         patch("backend.services.race_day_tss.race_week_payload", return_value=[]),
     ):
         rows = weekly_rollups(

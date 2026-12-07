@@ -553,7 +553,7 @@ def _planned_sessions_and_burn(
         run_kcal_per_kg_per_km: float, baseline: dict, db: Session) -> tuple:
     planned = (
         db.query(PlannedSession)
-        .filter(PlannedSession.user_id == user_id, PlannedSession.planned_date == target_date)
+        .filter(PlannedSession.status != "draft", PlannedSession.user_id == user_id, PlannedSession.planned_date == target_date)
         .all()
     )
     non_rest = [p for p in planned if _normalize_type(p.session_type) != "rest"]

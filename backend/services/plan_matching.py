@@ -100,79 +100,6 @@ def _duration_ratio(planned_secs: int | None, workout) -> float | None:
     return abs(actual - planned_secs) / float(planned_secs)
 
 
-def _is_synced_source(workout) -> bool:
-    return (getattr(workout, "source", None) or "").lower() in ("strava", "stryd")
-
-
-def _locked_status(status: str | None) -> bool:
-    return (status or "") in ("done_auto", "done_manual", "missed_manual", "missed", "skipped")
-
-
-def _clear_plan_stamped_tss(workout) -> None:
-    """Drop TSS the matcher stamped onto an empty Strava/Stryd strength row."""
-    if workout is None or not _is_synced_source(workout):
-        return
-    if (getattr(workout, "tss_source", None) or "") != "manual":
-        return
-    workout.tss = None
-    workout.tss_source = None
-
-
-def _candidate_buckets(planned, workouts, claimed) -> tuple[list, list]:
-    st = (planned.session_type or "").lower()
-    planned_secs = _planned_duration_seconds(planned.structure)
-    same_day, off_day = [], []
-    for w in workouts:
-        if w.id in claimed:
-            continue
-        if not _type_family_matches(st, w):
-            continue
-        if w.workout_date is None or planned.planned_date is None:
-            continue
-        delta = abs((w.workout_date - planned.planned_date).days)
-        if delta > DAY_WINDOW:
-            continue
-        ratio = _duration_ratio(planned_secs, w)
-        if ratio is not None and ratio > DURATION_REVIEW:
-            continue
-        (same_day if delta == 0 else off_day).append((w, ratio))
-    return same_day, off_day
-
-
-def _decide_match(same_day, off_day, *, allow_off_day: bool, planned_date, today):
-    """Return (status, workout_id_or_None). None status = leave this slot for a later pass."""
-    if len(same_day) == 1:
-        w, ratio = same_day[0]
-        if ratio is None or ratio <= DURATION_AUTO:
-            return "done_auto", w.id
-        return "needs_review", None
-    if len(same_day) >= 2:
-        best = min(
-            same_day,
-            key=lambda pair: pair[1] if pair[1] is not None else DURATION_REVIEW + 1,
-        )
-        w, ratio = best
-        if ratio is None or ratio <= DURATION_AUTO:
-            return "done_auto", w.id
-        if ratio <= DURATION_REVIEW:
-            return "needs_review", None
-        if not allow_off_day:
-            return None, None
-        return "needs_review", None
-    if not allow_off_day:
-        return None, None
-    if len(off_day) == 1:
-        w, ratio = off_day[0]
-        if ratio is None or ratio <= DURATION_AUTO:
-            return "done_auto", w.id
-        return "needs_review", None
-    if off_day:
-        return "needs_review", None
-    if planned_date is not None and today > planned_date:
-        return "missed_auto", None
-    return None, None
-
-
 def review_candidates(session: _Session, user_id, planned) -> list:
     """Candidate workouts for a needs_review planned session — the ±1-day,
     type-family, ≤±40% pool the matcher used, excluding workouts already claimed
@@ -196,7 +123,7 @@ def review_candidates(session: _Session, user_id, planned) -> list:
     claimed = {
         r.matched_workout_id
         for r in session.query(PlannedSession)
-        .filter(PlannedSession.user_id == uid, PlannedSession.matched_workout_id.isnot(None))
+        .filter(PlannedSession.status != "draft", PlannedSession.user_id == uid, PlannedSession.matched_workout_id.isnot(None))
         .all()
     }
     planned_secs = _planned_duration_seconds(planned.structure)
@@ -217,166 +144,252 @@ def review_candidates(session: _Session, user_id, planned) -> list:
     return out
 
 
-def reconcile_user(session: _Session, user_id) -> dict:
+# ── Matching helpers (#2050) ──────────────────────────────────────────────────
+_RUN_TYPE_ALIASES = {
+    "intervals": "interval", "interval": "interval", "long": "longrun",
+    "long_run": "longrun", "long-run": "longrun", "longrun": "longrun",
+    "easy": "easy", "recovery": "easy", "tempo": "tempo", "threshold": "tempo",
+    "race": "race",
+}
+_NAME_HINTS = (
+    ("interval", "interval"), ("long run", "longrun"), ("long", "longrun"),
+    ("tempo", "tempo"), ("race", "race"), ("easy", "easy"),
+)
+
+
+_QUALITY = {"interval", "tempo", "race"}
+
+
+def _canon_run_type(value) -> str | None:
+    if not value:
+        return None
+    return _RUN_TYPE_ALIASES.get(str(value).strip().lower())
+
+
+def planned_run_type(planned) -> str | None:
+    """Run type of a planned run: structure.run_subtype, else name keywords."""
+    st = planned.structure if isinstance(planned.structure, dict) else {}
+    rt = _canon_run_type(st.get("run_subtype"))
+    if rt:
+        return rt
+    name = (getattr(planned, "name", None) or "").lower()
+    for kw, rt in _NAME_HINTS:
+        if name.startswith(kw):
+            return rt
+    return None
+
+
+def workout_run_type(workout) -> str | None:
+    return _canon_run_type(getattr(workout, "run_subtype", None))
+
+
+def _plan_kind(session_type: str) -> str | None:
+    st = (session_type or "").lower()
+    if st == "run":
+        return "run"
+    if st in ("strength", "plyo"):
+        return "gym"
+    return None
+
+
+def _workout_kind(workout) -> str:
+    wt = (workout.workout_type or "").lower()
+    if wt == "run":
+        return "run"
+    if wt in ("mobility", "yoga", "stretch", "stretching"):
+        return "mobility"
+    return "gym"
+
+
+def _planned_secs(planned) -> int | None:
+    secs = _planned_duration_seconds(planned.structure)
+    if secs:
+        return secs
+    st = planned.structure if isinstance(planned.structure, dict) else {}
+    try:
+        mins = float(st.get("duration_minutes"))
+    except (TypeError, ValueError):
+        return None
+    return int(round(mins * 60)) if mins > 0 else None
+
+
+def _score(planned, workout, ratio) -> float:
+    """Higher is better: run-type agreement (0..2) + duration closeness (0..1)."""
+    s = 0.0
+    if _plan_kind(planned.session_type) == "run":
+        prt, wrt = planned_run_type(planned), workout_run_type(workout)
+        if prt and wrt:
+            s += 2.0 if prt == wrt else 0.0
+        else:
+            s += 1.0
+    elif (planned.session_type or "").lower() == (workout.workout_type or "").lower():
+        s += 1.0
+    s += 1.0 - min(ratio, 1.0) if ratio is not None else 0.5
+    return s
+
+
+def _types_compatible(planned, workout) -> bool:
+    """True when run types agree or either is unknown (non-runs always agree)."""
+    if _plan_kind(planned.session_type) != "run":
+        return True
+    prt, wrt = planned_run_type(planned), workout_run_type(workout)
+    return prt is None or wrt is None or prt == wrt
+
+
+def reconcile_user(session: _Session, user_id, *, since: _date | None = None) -> dict:
     """Run the matcher for one user against their reconciled workouts.
 
-    Idempotent: never overwrites a ``done_manual`` link or an existing
-    ``done_auto`` link; only fills ``planned`` / ``missed_auto`` /
-    ``needs_review`` slots. ``missed_manual`` is excluded from sweeps.
-    A user unmatch/miss is respected until the underlying data changes.
+    Tiered, globally-scored assignment (see docs/calculations/plan-matching.md):
 
-    Same-day slots are filled first so a Tuesday lift ticks Tuesday, not
-    Monday. Leftover ±1-day candidates still auto-match when that day's own
-    same-family slot is empty. Yesterday with no remaining candidate →
-    ``missed_auto``. A workout matched a day off still resolves to
-    done_auto/review (never missed).
+    1. same day, same kind (run/strength), run type agreeing;
+    2. same day, any run type — a run type mismatch is flagged ``match_swapped``;
+    3. +-1 day, same kind, run type agreeing, duration within 40%, only for
+       plans still open after tiers 1-2.
 
-    Returns ``{"updated": n, "statuses": {status: count}}``.
+    Never matches across more than 1 day, nor a run to a strength plan. Inside a
+    tier the best (run type, duration closeness) score wins. A plan left without
+    a match once its day has ended is ``missed_auto`` (rest is never missed).
+    ``done_manual`` / ``missed_manual`` / ``skipped`` are never touched; every
+    other plan is re-evaluated, so wrong ``done_auto`` links self-heal.
+    ``since`` limits the sweep to plans on/after that date.
+
+    Returns ``{"updated": n, "statuses": {status: count}, "changes": [...]}``.
     """
     from backend.models import PlannedSession, Workout
 
     uid = user_id if isinstance(user_id, _uuid.UUID) else _uuid.UUID(str(user_id))
     today = today_bangkok()
 
-    planned = (
+    all_planned = (
         session.query(PlannedSession)
-        .filter(PlannedSession.user_id == uid)
+        .filter(PlannedSession.status != "draft", PlannedSession.user_id == uid)
         .filter(PlannedSession.session_type != "mobility")
         .filter(PlannedSession.status != "skipped")
         .all()
     )
-    if not planned:
-        return {"updated": 0, "statuses": {}}
-
-    dates = [p.planned_date for p in planned if p.planned_date is not None]
+    empty = {"updated": 0, "statuses": {}, "changes": []}
+    if since is not None:
+        all_planned = [p for p in all_planned if p.planned_date is not None and p.planned_date >= since]
+    if not all_planned:
+        return empty
+    dates = [p.planned_date for p in all_planned if p.planned_date is not None]
     if not dates:
-        return {"updated": 0, "statuses": {}}
+        return empty
     lo = min(dates) - _timedelta(days=DAY_WINDOW)
     hi = max(dates) + _timedelta(days=DAY_WINDOW)
 
     workouts = (
         session.query(Workout)
-        .filter(
-            Workout.user_id == uid,
-            Workout.workout_date >= lo,
-            Workout.workout_date <= hi,
-        )
+        .filter(Workout.user_id == uid, Workout.workout_date >= lo, Workout.workout_date <= hi)
         .all()
     )
 
-    # Workouts already claimed by a done_auto / done_manual planned session are
-    # off the table for new matches (one workout fulfils at most one session).
-    by_wid = {w.id: w for w in workouts}
+    # Manually resolved sessions are locked; their workouts are off the table.
+    locked_states = ("done_manual", "missed_manual", "missed")
     claimed = {
-        p.matched_workout_id
-        for p in planned
-        if p.matched_workout_id is not None
-        and p.status in ("done_auto", "done_manual")
+        p.matched_workout_id for p in all_planned
+        if p.status == "done_manual" and p.matched_workout_id is not None
     }
+    open_plans = [
+        p for p in all_planned
+        if (p.session_type or "").lower() != "rest"
+        and p.status not in locked_states
+        and p.planned_date is not None
+        and _plan_kind(p.session_type) is not None
+    ]
+    workouts = [w for w in workouts if w.workout_date is not None and w.id not in claimed]
+
+    assigned: dict = {}  # plan.id -> (workout, swapped)
+    used: set = set()
+
+    def _run_tier(tier: int):
+        pairs = []
+        for p in open_plans:
+            if p.id in assigned:
+                continue
+            kind = _plan_kind(p.session_type)
+            psecs = _planned_secs(p)
+            for w in workouts:
+                if w.id in used or _workout_kind(w) != kind:
+                    continue
+                delta = abs((w.workout_date - p.planned_date).days)
+                ratio = _duration_ratio(psecs, w)
+                if tier == 1:
+                    if delta != 0 or not _types_compatible(p, w):
+                        continue
+                elif tier == 2:
+                    if delta != 0 or kind != "run":
+                        continue
+                    # An easy run never stands in for a quality session
+                    # (interval / tempo / race): that plan was missed.
+                    if workout_run_type(w) == "easy" and planned_run_type(p) in _QUALITY:
+                        continue
+                else:
+                    if delta != 1 or not _types_compatible(p, w):
+                        continue
+                    if ratio is not None and ratio > DURATION_REVIEW:
+                        continue
+                pairs.append((-_score(p, w, ratio), p.planned_date, str(p.id), str(w.id), p, w))
+        pairs.sort(key=lambda t: t[:4])
+        for _, _, _, _, p, w in pairs:
+            if p.id in assigned or w.id in used:
+                continue
+            swapped = (
+                tier == 2
+                and planned_run_type(p) is not None
+                and workout_run_type(w) is not None
+                and planned_run_type(p) != workout_run_type(w)
+            )
+            assigned[p.id] = (w, swapped)
+            used.add(w.id)
+
+    for tier in (1, 2, 3):
+        _run_tier(tier)
 
     updated = 0
-    post_apply: list[tuple] = []  # (user_id, workout_id, stats) after commit
-
-    # Adjacent-day auto-match must not steal a workout from that day's own slot.
-    # Mon strength + Tue strength + Tue lift used to tick Monday and leave Tuesday open.
-    for p in planned:
-        if p.status != "done_auto" or not p.matched_workout_id:
-            continue
-        w = by_wid.get(p.matched_workout_id)
-        if w is None or w.workout_date is None or w.workout_date == p.planned_date:
-            continue
-        same_day_open = False
-        for q in planned:
-            if q is p or q.planned_date != w.workout_date:
-                continue
-            if _locked_status(q.status) and q.status != "done_auto":
-                continue
-            if q.status == "done_auto":
-                continue
-            if not _type_family_matches(q.session_type, w):
-                continue
-            same_day_open = True
-            break
-        if not same_day_open:
-            continue
-        claimed.discard(p.matched_workout_id)
-        p.matched_workout_id = None
-        p.status = "planned"
-        p.updated_at = _now()
-        _clear_plan_stamped_tss(w)
-        updated += 1
-
-    def _apply_decision(p, new_status, new_match) -> None:
-        nonlocal updated
-        if new_status is None:
-            return
-        target_status = new_status
-        changed = False
-        if new_status == "done_auto":
-            if p.matched_workout_id != new_match or p.status != "done_auto":
-                p.matched_workout_id = new_match
-                p.status = "done_auto"
-                claimed.add(new_match)
-                changed = True
-                try:
-                    from backend.services.plan_match_apply import (
-                        apply_planned_session_to_workout,
-                    )
-                    w = by_wid.get(new_match)
-                    if w is not None:
-                        _stats = apply_planned_session_to_workout(session, p, w)
-                        post_apply.append((p.user_id, w.id, _stats))
-                except Exception:
-                    import logging as _logging
-                    _logging.getLogger(__name__).warning(
-                        "plan_match_apply failed for planned=%s workout=%s",
-                        p.id, new_match, exc_info=True,
-                    )
+    changes: list[dict] = []
+    post_apply: list[tuple] = []
+    for p in open_plans:
+        old = (p.status, p.matched_workout_id, bool(getattr(p, "match_swapped", False)))
+        if p.id in assigned:
+            w, swapped = assigned[p.id]
+            new = ("done_auto", w.id, swapped)
+        elif today > p.planned_date:
+            new = ("missed_auto", None, False)
         else:
-            if p.matched_workout_id is not None:
-                p.matched_workout_id = None
-                changed = True
-            if p.status != target_status:
-                p.status = target_status
-                changed = True
-        if changed:
+            new = ("planned", None, False)
+        if new == old:
+            continue
+        p.status, p.matched_workout_id = new[0], new[1]
+        p.match_swapped = new[2]
+        p.updated_at = _now()
+        updated += 1
+        changes.append({
+            "planned_id": str(p.id), "planned_date": str(p.planned_date),
+            "planned_name": getattr(p, "name", None),
+            "from": old[0], "to": new[0],
+            "from_workout_id": str(old[1]) if old[1] else None,
+            "workout_id": str(new[1]) if new[1] else None,
+            "swapped": new[2],
+        })
+        if new[0] == "done_auto" and old[1] != new[1]:
+            try:
+                from backend.services.plan_match_apply import apply_planned_session_to_workout
+                w = assigned[p.id][0]
+                post_apply.append((p.user_id, w.id, apply_planned_session_to_workout(session, p, w)))
+            except Exception:
+                import logging as _logging
+                _logging.getLogger(__name__).warning(
+                    "plan_match_apply failed for planned=%s", p.id, exc_info=True,
+                )
+
+    # Needs-review is retired: nothing is left ambiguous.
+    for p in all_planned:
+        if p.status == "needs_review":
+            p.status = "missed_auto" if p.planned_date < today else "planned"
+            p.matched_workout_id = None
             p.updated_at = _now()
             updated += 1
-
-    def _open_slots():
-        for p in planned:
-            st = (p.session_type or "").lower()
-            if st == "rest":
-                continue
-            if _locked_status(p.status):
-                continue
-            yield p
-
-    # Pass 1: same-day auto-matches only, so Tuesday's lift lands on Tuesday.
-    for p in _open_slots():
-        same_day, off_day = _candidate_buckets(p, workouts, claimed)
-        new_status, new_match = _decide_match(
-            same_day, off_day, allow_off_day=False, planned_date=p.planned_date, today=today
-        )
-        _apply_decision(p, new_status, new_match)
-
-    # Pass 2: leftover ±1-day matches, review, and missed (yesterday with no candidate).
-    for p in _open_slots():
-        same_day, off_day = _candidate_buckets(p, workouts, claimed)
-        new_status, new_match = _decide_match(
-            same_day, off_day, allow_off_day=True, planned_date=p.planned_date, today=today
-        )
-        if new_status is None:
-            target = "planned"
-            if p.matched_workout_id is not None or p.status != target:
-                if p.matched_workout_id is not None:
-                    p.matched_workout_id = None
-                if p.status != target:
-                    p.status = target
-                p.updated_at = _now()
-                updated += 1
-            continue
-        _apply_decision(p, new_status, new_match)
 
     session.commit()
 
@@ -384,15 +397,35 @@ def reconcile_user(session: _Session, user_id) -> dict:
         from backend.models import Workout as _Workout
         from backend.services.plan_match_apply import after_match_side_effects
 
-        for uid, wid, stats in post_apply:
+        for puid, wid, stats in post_apply:
             w = session.get(_Workout, wid)
             if w is not None:
-                after_match_side_effects(uid, w, stats=stats)
+                after_match_side_effects(puid, w, stats=stats)
 
     counts: dict = {}
-    for p in planned:
+    for p in all_planned:
         counts[p.status] = counts.get(p.status, 0) + 1
-    return {"updated": updated, "statuses": counts}
+    return {"updated": updated, "statuses": counts, "changes": changes}
+
+
+def rematch_recent(session: _Session, weeks: int = 8, user_ids=None) -> dict:
+    """Re-run the matcher for the last ``weeks`` weeks for every user and log changes."""
+    import logging as _logging
+    from backend.models import PlannedSession
+
+    log = _logging.getLogger(__name__)
+    since = today_bangkok() - _timedelta(weeks=weeks)
+    if user_ids is None:
+        user_ids = [r[0] for r in session.query(PlannedSession.user_id).distinct().all()]
+    out = {}
+    for uid in user_ids:
+        res = reconcile_user(session, uid, since=since)
+        out[str(uid)] = res["changes"]
+        for c in res["changes"]:
+            log.info("rematch user=%s %s %s: %s -> %s (workout %s -> %s, swapped=%s)",
+                     uid, c["planned_date"], c["planned_name"], c["from"], c["to"],
+                     c["from_workout_id"], c["workout_id"], c["swapped"])
+    return out
 
 
 def unplanned_workout_ids(session: _Session, user_id, start: _date, end: _date) -> set:

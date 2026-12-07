@@ -411,6 +411,8 @@
 
   async function _checkStravaStaleBanner() {
     try {
+      // #2055: catch-up on open — server starts a sync only if the last one is >6h old.
+      await fetch('/api/strava/sync-if-stale', { method: 'POST' }).catch(function () {});
       var statusRes = await fetch('/api/strava/status');
       if (!statusRes.ok) return;
       var status = await statusRes.json();

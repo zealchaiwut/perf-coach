@@ -63,9 +63,12 @@
     return ui || 'ok';
   }
 
+  // Settings › Connections, Stryd password field focused (settings-integrations.js reads ?focus=).
+  var STRYD_REAUTH_HREF = '/v2/settings?focus=stryd-password#integrations';
+
   function rowTime(p) {
     if (!p || p.connected === false) return 'Not connected';
-    if (p.needs_reauth) return 'Needs password';
+    if (p.needs_reauth) return 'Sign in again';
     return clockLabel(p.last_success_at) || 'Never';
   }
 
@@ -225,8 +228,17 @@
         var p = providers[key] || {};
         var timeEl = document.getElementById('v2-sync-time-' + key);
         var btn = document.getElementById('v2-sync-btn-' + key);
-        if (timeEl) timeEl.textContent = rowTime(p);
+        if (timeEl) {
+          if (p.connected !== false && p.needs_reauth) {
+            timeEl.innerHTML = '<a class="rv-sync-reauth-link" id="v2-sync-reauth-' + key +
+              '" href="' + STRYD_REAUTH_HREF + '">' + esc(rowTime(p)) + '</a>';
+          } else {
+            timeEl.textContent = rowTime(p);
+          }
+        }
         if (btn) {
+          // needs_reauth is only true when the cached token no longer works,
+          // so a stale auth_failed_at never blocks Sync new.
           var blocked = running || p.connected === false || !!p.needs_reauth;
           btn.disabled = blocked;
         }
@@ -258,7 +270,7 @@
           if (state === 'failed') {
             var title = p.last_error ? esc(p.last_error) : '';
             parts.push(
-              '<a class="rv-sync-pill rv-sync-pill--failed" href="/v2/settings#integrations"' +
+              '<a class="rv-sync-pill rv-sync-pill--failed" href="' + (key === 'stryd' && p.needs_reauth ? STRYD_REAUTH_HREF : '/v2/settings#integrations') + '"' +
               (title ? ' title="' + title + '"' : '') + '>' +
               '<span class="rv-sync-dot rv-sync-dot--red" aria-hidden="true"></span>' +
               '<b>' + esc(name) + '</b><span>' + esc(failedLabel(key, p)) + '</span></a>'
@@ -373,5 +385,5 @@
     }
   }
 
-  global.V2SyncToolbar = { mount: mount, clockLabel: clockLabel };
+  global.V2SyncToolbar = { mount: mount, clockLabel: clockLabel, rowTime: rowTime, STRYD_REAUTH_HREF: STRYD_REAUTH_HREF };
 })(window);

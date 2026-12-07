@@ -282,6 +282,46 @@ def _compute_race_day_estimate(
     if caps:
         seconds = min(seconds, min(caps))
 
+    guard_info = None
+    try:
+        from backend.models import Workout
+        from backend.services.estimate_guard import apply_guard, GUARD_WINDOW_DAYS, LONG_RUN_KM
+
+        g_cut = today - timedelta(days=GUARD_WINDOW_DAYS)
+        g_races = (
+            db.query(Race)
+            .filter(
+                Race.user_id == user_id,
+                Race.status == "done",
+                Race.actual_time_seconds.isnot(None),
+                Race.distance_km.isnot(None),
+                Race.race_date >= g_cut,
+                Race.race_date <= today,
+            )
+            .all()
+        )
+        g_long = [
+            r[0]
+            for r in db.query(Workout.workout_date)
+            .filter(
+                Workout.user_id == user_id,
+                Workout.distance_km >= LONG_RUN_KM,
+                Workout.workout_date >= g_cut,
+                Workout.workout_date <= today,
+            )
+            .all()
+        ]
+        seconds, guard_info = apply_guard(
+            int(seconds),
+            [(r.race_date, float(r.distance_km), int(r.actual_time_seconds)) for r in g_races],
+            g_long,
+            today,
+            priority=getattr(race, "priority", None),
+            distance_km=distance_km,
+        )
+    except Exception as exc:  # guard must never break the estimate
+        _log.warning("estimate guard failed: %s", exc)
+
     cb_pct = float(day_data.get("confidence_band") or 0)
     band_sec = int(seconds * cb_pct / 100.0) if cb_pct else None
 
@@ -326,6 +366,7 @@ def _compute_race_day_estimate(
         "correction_factor": correction_factor,
         "final_seconds": final_seconds,
         "ctl_now": float(last_row["ctl"]),
+        "guard": guard_info,
     }
 
 
@@ -428,7 +469,7 @@ def _estimate_race_finish_uncached(db, user_id, race, today: date) -> dict[str, 
             "end_score", "spd_score",
             "blend_score", "projected_ctl", "speed_weight",
             "base_endurance_pace", "base_speed_pace", "blend_weight", "blend_pace",
-            "fitness_factor", "correction_factor", "final_seconds", "ctl_now",
+            "fitness_factor", "correction_factor", "final_seconds", "ctl_now", "guard",
         ):
             if k in live:
                 out[k] = live[k]

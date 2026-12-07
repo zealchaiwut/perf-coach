@@ -83,6 +83,7 @@ def next_session_hint(session, user_id: uuid.UUID, as_of: date, axis: str) -> Op
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= as_of,
             PlannedSession.planned_date <= as_of + timedelta(days=14),

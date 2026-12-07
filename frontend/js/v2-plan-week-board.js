@@ -95,7 +95,7 @@
   }
 
   function sessionCard(item) {
-    var locked = item.locked || item.plan_source === 'coach';
+    var locked = item.plan_source === 'coach';
     var kind = (item.kind || item.session_type || '').toLowerCase();
     var sub = String(item.run_subtype || '').toLowerCase();
     var isRace = kind.indexOf('race') >= 0 || sub === 'race';
@@ -103,7 +103,7 @@
     var missed = item.status === 'missed' || item.status === 'missed_auto' || item.status === 'missed_manual';
     var who = done ? '✓' : (missed ? 'MISSED' : (isRace ? 'RACE' : ''));
     var whoCls = done ? 'rv-sess-who--done' : (missed ? 'rv-sess-who--missed' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support'));
-    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--locked rv-sess--locked' : '') + (done ? ' rv-sess--done' : '') + (missed ? ' rv-sess--missed' : '') + (isRace ? ' rv-sess--race-dash' : '');
+    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--coach' : '') + (done ? ' rv-sess--done' : '') + (missed ? ' rv-sess--missed' : '') + (isRace ? ' rv-sess--race-dash' : '');
     var drag = locked || done ? '' : ' draggable="true"';
     var meta = [];
     if (item.distance_km != null) meta.push((Math.round(item.distance_km * 10) / 10) + ' km');
@@ -114,7 +114,7 @@
     return (
       '<article class="' + cls + '"' + drag +
       ' data-id="' + esc(item.id) + '" data-date="' + esc(item.planned_date) + '"' +
-      ' data-locked="' + (locked ? '1' : '0') + '" tabindex="0">' +
+      ' data-readonly="' + (locked ? '1' : '0') + '" tabindex="0">' +
       (who ? '<span class="rv-sess-who ' + whoCls + '">' + esc(who) + '</span>' : '') +
       '<span class="rv-sess-title">' + esc(item.name) + '</span>' +
       (meta.length ? '<span class="rv-sess-meta">' + esc(meta.join(' · ')) + '</span>' : '') +
@@ -268,7 +268,19 @@
           '<div class="rv-week-col-body">' + body + '</div></div>'
         );
       }).join('');
-      var suggestBar = '<div id="v2-suggest-panel" class="rv-card rv-stack rv-suggest-banner" hidden></div>';
+      var drafts = data.drafts || [];
+      var draftStrip = drafts.length
+        ? '<div class="rv-card rv-stack" id="v3-draft-strip"><strong>Draft · ' + drafts.length + ' sessions</strong>' +
+          drafts.map(function (it) {
+            return '<div class="rv-sess" data-draft-id="' + esc(it.id) + '"><span class="rv-sess-who">DRAFT</span> ' +
+              '<span class="rv-sess-title">' + esc(it.name) + '</span> <span class="rv-sess-meta">' + esc(it.planned_date) +
+              (it.estimated_tss != null ? ' · ' + Math.round(it.estimated_tss) + ' TSS' : '') + '</span> ' +
+              '<button type="button" class="rv-btn rv-btn--secondary" data-draft-accept="' + esc(it.id) + '">Accept</button></div>';
+          }).join('') +
+          '<div><button type="button" class="rv-btn" id="v3-draft-accept-all">Accept all</button> ' +
+          '<button type="button" class="rv-btn rv-btn--secondary" id="v3-draft-discard">Discard drafts</button></div></div>'
+        : '';
+      var suggestBar = draftStrip + '<div id="v2-suggest-panel" class="rv-card rv-stack rv-suggest-banner" hidden></div>';
       var empty = !(data.days || []).some(function (d) {
         return (d.items || []).some(function (it) { return it.kind !== 'rest'; });
       });
@@ -330,6 +342,29 @@
       if (newBtn) {
         newBtn.onclick = function () { openNew(''); };
       }
+      function draftCall(url, method, body) {
+        var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
+          ? window.AppCommon.fetchWithCsrf
+          : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+        return fetchFn(url, {
+          method: method,
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: body ? JSON.stringify(body) : undefined
+        }).then(function (r) {
+          if (!r.ok) throw new Error('Draft action failed (' + r.status + ')');
+          afterSave();
+        }).catch(function () { toast('Draft action failed. Try again.'); });
+      }
+      Array.prototype.forEach.call(root.querySelectorAll('[data-draft-accept]'), function (b) {
+        b.onclick = function () {
+          draftCall('/api/plan/drafts/' + encodeURIComponent(b.getAttribute('data-draft-accept')) + '/accept', 'POST', {});
+        };
+      });
+      var accAll = q('#v3-draft-accept-all');
+      if (accAll) accAll.onclick = function () { draftCall('/api/plan/weeks/' + data.week_start + '/accept-drafts', 'POST'); };
+      var disc = q('#v3-draft-discard');
+      if (disc) disc.onclick = function () { draftCall('/api/plan/weeks/' + data.week_start + '/drafts', 'DELETE'); };
       var draftBtn = q('#v3-draft-week');
       if (draftBtn) {
         draftBtn.onclick = function () {

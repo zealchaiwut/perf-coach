@@ -183,7 +183,7 @@ def test_r2_3_same_target_owner_in_endpoints():
 
     repo = Path(__file__).resolve().parents[1]
     week = (repo / "backend/services/revamp_week.py").read_text()
-    rollup = (repo / "backend/services/weekly_rollup.py").read_text()
+    rollup = (repo / "backend/services/week_view.py").read_text()
     load = (repo / "backend/services/revamp_load_plan.py").read_text()
     assert "weekly_target" in week
     assert "return plan_target" in rollup

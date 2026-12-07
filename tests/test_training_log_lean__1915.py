@@ -71,8 +71,8 @@ def test_canonical_totals_calls_batched_rollups_once():
     try:
         with (
             patch("backend.main.Session", return_value=sess),
-            patch("backend.services.weekly_rollup.weekly_rollups", side_effect=fake_rollups) as batched,
-            patch("backend.services.weekly_rollup.weekly_rollup") as per_week,
+            patch("backend.services.week_view.week_views", side_effect=fake_rollups) as batched,
+            patch("backend.services.week_view.week_view") as per_week,
         ):
             res = client.get(
                 "/api/training-log?from=2026-10-05&to=2026-11-23&canonical_week_totals=1"
@@ -95,8 +95,8 @@ def test_canonical_flag_off_skips_rollup():
     try:
         with (
             patch("backend.main.Session", return_value=sess),
-            patch("backend.services.weekly_rollup.weekly_rollups") as batched,
-            patch("backend.services.weekly_rollup.weekly_rollup") as per_week,
+            patch("backend.services.week_view.week_views") as batched,
+            patch("backend.services.week_view.week_view") as per_week,
         ):
             res = client.get("/api/training-log?from=2026-11-10&to=2026-11-23")
         assert res.status_code == 200, res.text
@@ -145,7 +145,7 @@ def test_week_row_shape_with_canonical_totals():
             patch("backend.main.Session", return_value=sess),
             patch("backend.main._workout_list_tss", return_value=40),
             patch("backend.main._plan_match_map", return_value={}),
-            patch("backend.services.weekly_rollup.weekly_rollups", side_effect=fake_rollups),
+            patch("backend.services.week_view.week_views", side_effect=fake_rollups),
         ):
             res = client.get(
                 "/api/training-log?from=2026-11-17&to=2026-11-23&canonical_week_totals=1"
@@ -231,7 +231,7 @@ def test_canonical_query_bound_independent_of_week_count():
         with (
             patch("backend.main.Session", return_value=sess),
             patch(
-                "backend.services.weekly_rollup.weekly_rollups",
+                "backend.services.week_view.week_views",
                 side_effect=lambda uid, fw, tw, **kw: counts.append((fw, tw)) or [
                     _week_rollup(fw)
                 ],

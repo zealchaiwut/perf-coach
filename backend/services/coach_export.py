@@ -292,12 +292,13 @@ def _assemble_fitness(user_id, today: _date, goal_distance: Optional[str], db: S
     tsb = _f(load.get("tsb"))
     acwr = _f(load.get("acwr"), 3)
 
-    from backend.services.weekly_rollup import bangkok_week_start, weekly_rollups
+    from backend.services.weekly_rollup import bangkok_week_start
+    from backend.services.week_view import week_views
 
     series_start = bangkok_week_start(today) - _timedelta(weeks=ROLLUP_WEEKS - 1)
     snaps = get_snapshot_series(str(user_id), series_start, today)
     roll_by_week = {
-        r["week_start"]: r for r in weekly_rollups(
+        r["week_start"]: r for r in week_views(
             str(user_id), series_start, today, session=db, today=today
         )
     }
@@ -919,7 +920,8 @@ def _assemble_training(db: Session, user, today: _date, window_days: int) -> dic
     from sqlalchemy import func
 
     from backend.models import PlannedSession, UserPreferences, Workout, WorkoutExercise
-    from backend.services.weekly_rollup import bangkok_week_start, rollup_for_export, weekly_rollups
+    from backend.services.weekly_rollup import bangkok_week_start, rollup_for_export
+    from backend.services.week_view import week_views
 
     window_start = today - _timedelta(days=window_days - 1)
     rollup_start = bangkok_week_start(today) - _timedelta(weeks=ROLLUP_WEEKS - 1)
@@ -956,7 +958,7 @@ def _assemble_training(db: Session, user, today: _date, window_days: int) -> dic
     )
     sessions = [_session_row(w, exercise_counts, prefs) for w in workouts]
 
-    rollups_raw = weekly_rollups(str(user.id), rollup_start, today, session=db, today=today)
+    rollups_raw = week_views(str(user.id), rollup_start, today, session=db, today=today)
     weekly_rollups_list: list[dict] = []
     for row in rollups_raw:
         exp = rollup_for_export(row)
@@ -979,6 +981,7 @@ def _assemble_training(db: Session, user, today: _date, window_days: int) -> dic
         for p in (
             db.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == user.id,
                 PlannedSession.planned_date >= window_start,
                 PlannedSession.planned_date < today,
@@ -1174,6 +1177,7 @@ def _assemble_plan(db: Session, user, today: _date) -> dict:
     rows = (
         db.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user.id,
             PlannedSession.planned_date >= week_start,
             PlannedSession.planned_date <= week_end,

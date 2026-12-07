@@ -266,10 +266,62 @@ def record_provider_sync_outcome(
 
 
 def _needs_reauth(source: str, last_error: Optional[str]) -> bool:
-    if source != "stryd" or not last_error:
+    if not last_error:
         return False
     blob = last_error.lower()
+    if source == "strava":
+        return STRAVA_REAUTH_MARKER in blob
+    if source != "stryd":
+        return False
     return any(hint in blob for hint in _REAUTH_HINTS)
+
+
+# Matches the StravaReauthRequired message recorded in the sync log (#2055).
+STRAVA_REAUTH_MARKER = "reconnect strava"
+STRAVA_CATCHUP_AFTER = timedelta(hours=6)
+
+
+def strava_catchup_needed(last_success_at: Optional[datetime], *, now: Optional[datetime] = None) -> bool:
+    """On app open: sync if the last Strava sync is older than 6 hours (or never ran)."""
+    last = _as_utc(last_success_at)
+    if last is None:
+        return True
+    return ((now or _utc_now()) - last) > STRAVA_CATCHUP_AFTER
+
+
+def stryd_state(
+    *,
+    connected: bool,
+    running: bool = False,
+    auth_failed: bool = False,
+    token_usable: bool = False,
+    unreachable: bool = False,
+    last_success_at: Optional[str] = None,
+    now: Optional[datetime] = None,
+) -> str:
+    """Single source of truth for Stryd: ok | syncing | stale | reauth | unreachable.
+
+    ``auth_failed`` (StrydCredentials.auth_failed_at set) only means reauth when
+    the cached session token can no longer be used; while the token works the
+    flag is stale and Sync new must stay available.
+    """
+    if not connected:
+        return "reauth"
+    if running:
+        return "syncing"
+    if auth_failed and not token_usable:
+        return "reauth"
+    if unreachable:
+        return "unreachable"
+    if not last_success_at:
+        return "stale"
+    try:
+        last = datetime.fromisoformat(str(last_success_at).replace("Z", "+00:00"))
+    except ValueError:
+        return "stale"
+    if ((now or _utc_now()) - _as_utc(last)) >= timedelta(hours=48):
+        return "stale"
+    return "ok"
 
 
 def _one_provider(
@@ -298,6 +350,7 @@ def _one_provider(
     last_success_at = last_success_dt.isoformat() if last_success_dt is not None else None
 
     return {
+        "provider": source,
         "connected": connected,
         "last_success_at": last_success_at,
         "pending_count": _pending_count(session, user_id, source),
@@ -320,7 +373,10 @@ def build_providers(
     )
     stryd_cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == uid).first()
     stryd_connected = stryd_cred is not None
-    stryd_needs_reauth = stryd_cred is not None and getattr(stryd_cred, "auth_failed_at", None) is not None
+    from backend.services.stryd import cached_token_usable
+
+    stryd_auth_failed = stryd_cred is not None and getattr(stryd_cred, "auth_failed_at", None) is not None
+    stryd_token_ok = stryd_cred is not None and cached_token_usable(stryd_cred)
     strava = _one_provider(
         session,
         uid,
@@ -335,8 +391,14 @@ def build_providers(
         connected=stryd_connected,
         job_snapshot=job_snapshot,
     )
-    if stryd_needs_reauth:
-        stryd["needs_reauth"] = True
+    if stryd_auth_failed:
+        if stryd_token_ok:
+            # Token still works: the flag is stale. Do not show Needs password.
+            stryd["needs_reauth"] = False
+            if stryd["last_error"] and _needs_reauth("stryd", stryd["last_error"]):
+                stryd["last_error"] = None
+        else:
+            stryd["needs_reauth"] = True
     return {"strava": strava, "stryd": stryd}
 
 
@@ -440,7 +502,7 @@ def nav_ui_label(provider: dict[str, Any], state: str, *, now: Optional[datetime
         return "Syncing…"
     action = nav_ui_action(provider, state)
     if action == "reauth":
-        return "Sign in again"
+        return "Reconnect" if provider.get("provider") == "strava" else "Sign in again"
     if action == "reconnect":
         return "Reconnect"
     if action == "retry":
@@ -496,6 +558,8 @@ def overall_label(
         p = providers.get(key) or {}
         name = _PROVIDER_NAMES[key]
         if overall == "attention" and p.get("ui_state") == "attention":
+            if key == "strava" and (p.get("needs_reauth") or p.get("ui_action") == "reauth"):
+                return "Settings · Strava needs reconnecting"
             if p.get("needs_reauth") or p.get("ui_action") == "reauth":
                 return f"Settings · {name} needs your password"
             return f"Settings · {name} needs attention"

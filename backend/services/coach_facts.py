@@ -703,6 +703,7 @@ def _praise_highlights(user_id, today: date) -> list[dict]:
             upcoming = (
                 db.query(PlannedSession)
                 .filter(
+                    PlannedSession.status != "draft",
                     PlannedSession.user_id == user_id,
                     PlannedSession.planned_date >= today,
                     PlannedSession.planned_date <= today + timedelta(days=7),
@@ -797,6 +798,7 @@ def _session_checkin(user_id, today: date, db) -> list[dict]:
         rows = (
             db.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == user_id,
                 PlannedSession.planned_date >= week_start,
                 PlannedSession.planned_date <= week_end,

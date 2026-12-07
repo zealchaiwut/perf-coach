@@ -211,7 +211,7 @@ def test_weekly_endpoint_accepts_exactly_365_days():
     """AC3: Exactly 365-day range is accepted (boundary case)."""
     client = _auth_client()
     try:
-        with patch("backend.services.weekly_rollup.weekly_rollups", return_value=[]):
+        with patch("backend.services.week_view.week_views", return_value=[]):
             resp = client.get("/api/training-load/weekly?from=2024-01-01&to=2024-12-31")
         assert resp.status_code == 200, (
             f"365-day range must be accepted, got {resp.status_code}: {resp.text}"
@@ -224,8 +224,8 @@ def test_weekly_endpoint_uses_weekly_rollups():
     """AC3 (revamp P0-4): weekly chart totals come from weekly_rollups, not ad-hoc SQL sums."""
     import backend.main as main_mod
     src = inspect.getsource(main_mod.get_training_load_weekly)
-    assert "weekly_rollups" in src, (
-        "get_training_load_weekly must delegate to weekly_rollups for canonical week totals"
+    assert "week_views" in src, (
+        "get_training_load_weekly must delegate to week_views for canonical week totals"
     )
 
 
@@ -254,7 +254,7 @@ def test_weekly_endpoint_response_json_unchanged_run_tss():
     ]
 
     try:
-        with patch("backend.services.weekly_rollup.weekly_rollups", return_value=rollups):
+        with patch("backend.services.week_view.week_views", return_value=rollups):
             resp = client.get("/api/training-load/weekly?from=2025-01-06&to=2025-01-12")
 
         assert resp.status_code == 200

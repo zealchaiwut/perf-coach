@@ -15,7 +15,8 @@ from backend.services.session_exercises import validate_session_exercises
 from backend.services.session_tss import session_tss
 from backend.services.session_versions import snapshot_version
 from backend.services.strength_tss import STRENGTH_METHODS, is_strength_workout
-from backend.services.weekly_rollup import normalize_week_start, weekly_rollup
+from backend.services.weekly_rollup import normalize_week_start
+from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok
 
 
@@ -195,7 +196,7 @@ def dry_run_strength_session(
             target_date = workout_date
 
         ws = normalize_week_start(target_date)
-        rollup = weekly_rollup(user_id, ws, session=session, today=today_bangkok())
+        rollup = week_view(session, user_id, ws, today=today_bangkok())
         week_total = float(rollup.get("tss_total") or 0)
         if workout_id and old_week == ws:
             week_total = week_total - old_tss + new_tss

@@ -117,6 +117,26 @@ def mark_stryd_auth_failed(user_id: str) -> None:
             session.commit()
 
 
+def clear_stryd_auth_failed(user_id: str) -> None:
+    """Clear auth_failed_at after any successful Stryd API call (no-op if unset)."""
+    with Session(engine) as session:
+        cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
+        if cred is not None and cred.auth_failed_at is not None:
+            cred.auth_failed_at = None
+            cred.updated_at = datetime.now(tz=timezone.utc)
+            session.commit()
+
+
+def cached_token_usable(cred: Any, *, now: Optional[datetime] = None) -> bool:
+    """True when the stored session token exists and has not expired."""
+    exp = getattr(cred, "session_token_expires_at", None)
+    if getattr(cred, "session_token", None) is None or exp is None:
+        return False
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    return exp > (now or datetime.now(tz=timezone.utc))
+
+
 def refresh_stryd_session_if_needed(user_id: str, *, force: bool = False) -> str:
     """Return a valid Stryd session token, re-authenticating when needed."""
     with _user_lock(user_id):

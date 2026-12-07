@@ -95,6 +95,7 @@ def _get_plan_for_date(user_id, for_date: date) -> dict:
         rows = (
             s.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date == for_date,
             )
@@ -132,6 +133,7 @@ def _get_plans_for_date_range(user_id, start_date: date, end_date: date) -> dict
         rows = (
             s.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date >= start_date,
                 PlannedSession.planned_date <= end_date,

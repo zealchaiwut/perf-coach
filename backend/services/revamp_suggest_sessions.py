@@ -19,7 +19,8 @@ from backend.services.plan_rules_engine import (
 )
 from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
 from backend.utils.time import today_bangkok as _today_bangkok
-from backend.services.weekly_rollup import normalize_week_start, weekly_rollup
+from backend.services.weekly_rollup import normalize_week_start
+from backend.services.week_view import week_view
 
 GAP_MIN_SUGGEST_TSS = 5.0
 REVAMP_SUGGEST_DAY_TSS_CAP = 48.0
@@ -68,6 +69,7 @@ def _session_views(session: Session, user_id: uuid.UUID, ws: date, we: date) -> 
     rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= ws,
             PlannedSession.planned_date <= we,
@@ -157,7 +159,7 @@ def _load_candidates(
 def _build_ctx(session: Session, user_id: uuid.UUID, week_start: date, today: date) -> Optional[_Ctx]:
     ws = normalize_week_start(week_start)
     we = ws + timedelta(days=6)
-    rollup = weekly_rollup(user_id, ws, session=session, today=today)
+    rollup = week_view(session, user_id, ws, today=today)
     target = rollup.get("target_tss")
     if target is None:
         return None
@@ -256,7 +258,7 @@ def suggest_week_fill(
     today = today or _today_bangkok()
     ctx = _build_ctx(session, user_id, week_start, today)
     if ctx is None:
-        rollup = weekly_rollup(user_id, normalize_week_start(week_start), session=session, today=today)
+        rollup = week_view(session, user_id, normalize_week_start(week_start), today=today)
         target = rollup.get("target_tss")
         planned = float(rollup.get("planned_tss") or 0) if rollup else 0
         gap = (float(target) - planned) if target is not None else 0

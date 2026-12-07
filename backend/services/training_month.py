@@ -20,7 +20,8 @@ from backend.services.plan_match_payload import (
 )
 from backend.services.session_tss import session_tss
 from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
-from backend.services.weekly_rollup import normalize_week_start, weekly_rollup
+from backend.services.weekly_rollup import normalize_week_start
+from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok
 
 
@@ -77,28 +78,47 @@ def _workout_item(
     }
 
 
+SKIP_REASON_LABELS = {
+    "sick": "sick",
+    "travel": "travel",
+    "coach_changed": "coach changed",
+    "other": "other",
+}
+
+
+def skip_label(reason: Optional[str]) -> str:
+    """'Skipped · sick' with a human reason label; 'Skipped' with no reason."""
+    if not reason:
+        return "Skipped"
+    return "Skipped · " + SKIP_REASON_LABELS.get(reason, str(reason).replace("_", " "))
+
+
 def _planned_item(session: Session, row: PlannedSession, today: date) -> dict[str, Any]:
     st = planned_item_status(row, today)
     kind = _planned_kind(row.session_type)
     from backend.services.plan_match_payload import effective_plan_source_for_row
 
     src = effective_plan_source_for_row(row)
+    skipped = st == "skipped"
+    reason = getattr(row, "skip_reason", None) if skipped else None
     return {
         "id": f"plan:{row.id}",
         "kind": kind,
         "source": src,
         "who": who_label(kind=kind, source=src, status=st),
         "name": row.name or row.session_type.title(),
-        "tss": planned_tss_estimate(session, row),
+        "tss": None if skipped else planned_tss_estimate(session, row),
         "distance_km": None,
         "duration_min": None,
         "status": st,
+        "skip_reason": reason,
+        "skip_label": skip_label(reason) if skipped else None,
         "workout_id": str(row.matched_workout_id) if row.matched_workout_id else None,
         "planned_id": str(row.id),
     }
 
 
-def _week_target_meta(rollup: dict) -> dict:
+def _week_target_meta(rollup: dict, today: Optional[date] = None) -> dict:
     """Target bar helpers for the month WEEK column.
 
     ``on_target`` stays the original ±5% flag. ``tone`` is the WEEK-column
@@ -114,9 +134,17 @@ def _week_target_meta(rollup: dict) -> dict:
     if target is None or target <= 0:
         return {
             "target_tss": None, "delta": None, "on_target": None, "bar_pct": None,
-            "tone": None, "fill_pct": None, "target_pct": None,
+            "tone": None, "fill_pct": None, "target_pct": None, "started": True,
         }
     target_f = float(target)
+    ws = rollup.get("week_start")
+    if today is not None and ws and str(ws) > today.isoformat():
+        # #2056: a week that has not started shows "Target N" only -- never a deficit.
+        return {
+            "target_tss": round(target_f, 1), "delta": None, "on_target": None,
+            "bar_pct": None, "tone": None, "fill_pct": None, "target_pct": None,
+            "started": False,
+        }
     delta = round(actual - target_f, 1)
     on_target = abs(delta) <= target_f * 0.05
     if abs(delta) <= target_f * 0.10:
@@ -137,6 +165,7 @@ def _week_target_meta(rollup: dict) -> dict:
         "tone": tone,
         "fill_pct": fill_pct,
         "target_pct": target_pct,
+        "started": True,
     }
 
 
@@ -177,6 +206,7 @@ def training_month(
     planned_rows = (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == uid,
             PlannedSession.planned_date >= grid_start,
             PlannedSession.planned_date <= grid_end,
@@ -189,7 +219,7 @@ def training_month(
         if p.matched_workout_id and p.matched_workout_id in matched_ids:
             continue
         st = planned_item_status(p, today)
-        if st == "skipped":
+        if st == "rest":
             continue
         if st == "done":
             continue
@@ -229,18 +259,17 @@ def training_month(
             if not items and any(
                 pr.planned_date == d and (pr.session_type or "").lower() == "rest"
                 for pr in planned_rows
-                if planned_item_status(pr, today) == "planned"
             ):
                 items.append(
                     {
                         "id": f"rest:{key}",
                         "kind": "rest",
                         "source": "coach",
-                        "name": "Rest day",
+                        "name": "Rest",
                         "tss": None,
                         "distance_km": None,
                         "duration_min": None,
-                        "status": "planned",
+                        "status": "rest",
                         "workout_id": None,
                         "planned_id": None,
                     }
@@ -253,12 +282,15 @@ def training_month(
                     "items": items,
                 }
             )
-        rollup = weekly_rollup(uid, week_start, session=session, today=today)
+        rollup = week_view(session, uid, week_start, today=today)
+        states = {v["date"]: v["state"] for v in rollup.get("days") or []}
+        for cell in week_days:
+            cell["state"] = states.get(cell["date"])
         weeks.append({
             "week_start": week_start.isoformat(),
             "days": week_days,
             "rollup": rollup,
-            "target_meta": _week_target_meta(rollup),
+            "target_meta": _week_target_meta(rollup, today),
         })
         cursor = week_start + timedelta(days=7)
 
