@@ -88,8 +88,8 @@
     var sections = sectionsOf(session);
     var last = bundle.last_numbers || {};
     var html = '<header class="m-gym-head"><a href="/m/week" class="m-back">‹</a><div>' +
-      '<div class="m-kicker">GYM MODE · OFFLINE READY</div><h1>' + (session.name || "Strength") +
-      '</h1></div><button type="button" id="m-gym-edit" class="m-text-btn">Edit</button></header>' +
+      '<div class="m-kicker">GYM MODE · OFFLINE READY</div><h1>' + (session.name || "Strength") + '</h1><div class="m-muted">' + MFormat.prettyDay(session.date || session.planned_date) +
+      '</div></div><button type="button" id="m-gym-edit" class="m-text-btn">Edit</button></header>' +
       '<p class="m-mono m-muted">' + sections.length + " sections · " + (session.exercises || []).length +
       " exercises · ≈" + (session.estimated_tss != null ? session.estimated_tss : "—") + " TSS</p><div id=\"m-gym-sections\">";
     sections.forEach(function (sec, i) {
@@ -502,22 +502,8 @@
       ctx.bundle = (row && row.payload) || { sessions: [] };
       ctx.session = id ? findSession(ctx.bundle, id) : null;
       if (!ctx.session) {
-        var strength = ((ctx.bundle.sessions || ctx.bundle.week_sessions) || []).filter(function (s) {
-          var k = String(s.kind || s.session_type || s.type || "").toLowerCase();
-          return k.indexOf("strength") >= 0 || k.indexOf("gym") >= 0 || k.indexOf("support") >= 0;
-        });
         var todayIso = (window.AppCommon && window.AppCommon.todayISO) ? window.AppCommon.todayISO() : "";
-        var todayS = strength.filter(function (s) {
-          return String(s.planned_date || s.date || "") === todayIso;
-        });
-        if (!id && todayS.length) ctx.session = todayS[0];
-        if (!ctx.session && !id && strength.length) {
-          ctx.root.innerHTML = '<p class="m-offline-chip">This week</p>' + strength.map(function (s) {
-            return '<a class="m-week-card" href="/m/gym/' + encodeURIComponent(s.id) + '"><b>' +
-              (s.name || "Strength") + "</b><span>" + (s.planned_date || s.date || "") + "</span></a>";
-          }).join("");
-          return;
-        }
+        if (!id) ctx.session = MFormat.nextStrength(ctx.bundle, todayIso);
         if (!ctx.session) {
           ctx.root.innerHTML = '<p class="m-card">No strength session on this phone. Open Week and start one.</p>';
           return;

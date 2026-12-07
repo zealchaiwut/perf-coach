@@ -42,18 +42,28 @@
     });
   }
 
+  function fmtMeta(s) {
+    var bits = [MFormat.prettyDay(s.date)];
+    if (s.km != null) bits.push(Number(s.km).toFixed(1) + " km");
+    if (s.tss != null) bits.push(Math.round(s.tss) + " TSS");
+    return bits.join(" · ");
+  }
+
   function open(sessionId) {
     var main = document.getElementById("m-main");
     if (sessionId) {
       paintSheet(sessionId, "Review session");
       return;
     }
+    if (main) main.innerHTML = '<div class="m-skel"></div><div class="m-skel"></div>';
     MStore.getBundle().then(function (row) {
       var payload = (row && row.payload) || {};
-      var recent = payload.recent_sessions || payload.to_review || payload.sessions || [];
-      var waiting = recent.filter(function (s) { return !s.reviewed; });
+      // Same queue as desktop (#2053): bundle.review_queue; reviewed flag only on legacy payloads.
+      var waiting = (payload.review_queue || []).filter(function (s) { return !s.reviewed_at; });
+      var sub = document.getElementById("m-sub");
+      if (sub) sub.textContent = waiting.length ? waiting.length + " to review" : "";
       if (!waiting.length) {
-        if (main) main.innerHTML = '<div class="m-card"><p>Nothing waiting on this phone. Open Log on the desktop to review synced runs.</p><a href="/v2/training/log">Open Log</a></div>';
+        if (main) main.innerHTML = '<div class="m-card"><b>All reviewed</b><p class="m-muted">Nothing waiting for a review.</p></div>';
         var sheet = document.getElementById("m-sheet");
         if (sheet) sheet.hidden = true;
         return;
@@ -61,7 +71,7 @@
       if (main) {
         main.innerHTML = waiting.map(function (s) {
           return '<button type="button" class="m-week-card" data-review="' + esc(s.id) + '"><b>' +
-            esc(s.name || "Session") + "</b><span>" + esc(s.date || s.planned_date || "") + "</span></button>";
+            esc(s.name || "Session") + "</b><span>" + esc(fmtMeta(s)) + "</span></button>";
         }).join("");
         main.querySelectorAll("[data-review]").forEach(function (btn) {
           btn.onclick = function () { paintSheet(btn.getAttribute("data-review"), btn.querySelector("b").textContent); };
