@@ -7083,21 +7083,10 @@ def get_review_queue(user: User = Depends(resolve_user)):
     Keyed on workout_date, not created_at, so a re-sync of old activities never
     refills the queue.
     """
-    today = _today_bkk()
+    from backend.services.review_queue import review_queue as _review_queue
+
     with Session(engine) as session:
-        rows = (
-            session.query(Workout)
-            .filter(
-                Workout.user_id == user.id,
-                Workout.reviewed_at.is_(None),
-                Workout.workout_date >= today - _timedelta(days=6),
-                Workout.workout_date <= today,
-            )
-            .order_by(Workout.workout_date.asc(), Workout.start_time.asc().nullsfirst(), Workout.created_at.asc())
-            .all()
-        )
-        matches = _plan_match_map(session, [w.id for w in rows])
-        return JSONResponse([_review_queue_dict(w, matches.get(str(w.id))) for w in rows])
+        return JSONResponse(_review_queue(session, user.id, _today_bkk(), _plan_match_map))
 
 
 def _review_queue_dict(w, plan_match) -> dict:
