@@ -91,12 +91,20 @@ def e1rm(weight_kg: Any, reps: Any) -> Optional[float]:
     return w * (1.0 + r / 30.0)
 
 
+def set_kg(s: Mapping[str, Any]) -> Any:
+    """Load of a set across the three key spellings in use (weight, weight_kg, kg)."""
+    for k in ("weight", "weight_kg", "kg"):
+        if s.get(k) is not None:
+            return s.get(k)
+    return None
+
+
 def best_set_e1rm(sets: Iterable[Mapping[str, Any]]) -> Optional[float]:
     best = None
     for s in sets:
         if (s.get("type") or "working") == "warmup":
             continue
-        v = e1rm(s.get("weight", s.get("weight_kg")), s.get("reps"))
+        v = e1rm(set_kg(s), s.get("reps"))
         if v is not None and (best is None or v > best):
             best = v
     return best
@@ -105,6 +113,9 @@ def best_set_e1rm(sets: Iterable[Mapping[str, Any]]) -> Optional[float]:
 def exercise_sets(ex: Any) -> list[dict[str, Any]]:
     """Per-set dicts for a logged exercise (sets_json first, summary columns as fallback)."""
     raw = ex.get("sets_json") if isinstance(ex, Mapping) else getattr(ex, "sets_json", None)
+    if not raw and isinstance(ex, Mapping) and isinstance(ex.get("sets"), list):
+        # Canonical editor/phone shape: {"name", "sets": [{"kg", "reps"}]}.
+        raw = [s for s in ex["sets"] if isinstance(s, Mapping)]
     if raw:
         try:
             parsed = json.loads(raw) if isinstance(raw, str) else raw
@@ -373,7 +384,9 @@ def _ex_row(ex: Any, workout_date: date, workout_id: str) -> dict[str, Any]:
     return {
         "workout_date": workout_date,
         "name": _ex_name(ex),
-        "sets_json": get("sets_json"),
+        "sets_json": get("sets_json") or (
+            json.dumps([dict(x) for x in get("sets")]) if isinstance(get("sets"), list) else None
+        ),
         "weight_kg": get("weight_kg") if get("weight_kg") is not None else get("weight"),
         "reps": get("reps"),
         "sets": get("sets"),
@@ -395,8 +408,8 @@ def _lift_set_phrase(ex: Any) -> str:
             prefix = f"{int(sets_n)} × " if sets_n else ""
             return f"{prefix}{int(reps)} at {int(round(float(kg)))} kg".strip()
         return ""
-    best = max(working, key=lambda s: e1rm(s.get("weight", s.get("weight_kg")), s.get("reps")) or 0)
-    kg = best.get("weight", best.get("weight_kg"))
+    best = max(working, key=lambda s: e1rm(set_kg(s), s.get("reps")) or 0)
+    kg = set_kg(best)
     reps = parse_reps(best.get("reps"))
     try:
         kg_i = int(round(float(kg)))
@@ -485,7 +498,7 @@ def session_contribution(
         for r in others:
             if any(matches_anchor(str(r.get("name") or ""), a) for a in anchors if matches_anchor(label, a)):
                 for s in exercise_sets(r):
-                    kg = s.get("weight", s.get("weight_kg"))
+                    kg = set_kg(s)
                     try:
                         prev_working.append(float(kg))
                     except (TypeError, ValueError):

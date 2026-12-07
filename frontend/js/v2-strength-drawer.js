@@ -2,41 +2,35 @@
   'use strict';
 
   var esc = global.AppCommon ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
+  // Kept so the planned-session editor can detect that logged edits delegate here.
   var MODE_KEY = 'v2-strength-editor-mode';
-  var validateTimer = null;
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var RPE_LABELS = { 1: 'Very easy', 2: 'Easy', 3: 'Light', 4: 'Moderate', 5: 'Steady', 6: 'Firm', 7: 'Hard', 8: 'Very hard', 9: 'Near max', 10: 'Max' };
+  var dryTimer = null;
   var dirty = false;
   var state = {
-    mode: 'edit',
     workout: null,
-    savedJson: '[]',
+    detail: null,
+    exercises: [],     // [{name, section_id, section_format, sets:[{reps, kg, rest}]}]
+    advanced: false,
     jsonText: '[]',
-    valid: false,
-    errors: [],
-    resolutions: [],
+    jsonError: null,
     dry: null,
     versions: [],
-    viewOnly: false,
+    viewOnly: true,
     plannedId: null,
+    library: [],
+    suggestion: [],
+    loading: false,
   };
 
+  // ── helpers ────────────────────────────────────────────────────────────────
   function els() {
     return {
       backdrop: document.getElementById('v2-drawer-backdrop'),
       drawer: document.getElementById('v2-drawer'),
       body: document.getElementById('v2-drawer-body'),
     };
-  }
-
-  function loadMode() {
-    try {
-      var m = localStorage.getItem(MODE_KEY);
-      if (m === 'form' || m === 'json') return m;
-    } catch (e) { /* ignore */ }
-    return 'json';
-  }
-
-  function saveMode(m) {
-    try { localStorage.setItem(MODE_KEY, m); } catch (e) { /* ignore */ }
   }
 
   function toast(msg) {
@@ -47,468 +41,731 @@
     setTimeout(function () { el.classList.remove('is-visible'); }, 2800);
   }
 
-  function close() {
-    if (dirty && !confirm('Discard unsaved changes?')) return;
-    var e = els();
-    if (e.drawer) {
-      e.drawer.classList.remove('is-open');
-      e.drawer.hidden = true;
-    }
-    if (e.backdrop) {
-      e.backdrop.classList.remove('is-open');
-      e.backdrop.hidden = true;
-    }
-    document.removeEventListener('keydown', onKey);
-    dirty = false;
+  function fmtDate(iso) {
+    var p = String(iso || '').split('-');
+    if (p.length !== 3) return iso || '';
+    return parseInt(p[2], 10) + ' ' + MONTHS[+p[1] - 1] + ' ' + p[0];
   }
 
-  function onKey(ev) {
-    if (ev.key === 'Escape') close();
+  function parseDate(txt) {
+    var t = String(txt || '').trim();
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+    if (m) return t;
+    m = /^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(t);
+    if (!m) return null;
+    var mi = MONTHS.indexOf(m[2].charAt(0).toUpperCase() + m[2].slice(1, 3).toLowerCase());
+    if (mi < 0) return null;
+    return m[3] + '-' + ('0' + (mi + 1)).slice(-2) + '-' + ('0' + parseInt(m[1], 10)).slice(-2);
   }
 
   function fmtDur(sec) {
     if (!sec) return '—';
-    var m = Math.round(sec / 60);
-    return m + ' min';
+    return Math.round(sec / 60) + ' min';
   }
 
-  function scheduleValidate() {
-    if (validateTimer) clearTimeout(validateTimer);
-    validateTimer = setTimeout(runValidate, 500);
+  function fmtKg(n) {
+    if (n == null || isNaN(n)) return '—';
+    return Math.round(Number(n)).toLocaleString('en-US') + ' kg';
   }
 
-  function runValidate() {
-    return fetch('/api/sessions/validate-exercises', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ text: state.jsonText }),
-    }).then(function (r) { return r.json(); }).then(function (payload) {
-      state.valid = !!payload.valid;
-      state.errors = payload.errors || [];
-      state.resolutions = payload.resolutions || [];
-      if (payload.valid && payload.formatted) {
-        state.jsonText = payload.formatted;
+  function skeleton() {
+    return '<div class="v3-str-skel" aria-busy="true" aria-label="Loading session">' +
+      '<div class="v3-str-skel-bar" style="width:55%"></div>' +
+      '<div class="v3-str-skel-tiles"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="v3-str-skel-bar"></div><div class="v3-str-skel-bar"></div></div>';
+  }
+
+  function showDrawer() {
+    var e = els();
+    if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); }
+    if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open'); }
+    document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+  }
+
+  function close() {
+    if (dirty && !confirm('Discard unsaved changes?')) return;
+    var e = els();
+    if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
+    if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
+    document.removeEventListener('keydown', onKey);
+    dirty = false;
+  }
+
+  function onKey(ev) { if (ev.key === 'Escape') close(); }
+
+  function markDirty() {
+    dirty = true;
+    var save = document.getElementById('v2-str-save');
+    if (save) save.disabled = !canSave();
+  }
+
+  // ── exercise model ─────────────────────────────────────────────────────────
+  function toModel(list) {
+    return (list || []).map(function (ex) {
+      var sets = Array.isArray(ex.sets) ? ex.sets : [];
+      return {
+        name: ex.name || '',
+        section_id: ex.section_id != null ? ex.section_id : null,
+        section_format: ex.section_format || null,
+        pair_label: ex.pair_label || null,
+        sets: sets.map(function (s) {
+          return { reps: s.reps != null ? s.reps : '', kg: s.kg != null ? s.kg : (s.weight != null ? s.weight : (s.weight_kg != null ? s.weight_kg : '')), rest: s.rest != null ? s.rest : '' };
+        }),
+      };
+    });
+  }
+
+  function toPayload() {
+    var out = [];
+    state.exercises.forEach(function (ex) {
+      var name = (ex.name || '').trim();
+      if (!name) return;
+      var o = { name: name, sets: [] };
+      if (ex.section_id != null && ex.section_format) {
+        o.section_id = ex.section_id; o.section_format = ex.section_format;
+        if (ex.pair_label) o.pair_label = ex.pair_label;
       }
-      return runDryRun();
-    }).then(function () {
-      render();
+      ex.sets.forEach(function (s) {
+        var reps = String(s.reps).trim();
+        if (reps === '') return;
+        var set = { reps: /^\d+$/.test(reps) ? parseInt(reps, 10) : reps };
+        var kg = s.kg === '' || s.kg == null ? 0 : Number(s.kg);
+        set = { kg: isNaN(kg) ? 0 : kg, reps: set.reps };
+        if (s.rest !== '' && s.rest != null && !isNaN(Number(s.rest))) set.rest = Math.round(Number(s.rest));
+        o.sets.push(set);
+      });
+      out.push(o);
+    });
+    return out;
+  }
+
+  function canSave() {
+    if (!dirty) return false;
+    var w = state.workout || {};
+    if (!(w.name || '').trim()) return false;
+    if (state.advanced && state.jsonError) return false;
+    return true;
+  }
+
+  function renumberSections() {
+    // Contiguous exercises that share a section_id are a superset; singles are straight.
+    var counts = {};
+    state.exercises.forEach(function (ex) { if (ex.section_id != null) counts[ex.section_id] = (counts[ex.section_id] || 0) + 1; });
+    var pair = {};
+    state.exercises.forEach(function (ex) {
+      if (ex.section_id != null && counts[ex.section_id] < 2) { ex.section_id = null; ex.section_format = null; ex.pair_label = null; }
+    });
+    state.exercises.forEach(function (ex) {
+      if (ex.section_id == null) return;
+      pair[ex.section_id] = (pair[ex.section_id] || 0) + 1;
+      ex.pair_label = 'A' + pair[ex.section_id];
     });
   }
 
-  function runDryRun() {
-    if (!state.valid) { state.dry = null; return Promise.resolve(); }
-    var body = {
-      text: state.jsonText,
-      duration_seconds: state.workout ? state.workout.duration_seconds : (52 * 60),
-      session_effort: state.workout ? state.workout.session_effort : 7,
-      strength_tss_method: state.workout ? state.workout.strength_tss_method : null,
-    };
-    if (state.workout && state.workout.id) body.workout_id = state.workout.id;
-    else body.workout_date = state.workout ? state.workout.workout_date : (global.AppCommon && global.AppCommon.todayISO ? global.AppCommon.todayISO() : new Date().toISOString().slice(0, 10));
-    return fetch('/api/sessions/dry-run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(body),
-    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { state.dry = d; });
-  }
-
-  function renderTssPanel() {
-    if (!state.dry) return '<p class="rv-subtitle">TSS preview loads after valid JSON.</p>';
-    var d = state.dry;
-    var oldTss = state.workout && state.workout.tss != null ? state.workout.tss : '—';
-    var newTss = d.session_tss != null ? d.session_tss : '—';
-    var week = d.week_tss_total != null ? d.week_tss_total : '—';
-    var ctl = d.ctl != null ? d.ctl : '—';
-    var dual = '';
-    if (d.tss_exercises != null && d.tss_effort_time != null && Math.abs(d.tss_exercises - d.tss_effort_time) <= 1) {
-      dual = '<p class="rv-hint">Exercise and effort×time methods differ by ≤1 TSS.</p>';
+  function groupWithPrevious(i) {
+    if (i < 1) return;
+    var a = state.exercises[i - 1], b = state.exercises[i];
+    if (b.section_id != null && b.section_id === a.section_id) {
+      // Ungroup this one.
+      b.section_id = null; b.section_format = null;
+    } else {
+      var sid = a.section_id != null ? a.section_id : (Date.now() % 100000);
+      a.section_id = sid; a.section_format = 'superset';
+      b.section_id = sid; b.section_format = 'superset';
     }
-    return (
-      '<div class="rv-strength-tss-panel">' +
-      '<p><strong>Session</strong> <s>' + esc(String(oldTss)) + '</s> → <strong>' + esc(String(newTss)) + '</strong></p>' +
-      '<p><strong>Week</strong> ' + esc(String(week)) + (d.week_target_tss != null ? ' / ' + esc(String(d.week_target_tss)) : '') + '</p>' +
-      '<p><strong>CTL</strong> ' + esc(String(ctl)) + ' (after replay)</p>' +
-      dual +
-      '</div>'
-    );
+    renumberSections();
   }
 
-  function renderFormMode() {
-    var data;
-    try { data = JSON.parse(state.jsonText); } catch (e) { return '<p class="rv-section-state">Fix JSON to use form mode.</p>'; }
-    if (!Array.isArray(data)) return '<p class="rv-section-state">Root must be an array.</p>';
-    var parts = ['<div class="rv-form-exercises">'];
-    data.forEach(function (ex, ei) {
-      parts.push('<div class="rv-card rv-stack rv-form-exercise" data-ex="' + ei + '">');
-      parts.push('<h4>' + esc(ex.name || 'Exercise') + '</h4>');
-      (ex.sets || []).forEach(function (st, si) {
-        parts.push('<div class="rv-row rv-form-set" data-ex="' + ei + '" data-set="' + si + '">');
-        if (st.kg != null) parts.push('<label>kg <input type="number" data-field="kg" value="' + esc(String(st.kg)) + '"></label>');
-        if (st.reps != null) parts.push('<label>reps <input type="text" data-field="reps" value="' + esc(String(st.reps)) + '"></label>');
-        if (st.hold != null) parts.push('<label>hold <input type="text" data-field="hold" value="' + esc(String(st.hold)) + '"></label>');
-        if (st.time != null) parts.push('<label>time <input type="text" data-field="time" value="' + esc(String(st.time)) + '"></label>');
-        parts.push('</div>');
-      });
-      parts.push('</div>');
-    });
-    parts.push('</div>');
-    return parts.join('');
+  // ── live TSS preview ───────────────────────────────────────────────────────
+  function scheduleDry() {
+    if (dryTimer) clearTimeout(dryTimer);
+    dryTimer = setTimeout(runDry, 350);
   }
 
-  function bindFormInputs(root) {
-    root.querySelectorAll('.rv-form-set input').forEach(function (inp) {
-      inp.addEventListener('change', function () {
-        var data = JSON.parse(state.jsonText);
-        var ex = parseInt(inp.closest('.rv-form-set').getAttribute('data-ex'), 10);
-        var si = parseInt(inp.closest('.rv-form-set').getAttribute('data-set'), 10);
-        var field = inp.getAttribute('data-field');
-        var val = inp.value;
-        if (field === 'kg') val = parseFloat(val);
-        data[ex].sets[si][field] = val;
-        state.jsonText = JSON.stringify(data, null, 2);
-        dirty = true;
-        scheduleValidate();
-      });
-    });
+  function runDry() {
+    var w = state.workout || {};
+    var ex = toPayload();
+    if (!ex.length) { state.dry = null; paintPreview(); return Promise.resolve(); }
+    var body = {
+      exercises: ex,
+      duration_seconds: w.duration_seconds || null,
+      session_effort: w.session_effort || null,
+      strength_tss_method: w.strength_tss_method || null,
+    };
+    if (w.id) body.workout_id = w.id; else body.workout_date = w.workout_date;
+    return fetch('/api/sessions/dry-run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify(body),
+    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      state.dry = d; paintPreview();
+    }).catch(function () { state.dry = null; paintPreview(); });
+  }
+
+  function previewHtml() {
+    var d = state.dry, w = state.workout || {};
+    if (!d) return '<span class="v3-str-prev-muted">Add a set to preview TSS</span>';
+    var old = w.tss != null ? Math.round(w.tss) : null;
+    var nu = d.session_tss != null ? Math.round(d.session_tss) : '—';
+    return '<span>TSS' + (old != null && old !== nu ? ' <s>' + esc(String(old)) + '</s> →' : '') +
+      ' <strong>' + esc(String(nu)) + '</strong></span>' +
+      (d.week_tss_total != null ? '<span class="v3-str-prev-muted">Week ' + esc(String(Math.round(d.week_tss_total))) +
+        (d.week_target_tss != null ? ' / ' + esc(String(Math.round(d.week_target_tss))) : '') + '</span>' : '');
+  }
+
+  function paintPreview() {
+    var host = document.getElementById('v2-str-preview');
+    if (host) host.innerHTML = previewHtml();
+  }
+
+  // ── detail (view) ──────────────────────────────────────────────────────────
+  function tile(label, value, unit) {
+    return '<div class="v3-str-tile"><span class="v3-str-tile-l">' + esc(label) + '</span>' +
+      '<strong>' + esc(String(value)) + '</strong>' + (unit ? '<span class="v3-str-tile-u">' + esc(unit) + '</span>' : '') + '</div>';
+  }
+
+  function deltaChip(v) {
+    if (v == null) return '<span class="v3-str-delta v3-str-delta--none">first time</span>';
+    if (Math.abs(v) < 0.05) return '<span class="v3-str-delta v3-str-delta--flat">same</span>';
+    return '<span class="v3-str-delta v3-str-delta--' + (v > 0 ? 'up' : 'down') + '">' +
+      (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + ' kg</span>';
+  }
+
+  function exerciseRow(c) {
+    return '<li class="v3-str-ex"><span class="v3-str-ex-name">' + esc(c.name) + '</span>' +
+      '<span class="v3-str-ex-sets">' + esc(c.summary) + '</span>' +
+      '<span class="v3-str-ex-e1">' + (c.best_e1rm_kg != null ? 'e1RM ' + esc(String(Math.round(c.best_e1rm_kg))) + ' kg' : '—') + '</span>' +
+      deltaChip(c.best_e1rm_kg != null ? c.change_vs_last_kg : null) + '</li>';
+  }
+
+  function renderGroups(detail) {
+    var groups = (detail && detail.groups) || [];
+    if (!groups.length) return '';
+    return '<section class="v3-str-card"><h3>Exercises</h3>' + groups.map(function (g) {
+      var rows = g.exercises.map(exerciseRow).join('');
+      return g.superset
+        ? '<div class="v3-str-superset"><span class="v3-str-superset-tag">Superset</span><ul>' + rows + '</ul></div>'
+        : '<ul>' + rows + '</ul>';
+    }).join('') + '</section>';
+  }
+
+  function renderSignal(detail) {
+    var sig = detail && detail.signal;
+    if (!sig) return '';
+    var row = sig.strength || {};
+    var status = sig.counted ? 'Counted' : 'Didn’t count';
+    var score = row.score != null ? row.score : '—';
+    return '<section class="v3-str-card"><h3>Fitness signal</h3>' +
+      '<div class="v3-str-signal"><span class="v3-str-signal-ax">Strength</span>' +
+      '<span class="v3-str-signal-st v3-str-signal-st--' + (sig.counted ? 'on' : 'off') + '">' + esc(status) + '</span>' +
+      '<span class="v3-str-signal-sc">' + esc(String(score)) + '</span></div>' +
+      '<p class="v3-str-why">' + esc(sig.reason || '') + '</p>' +
+      '<p class="v3-str-notaff">' + esc(sig.not_affected_line || '') + '</p></section>';
+  }
+
+  function renderHistory(detail) {
+    var h = (detail && detail.history) || [];
+    var versions = state.versions || [];
+    var lifts = h.length
+      ? '<ul class="v3-str-hist">' + h.map(function (x) {
+        return '<li><span>' + esc(x.name) + '</span><span>' + x.last_loads_kg.map(function (k) { return esc(String(k)); }).join(' · ') + ' kg</span></li>';
+      }).join('') + '</ul>'
+      : '<p class="v3-str-muted">No earlier sessions with these lifts.</p>';
+    var vers = versions.length
+      ? '<details class="v3-str-vers"><summary>Edits to this session</summary><ul>' + versions.map(function (v) {
+        return '<li>' + esc(fmtDate(String(v.saved_at || '').slice(0, 10))) + ' — ' + esc(v.summary_line || '') + ' (TSS ' + esc(String(Math.round(v.tss || 0))) + ')</li>';
+      }).join('') + '</ul></details>' : '';
+    return '<section class="v3-str-card"><h3>History</h3><p class="v3-str-sub">Last 3 loads per lift</p>' + lifts + vers + '</section>';
   }
 
   function renderView() {
     var w = state.workout;
-  if (!w) return '';
-    var custom = (state.resolutions.length ? state.resolutions : []).filter(function (r) { return r.custom; });
-    var rows = (w.strength_tss_per_exercise || []).map(function (row) {
-      var res = (state.resolutions || []).find(function (r) { return r.name === row.name; }) || {};
-      var match = res.custom ? 'Custom (×1.0)' : ((res.library_name || row.name) + ' ×' + (row.multiplier != null ? row.multiplier : '1'));
-      return '<tr><td>' + esc(row.name) + '</td><td>' + esc(match) + '</td><td>' + esc(String(row.set_count)) + '</td><td>' + esc(String(row.tss)) + '</td></tr>';
-    }).join('');
-    var hist = state.versions.map(function (v) {
-      return '<li>' + esc(v.saved_at || '') + ' — ' + esc(v.summary_line || '') + ' (TSS ' + esc(String(v.tss)) + ')</li>';
-    }).join('');
+    if (!w) return skeleton();
+    var d = state.detail || {};
+    var hasEx = (d.groups || []).length > 0;
+    var backfill = !hasEx && state.suggestion.length
+      ? '<section class="v3-str-card v3-str-backfill"><p>This session’s notes name ' + esc(state.suggestion.join(', ')) + '.</p>' +
+        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-backfill">Turn notes into exercises</button></section>'
+      : '';
     return (
-      '<header class="rv-drawer-head"><h2 id="v2-drawer-title">' + esc(w.name) + '</h2>' +
+      '<header class="rv-drawer-head"><div><h2 id="v2-drawer-title">' + esc(w.name) + '</h2>' +
+      '<p class="v3-str-sub">' + esc(fmtDate(w.workout_date)) + '</p></div>' +
       '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-close">Close</button></header>' +
-      '<div class="rv-strength-tiles rv-row">' +
-      '<span>TSS <strong>' + esc(String(w.tss != null ? w.tss : '—')) + '</strong></span>' +
-      '<span>Duration <strong>' + esc(fmtDur(w.duration_seconds)) + '</strong></span>' +
-      '<span>Effort <strong>' + esc(String(w.session_effort != null ? w.session_effort : '—')) + '</strong></span>' +
+      '<div class="v3-str-tiles">' +
+      tile('TSS', w.tss != null ? Math.round(w.tss) : '—') +
+      tile('Duration', w.duration_seconds ? Math.round(w.duration_seconds / 60) : '—', 'min') +
+      tile('RPE', w.session_effort != null ? w.session_effort : '—') +
+      tile('Volume', d.volume_kg != null ? Math.round(d.volume_kg).toLocaleString('en-US') : '—', 'kg') +
       '</div>' +
       (w.recompute_pending ? '<p class="rv-hint rv-hint--pending">Fitness replay pending…</p>' : '') +
-      (custom.length ? '<p class="rv-hint rv-hint--amber">Custom exercises count at 1.0 until an admin maps them.</p>' : '') +
-      (global.RunDetailView && global.RunDetailView.renderFitnessSignal
-        ? global.RunDetailView.renderFitnessSignal(w)
-        : '') +
-      '<table class="rv-table"><thead><tr><th>Exercise</th><th>Matched</th><th>Sets</th><th>TSS</th></tr></thead><tbody>' + rows +
-      '<tr><td colspan="3"><strong>Total</strong></td><td><strong>' + esc(String(w.tss != null ? w.tss : '—')) + '</strong></td></tr></tbody></table>' +
-      (w.remarks ? '<p class="rv-notes">' + esc(w.remarks) + '</p>' : '') +
-      '<details class="rv-card"><summary>History</summary><ul>' + (hist || '<li>No versions yet</li>') + '</ul></details>' +
+      renderGroups(d) + backfill +
+      (w.remarks ? '<section class="v3-str-card"><h3>Notes</h3><p class="rv-notes">' + esc(w.remarks) + '</p></section>' : '') +
+      renderSignal(d) + renderHistory(d) +
       '<footer class="rv-drawer-foot"><button type="button" class="rv-btn rv-btn--primary" id="v2-str-edit">Edit</button></footer>'
     );
   }
 
+  // ── editor ─────────────────────────────────────────────────────────────────
+  function setRow(ei, si, s) {
+    return '<div class="v3-str-set" data-ei="' + ei + '" data-si="' + si + '">' +
+      '<span class="v3-str-set-n">' + (si + 1) + '</span>' +
+      '<label><span>Reps</span><input inputmode="numeric" data-f="reps" value="' + esc(String(s.reps)) + '"></label>' +
+      '<label><span>kg</span><input inputmode="decimal" data-f="kg" value="' + esc(String(s.kg)) + '"></label>' +
+      '<label><span>Rest s</span><input inputmode="numeric" data-f="rest" value="' + esc(String(s.rest)) + '"></label>' +
+      '<button type="button" class="v3-str-x" data-rm-set aria-label="Remove set ' + (si + 1) + '">×</button></div>';
+  }
+
+  function exerciseCard(ex, ei) {
+    var grouped = ex.section_id != null && ex.section_format === 'superset';
+    return '<div class="v3-str-excard' + (grouped ? ' is-superset' : '') + '" draggable="true" data-ei="' + ei + '">' +
+      '<div class="v3-str-exhead"><span class="v3-str-grip" aria-hidden="true">⋮⋮</span>' +
+      (grouped ? '<span class="v3-str-superset-tag">' + esc(ex.pair_label || 'Superset') + '</span>' : '') +
+      '<strong>' + esc(ex.name) + '</strong><span class="v3-str-spacer"></span>' +
+      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
+      '<button type="button" class="v3-str-x" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '">×</button></div>' +
+      ex.sets.map(function (s, si) { return setRow(ei, si, s); }).join('') +
+      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-add-set="' + ei + '">Add set</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
+  }
+
   function renderEdit() {
     var w = state.workout || {};
-    var editorMode = loadMode();
-    var customLine = state.resolutions.filter(function (r) { return r.custom; }).map(function (r) {
-      return r.name + ' <span class="rv-badge rv-badge--custom">CUSTOM</span>';
-    }).join(', ');
+    var cur = w.session_effort || 7;
+    var rpeOpts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
+      return '<option value="' + n + '"' + (n === cur ? ' selected' : '') + '>' + n + ' · ' + RPE_LABELS[n] + '</option>';
+    }).join('');
+    var advanced = state.advanced
+      ? '<textarea id="v2-str-json" class="rv-json-editor" rows="12" spellcheck="false">' + esc(state.jsonText) + '</textarea>' +
+        (state.jsonError ? '<p class="rv-section-state" role="alert">' + esc(state.jsonError) + '</p>' : '')
+      : '';
     return (
-      '<header class="rv-drawer-head"><h2 id="v2-drawer-title">' + esc(w.name || 'New strength session') + '</h2>' +
+      '<header class="rv-drawer-head"><h2 id="v2-drawer-title">' + esc(w.id ? 'Edit session' : 'New strength session') + '</h2>' +
       '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-close">Close</button></header>' +
-      renderTssPanel() +
-      '<div class="rv-card rv-stack">' +
-      '<div class="rv-row"><label>Name <input id="v2-str-name" value="' + esc(w.name || 'Strength session') + '"></label></div>' +
-      '<div class="rv-row"><label>Date <input type="date" id="v2-str-date" value="' + esc(w.workout_date || '') + '"></label>' +
-      '<label>Duration (min) <input type="number" id="v2-str-dur" value="' + esc(String(w.duration_seconds ? Math.round(w.duration_seconds / 60) : 52)) + '"></label></div>' +
-      '<div class="rv-effort-row" id="v2-str-effort"></div>' +
-      '</div>' +
-      '<div class="rv-card rv-stack">' +
-      '<div class="rv-row" style="justify-content:space-between">' +
-      '<span>Exercises</span>' +
-      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--secondary' + (editorMode === 'json' ? ' is-active' : '') + '" data-mode="json">JSON</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary' + (editorMode === 'form' ? ' is-active' : '') + '" data-mode="form">Form</button></div></div>' +
-      (editorMode === 'json'
-        ? '<textarea id="v2-str-json" class="rv-json-editor" rows="14" spellcheck="false">' + esc(state.jsonText) + '</textarea>'
-        : renderFormMode()) +
-      '<p class="rv-hint" id="v2-str-status">' + (state.valid ? 'Valid' : 'Invalid') + '</p>' +
-      (state.errors[0] ? '<p class="rv-section-state" role="alert">' + esc(state.errors[0].message) + ' (line ' + esc(String(state.errors[0].line)) + ')</p>' : '') +
-      (customLine ? '<p class="rv-hint rv-hint--amber">' + customLine + '</p>' : '') +
-      '<div class="rv-row"><input id="v2-str-lib-q" placeholder="Add from library…" style="flex:1">' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-format">Format</button></div>' +
-      '</div>' +
-      '<label>Notes <textarea id="v2-str-notes" rows="2">' + esc(w.remarks || '') + '</textarea></label>' +
+      '<div class="v3-str-preview" id="v2-str-preview">' + previewHtml() + '</div>' +
+      '<section class="v3-str-card v3-str-fields">' +
+      '<label class="v3-str-field v3-str-field--wide"><span>Name</span><input id="v2-str-name" value="' + esc(w.name || 'Strength session') + '"></label>' +
+      '<label class="v3-str-field"><span>Date</span><input id="v2-str-date" value="' + esc(fmtDate(w.workout_date)) + '" placeholder="1 Dec 2026"></label>' +
+      '<label class="v3-str-field"><span>Duration (min)</span><input id="v2-str-dur" inputmode="numeric" value="' + esc(String(w.duration_seconds ? Math.round(w.duration_seconds / 60) : 52)) + '"></label>' +
+      '<label class="v3-str-field"><span>RPE</span><select id="v2-str-rpe" class="v3-str-pill">' + rpeOpts + '</select></label>' +
+      '</section>' +
+      '<section class="v3-str-card"><h3>Exercises</h3>' +
+      (state.suggestion.length && !state.exercises.length
+        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--small" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
+      '<div id="v2-str-exlist">' + state.exercises.map(exerciseCard).join('') + '</div>' +
+      '<div class="v3-str-picker"><input id="v2-str-lib-q" placeholder="Search exercise library" autocomplete="off" role="combobox" aria-expanded="false">' +
+      '<ul id="v2-str-lib-list" class="v3-str-lib" role="listbox" hidden></ul></div></section>' +
+      '<label class="v3-str-card v3-str-field v3-str-field--wide"><span>Notes</span><textarea id="v2-str-notes" rows="2">' + esc(w.remarks || '') + '</textarea></label>' +
+      '<details class="v3-str-card"' + (state.advanced ? ' open' : '') + ' id="v2-str-adv"><summary>Advanced</summary>' +
+      '<p class="v3-str-sub">Raw exercise JSON. Edits here replace the form above.</p>' + advanced + '</details>' +
       '<footer class="rv-drawer-foot">' +
-      '<button type="button" class="rv-btn rv-btn--primary" id="v2-str-save"' + (state.valid ? '' : ' disabled') + '>Save</button>' +
+      '<button type="button" class="rv-btn rv-btn--primary" id="v2-str-save"' + (canSave() ? '' : ' disabled') + '>Save</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-cancel">Cancel</button>' +
       '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-template">Save as template</button>' +
       (w.id ? '<button type="button" class="rv-btn rv-btn--danger" id="v2-str-del">Delete</button>' : '') +
       '</footer>'
     );
   }
 
-  function render() {
+  function syncJson() {
+    state.jsonText = JSON.stringify(toPayload(), null, 2);
+    state.jsonError = null;
+  }
+
+  function readFields() {
+    var w = state.workout || (state.workout = {});
+    var n = document.getElementById('v2-str-name');
+    var d = document.getElementById('v2-str-date');
+    var u = document.getElementById('v2-str-dur');
+    var r = document.getElementById('v2-str-rpe');
+    var no = document.getElementById('v2-str-notes');
+    if (n) w.name = n.value;
+    if (d) { var iso = parseDate(d.value); if (iso) w.workout_date = iso; }
+    if (u) w.duration_seconds = (parseInt(u.value, 10) || 0) * 60;
+    if (r) w.session_effort = parseInt(r.value, 10);
+    if (no) w.remarks = no.value;
+  }
+
+  function rerenderEdit() {
+    readFields();
+    syncJson();
     var e = els();
-    if (!e.body) return;
-    e.body.innerHTML = state.viewOnly ? renderView() : renderEdit();
-    e.body.querySelector('#v2-str-close').onclick = close;
-    if (state.viewOnly) {
-      var editBtn = e.body.querySelector('#v2-str-edit');
-      if (editBtn) editBtn.onclick = function () { state.viewOnly = false; render(); bindEdit(); };
-      if (global.RunDetailView && global.RunDetailView.wireFitnessSignal) {
-        global.RunDetailView.wireFitnessSignal(e.body);
-      }
-      return;
-    }
+    e.body.innerHTML = renderEdit();
     bindEdit();
+    scheduleDry();
   }
 
   function bindEdit() {
     var e = els();
-    var ta = e.body.querySelector('#v2-str-json');
-    if (ta) {
-      ta.addEventListener('input', function () {
-        state.jsonText = ta.value;
-        dirty = true;
-        scheduleValidate();
-      });
-    }
-    e.body.querySelectorAll('[data-mode]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        saveMode(btn.getAttribute('data-mode'));
-        render();
-        bindEdit();
+    var b = e.body;
+    b.querySelector('#v2-str-close').onclick = close;
+    b.querySelector('#v2-str-cancel').onclick = close;
+    ['#v2-str-name', '#v2-str-date', '#v2-str-dur', '#v2-str-rpe', '#v2-str-notes'].forEach(function (sel) {
+      var el = b.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('input', function () { readFields(); markDirty(); scheduleDry(); });
+      el.addEventListener('change', function () {
+        readFields(); markDirty(); scheduleDry();
+        if (sel === '#v2-str-date') el.value = fmtDate((state.workout || {}).workout_date);
       });
     });
-    bindFormInputs(e.body);
-    var fmt = e.body.querySelector('#v2-str-format');
-    if (fmt) fmt.onclick = function () { scheduleValidate(); };
-    var libQ = e.body.querySelector('#v2-str-lib-q');
-    if (libQ) {
-      libQ.addEventListener('keydown', function (ev) {
-        if (ev.key !== 'Enter') return;
-        var q = libQ.value.trim();
-        if (!q) return;
-        fetch('/api/exercises/library-search?q=' + encodeURIComponent(q), { credentials: 'include' })
-          .then(function (r) { return r.json(); })
-          .then(function (rows) {
-            if (!rows.length) return;
-            var block = rows[0];
-            var data = [];
-            try { data = JSON.parse(state.jsonText); } catch (err) { data = []; }
-            data.push({ name: block.name, sets: 3, reps: 10, kg: 20 });
-            state.jsonText = JSON.stringify(data, null, 2);
-            dirty = true;
-            libQ.value = '';
-            scheduleValidate();
-          });
+    b.querySelectorAll('.v3-str-set input').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        var row = inp.closest('.v3-str-set');
+        state.exercises[+row.getAttribute('data-ei')].sets[+row.getAttribute('data-si')][inp.getAttribute('data-f')] = inp.value;
+        syncJson(); markDirty(); scheduleDry();
+      });
+    });
+    function act(attr, fn) {
+      b.querySelectorAll('[' + attr + ']').forEach(function (btn) {
+        btn.onclick = function () { fn(parseInt(btn.getAttribute(attr), 10), btn); markDirty(); rerenderEdit(); markDirty(); };
       });
     }
-    var effortHost = e.body.querySelector('#v2-str-effort');
-    if (effortHost) {
-      effortHost.innerHTML = '';
-      effortHost.setAttribute('aria-label', 'Session effort');
-      var cur = state.workout && state.workout.session_effort ? state.workout.session_effort : 7;
-      for (var n = 1; n <= 10; n++) {
-        var eb = document.createElement('button');
-        eb.type = 'button';
-        eb.className = 'rv-btn rv-btn--secondary rv-effort-btn' + (n === cur ? ' is-active' : '');
-        eb.textContent = String(n);
-        eb.setAttribute('data-effort', String(n));
-        eb.addEventListener('click', function (ev) {
-          var val = parseInt(ev.target.getAttribute('data-effort'), 10);
-          if (!state.workout) state.workout = {};
-          state.workout.session_effort = val;
-          dirty = true;
-          scheduleValidate();
-        });
-        effortHost.appendChild(eb);
-      }
+    act('data-add-set', function (ei) { state.exercises[ei].sets.push({ reps: '', kg: '', rest: '' }); });
+    act('data-dup-set', function (ei) {
+      var s = state.exercises[ei].sets; if (s.length) s.push(Object.assign({}, s[s.length - 1]));
+    });
+    act('data-rm-set', function () {});
+    b.querySelectorAll('[data-rm-set]').forEach(function (btn) {
+      btn.onclick = function () {
+        var row = btn.closest('.v3-str-set');
+        state.exercises[+row.getAttribute('data-ei')].sets.splice(+row.getAttribute('data-si'), 1);
+        rerenderEdit(); markDirty();
+      };
+    });
+    act('data-rm-ex', function (ei) { state.exercises.splice(ei, 1); renumberSections(); });
+    act('data-group', function (ei) { groupWithPrevious(ei); });
+
+    // Drag to reorder / group: dropping a card onto another joins its superset.
+    var dragFrom = null;
+    b.querySelectorAll('.v3-str-excard').forEach(function (card) {
+      card.addEventListener('dragstart', function (ev) {
+        dragFrom = +card.getAttribute('data-ei');
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(dragFrom)); }
+      });
+      card.addEventListener('dragover', function (ev) { ev.preventDefault(); });
+      card.addEventListener('drop', function (ev) {
+        ev.preventDefault();
+        var to = +card.getAttribute('data-ei');
+        if (dragFrom == null || dragFrom === to) return;
+        var moved = state.exercises.splice(dragFrom, 1)[0];
+        state.exercises.splice(to, 0, moved);
+        dragFrom = null;
+        renumberSections();
+        rerenderEdit(); markDirty();
+      });
+    });
+
+    // Library picker with search.
+    var q = b.querySelector('#v2-str-lib-q');
+    var list = b.querySelector('#v2-str-lib-list');
+    var searchTimer = null;
+    function addExercise(name) {
+      state.exercises.push({ name: name, section_id: null, section_format: null, sets: [{ reps: '', kg: '', rest: '' }] });
+      rerenderEdit(); markDirty();
     }
-    var save = e.body.querySelector('#v2-str-save');
+    function paintLib(rows, term) {
+      var items = rows.map(function (r) {
+        return '<li role="option" data-name="' + esc(r.name) + '">' + esc(r.name) + '</li>';
+      });
+      if (term && !rows.some(function (r) { return r.name.toLowerCase() === term.toLowerCase(); })) {
+        items.push('<li role="option" data-name="' + esc(term) + '" class="v3-str-lib-custom">Add “' + esc(term) + '”</li>');
+      }
+      list.innerHTML = items.join('');
+      list.hidden = !items.length;
+      q.setAttribute('aria-expanded', items.length ? 'true' : 'false');
+      list.querySelectorAll('li').forEach(function (li) {
+        li.onmousedown = function (ev) { ev.preventDefault(); addExercise(li.getAttribute('data-name')); };
+      });
+    }
+    if (q) {
+      q.addEventListener('input', function () {
+        var term = q.value.trim();
+        if (searchTimer) clearTimeout(searchTimer);
+        if (!term) { list.hidden = true; return; }
+        searchTimer = setTimeout(function () {
+          fetch('/api/exercises/library-search?q=' + encodeURIComponent(term), { credentials: 'include' })
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (rows) { paintLib(rows, term); })
+            .catch(function () { paintLib([], term); });
+        }, 150);
+      });
+      q.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && q.value.trim()) {
+          ev.preventDefault();
+          var first = list.querySelector('li');
+          addExercise(first ? first.getAttribute('data-name') : q.value.trim());
+        }
+      });
+    }
+
+    // Advanced JSON toggle.
+    var adv = b.querySelector('#v2-str-adv');
+    if (adv) adv.addEventListener('toggle', function () {
+      if (adv.open === state.advanced) return;
+      state.advanced = adv.open;
+      rerenderEdit();
+    });
+    var ta = b.querySelector('#v2-str-json');
+    if (ta) ta.addEventListener('input', function () {
+      state.jsonText = ta.value;
+      try {
+        var parsed = JSON.parse(ta.value);
+        if (!Array.isArray(parsed)) throw new Error('Root must be a list of exercises.');
+        state.exercises = toModel(parsed);
+        state.jsonError = null;
+        validateAdvanced(ta.value);
+        scheduleDry();
+      } catch (err) {
+        state.jsonError = 'That isn’t valid exercise JSON yet.';
+      }
+      markDirty();
+      var save = document.getElementById('v2-str-save');
+      if (save) save.disabled = !canSave();
+    });
+
+    var bf = b.querySelector('#v2-str-backfill');
+    if (bf) bf.onclick = applyBackfill;
+    var save = b.querySelector('#v2-str-save');
     if (save) save.onclick = saveWorkout;
-    var tmpl = e.body.querySelector('#v2-str-template');
+    var tmpl = b.querySelector('#v2-str-template');
     if (tmpl) tmpl.onclick = saveAsTemplate;
-    var del = e.body.querySelector('#v2-str-del');
+    var del = b.querySelector('#v2-str-del');
     if (del) del.onclick = deleteWorkout;
   }
 
+  // Server-side check of hand-edited JSON (limits, set shapes) — Advanced only.
+  var validateTimer = null;
+  function validateAdvanced(text) {
+    if (validateTimer) clearTimeout(validateTimer);
+    validateTimer = setTimeout(function () {
+      fetch('/api/sessions/validate-exercises', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ text: text }),
+      }).then(function (r) { return r.json(); }).then(function (p) {
+        if (!state.advanced || state.jsonText !== text) return;
+        state.jsonError = p.valid ? null : ((p.errors && p.errors[0] && p.errors[0].message) || 'Invalid exercises');
+        var save = document.getElementById('v2-str-save');
+        if (save) save.disabled = !canSave();
+        var host = document.getElementById('v2-str-adv');
+        var old = host && host.querySelector('[role=alert]');
+        if (old) old.remove();
+        if (state.jsonError && host) host.insertAdjacentHTML('beforeend', '<p class="rv-section-state" role="alert">' + esc(state.jsonError) + '</p>');
+      }).catch(function () {});
+    }, 400);
+  }
+
+  function applyBackfill() {
+    if (!state.suggestion.length) return;
+    state.exercises = state.suggestion.map(function (n) {
+      return { name: n, section_id: null, section_format: null, sets: [{ reps: '', kg: '', rest: '' }] };
+    });
+    if (state.viewOnly) { state.viewOnly = false; }
+    dirty = true;
+    state.suggestion = [];
+    showDrawer();
+    rerenderEdit();
+    markDirty();
+  }
+
+  function render() {
+    var e = els();
+    if (!e.body) return;
+    if (state.viewOnly) {
+      e.body.innerHTML = renderView();
+      var c = e.body.querySelector('#v2-str-close');
+      if (c) c.onclick = close;
+      var editBtn = e.body.querySelector('#v2-str-edit');
+      if (editBtn) editBtn.onclick = function () { enterEdit(); };
+      var bf = e.body.querySelector('#v2-str-backfill');
+      if (bf) bf.onclick = applyBackfill;
+      return;
+    }
+    e.body.innerHTML = renderEdit();
+    bindEdit();
+  }
+
+  function enterEdit() {
+    var w = state.workout || {};
+    var d = state.detail || {};
+    state.viewOnly = false;
+    dirty = false;
+    var flat = [];
+    (d.groups || []).forEach(function (g) {
+      g.exercises.forEach(function (c) {
+        flat.push({ name: c.name, section_id: c.section_id, section_format: c.section_format, pair_label: c.pair_label, sets: c.sets });
+      });
+    });
+    state.exercises = toModel(flat);
+    syncJson();
+    render();
+    scheduleDry();
+    if (w.id) { /* detail already loaded; nothing further to fetch */ }
+  }
+
+  // ── persistence ────────────────────────────────────────────────────────────
   function saveAsTemplate() {
-    if (!state.valid) return;
+    readFields();
     var w = state.workout || {};
     var name = window.prompt('Template name', w.name || 'My template');
     if (!name) return;
-    var exercises;
-    try {
-      exercises = JSON.parse(state.jsonText);
-    } catch (err) {
-      toast('Fix JSON before saving a template');
-      return;
-    }
     fetch('/api/workout-templates', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: name,
-        exercises: exercises,
-        session_type: 'strength',
-        tss_estimate: w.tss != null ? w.tss : null,
-      }),
-    }).then(function (r) {
-      if (!r.ok) throw new Error('fail');
-      return r.json();
-    }).then(function (data) {
-      if (data && data.id) {
-        fetch('/api/workout-templates/' + encodeURIComponent(data.id) + '/touch', {
-          method: 'POST',
-          credentials: 'include',
-        }).catch(function () {});
-      }
-      toast('Template saved');
-    }).catch(function () { toast('Could not save template'); });
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, exercises: toPayload(), session_type: 'strength', tss_estimate: w.tss != null ? w.tss : null }),
+    }).then(function (r) { if (!r.ok) throw new Error('fail'); return r.json(); })
+      .then(function (data) {
+        if (data && data.id) {
+          fetch('/api/workout-templates/' + encodeURIComponent(data.id) + '/touch', { method: 'POST', credentials: 'include' }).catch(function () {});
+        }
+        toast('Template saved');
+      }).catch(function () { toast('Could not save template'); });
   }
 
   function patchBody() {
-    var durMin = parseInt(document.getElementById('v2-str-dur').value, 10) || 0;
-    var body = {
-      name: document.getElementById('v2-str-name').value.trim(),
-      duration_seconds: durMin * 60,
-      session_effort: state.workout.session_effort,
-      remarks: document.getElementById('v2-str-notes').value,
-      exercises_json: JSON.parse(state.jsonText),
+    var w = state.workout || {};
+    return {
+      name: (w.name || '').trim(),
+      duration_seconds: w.duration_seconds || 0,
+      session_effort: w.session_effort,
+      remarks: w.remarks || '',
+      exercises_json: toPayload(),
     };
-    return body;
   }
 
   function saveWorkout() {
-    if (!state.valid) return;
-    var isNew = !state.workout || !state.workout.id;
+    readFields();
+    if (!canSave()) return;
+    var w = state.workout || {};
+    var isNew = !w.id;
+    var saveBtn = document.getElementById('v2-str-save');
+    if (saveBtn) saveBtn.disabled = true;
     if (isNew) {
-      var dateEl = document.getElementById('v2-str-date');
       var postBody = patchBody();
-      postBody.workout_date = dateEl ? dateEl.value : state.workout.workout_date;
-      postBody.workout_type = (state.workout && state.workout.workout_type) || 'strength';
-      var plannedId = state.plannedId || (state.workout && state.workout.planned_id);
+      postBody.workout_date = w.workout_date;
+      postBody.workout_type = w.workout_type || 'strength';
+      var plannedId = state.plannedId || w.planned_id;
       return fetch('/api/workouts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
         body: JSON.stringify(postBody),
-      }).then(function (r) {
-        if (!r.ok) throw new Error('Save failed');
-        return r.json();
-      }).then(function (w) {
-        if (!plannedId) return w;
-        return fetch('/api/planned-sessions/' + encodeURIComponent(plannedId) + '/match', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ workout_id: w.id }),
-        }).then(function () { return w; });
-      }).then(function (w) {
-        dirty = false;
-        state.plannedId = null;
-        toast('Session saved');
-        close();
-        if (global.V2TrainingLogReload) global.V2TrainingLogReload();
-        openView(w.id);
-      }).catch(function () { toast('Save failed'); });
+      }).then(function (r) { if (!r.ok) throw new Error('Save failed'); return r.json(); })
+        .then(function (nw) {
+          if (!plannedId) return nw;
+          return fetch('/api/planned-sessions/' + encodeURIComponent(plannedId) + '/match', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+            body: JSON.stringify({ workout_id: nw.id }),
+          }).then(function () { return nw; });
+        }).then(function (nw) {
+          dirty = false; state.plannedId = null;
+          toast('Saved');
+          close();
+          if (global.V2TrainingLogReload) global.V2TrainingLogReload();
+          openView(nw.id);
+        }).catch(function () { toast('Save failed'); if (saveBtn) saveBtn.disabled = false; });
     }
-    return fetch('/api/workouts/' + state.workout.id, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
+    return fetch('/api/workouts/' + w.id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
       body: JSON.stringify(patchBody()),
-    }).then(function (r) {
-      if (!r.ok) throw new Error('Save failed');
-      return r.json();
-    }).then(function (w) {
-      dirty = false;
-      toast('Saved');
-      state.workout = w;
-      state.savedJson = JSON.stringify(w.exercises_json || JSON.parse(state.jsonText), null, 2);
-      if (global.V2TrainingLogReload) global.V2TrainingLogReload();
-      openView(w.id);
-    }).catch(function () { toast('Save failed'); });
+    }).then(function (r) { if (!r.ok) throw new Error('Save failed'); return r.json(); })
+      .then(function (nw) {
+        dirty = false;
+        toast('Saved');
+        if (global.V2TrainingLogReload) global.V2TrainingLogReload();
+        openView(nw.id);
+      }).catch(function () { toast('Save failed'); if (saveBtn) saveBtn.disabled = false; });
   }
 
   function deleteWorkout() {
     if (!state.workout || !state.workout.id) return;
     if (!confirm('Delete this session?')) return;
     fetch('/api/workouts/' + state.workout.id, { method: 'DELETE', credentials: 'include' }).then(function () {
+      dirty = false;
       close();
       if (global.V2TrainingLogReload) global.V2TrainingLogReload();
     });
   }
 
   function loadWorkout(id) {
-    return fetch('/api/workouts/' + id, { credentials: 'include' }).then(function (r) { return r.json(); });
+    return fetch('/api/workouts/' + id, { credentials: 'include' }).then(function (r) {
+      if (!r.ok) throw new Error('load');
+      return r.json();
+    });
   }
 
   function loadVersions(id) {
     return fetch('/api/workouts/' + id + '/session-versions', { credentials: 'include' })
       .then(function (r) { return r.ok ? r.json() : { versions: [] }; })
-      .then(function (p) { state.versions = p.versions || []; });
+      .then(function (p) { state.versions = p.versions || []; })
+      .catch(function () { state.versions = []; });
   }
 
   function openView(id) {
     state.viewOnly = true;
-    state.mode = 'view';
+    state.workout = null;
+    state.detail = null;
+    state.versions = [];
+    state.suggestion = [];
+    dirty = false;
+    showDrawer();
+    render(); // skeleton immediately
     loadWorkout(id).then(function (w) {
       state.workout = w;
-      state.resolutions = w.strength_tss_per_exercise ? w.strength_tss_per_exercise.map(function (r) {
-        return { name: r.name, custom: r.multiplier === 1 && !r.library_name };
-      }) : [];
-      return loadVersions(id);
-    }).then(function () {
-      var e = els();
-      if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); }
-      if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open'); }
-      document.addEventListener('keydown', onKey);
+      state.detail = w.strength_detail || null;
+      state.suggestion = w.notes_exercise_suggestion || [];
       render();
+      return loadVersions(id).then(function () { if (state.viewOnly && state.workout && state.workout.id === id) render(); });
+    }).catch(function () {
+      var e = els();
+      if (e.body) e.body.innerHTML = '<p class="rv-section-state" role="alert">Could not load this session.</p>' +
+        '<button type="button" class="rv-btn" id="v2-str-close">Close</button>';
+      var c = e.body && e.body.querySelector('#v2-str-close');
+      if (c) c.onclick = close;
     });
   }
 
   function openEdit(idOrNull, defaults) {
     state.viewOnly = false;
-    state.mode = 'edit';
     dirty = false;
     state.plannedId = null;
-    var chain = idOrNull
-      ? loadWorkout(idOrNull).then(function (w) {
+    state.advanced = false;
+    state.dry = null;
+    state.suggestion = [];
+    showDrawer();
+    var e = els();
+    if (e.body) e.body.innerHTML = skeleton();
+    if (idOrNull) {
+      return loadWorkout(idOrNull).then(function (w) {
         state.workout = w;
-        state.jsonText = w.exercises_json
-          ? JSON.stringify(w.exercises_json, null, 2)
-          : (w.exercises && w.exercises.length ? '[]' : '[{"name":"Goblet squat","sets":[{"kg":24,"reps":10},{"kg":24,"reps":10},{"kg":24,"reps":10}]}]');
-        state.savedJson = state.jsonText;
-        return runValidate();
-      })
-      : Promise.resolve().then(function () {
-        state.workout = defaults || { name: 'Strength session', workout_date: global.AppCommon.todayISO(), session_effort: 7, duration_seconds: 52 * 60 };
-        state.plannedId = defaults && defaults.planned_id ? defaults.planned_id : null;
-        if (defaults && defaults.exercises_json && defaults.exercises_json.length) {
-          state.jsonText = JSON.stringify(defaults.exercises_json, null, 2);
-        } else {
-          state.jsonText = '[{"name":"Goblet squat","sets":[{"kg":24,"reps":10},{"kg":24,"reps":10},{"kg":24,"reps":10}]}]';
-        }
-        return runValidate();
-      });
-    chain.then(function () {
-      var e = els();
-      if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); }
-      if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open'); }
-      document.addEventListener('keydown', onKey);
-      render();
-    });
+        state.detail = w.strength_detail || null;
+        state.suggestion = w.notes_exercise_suggestion || [];
+        state.viewOnly = false;
+        var src = (w.exercises_json && w.exercises_json.length) ? w.exercises_json
+          : ((state.detail && state.detail.groups) || []).reduce(function (acc, g) {
+            return acc.concat(g.exercises.map(function (c) { return { name: c.name, sets: c.sets, section_id: c.section_id, section_format: c.section_format, pair_label: c.pair_label }; }));
+          }, []);
+        state.exercises = toModel(src);
+        syncJson();
+        render();
+        scheduleDry();
+      }).catch(function () { toast('Could not load this session'); close(); });
+    }
+    state.workout = defaults || { name: 'Strength session', workout_date: global.AppCommon.todayISO(), session_effort: 7, duration_seconds: 52 * 60 };
+    state.plannedId = defaults && defaults.planned_id ? defaults.planned_id : null;
+    state.exercises = toModel(defaults && defaults.exercises_json ? defaults.exercises_json : []);
+    syncJson();
+    render();
+    scheduleDry();
+    return Promise.resolve();
   }
 
   global.V2StrengthDrawer = {
     openView: openView,
     openEdit: openEdit,
     close: close,
+    MODE_KEY: MODE_KEY,
     isStrengthType: function (t) {
       t = (t || '').toLowerCase();
       return t.indexOf('strength') >= 0 || t.indexOf('lift') >= 0 || t.indexOf('plyo') >= 0 || t.indexOf('mobility') >= 0;
     },
+    // Exposed for tests / the phone Gym tab so both build the same structure.
+    _toPayload: function (exercises) { state.exercises = toModel(exercises); return toPayload(); },
   };
 })(window);

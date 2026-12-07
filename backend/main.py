@@ -7257,6 +7257,22 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
         )
         data = _workout_dict(workout, exercises)
         data.update(_workout_signal_scores(session, workout, exercises=exercises))
+        from backend.utils.workout_types import is_strength_workout as _is_str
+
+        if _is_str(workout.workout_type):
+            from backend.services.strength_detail import build_detail, exercises_from_notes
+            from backend.services.strength_tss import canonical_from_workout_exercises
+
+            # exercises_json keeps superset section fields; rows are the fallback.
+            canon = getattr(workout, "exercises_json", None) or (
+                canonical_from_workout_exercises(exercises) if exercises else []
+            )
+            data["strength_detail"] = build_detail(
+                session, workout, canon, data.get("axis_signal") or []
+            )
+            data["notes_exercise_suggestion"] = (
+                exercises_from_notes(workout.remarks) if not exercises else []
+            )
         return JSONResponse(data)
 
 
