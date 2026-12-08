@@ -688,8 +688,9 @@
 
   function fmtPaceSpk(spk) {
     if (!spk) return null;
-    var m = Math.floor(spk / 60);
-    var s = Math.round(spk % 60);
+    var total = Math.round(spk);
+    var m = Math.floor(total / 60);
+    var s = total % 60;
     return m + ':' + pad2(s) + ' /km';
   }
 
@@ -1783,6 +1784,7 @@
 
   function init() {
     readQuery();
+    var openLog = new URLSearchParams(window.location.search).get('log') === 'strength';
     writeQuery();
     renderFilters();
     paintSubtitle(null);
@@ -1793,6 +1795,9 @@
     if (state.search) runSearch();
     window.addEventListener('v2:log-refresh', refreshAll);
     window.V2TrainingLogReload = refreshAll;
+    if (openLog && window.V2StrengthDrawer) {
+      window.V2StrengthDrawer.openEdit(null);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

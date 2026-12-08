@@ -236,7 +236,7 @@
             rows.forEach(function (d) {
               var row = document.createElement('div');
               row.className = 'profile-device-row';
-              var last = d.last_seen_at ? new Date(d.last_seen_at).toLocaleString() : 'unknown';
+              var last = d.last_seen_at ? window.SettingsFmt.dateTime(d.last_seen_at) : 'unknown';
               row.innerHTML = '<div><strong></strong><div class="rv-hint"></div></div>';
               row.querySelector('strong').textContent = d.label || 'Phone';
               row.querySelector('.rv-hint').textContent = 'Last seen ' + last;

@@ -200,17 +200,22 @@
       '<p class="rv-subtitle">Best e1RM in the last 45 days. Target is factor × trend mass.</p></div>' +
       (score != null ? '<span class="rv-chip">Strength ' + esc(String(Math.round(score))) + "</span>" : "") +
       "</div>" +
-      '<div class="rv-anchor-row" style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#5f6b84;text-transform:uppercase;border-bottom:1px solid #eef1f7">' +
+      '<div class="rv-anchor-row rv-anchor-head" style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#5f6b84;text-transform:uppercase;border-bottom:1px solid #eef1f7">' +
       "<span>Lift</span><span>Best e1RM</span><span>Target</span><span>Score</span></div>";
+    function kg(v) { return (Math.round(Number(v) * 10) / 10) + " kg"; }
     var rows = anchors.map(function (a, i) {
-      var best = a.best_e1rm_kg != null ? Math.round(Number(a.best_e1rm_kg) * 10) / 10 + " kg" : "—";
-      var tgtKg = (mass && a.target_factor) ? Math.round(Number(a.target_factor) * Number(mass) * 10) / 10 + " kg" : "—";
+      var best = a.best_e1rm_kg != null
+        ? kg(a.best_e1rm_kg)
+        : '<a class="rv-anchor-log" href="/v2/training/log?log=strength&amp;lift=' + encodeURIComponent(a.key || a.label || "") +
+          '" data-anchor-log="' + i + '">Log a lift</a>';
+      var tgtKg = (mass && a.target_factor) ? kg(Number(a.target_factor) * Number(mass)) : "—";
+      var fac = a.target_factor != null ? Number(a.target_factor).toFixed(2) : "—";
       var ratio = a.ratio != null ? Math.round(Number(a.ratio) * 100) : null;
       return '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
         "<span>" + esc(a.label) + "</span>" +
-        '<span class="rv-mono">' + esc(best) + "</span>" +
+        '<span class="rv-mono">' + (a.best_e1rm_kg != null ? esc(best) : best) + "</span>" +
         '<span class="rv-anchor-step"><button type="button" data-anchor-dec="' + i + '" aria-label="Lower factor">−</button>' +
-        '<span class="rv-mono" data-anchor-factor-lab="' + i + '">' + esc(String(a.target_factor)) + " × → " + esc(tgtKg) + "</span>" +
+        '<span class="rv-mono rv-anchor-target" data-anchor-factor-lab="' + i + '">' + esc(fac) + " × " + esc(mass ? kg(mass) : "—") + " = " + esc(tgtKg) + "</span>" +
         '<button type="button" data-anchor-inc="' + i + '" aria-label="Raise factor">+</button>' +
         '<input type="hidden" data-anchor-factor="' + i + '" value="' + esc(a.target_factor) + '"></span>' +
         '<span class="rv-mono">' + (ratio != null ? esc(String(ratio)) : "—") + "</span></div>";
@@ -633,7 +638,7 @@
     renderAxisDetails();
     renderStateCards();
   }
-  function fetchAxisExtras(axis) {
+  function fetchAxisExtras(axis, axisData) {
     if (!axis) return;
     var fromIso = (window.AppCommon && window.AppCommon.addDaysISO)
       ? window.AppCommon.addDaysISO(window.AppCommon.todayISO(), -84)
@@ -650,7 +655,9 @@
         })
         .catch(function () { /* ignore */ });
     }
-    if (!axisBreakdownCache[axis]) {
+    // Unscored axes have no breakdown (API answers 409): skip the call.
+    var scored = !axisData || !(axisData.never_measured || axisData.score == null);
+    if (scored && !axisBreakdownCache[axis]) {
       fetch("/api/performance/score-breakdown?axis=" + encodeURIComponent(axis) + "&window=28d", { credentials: "same-origin" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (body) {
@@ -728,18 +735,16 @@
     var lastIso = points[points.length - 1] && (points[points.length - 1].date || points[points.length - 1].display_date);
     var midIso = points[Math.max(0, points.length - Math.round(points.length / 3))] &&
       (points[Math.max(0, points.length - Math.round(points.length / 3))].date || "");
-    var labels = '<g font-family="JetBrains Mono, monospace" font-size="11" fill="#56627f">' +
-      (firstIso ? '<text x="' + padL + '" y="' + (h - 2) + '">' + esc(prettyIso(firstIso).replace(/^(\w+) /, "")) + "</text>" : "") +
-      (midIso ? '<text x="' + (padL + plotW * 0.66) + '" y="' + (h - 2) + '" text-anchor="middle">4 wk</text>' : "") +
-      (lastIso ? '<text x="' + (padL + plotW) + '" y="' + (h - 2) + '" text-anchor="end">Now</text>' : "") +
-      "</g>";
     return '<svg viewBox="0 0 600 ' + h + '" preserveAspectRatio="none" height="' + h + '" style="width:100%;height:' + h + 'px;display:block" role="img">' +
       '<path d="' + area + '" fill="#e3eaf8"></path>' +
       '<polyline points="' + pts + '" fill="none" stroke="#1f3b8a" stroke-width="2.2" stroke-linejoin="round"></polyline>' +
       marks +
       '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="5" fill="#ffffff" stroke="#1f3b8a" stroke-width="2.5"></circle>' +
-      labels +
-      "</svg>";
+      "</svg>" +
+      '<div class="rv-spark-axis" style="display:flex;justify-content:space-between;font-size:11px;color:#56627f">' +
+      (firstIso ? "<span>" + esc(prettyIso(firstIso).replace(/^\w+ /, "")) + "</span>" : "<span></span>") +
+      (lastIso ? "<span>" + esc(prettyIso(lastIso).replace(/^\w+ /, "")) + "</span>" : "<span></span>") +
+      "</div>";
   }
   function renderFocusStrip(host, data) {
     if (!host) return;
@@ -814,8 +819,8 @@
     if (mode === "unmeasured") {
       var next = a.next_session || {};
       return '<div class="rv-row" style="flex-wrap:wrap;justify-content:flex-start">' +
-        '<span class="rv-label" style="color:#8792a8">' + esc(a.label) + " · not measured</span></div>" +
-        '<div style="display:flex;gap:12px;align-items:center"><span class="' + scoreCls + '" style="color:#c3cbdb">—</span>' +
+        '<span class="rv-label" style="color:#5f6b85">' + esc(a.label) + " · not measured</span></div>" +
+        '<div style="display:flex;gap:12px;align-items:center"><span class="' + scoreCls + '" style="color:#5f6b85">—</span>' +
         '<span class="rv-subtitle">No history yet</span></div>' +
         '<p class="rv-subtitle" style="margin:0">' + esc(a.how_measured || HOW_MEASURED[a.axis] || "Not measured yet.") + "</p>" +
         (next.text ? '<div class="rv-to-reach"><span class="rv-mono rv-to-reach-arrow">Next</span><span>' +
@@ -853,8 +858,6 @@
           esc(w.label) + " · gap " + esc(w.weighted_gap) + '</span><span class="rv-mono">' +
           (w.weight_pct != null ? esc(w.weight_pct) + "%" : "—") + "</span></div>";
       });
-      var qBtn = (ranking.focus && ranking.focus.work && ranking.focus.work.queueable)
-        ? '<button type="button" class="rv-btn rv-btn--accent" data-queue-focus>Queue this work</button>' : "";
       return '<div class="rv-row" style="flex-wrap:wrap;justify-content:flex-start">' +
         '<span class="rv-label" style="color:#7a3a10">' + esc(a.label) + " · focus</span>" +
         '<span class="rv-chip" style="background:#fff1dc;color:#7a3a10">most room to grow</span></div>' +
@@ -864,7 +867,7 @@
         "</div>" +
         historySpark(hist, histOpts) +
         '<span class="rv-perf-tile-lbl">Why ' + esc(a.label) + " and not the others</span>" +
-        '<div class="rv-score-bd-list">' + gapRows + "</div>" + qBtn;
+        '<div class="rv-score-bd-list">' + gapRows + "</div>";
     }
     var chips = "";
     if (a.delta_28d != null) {
@@ -921,7 +924,7 @@
     var a = axisByName(selectedAxis);
     if (!a) { host.innerHTML = ""; return; }
     var mode = axisState(a);
-    fetchAxisExtras(a.axis);
+    fetchAxisExtras(a.axis, a);
     host.innerHTML = renderAxisPills(a.axis) + renderDetailsState(a, mode, {});
     host.querySelectorAll("[data-axis-pill]").forEach(function (btn) {
       btn.addEventListener("click", function () { selectAxis(btn.getAttribute("data-axis-pill")); });

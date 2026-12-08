@@ -63,7 +63,7 @@
 
       window.intLog = function (source, level, msg, data) {
         var ts;
-        try { ts = new Date().toLocaleTimeString(); } catch (x) { ts = ''; }
+        try { ts = window.SettingsFmt.time(new Date()); } catch (x) { ts = ''; }
         _intLogEntries.push({
           ts: ts,
           source: source || 'system',
@@ -385,7 +385,7 @@
 
       function _formatHistoryTimestamp(iso) {
         if (!iso) return '—';
-        try { return new Date(iso).toLocaleString(); } catch (e) { return iso; }
+        try { return window.SettingsFmt.dateTime(iso); } catch (e) { return iso; }
       }
 
       function loadStravaHistory() {
@@ -543,11 +543,58 @@
         discBtn.textContent = 'Disconnect';
         discBtn.addEventListener('click', stravaDisconnect);
 
-        actions.appendChild(syncNewBtn);
-        actions.appendChild(syncAllBtn);
-        actions.appendChild(syncCustomBtn);
-        actions.appendChild(reconcileBtn);
-        actions.appendChild(discBtn);
+        var primary = syncNewBtn;
+        var details = _wrapDetails(actions, [syncAllBtn, syncCustomBtn, reconcileBtn, discBtn],
+          ['strava-history-toggle', 'strava-data-quality']);
+        actions.appendChild(primary);
+        actions.appendChild(details);
+        _providerStatus('strava').then(function (p) {
+          if (!_stravaIsReauth(p)) return;
+          var rc = document.createElement('button');
+          rc.className = 'integration-btn integration-btn--primary';
+          rc.id = 'strava-reconnect-btn';
+          rc.textContent = 'Reconnect';
+          rc.addEventListener('click', stravaConnect);
+          primary.replaceWith(rc);
+          var badgeEl2 = document.getElementById('strava-badge');
+          badgeEl2.textContent = 'Needs reconnect' + (athleteName ? ' — ' + athleteName : '');
+          badgeEl2.className = 'integration-badge integration-badge--reauth';
+        });
+      }
+
+      // Sprint A helper (sync_provider_status) → ui_action === 'reauth'.
+      function _stravaIsReauth(p) {
+        return !!p && (p.ui_action === 'reauth' || p.needs_reauth === true);
+      }
+
+      function _providerStatus(name) {
+        return fetch('/api/sync/status')
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) { return (d && d.providers && d.providers[name]) || null; })
+          .catch(function () { return null; });
+      }
+
+      // Moves secondary buttons + named card blocks into one <details> expander.
+      function _wrapDetails(actions, buttons, blockIds) {
+        var det = document.createElement('details');
+        det.className = 'integration-details';
+        var sum = document.createElement('summary');
+        sum.textContent = 'Details';
+        var body = document.createElement('div');
+        body.className = 'integration-details-body';
+        var row = document.createElement('div');
+        row.className = 'integration-details-actions';
+        buttons.forEach(function (b) { row.appendChild(b); });
+        body.appendChild(row);
+        (blockIds || []).forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) body.appendChild(el);
+        });
+        var hp = document.getElementById(blockIds && blockIds[0] ? blockIds[0].replace('toggle', 'panel') : '');
+        if (hp && hp.parentNode !== body) body.insertBefore(hp, document.getElementById(blockIds[1]) || null);
+        det.appendChild(sum);
+        det.appendChild(body);
+        return det;
       }
 
       function loadStravaDataQuality() {
@@ -748,7 +795,7 @@
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
             if (!d || !d.synced_at) { el.textContent = d ? 'Never synced' : ''; return; }
-            el.textContent = 'Last synced ' + new Date(d.synced_at).toLocaleString() +
+            el.textContent = 'Last synced ' + window.SettingsFmt.dateTime(d.synced_at) +
               ': ' + d.activities_synced + ' activities (' + d.new_workouts + ' new)';
           })
           .catch(function () { el.textContent = ''; });
@@ -789,7 +836,7 @@
               var counters = '+' + (job.activities_created || 0) + ' upd:' + (job.activities_updated || 0);
               var err = job.status === 'failed' && job.error_message
                 ? '<br><span class="sync-history-error-msg">' + job.error_message + '</span>' : '';
-              tbl += '<tr><td>' + (job.started_at ? new Date(job.started_at).toLocaleString() : '—') + '</td>' +
+              tbl += '<tr><td>' + (job.started_at ? window.SettingsFmt.dateTime(job.started_at) : '—') + '</td>' +
                 '<td>' + (job.job_type || '—') + '</td>' +
                 '<td><span class="sync-status-badge sync-status-badge--' + (job.status || 'pending') + '">' + (job.status || '?') + '</span></td>' +
                 '<td>' + counters + err + '</td></tr>';
@@ -919,7 +966,14 @@
           meta = 'Session expires ' + _prettyClock(exp).replace(/ \d{2}:\d{2}$/, '');
         }
         document.getElementById('stryd-meta').textContent = meta;
-        document.getElementById('stryd-form-wrap').innerHTML = '';
+        document.getElementById('stryd-form-wrap').innerHTML =
+          '<details class="integration-details"><summary>Update Stryd password</summary>' +
+          '<div class="stryd-form" id="stryd-cred-form">' +
+          '<label for="stryd-email">Email</label>' +
+          '<input type="email" id="stryd-email" autocomplete="username" aria-label="Stryd email" value="' + (email ? String(email).replace(/"/g, '&quot;') : '') + '">' +
+          '<label for="stryd-password">Password</label>' +
+          '<input type="password" id="stryd-password" placeholder="Stryd password" autocomplete="current-password" aria-label="Stryd password">' +
+          '</div></details>';
 
         loadStrydSyncLatest();
         loadStrydDataQuality();
@@ -950,8 +1004,8 @@
         btn.addEventListener('click', strydDisconnect);
 
         actions.appendChild(syncNewBtn);
-        actions.appendChild(syncAllBtn);
-        actions.appendChild(btn);
+        actions.appendChild(_wrapDetails(actions, [syncAllBtn, btn],
+          ['stryd-history-toggle', 'stryd-data-quality']));
       }
 
       function loadStrydStatus() {
