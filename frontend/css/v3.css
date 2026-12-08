@@ -374,7 +374,7 @@ body.rv-page .v3-v4-races > .v3-card-h,
 body.rv-page .v3-plan-card > .v3-card-h { flex-wrap: nowrap; align-items: flex-start; }
 body.rv-page .v3-rl-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 12px; flex-shrink: 0; }
 body.rv-page .v3-v4-race-panel { min-width: 0; }
-body.rv-page .v3-range { text-transform: none; letter-spacing: 0; font-weight: 600; color: #8792a8; }
+body.rv-page .v3-range { text-transform: none; letter-spacing: 0; font-weight: 600; color: #5f6b85; }
 body.rv-page .v3-card-h-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 body.rv-page .v3-gear { appearance: none; width: 38px; height: 38px; border-radius: 10px; border: 1px solid #c9d2e3; background: #fff; color: #0b1530; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; position: relative; }
 body.rv-page .v3-gear.is-open { background: #0b1530; color: #fff; border-color: #0b1530; }
@@ -497,8 +497,8 @@ body.rv-page .v3-focus-h { font-size: 17px; font-weight: 700; }
 /* #2065 phone: contrast >= 4.5:1, 12px nav labels, 48px taps, skeletons, type colours */
 body.m-app .m-tabbar a { font-size: 12px; min-height: 48px; display: flex; align-items: center; justify-content: center; }
 body.m-app:not(.m-app--gym) a:not(.m-primary):not(.m-week-card) { color: var(--navy); }
-body.m-app .m-tabbar a { color: #c9d5ef; }
-body.m-app .m-tabbar a.on { color: #0b1530; }
+body.m-app:not(.m-app--gym) .m-tabbar a:not(.m-primary):not(.m-week-card):not(.on), body.m-app .m-tabbar a { color: #c9d5ef; }
+body.m-app:not(.m-app--gym) .m-tabbar a.on:not(.m-primary):not(.m-week-card), body.m-app .m-tabbar a.on { color: #0b1530; }
 body.m-app:not(.m-app--gym) .m-kicker { color: #3a4a00; }
 body.m-app .m-card--ink .m-kicker { color: var(--lime); }
 body.m-app .m-week-card { min-height: 48px; color: #0b1530; text-decoration: none; border-left: 5px solid #56627f; }

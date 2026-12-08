@@ -124,7 +124,7 @@ def render_radar_svg(
             tx, ty = _pt(0, n, R * ring / 100.0)
             out.append(
                 f'<text class="perf-radar-ring-label" x="{_fmt(tx - 14)}" y="{_fmt(ty + 4)}" '
-                f'font-family="JetBrains Mono, monospace" font-size="10" fill="{COLOR_MUTED}">{ring}</text>'
+                f'font-family="JetBrains Mono, monospace" font-size="11" fill="{COLOR_MUTED}">{ring}</text>'
             )
 
     for i, a in enumerate(axes):

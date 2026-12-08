@@ -47,7 +47,7 @@ def test_metrics_bold_duration_and_distance():
     assert "' W'" in meta or "+ ' W'" in meta
     assert "HR " in meta
     assert "font-size: 13.5px" in CSS
-    assert "color: #7a869f" in CSS
+    assert "color: #5f6b85" in CSS
     assert "color: #0b1530" in CSS
 
 

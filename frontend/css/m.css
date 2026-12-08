@@ -2,7 +2,7 @@
 :root {
   --ink: #0b1530;
   --navy: #1f3b8a;
-  --navy-mid: #4a7ae6;
+  --navy-mid: #3a6ad4;
   --navy-deep: #1a3278;
   --lime: #e4ff52;
   --muted: #56627f;
@@ -40,7 +40,7 @@ button { font: inherit; }
   gap: 10px;
 }
 .m-title { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
-.m-sub { font-size: 13.5px; color: #e3ecff; margin-top: 3px; display: block; }
+.m-sub { font-size: 13.5px; color: #fff; margin-top: 3px; display: block; }
 .m-main { padding: 0 16px 28px; display: flex; flex-direction: column; gap: 14px; }
 
 .m-pill {
@@ -93,6 +93,7 @@ button { font: inherit; }
 }
 
 .m-card {
+  color: var(--ink);
   background: #fff;
   border-radius: 16px;
   padding: 18px 20px;

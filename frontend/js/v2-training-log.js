@@ -688,8 +688,9 @@
 
   function fmtPaceSpk(spk) {
     if (!spk) return null;
-    var m = Math.floor(spk / 60);
-    var s = Math.round(spk % 60);
+    var total = Math.round(spk);
+    var m = Math.floor(total / 60);
+    var s = total % 60;
     return m + ':' + pad2(s) + ' /km';
   }
 

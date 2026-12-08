@@ -9,7 +9,7 @@ body.rv-page {
   --rv-panel: #e3eaf8;
   --rv-tile: #f7f9fd;
   --rv-label: #5f6b84;
-  --rv-secondary: #56627f;
+  --rv-secondary: #46506b;
   --rv-hairline: #eef1f7;
   --rv-border: #c9d2e3;
   --rv-primary: #1f3b8a;
@@ -32,7 +32,7 @@ body.rv-page {
   font-family: var(--rv-font);
   color: var(--rv-ink);
   letter-spacing: -0.01em;
-  background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%);
+  background: radial-gradient(ellipse at top left, #3a6ad4 0%, #1f3b8a 70%);
 }
 
 body.rv-page .rv-shell {
@@ -366,7 +366,7 @@ body.rv-page .rv-tab--util {
 }
 
 body.rv-page .rv-tabnav--invert .rv-tab--util {
-  color: #e3ecff;
+  color: #ffffff;
 }
 
 body.rv-page .rv-tabnav--invert .rv-tab--util.on {
@@ -383,7 +383,7 @@ body.rv-page .rv-sync-gear {
   padding: 0;
   justify-content: center;
   border-radius: 50%;
-  color: #e3ecff;
+  color: #ffffff;
   background: transparent;
   box-shadow: inset 0 0 0 2px #4ade80;
   position: relative;
@@ -1377,7 +1377,7 @@ body.rv-page .rv-sync-row-name {
 }
 
 body.rv-page .rv-sync-row-time {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--rv-label);
   font-family: var(--rv-mono);
   line-height: 1.3;
@@ -1500,7 +1500,7 @@ body.rv-page .rv-month-day--out {
   background: transparent;
 }
 
-body.rv-page .rv-month-day--out .rv-month-daynum { color: #a3acbf; }
+body.rv-page .rv-month-day--out .rv-month-daynum { color: #5f6b85; }
 body.rv-page .rv-month-day--out .rv-month-card { opacity: 0.55; }
 
 body.rv-page .rv-month-day--today {
@@ -1788,7 +1788,7 @@ body.rv-page .rv-json-editor {
 body.rv-page .rv-badge--custom {
   background: #fef3c7;
   color: #92400e;
-  font-size: 10px;
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: 6px;
 }
@@ -1851,7 +1851,7 @@ body.rv-page .rv-session[draggable="true"] {
 }
 
 body.rv-page .rv-coach-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: #1e3fb0;
   text-transform: uppercase;
@@ -1918,9 +1918,9 @@ body.rv-page .perf-radar-missing { margin: 4px 0 0; font-size: 0.85rem; color: v
 body.rv-page .rv-shell--wide { max-width: 1344px; }
 body.rv-page .rv-title--invert,
 body.rv-page .rv-subtitle--invert { color: #ffffff; }
-body.rv-page .rv-subtitle--invert { color: #e3ecff; font-size: 15px; }
+body.rv-page .rv-subtitle--invert { color: #ffffff; font-size: 15px; }
 body.rv-page .rv-tabnav--invert { background: rgba(11, 21, 48, 0.3); padding: 5px; border-radius: 13px; }
-body.rv-page .rv-tabnav--invert .rv-tab { color: #e3ecff; }
+body.rv-page .rv-tabnav--invert .rv-tab { color: #ffffff; }
 body.rv-page .rv-tabnav--invert .rv-tab.on { background: #ffffff; color: var(--rv-ink); }
 body.rv-page .rv-tabnav--invert .rv-tab.rv-sync-gear.on {
   background: rgba(255, 255, 255, 0.12);
@@ -2521,7 +2521,7 @@ body.rv-page .rv-trends-zone-bar {
   display: flex;
 }
 body.rv-page .rv-admin-badge {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   background: #e4ff52;
   color: #0b1530;
@@ -3235,7 +3235,7 @@ body.rv-page .rv-axis-pill--focus:not([aria-selected="true"]) {
   border-color: #f2c99a;
 }
 body.rv-page .rv-axis-pill--dim {
-  color: #8792a8;
+  color: #5f6b85;
   border-style: dashed;
 }
 body.rv-page .rv-perf-axis-details {
@@ -3622,7 +3622,7 @@ body.rv-page .rv-race-row__meta {
 body.rv-page .rv-race-target-chip {
   display: inline-block;
   margin-left: 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   padding: 2px 7px;
   border-radius: 6px;
@@ -4697,7 +4697,7 @@ body.rv-page .rv-month-card {
 
 body.rv-page .rv-month-card-meta {
   font-family: var(--rv-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--rv-secondary);
   line-height: 1.3;
@@ -4725,7 +4725,7 @@ body.rv-page .rv-chip--outline {
   background: #fff;
   color: var(--rv-secondary);
   border: 1px solid var(--rv-border);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
 }
@@ -5189,7 +5189,7 @@ body.rv-page .rv-session-metrics {
   letter-spacing: -0.04em;
   font-size: 13.5px;
   font-weight: 500;
-  color: #7a869f;
+  color: #5f6b85;
 }
 
 body.rv-page .rv-session-metrics b {
@@ -5218,7 +5218,7 @@ body.rv-page .rv-training-page .rv-month-card .rv-chip {
   max-width: 100%;
   min-height: auto;
   padding: 2px 7px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1.2;
@@ -5436,7 +5436,7 @@ body.rv-page .rv-drawer-top {
 body.rv-page .rd4-drawer-host {
   --text-primary: var(--rv-ink, #0b1530);
   --text-secondary: #56627f;
-  --text-tertiary: #8b96ad;
+  --text-tertiary: #5f6b85;
   --card-border: #e6ebf5;
   --border: #e0e5ef;
   padding: 0 16px 20px;
@@ -5447,12 +5447,12 @@ body.rv-page .rd4-drawer-host .rd4-card {
 }
 
 body.rv-page .rd4-drawer-host .rd4-typebadge {
-  font-size: 10px;
+  font-size: 11px;
   padding: 3px 9px;
 }
 
 body.rv-page .rd4-drawer-host .rd4-srcbadge {
-  font-size: 10px;
+  font-size: 11px;
   padding: 3px 9px;
 }
 
@@ -5747,7 +5747,7 @@ body.rv-page .rv-sess--restday {
   color: #56627f;
 }
 body.rv-page .rv-sess-who {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
@@ -5913,7 +5913,7 @@ body.rv-page .rv-race-modal__label {
 }
 body.rv-page .rv-race-modal__hint {
   font-weight: 500;
-  color: #8792a8;
+  color: #5f6b85;
 }
 body.rv-page .rv-race-modal__input {
   border: 1px solid #c9d2e3;
@@ -6052,7 +6052,7 @@ body.rv-page .rv-race-role__blurb {
   line-height: 1.4;
 }
 body.rv-page .rv-race-role__tag {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 2px 7px;
@@ -6179,7 +6179,7 @@ body.rv-page .rv-wiz-step.is-on .rv-wiz-step__bar { background: #0b1530; }
 body.rv-page .rv-wiz-step__lbl {
   font-size: 11.5px;
   font-weight: 700;
-  color: #8792a8;
+  color: #5f6b85;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6227,7 +6227,7 @@ body.rv-page .rv-wiz-card__blurb {
   line-height: 1.4;
 }
 body.rv-page .rv-wiz-tag {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 2px 7px;
@@ -6295,7 +6295,7 @@ body.rv-page .rv-wiz-wk {
   gap: 4px;
   font-family: var(--rv-mono);
   font-size: 9.5px;
-  color: #8792a8;
+  color: #5f6b85;
   text-align: center;
   letter-spacing: -0.04em;
 }
@@ -6432,7 +6432,7 @@ body.rv-page .rv-wiz-typ {
 body.rv-page .rv-wiz-typ.is-rest {
   background: #f4f6fb;
   border: 1px dashed #c9d2e3;
-  color: #8792a8;
+  color: #5f6b85;
 }
 body.rv-page .rv-wiz-check { font-size: 12px; color: #56627f; }
 body.rv-page .rv-wiz-check.is-bad { color: #9a6700; font-weight: 600; }
@@ -6492,19 +6492,19 @@ body.rv-page .rv-wiz-section:last-of-type { border-bottom: 0; }
     grid-template-columns: 1fr auto;
   }
   body.rv-page .rv-wiz-rv__k { grid-column: 1 / -1; }
-  body.rv-page .rv-wiz-step__lbl { font-size: 10px; }
+  body.rv-page .rv-wiz-step__lbl { font-size: 11px; }
 }
 
 body.rv-page .rv-session--skipped {
   border: 1px solid var(--rv-border);
   background: #f1f1f1;
-  color: #8a8a8a;
+  color: #5f6b85;
   opacity: 0.8;
 }
 
 body.rv-page .rv-session-row--skipped {
   background: #f1f1f1;
-  color: #8a8a8a;
+  color: #5f6b85;
 }
 body.rv-page .rv-skip-label { color: #8a8a8a; font-style: italic; }
 

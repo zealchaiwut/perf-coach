@@ -23,8 +23,9 @@
 
   function fmtPace(spk) {
     if (spk == null) return "";
-    var m = Math.floor(spk / 60);
-    var s = Math.round(spk % 60);
+    var total = Math.round(spk);
+    var m = Math.floor(total / 60);
+    var s = total % 60;
     return m + ":" + String(s).padStart(2, "0");
   }
 
