@@ -44,6 +44,12 @@ COLLECT_JS = r"""
     const p = m[1].split(',').map(s => parseFloat(s)); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
   const bgOf = el => { for (let e = el; e; e = e.parentElement) {
       const c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0.95) return c.slice(0, 3); }
+    // No opaque ancestor: the page paints a gradient on body/html; use its stops.
+    for (const e of [document.body, document.documentElement]) {
+      const g = getComputedStyle(e).backgroundImage;
+      const cs = (g.match(/rgba?\([^)]+\)/g) || []).map(parse).filter(c => c && c[3] > 0.95).map(c => c.slice(0, 3));
+      if (cs.length) return cs;
+    }
     return [255, 255, 255]; };
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) {
@@ -95,7 +101,8 @@ def check_items(items: list[dict]) -> list[str]:
             fails.append(f"snake_case in text: {snippet!r}")
         if it["size"] < MIN_FONT_PX:
             fails.append(f"text {it['size']:.1f}px < {MIN_FONT_PX:.0f}px: {snippet!r} ({it['tag']})")
-        cr = contrast_ratio(it["fg"], it["bg"])
+        bgs = it["bg"] if isinstance(it["bg"][0], (list, tuple)) else [it["bg"]]
+        cr = min(contrast_ratio(it["fg"], b) for b in bgs)
         if cr < MIN_CONTRAST:
             fails.append(f"contrast {cr:.2f}:1 < {MIN_CONTRAST}:1: {snippet!r} ({it['tag']})")
     return fails

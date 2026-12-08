@@ -13,4 +13,4 @@ regen-golden:
 # see scripts/ui_qa.py for UI_QA_* env vars).
 .PHONY: ui-qa
 ui-qa:
-	python scripts/ui_qa.py
+	.venv/bin/python scripts/ui_qa.py
