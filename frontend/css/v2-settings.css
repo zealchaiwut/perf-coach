@@ -645,7 +645,7 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
     }
     .integration-badge--connected {
       background: var(--green-soft);
-      color: var(--success);
+      color: #166534;
     }
     .integration-badge--reauth {
       background: #fff7ed;
@@ -772,7 +772,7 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
     .strava-sync-preview-table tr:last-child td { border-bottom: 0; }
     .strava-sync-tag--new {
       background: var(--green-soft);
-      color: var(--success);
+      color: #166534;
       border-radius: 4px;
       padding: 1px 5px;
       font-weight: 600;
@@ -790,7 +790,7 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
     }
     .strava-sync-success {
       font-size: 12.5px;
-      color: var(--success);
+      color: #166534;
       font-weight: 500;
     }
     .strava-sync-success a { color: var(--success); font-weight: 700; }
@@ -1045,7 +1045,7 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
     }
     .integration-log-empty { color: #6e7681; font-style: italic; }
     .integration-log-entry { white-space: pre-wrap; word-break: break-word; margin-bottom: 2px; }
-    .integration-log-ts { color: #6e7681; }
+    .integration-log-ts { color: #9aa4b2; }
     .integration-log-src { font-weight: 700; }
     .integration-log-src--strava { color: #fc8d62; }
     .integration-log-src--stryd { color: #6ea8fe; }

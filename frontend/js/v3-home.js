@@ -92,7 +92,7 @@
       '<div class="rv-row"><span class="rv-label" style="color:#e4ff52">Today</span>' +
       (t.done ? '<span class="rv-chip">done</span>' : "") + "</div>" +
       (empty
-        ? '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan">Draft this week</a></p>'
+        ? '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan" style="color:#e4ff52">Draft this week</a></p>'
         : '<strong class="v3-today-title">' + esc(t.title) + "</strong>" +
           (t.summary ? '<p class="rv-subtitle">' + esc(t.summary) + "</p>" : "") +
           (blocks ? '<p class="rv-subtitle">' + blocks + "</p>" : "") +
@@ -132,7 +132,7 @@
       return '<div class="v3-week-cell' + (it.kind === "race" ? " v3-week-cell--race" : "") + (st === "done" ? " is-done" : "") + (d.is_today ? " is-today" : "") + '">' +
         "<b>" + esc(d.weekday) + " " + esc(String(d.day_of_month)) + "</b><div>" + esc(it.name || "Rest") + "</div>" +
         '<span class="rv-subtitle">' + esc(tss) + (icon ? ' <span class="v3-state">' + icon + "</span>" : "") + "</span></div>";
-    }).join("") : '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan">Draft this week</a></p>';
+    }).join("") : '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan" style="color:#e4ff52">Draft this week</a></p>';
     host.innerHTML =
       '<div class="rv-row" style="justify-content:space-between"><span class="rv-label">This week · ' + esc(home.week_label || "") + "</span>" +
       '<a href="/v2/training/plan">Plan next week ›</a></div>' +

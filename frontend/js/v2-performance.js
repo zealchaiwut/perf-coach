@@ -638,7 +638,7 @@
     renderAxisDetails();
     renderStateCards();
   }
-  function fetchAxisExtras(axis) {
+  function fetchAxisExtras(axis, axisData) {
     if (!axis) return;
     var fromIso = (window.AppCommon && window.AppCommon.addDaysISO)
       ? window.AppCommon.addDaysISO(window.AppCommon.todayISO(), -84)
@@ -655,7 +655,9 @@
         })
         .catch(function () { /* ignore */ });
     }
-    if (!axisBreakdownCache[axis]) {
+    // Unscored axes have no breakdown (API answers 409): skip the call.
+    var scored = !axisData || !(axisData.never_measured || axisData.score == null);
+    if (scored && !axisBreakdownCache[axis]) {
       fetch("/api/performance/score-breakdown?axis=" + encodeURIComponent(axis) + "&window=28d", { credentials: "same-origin" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (body) {
@@ -817,8 +819,8 @@
     if (mode === "unmeasured") {
       var next = a.next_session || {};
       return '<div class="rv-row" style="flex-wrap:wrap;justify-content:flex-start">' +
-        '<span class="rv-label" style="color:#8792a8">' + esc(a.label) + " · not measured</span></div>" +
-        '<div style="display:flex;gap:12px;align-items:center"><span class="' + scoreCls + '" style="color:#c3cbdb">—</span>' +
+        '<span class="rv-label" style="color:#5f6b85">' + esc(a.label) + " · not measured</span></div>" +
+        '<div style="display:flex;gap:12px;align-items:center"><span class="' + scoreCls + '" style="color:#5f6b85">—</span>' +
         '<span class="rv-subtitle">No history yet</span></div>' +
         '<p class="rv-subtitle" style="margin:0">' + esc(a.how_measured || HOW_MEASURED[a.axis] || "Not measured yet.") + "</p>" +
         (next.text ? '<div class="rv-to-reach"><span class="rv-mono rv-to-reach-arrow">Next</span><span>' +
@@ -922,7 +924,7 @@
     var a = axisByName(selectedAxis);
     if (!a) { host.innerHTML = ""; return; }
     var mode = axisState(a);
-    fetchAxisExtras(a.axis);
+    fetchAxisExtras(a.axis, a);
     host.innerHTML = renderAxisPills(a.axis) + renderDetailsState(a, mode, {});
     host.querySelectorAll("[data-axis-pill]").forEach(function (btn) {
       btn.addEventListener("click", function () { selectAxis(btn.getAttribute("data-axis-pill")); });
