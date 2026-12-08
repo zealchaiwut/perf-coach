@@ -1783,6 +1783,7 @@
 
   function init() {
     readQuery();
+    var openLog = new URLSearchParams(window.location.search).get('log') === 'strength';
     writeQuery();
     renderFilters();
     paintSubtitle(null);
@@ -1793,6 +1794,9 @@
     if (state.search) runSearch();
     window.addEventListener('v2:log-refresh', refreshAll);
     window.V2TrainingLogReload = refreshAll;
+    if (openLog && window.V2StrengthDrawer) {
+      window.V2StrengthDrawer.openEdit(null);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);
