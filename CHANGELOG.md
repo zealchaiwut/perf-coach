@@ -1,5 +1,9 @@
 # Changelog
 
+## Sprint 162 — Revamp QA pass
+
+- #2073: site-wide UI QA — `make ui-qa` (`scripts/ui_qa.py`, Playwright; needs a running server and `playwright install chromium`; env `UI_QA_BASE_URL`, `UI_QA_USER` default `uxmock`, `UI_QA_PASSWORD`) opens all 11 revamp/mobile pages at 1440 and 390 px and fails on `undefined`/`NaN`/`None` text, ISO or US-format dates, snake_case leakage, stuck "Loading…", text under 11 px, contrast below 4.5:1 and console errors. Screenshots and findings are written to `docs/revamp/qa/<date>/` (see `2026-12-09/FINDINGS.md`). Fixes from the first run: 10px text raised to 11px, contrast tokens darkened (`revamp.css`, `v3.css`, `m.css`, `nav.js`), pace `4:60 /km` rounding bug, and Season/Status no longer call `score-breakdown` for unscored axes (no more 409 console error). Pure checks are unit-tested in `tests/test_ui_qa_checks.py`. No schema migrations.
+
 ## Sprint 160 — Training/Home/phone revamp polish, strength detail & editor
 
 - #2061: Training > Week header shows real numbers, real session names and a draft strip; skipped cards grey out (`revamp_week_board.py`, `v2-plan-week-board.js`)
