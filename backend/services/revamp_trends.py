@@ -195,6 +195,63 @@ FORM_METRICS = (
     ("gct_ms", "gct_ms", "Ground contact", " ms"),
     ("form_power_ratio", "form_power_ratio", "Form power ratio", "%"),
 )
+# Which direction is "better" for each form metric. None = no judgement.
+FORM_BETTER_DIRECTION: dict[str, Optional[str]] = {
+    "easy_power_w": "higher",
+    "power_to_weight": "higher",
+    "cadence_spm": None,
+    "lss_kn_m": "higher",
+    "gct_ms": "lower",
+    "form_power_ratio": "lower",
+}
+
+
+def delta_tone(curr: Optional[float], prev: Optional[float], tile_id: str) -> Optional[str]:
+    """``good`` / ``worse`` / ``flat`` by metric direction, never by sign alone."""
+    if curr is None or prev is None:
+        return None
+    d = round(curr - prev, 1)
+    if abs(d) < 0.1:
+        return "flat"
+    better = FORM_BETTER_DIRECTION.get(tile_id)
+    if better is None:
+        return "flat"
+    return "good" if (d > 0) == (better == "higher") else "worse"
+
+
+def build_planned_ctl(
+    session: Session, user_id: uuid.UUID, from_d: date, to_d: date
+) -> list[dict[str, Any]]:
+    from backend.models import LoadPlanWeek
+
+    rows = (
+        session.query(LoadPlanWeek)
+        .filter(
+            LoadPlanWeek.user_id == user_id,
+            LoadPlanWeek.week_start >= bangkok_week_start(from_d),
+            LoadPlanWeek.week_start <= to_d,
+            LoadPlanWeek.ctl_end.isnot(None),
+        )
+        .order_by(LoadPlanWeek.week_start)
+        .all()
+    )
+    return [{"week_start": r.week_start.isoformat(), "ctl_end": round(float(r.ctl_end), 1)} for r in rows]
+
+
+def build_race_markers(
+    session: Session, user_id: uuid.UUID, from_d: date, to_d: date
+) -> list[dict[str, Any]]:
+    from backend.models import Race
+
+    rows = (
+        session.query(Race)
+        .filter(Race.user_id == user_id, Race.race_date >= from_d, Race.race_date <= to_d)
+        .order_by(Race.race_date)
+        .all()
+    )
+    return [{"date": r.race_date.isoformat(), "name": r.name, "priority": r.priority} for r in rows]
+
+
 def _median_key(rows: list[Any], key: str) -> Optional[float]:
     vals = [float(axis_economy._get(r, key)) for r in rows if axis_economy._get(r, key) is not None]
     return float(statistics.median(vals)) if vals else None
@@ -378,8 +435,10 @@ def build_form_tiles(
                 "value": cur,
                 "value_suffix": suffix.strip(),
                 "delta_28d": _fmt_delta(cur, prev, suffix=suffix.strip()),
+                "delta_tone": delta_tone(cur, prev, tile_id),
                 "sparkline": spark_vals,
-                "economy_focus": focus_economy and tile_id in ("lss_kn_m", "gct_ms"),
+                "economy_focus": focus_economy and tile_id in ("lss_kn_m", "gct_ms")
+                and delta_tone(cur, prev, tile_id) == "worse",
                 "pool": "axis_economy.easy_pool",
             }
         )
@@ -497,6 +556,8 @@ def trends_payload(
             "curves": curves,
             "current": current,
             "phase_spans": phase_spans,
+            "planned_ctl": build_planned_ctl(session, user_id, from_d, to_d),
+            "races": build_race_markers(session, user_id, from_d, to_d),
         },
         "weekly_load": {
             "weeks": weeks,
