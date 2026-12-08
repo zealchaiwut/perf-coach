@@ -75,7 +75,7 @@
         queueLoaded = true;
         if (stamp) {
           stamp.textContent =
-            "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            "Updated " + window.SettingsFmt.clock(new Date());
         }
       })
       .catch(function () {
@@ -96,11 +96,12 @@
       el.setAttribute("tabindex", "-1");
     });
 
+    var ids = sectionId === "profile" ? ["profile", "thresholds", "device-zones"] : [sectionId];
     var target = document.getElementById("section-" + sectionId);
-    if (target) {
-      target.style.display = "block";
-      target.classList.add("active");
-    }
+    ids.forEach(function (id) {
+      var el = document.getElementById("section-" + id);
+      if (el) { el.style.display = "block"; el.classList.add("active"); }
+    });
     document.querySelectorAll('[data-section="' + sectionId + '"]').forEach(function (navItem) {
       navItem.classList.add("active");
       navItem.setAttribute("aria-selected", "true");
@@ -112,9 +113,32 @@
     }
   }
 
+  // Hash aliases: menu/deep links → section ids. #stryd-password opens Connections
+  // and focuses the field once the Stryd card has rendered it (#2072).
+  var HASH_ALIASES = {
+    "phone-app": "training-rules",
+    "connections": "integrations",
+    "zones": "profile", "thresholds": "profile",
+    "data": "queue",
+    "stryd-password": "integrations",
+  };
+
+  function focusStrydPassword(tries) {
+    var pw = document.getElementById("stryd-password");
+    if (pw) {
+      var det = pw.closest("details");
+      if (det) det.open = true;
+      pw.scrollIntoView({ block: "center" });
+      pw.focus();
+      return;
+    }
+    if (tries > 0) setTimeout(function () { focusStrydPassword(tries - 1); }, 250);
+  }
+
   function getSectionFromHash() {
     var hash = window.location.hash.replace("#", "").trim();
-    return hash || DEFAULT_SECTION;
+    if (hash === "stryd-password") focusStrydPassword(20);
+    return HASH_ALIASES[hash] || hash || DEFAULT_SECTION;
   }
 
   var navItems = Array.prototype.slice.call(document.querySelectorAll(".settings-nav-item"));

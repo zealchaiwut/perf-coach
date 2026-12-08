@@ -23,7 +23,6 @@ body.rv-page.rv-settings-page {
   --card-shadow: none;
 }
 
-body.rv-page .rv-settings-shell { max-width: 1120px; }
 
 body.rv-page .rv-settings-workspace {
   display: grid;
@@ -869,7 +868,7 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
       user-select: none;
     }
     .strava-history-toggle .toggle-arrow {
-      font-size: 10px;
+      font-size: 11px;
       transition: transform 0.2s;
     }
     .strava-history-toggle.open .toggle-arrow { transform: rotate(90deg); }
@@ -948,7 +947,7 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
       display: inline-block;
       padding: 1px 7px;
       border-radius: 4px;
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 600;
       background: var(--surface-2);
       color: var(--text-sub);
@@ -1322,3 +1321,11 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface);
     }
+/* #2072 connection row: one primary action, rest under Details */
+.integration-details { margin-top: 8px; }
+.integration-details > summary {
+  cursor: pointer; font-size: 13px; font-weight: 700; color: var(--rv-secondary, #56627f);
+  min-height: 32px; display: flex; align-items: center;
+}
+.integration-details-body { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+.integration-details-actions { display: flex; flex-wrap: wrap; gap: 8px; }
