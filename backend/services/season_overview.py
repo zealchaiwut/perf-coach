@@ -397,6 +397,35 @@ def _goal_check(race, est_sec: Optional[int], keep: dict, races: list, today: da
     }
 
 
+def _done_tss_by_week(session, user_id, weeks, today) -> dict[str, int]:
+    """Completed TSS per week_start for past and current weeks (#2069)."""
+    starts = []
+    for w in weeks:
+        ws = w["week_start"]
+        ws = ws if isinstance(ws, date) else date.fromisoformat(str(ws)[:10])
+        if ws <= today:
+            starts.append(ws)
+    if not starts:
+        return {}
+    lo, hi = min(starts), max(starts) + timedelta(days=6)
+    rows = (
+        session.query(Workout.workout_date, Workout.tss)
+        .filter(
+            Workout.user_id == user_id,
+            Workout.workout_date >= lo,
+            Workout.workout_date <= hi,
+            Workout.tss.isnot(None),
+        )
+        .all()
+    )
+    out = {ws.isoformat(): 0.0 for ws in starts}
+    for d, tss in rows:
+        key = normalize_week_start(d).isoformat()
+        if key in out:
+            out[key] += float(tss or 0)
+    return {k: int(round(v)) for k, v in out.items()}
+
+
 def build_overview(
     session: Session,
     user_id: uuid.UUID,
@@ -526,6 +555,7 @@ def build_overview(
             if gc:
                 goal_checks.append(gc)
 
+    done_by_week = _done_tss_by_week(session, user_id, plan.get("weeks") or [], today)
     weeks_out = []
     for w in plan.get("weeks") or []:
         ws = w["week_start"] if isinstance(w["week_start"], date) else date.fromisoformat(str(w["week_start"])[:10])
@@ -561,6 +591,9 @@ def build_overview(
                 "blocked_reason": blocked,
                 "races": w.get("races") or [],
                 "planned_km": w.get("planned_km"),
+                "done_tss": done_by_week.get(
+                    ws.isoformat() if isinstance(ws, date) else str(ws)[:10]
+                ),
             }
         )
 

@@ -411,7 +411,8 @@ body.rv-page .v3-gap-pills { display: inline-flex; gap: 6px; }
 body.rv-page .v3-gap-pill { appearance: none; font: inherit; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid #c9d2e3; background: #fff; color: #33405e; cursor: pointer; }
 body.rv-page .v3-gap-pill.is-on { background: #0b1530; color: #e4ff52; border-color: #0b1530; }
 body.rv-page .v3-gap-empty { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 12px 0; }
-body.rv-page .v3-gap-svg { width: 100%; min-width: 960px; height: 520px; min-height: 460px; display: block; }
+body.rv-page .v3-gap-svg { width: 100%; min-width: 1000px; height: auto; display: block; }
+body.rv-page .v3-btn-lime, body.rv-page .rv-btn.v3-btn-lime { background: #e4ff52; color: #0b1530; font-weight: 700; }
 body.rv-page .v3-rl-row { appearance: none; font: inherit; text-align: left; width: 100%; background: transparent; border: 0; border-radius: 10px; cursor: pointer; color: #0b1530; }
 body.rv-page .v3-rl-row.is-b { background: #fffaf2; }
 body.rv-page .v3-rl-row.is-a { background: #f2f6ff; }
@@ -443,7 +444,6 @@ body.rv-page .muted { color: #8792a8; }
   body.rv-page .v3-plan-card .v3-chart-scroll { min-height: 200px; }
   body.rv-page .v3-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.rv-page .v3-cal-pop { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: 100%; border-radius: 16px 16px 0 0; }
-  body.rv-page .v3-gap-svg { height: 400px; min-height: 360px; }
 }
 @media (max-width: 480px) {
   body.rv-page .v3-rl-head, body.rv-page .v3-rl-row {

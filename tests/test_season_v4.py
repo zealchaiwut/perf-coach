@@ -46,8 +46,8 @@ def test_calibrate_is_a_popover():
 def test_race_list_toggle_and_even_tss_chips():
     assert "C-race targets" in SEASON_JS
     assert "show_c_race_targets" in SEASON_JS
-    assert "show_completed_races" in SEASON_JS
-    assert "Past races" in SEASON_JS
+    assert "show_completed_races" not in SEASON_JS  # toggle removed in #2069
+    assert "Past races" not in SEASON_JS  # toggle removed in #2069; fold kept
     assert "Earlier · " in SEASON_JS
     assert 'v3-hd">Time<' in SEASON_JS
     assert 'v3-hd">RPE<' not in SEASON_JS
