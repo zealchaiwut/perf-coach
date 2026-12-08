@@ -64,6 +64,26 @@
     return dates.length - 1;
   }
 
+  function niceTicks(hi) {
+    var steps = [5, 10, 20, 25, 50, 100];
+    var step = steps[steps.length - 1];
+    for (var i = 0; i < steps.length; i++) {
+      if (hi / steps[i] <= 5) { step = steps[i]; break; }
+    }
+    var out = [];
+    for (var v = 0; v <= hi + 1e-9; v += step) out.push(v);
+    if (out.length < 4 && step > 5) { /* keep as is: round values only */ }
+    return { ticks: out, top: Math.ceil(hi / step) * step };
+  }
+
+  function cardWidth(half) {
+    var host = document.getElementById("v2-trends-host");
+    var w = host ? host.clientWidth : 0;
+    if (!w) w = 1000;
+    if (half && w > 900) w = w / 2;
+    return Math.max(300, Math.round(w - 40));
+  }
+
   function renderFitnessCard(fit) {
     var curves = fit.curves || [];
     var cur = fit.current || {};
@@ -91,23 +111,28 @@
     var vals = curves.map(function (c) { return Math.max(c.ctl || 0, c.atl || 0); });
     var lo = 0;
     var hi = Math.max.apply(null, vals.concat([10]));
-    hi = hi * 1.08;
+    (fit.planned_ctl || []).forEach(function (p) { hi = Math.max(hi, p.ctl_end || 0); });
+    var nt = niceTicks(hi * 1.05);
+    hi = nt.top;
     var Y = function (v) { return Math.round((top + (hi - v) / (hi - lo) * (bottom - top)) * 10) / 10; };
     var n = curves.length;
     var X = function (i) { return Math.round(left + (i / Math.max(n - 1, 1)) * plotW * 10) / 10; };
     var dates = curves.map(function (c) { return new Date(c.date + "T12:00:00").getTime(); });
     var parts = [];
     parts.push('<line x1="' + left + '" y1="' + bottom + '" x2="' + W + '" y2="' + bottom + '" stroke="#e3e9f5"/>');
-    var mid = lo + (hi - lo) * 0.35;
-    var hiLine = lo + (hi - lo) * 0.68;
-    parts.push('<line x1="' + left + '" y1="' + Y(mid) + '" x2="' + W + '" y2="' + Y(mid) + '" stroke="#eef1f7" stroke-dasharray="4 5"/>');
-    parts.push('<line x1="' + left + '" y1="' + Y(hiLine) + '" x2="' + W + '" y2="' + Y(hiLine) + '" stroke="#eef1f7" stroke-dasharray="4 5"/>');
+    nt.ticks.forEach(function (t) {
+      if (t === 0) return;
+      parts.push('<line x1="' + left + '" y1="' + Y(t) + '" x2="' + W + '" y2="' + Y(t) + '" stroke="#eef1f7" stroke-dasharray="4 5"/>');
+      parts.push('<text x="4" y="' + (Y(t) + 4) + '" font-size="11" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(t) + "</text>");
+    });
+    var hasTaper = false;
 
     (fit.phase_spans || []).forEach(function (sp) {
       var i0 = xIndex(dates, new Date(sp.start + "T12:00:00").getTime());
       var i1 = xIndex(dates, new Date(sp.end + "T12:00:00").getTime());
       var x0 = X(i0);
       var x1 = X(i1);
+      if (sp.phase === "taper") hasTaper = true;
       var fill = sp.phase === "race_week" ? "#fff1f2" : "#fbffe0";
       var labelColor = sp.phase === "race_week" ? "#9f1239" : "#6b4408";
       parts.push('<rect data-phase="' + esc(sp.phase) + '" x="' + x0 + '" y="' + top + '" width="' + Math.max(x1 - x0, 2) + '" height="' + (bottom - top) + '" fill="' + fill + '"/>');
@@ -128,8 +153,19 @@
     }
     var last = curves[curves.length - 1];
     parts.push('<circle cx="' + X(n - 1) + '" cy="' + Y(last.ctl || 0) + '" r="5" fill="#1f3b8a"/>');
-    parts.push('<text x="4" y="' + (Y(mid) + 4) + '" font-size="11" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(Math.round(mid)) + "</text>");
-    parts.push('<text x="4" y="' + (Y(hiLine) + 4) + '" font-size="11" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(Math.round(hiLine)) + "</text>");
+    var lastLabelX = -1e9;
+    (fit.races || []).forEach(function (r) {
+      var t = new Date(r.date + "T12:00:00").getTime();
+      if (t < dates[0] || t > dates[n - 1]) return;
+      var rx = X(xIndex(dates, t));
+      parts.push('<line data-race-marker x1="' + rx + '" y1="' + top + '" x2="' + rx + '" y2="' + bottom + '" stroke="#9f1239" stroke-width="1.5" stroke-dasharray="2 3"/>');
+      var anchor = rx > W - 90 ? "end" : "start";
+      var tx = anchor === "end" ? rx - 4 : rx + 4;
+      if (Math.abs(rx - lastLabelX) > 110) {
+        parts.push('<text x="' + tx + '" y="' + (bottom - 6) + '" font-size="11" fill="#9f1239" font-weight="700" text-anchor="' + anchor + '">' + esc(r.name) + "</text>");
+        lastLabelX = rx;
+      }
+    });
     parts.push('<text x="' + left + '" y="216" font-size="11" fill="#56627f">' + esc(fmtShortDate(curves[0].date)) + "</text>");
     parts.push('<text x="' + (left + plotW / 2) + '" y="216" font-size="11" fill="#56627f" text-anchor="middle">' +
       esc(fmtShortDate(curves[Math.floor(n / 2)].date)) + "</text>");
@@ -140,9 +176,11 @@
     var keys =
       '<div class="rv-trends-keys">' +
       '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--ctl"></span>CTL · fitness</span>' +
-      '<span class="rv-trends-key">Planned fitness</span>' +
+      (planned.length ? '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--planned"></span>Planned fitness</span>' : "") +
       '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--atl"></span>ATL · fatigue</span>' +
-      '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--taper"></span>Taper window</span></div>';
+      (hasTaper ? '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--taper"></span>Taper window</span>' : "") +
+      ((fit.races || []).length ? '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--race"></span>Race</span>' : "") +
+      "</div>";
 
     return '<section class="rv-card rv-stack" data-trends-fitness>' +
       '<div class="rv-row" style="align-items:flex-start;flex-wrap:wrap;gap:16px">' +
@@ -151,19 +189,19 @@
       svg + keys + "</section>";
   }
 
-  function renderWeeklyLoad(wl) {
+  function renderWeeklyLoad(wl, dc) {
     var weeks = wl.weeks || [];
     var avg = wl.block_average || {};
     if (!weeks.length) {
       return '<section class="rv-card rv-stack" data-trends-load><span class="rv-label">Weekly load</span>' +
         '<p class="rv-subtitle">No weeks in range.</p></section>';
     }
-    var W = 1000, bottom = 140, top = 12;
+    var W = cardWidth(!(dc && !((dc.points || []).length)) ), bottom = 140, top = 16;
     var maxT = Math.max.apply(null, weeks.map(function (w) {
       return Math.max(w.tss_total || 0, w.outline_tss || 0, w.target_tss || 0, 1);
     }));
     maxT *= 1.12;
-    var barW = Math.min(72, Math.floor((W - 40) / Math.max(weeks.length, 1)) - 6);
+    var barW = Math.min(72, Math.floor((W - 20) / Math.max(weeks.length, 1)) - 4);
     var gap = (W - 20 - barW * weeks.length) / Math.max(weeks.length - 1, 1);
     var parts = [];
     parts.push('<line x1="0" y1="' + bottom + '" x2="' + W + '" y2="' + bottom + '" stroke="#e3e9f5"/>');
@@ -172,6 +210,7 @@
       var h = (w.tss_total || 0) / maxT * (bottom - top);
       var y = bottom - h;
       var fill = w.planned_down_week ? "#9cb7ea" : "#1f3b8a";
+      var hasKm = w.distance_km != null;
       if (w.is_current_week) {
         parts.push('<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + Math.max(h, 2) + '" rx="4" fill="' + fill + '"/>');
         var oh = (w.outline_tss || w.target_tss || w.tss_total) / maxT * (bottom - top);
@@ -183,30 +222,37 @@
       }
       parts.push('<text x="' + (x + barW / 2) + '" y="' + (y - 4) + '" font-size="11" fill="#0b1530" text-anchor="middle" font-family="JetBrains Mono, monospace">' +
         esc(Math.round(w.tss_total || 0)) + "</text>");
+      if (hasKm) {
+        parts.push('<text x="' + (x + barW / 2) + '" y="' + (bottom + 16) + '" font-size="11" fill="#56627f" text-anchor="middle">' +
+          esc(Math.round(w.distance_km) + " km") + "</text>");
+      }
       if (w.target_tss) {
         var ty = bottom - (w.target_tss / maxT * (bottom - top));
         parts.push('<line x1="' + x + '" y1="' + ty + '" x2="' + (x + barW) + '" y2="' + ty + '" stroke="#0b1530" stroke-width="1.4"/>');
       }
       x += barW + gap;
     });
+    var labelEvery = Math.max(1, Math.ceil(70 / (barW + gap)));
     weeks.forEach(function (w, i) {
-      if (i % 2 !== 0 && i !== weeks.length - 1) return;
+      if (i % labelEvery !== 0) return;
       var lx = 10 + i * (barW + gap);
-      parts.push('<text x="' + lx + '" y="160" font-size="11" fill="#56627f">' + esc(fmtShortDate(w.week_start)) + "</text>");
+      parts.push('<text x="' + lx + '" y="' + (bottom + 32) + '" font-size="11" fill="#56627f">' + esc(fmtShortDate(w.week_start)) + "</text>");
     });
-    var svg = '<svg viewBox="0 0 ' + W + ' 170" class="rv-trends-svg" role="img" aria-label="Weekly TSS bars" data-weekly-load-chart>' + parts.join("") + "</svg>";
+    var svg = '<svg viewBox="0 0 ' + W + ' 180" class="rv-trends-svg" role="img" aria-label="Weekly TSS bars" data-weekly-load-chart>' + parts.join("") + "</svg>";
     var foot =
       '<div class="rv-row rv-trends-load-foot"><span class="rv-subtitle">Average across the block</span>' +
       '<span class="rv-mono" style="font-size:15px;font-weight:600">' + esc(Math.round(avg.tss_total || 0)) + " TSS · " +
       esc(avg.distance_km != null ? avg.distance_km : 0) + " km · " + esc(avg.hours != null ? avg.hours : 0) + " h</span></div>";
     return '<section class="rv-card rv-stack" data-trends-load><div><span class="rv-label">Weekly load</span>' +
-      '<p class="rv-subtitle">TSS per week · lighter bars are planned down weeks</p></div>' +
-      svg + foot + "</section>";
+      '<p class="rv-subtitle">TSS per week · tick marks the plan target' +
+      (weeks.some(function (w) { return w.planned_down_week; }) ? " · lighter bars are planned down weeks" : "") + '</p></div>' +
+      svg + foot + (dc && !((dc.points || []).length)
+        ? '<p class="rv-subtitle" data-trends-decoupling-note style="margin:0">Decoupling: no long runs of 15 km or 90 min with a value in this range.</p>' : "") + "</section>";
   }
 
   function miniSparkline(vals, stroke) {
     if (!vals || vals.length < 2) return "";
-    var W = 200, H = 40;
+    var W = Math.max(120, cardWidth(false) / 3 - 30), H = 40;
     var min = Math.min.apply(null, vals);
     var max = Math.max.apply(null, vals);
     var span = max - min || 1;
@@ -215,15 +261,13 @@
       var y = Math.round((H - 6) - (v - min) / span * (H - 12) * 10) / 10;
       return x + "," + y;
     }).join(" ");
-    return '<svg viewBox="0 0 ' + W + " " + H + '" class="rv-trends-spark-mini" aria-hidden="true">' +
+    return '<svg viewBox="0 0 ' + W + " " + H + '" class="rv-trends-spark-mini" preserveAspectRatio="none" aria-hidden="true">' +
       '<polyline points="' + pts + '" fill="none" stroke="' + stroke + '" stroke-width="2.5" stroke-linejoin="round"/></svg>';
   }
 
-  function deltaChip(d) {
+  function deltaChip(d, tone) {
     if (!d) return "";
-    var good = d.indexOf("+") === 0;
-    var flat = d === "flat";
-    var cls = flat ? "rv-chip" : (good ? "rv-chip rv-chip--done" : "rv-chip rv-chip--race");
+    var cls = (tone === "good") ? "rv-chip rv-chip--done" : (tone === "worse" ? "rv-chip rv-chip--race" : "rv-chip");
     return '<span class="' + cls + '">' + esc(d) + "</span>";
   }
 
@@ -273,7 +317,7 @@
       var val = t.value != null ? fmtMetric(t.value, suffix) : "—";
       var why = t.economy_focus ? '<span class="rv-subtitle">worse than 28 days ago</span>' : "";
       return '<div class="rv-trends-form-tile' + (t.economy_focus ? " rv-trends-form-tile--economy" : "") + '">' +
-        '<div class="rv-row"><span style="font-size:14px;font-weight:600">' + esc(t.label) + "</span>" + deltaChip(t.delta_28d) + "</div>" +
+        '<div class="rv-row"><span style="font-size:14px;font-weight:600">' + esc(t.label) + "</span>" + deltaChip(t.delta_28d, t.delta_tone) + "</div>" +
         '<span class="rv-mono" style="font-size:22px;font-weight:600">' + esc(val) + "</span>" + why +
         '<div style="width:100%">' + miniSparkline(vals, stroke) + "</div></div>";
     }).join("");
@@ -289,10 +333,11 @@
         '<p class="rv-subtitle">Connect Stryd for power-zone minutes.</p></section>';
     }
     var colors = ["#dbeafe", "#6d93e8", "#1f3b8a", "#b45309", "#7a1a1a"];
+    var barPx = Math.max(200, cardWidth(false) - 240);
     var rows = months.map(function (m) {
       var segs = (m.zone_pct || []).map(function (pct, i) {
-        return '<span style="width:' + esc(pct) + '%;background:' + colors[i] + '" title="Z' + (i + 1) + ' ' + Math.round(Number(pct) || 0) + '%">' +
-          (Number(pct) >= 12 ? Math.round(Number(pct)) + "%" : "") + "</span>";
+        return '<span style="width:' + esc(pct) + '%;background:' + colors[i] + ';color:' + (i >= 2 ? '#fff' : '#0b1530') + '" title="Z' + (i + 1) + ' ' + Math.round(Number(pct) || 0) + '%">' +
+          (Number(pct) / 100 * barPx >= 30 ? Math.round(Number(pct)) + "%" : "") + "</span>";
       }).join("");
       var total = (m.partial ? esc(m.total_hours) + " h so far" : esc(m.total_hours) + " h total");
       return '<div class="rv-trends-zone-row"><span style="font-size:14px;font-weight:600">' + esc(m.label) + '</span>' +
@@ -326,7 +371,8 @@
   function render(host, data) {
     host.innerHTML =
       renderFitnessCard(data.fitness || {}) +
-      '<div class="rv-trends-mid">' + renderWeeklyLoad(data.weekly_load || {}) + renderDecoupling(data.decoupling || {}) + "</div>" +
+      '<div class="rv-trends-mid">' + renderWeeklyLoad(data.weekly_load || {}, data.decoupling || {}) +
+        (((data.decoupling || {}).points || []).length ? renderDecoupling(data.decoupling || {}) : "") + "</div>" +
       renderFormTiles(data.form_tiles || {}) +
       renderZoneMix(data.zone_mix || {});
   }

@@ -2465,6 +2465,18 @@ body.rv-page .rv-trends-swatch--taper {
   border: 1px solid #e7ef9c;
   border-radius: 3px;
 }
+body.rv-page .rv-trends-swatch--planned {
+  width: 18px;
+  height: 0;
+  border-top: 2px dashed #8792a8;
+}
+body.rv-page .rv-trends-swatch--race {
+  width: 0;
+  height: 12px;
+  border-left: 2px dashed #9f1239;
+  border-radius: 0;
+}
+body.rv-page .rv-trends-zone-bar span { font-size: 11px; color: #0b1530; display: flex; align-items: center; justify-content: center; }
 body.rv-page .rv-trends-load-foot {
   border-top: 1px solid #eef1f7;
   padding-top: 11px;
