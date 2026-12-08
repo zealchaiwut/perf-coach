@@ -26,8 +26,7 @@
       <aside class="settings-sidebar rv-settings-rail">
         <nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">
           <button type="button" class="settings-nav-item" role="tab" id="tab-integrations" aria-controls="section-integrations" data-section="integrations">Connections</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-profile" aria-controls="section-profile" data-section="profile">Profile</button>
-          <button type="button" class="settings-nav-item" role="tab" id="tab-thresholds" aria-controls="section-thresholds" data-section="thresholds">Zones</button>
+          <button type="button" class="settings-nav-item" role="tab" id="tab-profile" aria-controls="section-profile" data-section="profile">Profile and zones</button>
           <button type="button" class="settings-nav-item" role="tab" id="tab-training-rules" aria-controls="section-training-rules" data-section="training-rules">Phone app</button>
           <button type="button" class="settings-nav-item" role="tab" id="tab-queue" aria-controls="section-queue" data-section="queue">Data</button>
           <button type="button" class="settings-nav-item" role="tab" id="tab-about" aria-controls="section-about" data-section="about">About</button>
@@ -140,11 +139,11 @@
 
       
 <div id="section-thresholds" class="settings-section" role="tabpanel" aria-labelledby="tab-thresholds" tabindex="0">
-        <h2 class="rv-settings-section-title">Performance thresholds</h2>
+        <h2 class="rv-settings-section-title">Thresholds</h2>
 
         <!-- FTP -->
         <div class="profile-form-group">
-          <label class="profile-label" for="thresholds-ftp">FTP (Functional Threshold Power)</label>
+          <label class="profile-label" for="thresholds-ftp">Critical Power (CP)</label>
           <div class="thresholds-input-row">
             <input type="number" id="thresholds-ftp" class="profile-input thresholds-input"
               min="50" max="600" placeholder="(default: 280W)">
@@ -155,7 +154,7 @@
           <p class="thresholds-last-set" id="thresholds-ftp-last-set"></p>
           <div class="thresholds-suggestion-banner" id="cp-staleness-banner" aria-live="polite"></div>
           <p class="thresholds-last-set" id="cp-history-line"></p>
-          <p class="thresholds-desc">Your maximum sustainable power output for ~1 hour (watts). Used to compute cycling TSS. Estimate via a 20-minute all-out effort × 0.95.</p>
+          <p class="thresholds-desc">Your one threshold power value, in W. Source and age are shown under the field.</p>
           <div class="profile-field-error" id="thresholds-ftp-error"></div>
         </div>
 
@@ -229,16 +228,16 @@
       </div>
 
       <!-- Device Zones: read-only power zones sourced from a connected device (e.g. Stryd) -->
-      <div id="section-device-zones" class="settings-section thresholds-device-zones" role="tabpanel" aria-labelledby="tab-device-zones" tabindex="0">
-        <h2 class="rv-settings-section-title">Zones</h2>
+      <div id="section-device-zones" class="settings-section thresholds-device-zones" role="tabpanel" aria-labelledby="tab-profile" tabindex="0">
+        <h2 class="rv-settings-section-title">Power zones</h2>
         <p class="u-muted-13" style="margin:0 0 16px;">Power zones reported by your connected device. These values are read-only and update when you sync.</p>
         <div id="device-zones-content">
           <p id="device-zones-empty" class="u-muted-13">No device-sourced zones available. Connect Stryd and sync to see power zones here.</p>
           <div id="device-zones-table" style="display:none;">
             <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:12px;">
-              <span class="u-strong-13">Critical Power (CP):</span>
+              <span class="u-strong-13">CP</span>
               <span id="device-ftp-value" class="u-accent-value"></span>
-              <span class="u-muted-12">W — from Stryd</span>
+              <span class="u-muted-12">W · <span id="thresholds-cp-source">from Stryd</span></span>
             </div>
             <div id="device-zones-list" style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:13px;color:var(--text);"></div>
             <p id="device-zones-date" class="u-muted-12" style="margin-top:8px;"></p>
@@ -431,7 +430,7 @@
       </div>
 
 <div id="section-queue" class="settings-section" role="tabpanel" aria-labelledby="tab-queue" tabindex="0">
-        <h2 class="rv-settings-section-title">Queue</h2>
+        <h2 class="rv-settings-section-title">Data</h2>
         <p class="queue-intro">Background jobs the compute worker runs for you — syncs, backfills, and score recomputes. Newest first.</p>
         <div class="queue-toolbar">
           <button type="button" id="queue-refresh" class="rv-btn rv-btn--secondary queue-refresh-btn">Refresh</button>
@@ -476,6 +475,7 @@
   <script src="/js/v2-nav.js?v=20261124g"></script>
   <script src="/js/user.js"></script>
   <script src="/js/lib/sync-poller.js"></script>
+  <script src="/js/settings-fmt.js"></script>
   <script src="/js/settings-field-errors.js"></script>
   <script src="/js/settings-profile.js?v=20261124i"></script>
   <script src="/js/settings-thresholds.js"></script>

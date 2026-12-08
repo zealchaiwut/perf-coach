@@ -24,7 +24,7 @@
     if (!iso) return '—';
     var d = new Date(iso);
     if (isNaN(d.getTime())) return '—';
-    return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return window.SettingsFmt.dateTime(d);
   }
 
   function renderQueue(jobs) {
@@ -65,7 +65,7 @@
       .then(function (data) {
         renderQueue(data.jobs || []);
         queueLoaded = true;
-        if (stamp) stamp.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        if (stamp) stamp.textContent = 'Updated ' + window.SettingsFmt.clock(new Date());
       })
       .catch(function () {
         if (body) body.innerHTML = '<p class="queue-empty">Could not load the queue. Try Refresh.</p>';

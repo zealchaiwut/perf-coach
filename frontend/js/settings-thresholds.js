@@ -109,7 +109,7 @@
         if (!iso) return '';
         try {
           var d = new Date(iso);
-          return 'Last set: ' + d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+          return 'Last set: ' + window.SettingsFmt.dateYear(d);
         } catch (e) { return ''; }
       }
 
@@ -412,7 +412,7 @@
             var el = document.getElementById('cp-history-line');
             if (!el || !d || !d.history || !d.history.length) return;
             el.textContent = 'CP history: ' + d.history.slice(0, 4).map(function (h) {
-              return h.effective_date + ' ' + h.cp_w + ' W';
+              return window.SettingsFmt.date(h.effective_date + 'T12:00:00') + ' ' + h.cp_w + ' W';
             }).join(' · ');
           })
           .catch(function () {});
@@ -481,6 +481,8 @@
             var ftpEl = document.getElementById('device-ftp-value');
             if (ftpEl) ftpEl.textContent = data.critical_power_w != null ? String(data.critical_power_w) : '—';
 
+            var srcEl = document.getElementById('thresholds-cp-source');
+            if (srcEl) srcEl.textContent = 'from Stryd' + (data.activity_date ? ' · ' + window.SettingsFmt.dateYear(data.activity_date + 'T12:00:00') : '');
             var listEl = document.getElementById('device-zones-list');
             if (listEl && data.zones) {
               listEl.innerHTML = '';
@@ -497,7 +499,7 @@
 
             var dateEl = document.getElementById('device-zones-date');
             if (dateEl && data.activity_date) {
-              dateEl.textContent = 'From Stryd activity on ' + data.activity_date;
+              dateEl.textContent = 'From Stryd activity on ' + window.SettingsFmt.dateYear(data.activity_date + 'T12:00:00');
             }
           })
           .catch(function () {});
