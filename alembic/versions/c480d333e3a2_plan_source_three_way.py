@@ -26,6 +26,22 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+_STATUSES = (
+    "planned", "missed", "missed_auto", "missed_manual",
+    "needs_review", "done_auto", "done_manual", "skipped",
+)
+_STATUSES_WITH_DRAFT = _STATUSES + ("draft",)
+
+
+def _set_status_constraint(statuses) -> None:
+    op.execute("ALTER TABLE planned_sessions DROP CONSTRAINT IF EXISTS ck_planned_sessions_status")
+    allowed = ", ".join("'%s'" % s for s in statuses)
+    op.execute(
+        "ALTER TABLE planned_sessions ADD CONSTRAINT ck_planned_sessions_status "
+        "CHECK (status IN (%s))" % allowed
+    )
+
+
 def _is_import_shape(session_type, structure) -> bool:
     if session_type == "rest":
         return structure is None
@@ -39,6 +55,10 @@ def upgrade() -> None:
         op.add_column("planned_sessions", sa.Column("import_batch_id", sa.String(40), nullable=True))
     bind = op.get_bind()
     import json
+
+    # status 'draft' must be allowed by ck_planned_sessions_status before rows are rewritten.
+    if bind.dialect.name == "postgresql":
+        _set_status_constraint(_STATUSES_WITH_DRAFT)
 
     rows = bind.execute(
         sa.text(
@@ -75,5 +95,7 @@ def downgrade() -> None:
     bind = op.get_bind()
     bind.execute(sa.text("UPDATE planned_sessions SET plan_source = 'coach', status = 'planned' WHERE plan_source = 'draft'"))
     bind.execute(sa.text("UPDATE planned_sessions SET plan_source = 'user' WHERE plan_source = 'mine'"))
+    if bind.dialect.name == "postgresql":
+        _set_status_constraint(_STATUSES)
     if column_exists("planned_sessions", "import_batch_id"):
         op.drop_column("planned_sessions", "import_batch_id")
