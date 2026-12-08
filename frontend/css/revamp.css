@@ -4008,8 +4008,10 @@ body.rv-page .rv-readiness-bar > span.is-open { background: #dfe5f1; }
 body.rv-page .rv-readiness-row.is-done { opacity: 0.55; }
 body.rv-page .rv-anchor-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) 110px 90px minmax(0, 1fr);
+  grid-template-columns: minmax(80px, 1fr) minmax(90px, auto) auto 48px;
   gap: 12px;
+  white-space: nowrap;
+  overflow-x: auto;
   align-items: center;
   padding: 10px 0;
   border-bottom: 1px solid #eef1f7;
@@ -6550,3 +6552,8 @@ body.rv-page .v3-str-skel-tiles { display: grid; grid-template-columns: repeat(4
   body.rv-page .v3-str-fields { grid-template-columns: 1fr 1fr; }
   body.rv-page .v3-str-ex { grid-template-columns: 1fr auto; }
 }
+
+body.rv-page .rv-anchor-target { font-size: 13px; white-space: nowrap; }
+body.rv-page .rv-anchor-step button { width: 24px; height: 24px; font-size: 14px; line-height: 1; padding: 0; }
+body.rv-page .rv-anchor-log { color: var(--rv-accent, #1f3b8a); font-weight: 600; text-decoration: underline; }
+body.rv-page .rv-perf-status-radar-col [data-perf-radar] { flex: 1; display: flex; align-items: center; justify-content: center; }
