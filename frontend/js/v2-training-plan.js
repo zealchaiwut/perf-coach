@@ -92,6 +92,9 @@
 
   function sectionError(host, title, message, onRetry) {
     if (!host) return;
+    // Real error goes to the console; users only ever see a plain message.
+    if (message && typeof console !== 'undefined') console.error('[training-plan] ' + title + ':', message);
+    message = 'This section could not load';
     host.innerHTML =
       '<div class="rv-card rv-plan-section-error" role="alert">' +
       '<p class="rv-subtitle"><strong>' + esc(title) + '</strong> — ' + esc(message) + '</p>' +

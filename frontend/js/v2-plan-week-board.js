@@ -382,7 +382,9 @@
           afterSave();
         }).catch(function () { toast('Draft action failed. Try again.'); });
       }
-      Array.prototype.forEach.call(root.querySelectorAll('[data-draft-accept]'), function (b) {
+      var acceptBtns = Array.prototype.slice.call(headHost.querySelectorAll('[data-draft-accept]'));
+      if (boardHost !== headHost) acceptBtns = acceptBtns.concat(Array.prototype.slice.call(boardHost.querySelectorAll('[data-draft-accept]')));
+      acceptBtns.forEach(function (b) {
         b.onclick = function () {
           draftCall('/api/plan/drafts/' + encodeURIComponent(b.getAttribute('data-draft-accept')) + '/accept', 'POST', {});
         };
