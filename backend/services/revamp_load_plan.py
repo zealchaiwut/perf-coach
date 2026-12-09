@@ -6,6 +6,7 @@ classic Plan tab until cutover.
 """
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import hashlib
 import json
 import uuid
@@ -370,6 +371,7 @@ def week_target_and_phase(
             session.close()
 
 
+@memoized("chronic_weekly_tss")
 def chronic_weekly_tss(session: Session, user_id: uuid.UUID, today: date) -> float:
     from datetime import timedelta
 

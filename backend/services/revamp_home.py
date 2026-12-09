@@ -418,17 +418,6 @@ def build_this_week(
                 items_out.append(
                     {"name": "Rest", "kind": "rest", "status": "planned", "plan_source": None, "estimated_tss": None}
                 )
-            elif st == "empty":
-                items_out.append(
-                    {
-                        "name": "Rest",
-                        "kind": "rest",
-                        "status": "planned",
-                        "plan_source": None,
-                        "estimated_tss": None,
-                        "notes": hero.get("empty_copy"),
-                    }
-                )
             elif hero.get("session"):
                 s = hero["session"]
                 items_out.append(
@@ -633,6 +622,13 @@ def build_alerts(
 
 
 def home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] = None) -> dict[str, Any]:
+    from backend.services.request_memo import memo_scope
+
+    with memo_scope(session):
+        return _home_payload(session, user_id, today=today)
+
+
+def _home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] = None) -> dict[str, Any]:
     today = today or today_bangkok()
     board = week_board(user_id, normalize_week_start(today), session=session, today=today)
     hero = build_today_hero(session, user_id, today, board=board)
@@ -822,8 +818,10 @@ def _tomorrow_line(board_next: Optional[dict[str, Any]], board: dict[str, Any], 
     for day in board.get("days") or []:
         if day.get("date") == iso:
             items = day.get("items") or []
-            return items[0].get("name") if items else "Rest"
-    return "Rest"
+            if items:
+                return items[0].get("name")
+            return "Rest" if day.get("rest_placeholder") else "–"
+    return "–"
 
 
 def build_today_view(

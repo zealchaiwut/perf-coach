@@ -1,6 +1,7 @@
 """Seven-day plan board payload (P3-5)."""
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import uuid
 from datetime import date, timedelta
 from typing import Any, Optional
@@ -107,6 +108,7 @@ def draft_allowed(row: PlannedSession, today: date) -> bool:
     return True
 
 
+@memoized("season_races")
 def _season_race_items(session: Session, user_id: uuid.UUID, ws: date, we: date) -> dict[str, dict[str, Any]]:
     """#2079: races from Season always show as fixed race cards on their day."""
     from backend.models import Race
@@ -143,6 +145,7 @@ def _season_race_items(session: Session, user_id: uuid.UUID, ws: date, we: date)
     return out
 
 
+@memoized("week_board")
 def week_board(
     user_id: uuid.UUID,
     week_start: date,
