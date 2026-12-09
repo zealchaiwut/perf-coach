@@ -124,7 +124,7 @@ def render_radar_svg(
             tx, ty = _pt(0, n, R * ring / 100.0)
             out.append(
                 f'<text class="perf-radar-ring-label" x="{_fmt(tx - 14)}" y="{_fmt(ty + 4)}" '
-                f'font-family="JetBrains Mono, monospace" font-size="11" fill="{COLOR_MUTED}">{ring}</text>'
+                f'font-family="JetBrains Mono, monospace" font-size="17" fill="{COLOR_MUTED}">{ring}</text>'
             )
 
     for i, a in enumerate(axes):
@@ -286,7 +286,7 @@ def render_radar_svg(
                 f'rx="8" fill="{COLOR_INK}"/>'
                 f'<text x="{_fmt(lx)}" y="{_fmt(ly)}" fill="#ffffff" font-size="21" font-weight="700" '
                 f'text-anchor="{anchor}">{label}</text>'
-                f'<text x="{_fmt(lx)}" y="{_fmt(ly + 18)}" fill="#e4ff52" font-size="16" '
+                f'<text x="{_fmt(lx)}" y="{_fmt(ly + 18)}" fill="#e4ff52" font-size="17" '
                 f'font-family="JetBrains Mono, monospace" font-weight="600" '
                 f'text-anchor="{anchor}">{escape(sub)}</text></g>'
             )
@@ -301,7 +301,7 @@ def render_radar_svg(
             y2 = ly + 18
             out.append(
                 f'<text class="perf-radar-status" data-axis="{a["axis"]}" x="{_fmt(lx)}" y="{_fmt(y2)}" '
-                f'font-size="13" font-weight="600" fill="{COLOR_MUTED}" text-anchor="{anchor}">not measured</text>'
+                f'font-size="17" font-weight="600" fill="{COLOR_MUTED}" text-anchor="{anchor}">not measured</text>'
             )
         else:
             bits = [fmt_score(a["score"])]
@@ -310,7 +310,7 @@ def render_radar_svg(
             sub = " · ".join(bits)
             out.append(
                 f'<text class="perf-radar-status" data-axis="{a["axis"]}" x="{_fmt(lx)}" y="{_fmt(ly + 20)}" '
-                f'font-size="16" font-family="JetBrains Mono, monospace" font-weight="600" '
+                f'font-size="17" font-family="JetBrains Mono, monospace" font-weight="600" '
                 f'fill="{COLOR_AMBER_INK if focus else COLOR_MUTED}" text-anchor="{anchor}">{sub}</text>'
             )
     out.append("</svg>")
