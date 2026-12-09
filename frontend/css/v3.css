@@ -514,3 +514,9 @@ body.m-app .m-state { display: inline-block; width: 1.2em; font-weight: 800; }
 body.m-app .m-skel { height: 64px; border-radius: 14px; background: linear-gradient(90deg, #e6ebf5 25%, #f3f6fb 50%, #e6ebf5 75%); background-size: 200% 100%; animation: m-skel 1.2s linear infinite; }
 @keyframes m-skel { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { body.m-app .m-skel { animation: none; } }
+
+/* #2090 log card icons + race priority badge */
+body.rv-page .v3-src-icon { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; background: transparent; color: #56627f; }
+body.rv-page .v3-src-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+body.rv-page .v3-prio-badge { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; background: #1a1a1a; color: #d4e400; font-size: 11px; font-weight: 800; text-align: center; }
+body.rv-page .v3-month-card--race, body.rv-page .rv-session--race { background: #d4e400; color: #1a1a1a; }

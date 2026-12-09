@@ -118,6 +118,25 @@ def _planned_item(session: Session, row: PlannedSession, today: date) -> dict[st
     }
 
 
+def race_month_item(race: dict[str, Any]) -> dict[str, Any]:
+    """#2090: month-grid card for a Season race (always shown, lime, with priority)."""
+    return {
+        "id": race["id"],
+        "kind": "race",
+        "source": "race",
+        "who": "Race",
+        "name": race["name"],
+        "priority": race.get("priority"),
+        "tss": race.get("estimated_tss"),
+        "distance_km": race.get("distance_km"),
+        "duration_min": None,
+        "status": "planned",
+        "workout_id": None,
+        "planned_id": None,
+        "race_id": race["id"].removeprefix("race-"),
+    }
+
+
 def _week_target_meta(rollup: dict, today: Optional[date] = None) -> dict:
     """Target bar helpers for the month WEEK column.
 
@@ -227,6 +246,11 @@ def training_month(
         key = str(p.planned_date)
         planned_by_date.setdefault(key, []).append(p)
 
+    # #2090: Season races always show on their day (before and after the race).
+    from backend.services.revamp_week_board import _season_race_items
+
+    race_by_date = _season_race_items(session, uid, grid_start, grid_end)
+
     weeks: list[dict[str, Any]] = []
     matched_count = 0
     missed_count = 0
@@ -263,6 +287,9 @@ def training_month(
                 items.append(item)
                 if is_missed_planned(p, today):
                     missed_count += 1
+            race = race_by_date.get(key)
+            if race and not any(it.get("kind") == "race" for it in items):
+                items.append(race_month_item(race))
             if not items and any(
                 pr.planned_date == d and (pr.session_type or "").lower() == "rest"
                 for pr in planned_rows
