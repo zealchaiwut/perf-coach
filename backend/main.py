@@ -12282,6 +12282,27 @@ def strava_sync(body: _StravaSyncBody = Body(default=None), user: User = Depends
     return JSONResponse({"started": True}, status_code=202)
 
 
+def _scheduled_sync_health_for(user_id):
+    from sqlalchemy import select as _sel
+    from backend.models import WorkerJobRun as _W
+    from backend.services.sync_provider_status import scheduled_sync_health as _h
+
+    with Session(engine) as session:
+        run = session.execute(
+            _sel(_W)
+            .where(_W.user_id == user_id, _W.job_type == "strava_sync", _W.triggered_by == "schedule")
+            .order_by(_W.started_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        return _h(run)
+
+
+@app.get("/api/sync/scheduled-health")
+def sync_scheduled_health(user: User = Depends(resolve_user)):
+    """Last scheduled (worker) Strava run for the session user — Settings health line + Home alert."""
+    return JSONResponse(_scheduled_sync_health_for(user.id))
+
+
 @app.post("/api/strava/sync-if-stale")
 def strava_sync_if_stale(user: User = Depends(resolve_user)):
     """On-open catch-up (#2055): start a sync only if the last one is >6h old.
