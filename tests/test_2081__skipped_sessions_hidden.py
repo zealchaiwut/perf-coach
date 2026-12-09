@@ -99,7 +99,12 @@ def test_calendar_and_board_toggle_off_by_default():
 
 
 def test_skip_updates_calendar_without_reload():
-    assert "if (state.showSkipped) loadMonth();" in LOG
+    # Skip must refresh the calendar whether or not "Show skipped" is on,
+    # so the card disappears (or greys) without a reload.
+    skip = LOG[LOG.find("data-plan-skip") :]
+    skip = skip[: skip.find("[data-plan-unskip]")]
+    assert "loadMonth();" in skip
+    assert "if (state.showSkipped) loadMonth();" not in skip
 
 
 def test_toast_undo_is_8_seconds():
