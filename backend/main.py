@@ -20026,11 +20026,27 @@ def post_plan_revamp_suggest_apply(
 @app.get("/api/home/revamp")
 def get_home_revamp(user: User = Depends(resolve_user)):
     """Revamp Home: today hero, race-week panel, alerts (P5-1)."""
+    from backend.services import home_cache
     from backend.services.revamp_home import home_payload
 
     today = _today_bkk()
-    with Session(engine) as db:
-        return JSONResponse(home_payload(db, user.id, today=today))
+
+    def _compute():
+        with Session(engine) as db:
+            return home_payload(db, user.id, today=today)
+
+    return JSONResponse(home_cache.get_or_compute(user.id, today.isoformat(), _compute))
+
+
+@app.middleware("http")
+async def _home_cache_invalidation(request: Request, call_next):
+    """#2086: any plan/sync/body-log write drops the cached Home payload."""
+    response = await call_next(request)
+    from backend.services import home_cache
+
+    if home_cache.should_invalidate(request.method, request.url.path):
+        home_cache.invalidate()
+    return response
 
 
 @app.get("/api/training/trends/revamp")

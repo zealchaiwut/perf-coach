@@ -418,17 +418,6 @@ def build_this_week(
                 items_out.append(
                     {"name": "Rest", "kind": "rest", "status": "planned", "plan_source": None, "estimated_tss": None}
                 )
-            elif st == "empty":
-                items_out.append(
-                    {
-                        "name": "Rest",
-                        "kind": "rest",
-                        "status": "planned",
-                        "plan_source": None,
-                        "estimated_tss": None,
-                        "notes": hero.get("empty_copy"),
-                    }
-                )
             elif hero.get("session"):
                 s = hero["session"]
                 items_out.append(
@@ -822,8 +811,10 @@ def _tomorrow_line(board_next: Optional[dict[str, Any]], board: dict[str, Any], 
     for day in board.get("days") or []:
         if day.get("date") == iso:
             items = day.get("items") or []
-            return items[0].get("name") if items else "Rest"
-    return "Rest"
+            if items:
+                return items[0].get("name")
+            return "Rest" if day.get("rest_placeholder") else "–"
+    return "–"
 
 
 def build_today_view(
