@@ -384,7 +384,10 @@
       '</div>' +
       (target > 0 ? '<span class="rv-plan-load-bar__tick rv-plan-load-bar__tick--target" style="left:' + targetTick + '%" title="Target"></span>' : '') +
       '</div>' +
-      '<div class="rv-plan-load-labels v3-week-rules">' + ruleChipsHtml(wl, ruleChip) + '</div>';
+      '<div class="rv-plan-load-labels v3-week-rules">' + ruleChipsHtml(wl, ruleChip) + '</div>' +
+      ((wl.draft_notes || []).length
+        ? '<p class="rv-subtitle v3-draft-notes" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>'
+        : '');
   }
 
   // #2061: rules count only done + still-planned sessions (board.rules).

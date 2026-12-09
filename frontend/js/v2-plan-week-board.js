@@ -330,6 +330,24 @@
         state.lastWl.draft_tss = data.draft_tss || 0;
         options.renderWeekLoad(options.weekLoadEl, state.lastWl);
       }
+      // #2080: show the drop note ("One easy run dropped to fit the target") on the target card.
+      if (state.lastWl) state.lastWl.draft_notes = [];
+      if (drafts.length && options.weekLoadEl && options.renderWeekLoad) {
+        var noteFetch = window.AppCommon && window.AppCommon.fetchWithCsrf
+          ? window.AppCommon.fetchWithCsrf
+          : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+        noteFetch('/api/week-draft/preview', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ week: data.week_start, keep_user: true })
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (prev) {
+          if (!prev || !prev.draft_notes || !prev.draft_notes.length || !state.lastWl) return;
+          if (state.weekStart && state.weekStart !== data.week_start) return;
+          state.lastWl.draft_notes = prev.draft_notes;
+          options.renderWeekLoad(options.weekLoadEl, state.lastWl);
+        }).catch(function () {});
+      }
 
       function q(sel) {
         return headHost.querySelector(sel) || boardHost.querySelector(sel);

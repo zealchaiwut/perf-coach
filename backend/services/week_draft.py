@@ -160,6 +160,73 @@ def _race_specs_for_week(week_start: date, races: list, session: Optional[Sessio
     return out
 
 
+# Intensity factors per run subtype; TSS = minutes * IF^2 * 100 / 60.
+_RUN_IF = {"interval": 0.85, "tempo": 0.80, "longrun": 0.75, "easy": 0.70}
+_BAND = 0.10
+_FLOOR = 0.60
+EASY_DROPPED_NOTE = "One easy run dropped to fit the target"
+
+
+def _run_tss(minutes: float, subtype: str) -> float:
+    iff = _RUN_IF.get(subtype, 0.70)
+    return round(minutes * iff * iff * 100.0 / 60.0, 1)
+
+
+def _is_race(s: dict) -> bool:
+    return bool((s.get("structure") or {}).get("race"))
+
+
+def _fit_to_target(specs: list[dict[str, Any]], budget: float) -> list[str]:
+    """Scale run drafts into target±10%; drop easy runs if the floor can't fit."""
+    notes: list[str] = []
+    runs = [s for s in specs if s["session_type"] == "run" and not _is_race(s)]
+    for s in runs:
+        sub = (s["structure"] or {}).get("run_subtype") or "easy"
+        own = _run_tss(float((s["structure"] or {}).get("duration_minutes") or 0), sub)
+        s["_own"] = own
+        s["estimated_tss"] = own
+    fixed = sum(
+        s["estimated_tss"] for s in specs
+        if s["session_type"] in ("strength", "plyo")
+    )
+    lo, hi = budget * (1 - _BAND), budget * (1 + _BAND)
+
+    def run_total() -> float:
+        return sum(s["estimated_tss"] for s in runs)
+
+    def scale_runs() -> None:
+        base = sum(s["_own"] for s in runs)
+        if not base:
+            return
+        total = fixed + base
+        if lo <= total <= hi:
+            factor = 1.0
+        else:
+            edge = hi if total > hi else lo
+            factor = max(0.0, edge - fixed) / base
+        for s in runs:
+            s["estimated_tss"] = round(max(s["_own"] * _FLOOR, s["_own"] * factor)
+                                       if factor < 1 else s["_own"] * factor, 1)
+
+    scale_runs()
+    while fixed + run_total() > hi + 0.5:
+        easy = [s for s in runs if (s["structure"] or {}).get("run_subtype") == "easy"]
+        if not easy:
+            break
+        drop = max(easy, key=lambda s: s["planned_date"])
+        runs.remove(drop)
+        drop.update(session_type="rest", name="Rest day", estimated_tss=0.0, notes=None)
+        drop["structure"] = {"target_tss": 0.0, "duration_minutes": 0}
+        if EASY_DROPPED_NOTE not in notes:
+            notes.append(EASY_DROPPED_NOTE)
+        scale_runs()
+    for s in runs:
+        s["structure"]["target_tss"] = s["estimated_tss"]
+    for s in specs:
+        s.pop("_own", None)
+    return notes
+
+
 def draft_week(
     week_start: date,
     *,
@@ -169,8 +236,12 @@ def draft_week(
     settings: Optional[dict[str, Any]] = None,
     races: Optional[list] = None,
     session: Optional[Session] = None,
+    notes_out: Optional[list[str]] = None,
 ) -> list[dict[str, Any]]:
-    """Return planned-session specs for week_start (Monday). Pure; no DB writes."""
+    """Return planned-session specs for week_start (Monday). Pure; no DB writes.
+
+    ``notes_out``, if given, receives target-card notes (e.g. a dropped easy run).
+    """
     ws = monday(week_start)
     cfg = merge_v3_settings(settings)
     roles = list(cfg.get("day_roles") or [])
@@ -341,34 +412,12 @@ def draft_week(
             specs.append(_spec(day, "rest", "Rest day", 0, minutes=0))
             used_days.add(i)
 
-    # Scale non-race TSS to the training budget (within 5%).
-    race_tss = sum(s["estimated_tss"] for s in specs if (s["structure"] or {}).get("race"))
-    others = [s for s in specs if not (s["structure"] or {}).get("race") and s["session_type"] != "rest"]
-    other_sum = sum(s["estimated_tss"] for s in others) or 1.0
-    want = max(0.0, float(budget) - race_tss) if race_tss and abs(budget - (other_sum + race_tss)) > 0.05 * max(budget, 1) else float(budget) - race_tss
-    # Training budget is the week's training_tss; race TSS is extra for A/B but C is inside training.
-    c_tss = sum(
-        s["estimated_tss"]
-        for s in specs
-        if (s.get("structure") or {}).get("race", {}).get("priority") == "C"
-    )
-    ab_tss = sum(
-        s["estimated_tss"]
-        for s in specs
-        if (s.get("structure") or {}).get("race", {}).get("priority") in ("A", "B")
-    )
-    want_others = max(0.0, float(budget) - c_tss)
-    scale = want_others / other_sum if other_sum else 1.0
-    # Keep strength/plyo pins; scale runs.
-    run_specs = [s for s in others if s["session_type"] == "run" and not (s["structure"] or {}).get("race")]
-    run_sum = sum(s["estimated_tss"] for s in run_specs) or 1.0
-    leftover = want_others - sum(s["estimated_tss"] for s in others if s not in run_specs)
-    run_scale = leftover / run_sum if run_sum else 1.0
-    for s in run_specs:
-        s["estimated_tss"] = round(s["estimated_tss"] * run_scale, 1)
-        s["structure"]["target_tss"] = s["estimated_tss"]
-
-    return sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
+    # Race TSS is NOT part of the drafted budget (weekly_target already excludes it).
+    notes = _fit_to_target(specs, float(budget))
+    out = sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
+    if notes_out is not None:
+        notes_out.extend(notes)
+    return out
 
 
 def _is_user_kept(row: PlannedSession) -> bool:
@@ -459,8 +508,10 @@ def preview_week(
         )
         .all()
     )
+    draft_notes: list[str] = []
     specs = draft_week(
         ws,
+        notes_out=draft_notes,
         phase=phase,
         target_tss=target,
         training_tss=training,
@@ -489,6 +540,7 @@ def preview_week(
             }
             for s in specs
         ],
+        "draft_notes": draft_notes,
         "kept_user_sessions": [str(r.id) for r in kept],
         "planned_tss": round(sum(s["estimated_tss"] for s in specs), 1),
     }
