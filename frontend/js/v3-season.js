@@ -154,6 +154,14 @@
       : (pri === "C"
         ? '<b><span class="v3-ts">' + esc(String(tss)) + "</span></b>"
         : '<b><span style="color:' + estColor + '">' + esc(est) + '</span> <span class="v3-ts">' + esc(String(tss)) + "</span></b>");
+    var g = r.estimate_guard || (r.estimate && r.estimate.guard) || null;
+    var guardHtml = "";
+    if (g && g.applied && !done && pri !== "C") {
+      var hms = function (x) { return clock(x); };
+      var tip = "Uncapped " + hms(g.uncapped_sec) + " · best recent marathon-equivalent " + hms(g.best_equiv_sec) +
+        " · floor " + hms(g.floor_sec) + ". Lifts after a " + g.long_run_km + " km run is logged.";
+      guardHtml = '<span class="v3-rp" data-estimate-guard title="' + esc(tip) + '">' + esc(g.note || "Capped by recent results") + "</span>";
+    }
     return (
       '<button type="button" class="' + cardCls + '" data-race-id="' + esc(r.id) + '">' +
       '<span class="v3-rt">' + badgeHtml(pri, done) + '<span class="v3-rn">' + esc(r.name) + "</span>" +
@@ -163,6 +171,7 @@
       '<span class="v3-tv v3-tr"><i title="Time × intensity² × 100. RPE 5 = 0.72, 6 = 0.76, 7–8 = 0.80, 9 = 0.90.">' +
       rightLabel + "</i>" + rightVal + "</span></span>" +
       (note && !done ? '<span class="v3-rp">' + esc(note) + "</span>" : "") +
+      guardHtml +
       "</button>"
     );
   }
@@ -1109,7 +1118,7 @@
     if (sum.planned_longest_km) {
       longRun = kmTxt(sum.planned_longest_km) + " km" + (sum.planned_longest_date ? " · " + fmtDay(sum.planned_longest_date) : "");
       if (sum.longest_run_km && Number(sum.longest_run_km) !== Number(sum.planned_longest_km)) {
-        soFar = kmTxt(sum.longest_run_km) + " km";
+        soFar = kmTxt(sum.longest_run_km) + " km" + (sum.longest_run_date ? " · " + fmtDay(sum.longest_run_date) : "");
       }
     } else if (sum.longest_run_km) {
       longRun = sum.longest_run_km + " km" + (sum.longest_run_date ? " · " + fmtDay(sum.longest_run_date) : "");
@@ -1122,7 +1131,7 @@
     return '<div class="v3-outcome"><ul class="v3-outcome-stats">' +
       "<li>Race-day freshness <b class=\"v3-mono\" style=\"color:#15803d\">TSB " + esc(String(tsbN)) + "</b></li>" +
       "<li>Biggest week <b class=\"v3-mono\">" + esc(String(peak != null ? Math.round(peak) : "—")) + "</b></li>" +
-      (longRun ? "<li>Longest run <b class=\"v3-mono\">" + esc(longRun) + "</b>" + (soFar ? " (planned)" : "") + "</li>" : "") +
+      (longRun ? "<li>Longest run <b class=\"v3-mono\">" + esc(longRun) + "</b>" + (sum.planned_longest_km ? " (planned)" : "") + "</li>" : "") +
       (soFar ? "<li>Longest so far <b class=\"v3-mono\">" + esc(soFar) + "</b></li>" : "") +
       "</ul>" +
       '<span style="display:flex;gap:8px;align-items:center"><a href="#" class="v3-lk" id="v3-weeks-table">Weeks as a table</a>' +

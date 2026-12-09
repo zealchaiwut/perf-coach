@@ -538,6 +538,8 @@ def generic_week_load(
         race_extra = 0
         phase = None
     rollup = week_view(session, uid, ws, today=today)
+    if rollup.get("race_items"):
+        race_extra = int(rollup.get("race_planned_tss") or 0)
     ceiling = round(ACWR_CEILING_MULT * chronic, 1) if chronic else None
     logged = float(rollup.get("tss_total") or 0)
     planned = float(rollup.get("planned_tss_training") or 0)

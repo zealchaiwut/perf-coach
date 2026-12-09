@@ -1036,9 +1036,12 @@
       var sc = roll.session_count != null ? Number(roll.session_count) : logged.length;
       if (sc) sub.push(sc + (sc === 1 ? ' session' : ' sessions'));
     }
-    var raceTss = Number(roll.race_planned_tss) || 0;
-    if (raceTss > 0) sub.push('race ' + Math.round(raceTss));
-    if ((isCurrent || ws > thisMon) && planned > 0 && !emptyCurrent) {
+    var raceTss = Math.max(0, Number(roll.race_planned_tss) || 0);
+    if (raceTss > 0) {
+      // #2085: race week reads "training X + race Y", never a merged planned total.
+      var trainPlanned = Math.max(0, Number(roll.planned_tss_training) || 0);
+      sub.push('training ' + Math.round(trainPlanned) + ' + race ' + Math.round(raceTss));
+    } else if ((isCurrent || ws > thisMon) && planned > 0 && !emptyCurrent) {
       sub.push('planned ' + Math.round(planned));
     }
     var meter = '';
