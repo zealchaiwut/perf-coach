@@ -95,16 +95,23 @@
     return 'rv-session--support';
   }
 
+  /* #2090: every source marker is an icon with a tooltip (no bare letters). */
+  var SRC_SVG = {
+    coach: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1 6l7-3.5L15 6l-7 3.5z M4 8v3c0 1 2 2 4 2s4-1 4-2V8" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+    mine: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5" r="2.6" fill="currentColor"/><path d="M2.5 14c0-3 2.5-5 5.5-5s5.5 2 5.5 5z" fill="currentColor"/></svg>',
+    strava: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6.5 1L2.5 9h2.6l1.4-2.8L7.9 9h2.6z M10.5 9l-1.3 2.6L8 9H6l3.2 6L12.5 9z" fill="#fc4c02"/></svg>',
+    stryd: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M9.5 1L3 9h4l-1 6 7-8.5H9z" fill="#2a6df4"/></svg>'
+  };
   var SOURCE_ICONS = {
-    coach: ['C', 'Coach plan'], draft: ['D', 'Draft plan'], mine: ['M', 'My plan'],
-    strava: ['S', 'Strava'], stryd: ['Sd', 'Stryd']
+    coach: ['coach', 'Coach plan'], draft: ['coach', 'Coach draft'], mine: ['mine', 'My plan'],
+    user: ['mine', 'My plan'], strava: ['strava', 'Synced from Strava'], stryd: ['stryd', 'Synced from Stryd']
   };
   function sourceIconHtml(item) {
     var key = String(item.source || '').toLowerCase();
     if (item.status === 'done' && item.workout_source) key = String(item.workout_source).toLowerCase();
     var ic = SOURCE_ICONS[key];
     if (!ic) return '';
-    return '<span class="v3-src-icon v3-src-icon--' + key + '" title="' + esc(ic[1]) + '" aria-label="' + esc(ic[1]) + '">' + esc(ic[0]) + '</span>';
+    return '<span class="v3-src-icon v3-src-icon--' + esc(ic[0]) + '" title="' + esc(ic[1]) + '" aria-label="' + esc(ic[1]) + '">' + SRC_SVG[ic[0]] + '</span>';
   }
 
   /* Card label is the session TYPE, never the source (no SUPPORT / COACH / LOCKED). */
@@ -221,7 +228,7 @@
           if (item.status === 'skipped') {
             cardCls += ' rv-session--skipped v3-month-card--dim';
             stateBadge = '';
-            skipLine = '<div class="rv-month-card-meta rv-skip-label">' + esc(skipLabelText(item)) + '</div>';
+            skipLine = '';
           }
           html.push(
             '<h3 class="' + cardCls + '" tabindex="' + (clickable ? '0' : '-1') + '" data-workout-id="' + esc(item.workout_id || '') + '" data-session-kind="' + esc(item.kind || '') + '"' +
@@ -229,7 +236,8 @@
             sourceIconHtml(item) + whoChipHtml(item.kind, who) + stateBadge +
             '<span class="rv-month-card-title">' + esc(item.name) + '</span>' +
             skipLine +
-            (meta.length ? '<div class="rv-month-card-meta">' + esc(meta.join(' · ')) + '</div>' : '') +
+            (item.kind === 'race' && item.priority ? '<span class="v3-prio-badge" title="Race priority ' + esc(item.priority) + '">' + esc(item.priority) + '</span> ' : '') +
+            (meta.length ? '<span class="rv-month-card-meta">' + esc(meta.join(' · ')) + '</span>' : '') +
             '</h3>'
           );
         });
@@ -287,6 +295,7 @@
       '<span class="rv-key"><i class="rv-swatch rv-swatch--race"></i>Race</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span>' +
+      '<span class="rv-key v3-src-legend">' + SRC_SVG.coach + 'Coach ' + SRC_SVG.mine + 'Mine ' + SRC_SVG.strava + 'Strava ' + SRC_SVG.stryd + 'Stryd</span>' +
       '<span class="rv-key rv-month-bars-legend">Bar = TSS \u00b7 thin bar = km \u00b7 tick = target</span>' +
       '<label class="rv-key rv-key--toggle"><input type="checkbox" data-show-skipped-toggle' + (state.showSkipped ? ' checked' : '') + '> Show skipped</label></div>'
     );
@@ -1809,7 +1818,9 @@
 
   function init() {
     readQuery();
-    var openLog = new URLSearchParams(window.location.search).get('log') === 'strength';
+    var qs = new URLSearchParams(window.location.search);
+    var openLog = qs.get('log') === 'strength';
+    var openLift = qs.get('lift');
     writeQuery();
     renderFilters();
     paintSubtitle(null);
@@ -1821,7 +1832,18 @@
     window.addEventListener('v2:log-refresh', refreshAll);
     window.V2TrainingLogReload = refreshAll;
     if (openLog && window.V2StrengthDrawer) {
-      window.V2StrengthDrawer.openEdit(null);
+      if (openLift) {
+        // #2088: Status "Log a lift" opens the editor with that lift pre-added, dated today.
+        window.V2StrengthDrawer.openEdit(null, {
+          name: 'Strength session',
+          workout_date: window.AppCommon.todayISO(),
+          session_effort: 7,
+          duration_seconds: 52 * 60,
+          exercises_json: [{ name: openLift, sets: [{ reps: '', kg: '', rest: '' }] }],
+        });
+      } else {
+        window.V2StrengthDrawer.openEdit(null);
+      }
     }
   }
 

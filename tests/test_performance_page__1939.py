@@ -146,7 +146,8 @@ def _page_patches(sql_engine, *, hero=None, radar=None, cards=None, checklist=No
               side_effect=_fire_select(sql_engine, projection)),
         patch("backend.services.race_list.build_race_list", side_effect=_fire_select(sql_engine, races)),
         patch("backend.services.coach_block.fetch_coach_block", side_effect=_fire_select(sql_engine, coach)),
-        patch("backend.services.axis_strength.get_anchor_lifts", side_effect=_fire_select(sql_engine, anchors)),
+        patch("backend.services.axis_strength.get_anchors_view",
+              side_effect=_fire_select(sql_engine, {"anchors": anchors, "trend_mass_kg": None, "score": None})),
         patch("backend.services.axis_mobility.get_mobility", side_effect=_fire_select(sql_engine, mobility)),
         patch("backend.services.axis_mobility.mobility_test_dict", return_value={}),
         patch("backend.services.focus_ranking.rank_axes", side_effect=lambda *_a, **_k: dict(focus)),
@@ -260,7 +261,7 @@ def test_shared_inputs_resolved_once():
         patch("backend.services.projection_view.build_projection", return_value={"tiles": {}}) as proj_fn,
         patch("backend.services.race_list.build_race_list", return_value={"upcoming": []}) as races_fn,
         patch("backend.services.coach_block.fetch_coach_block", return_value={}),
-        patch("backend.services.axis_strength.get_anchor_lifts", return_value=[]),
+        patch("backend.services.axis_strength.get_anchors_view", return_value={"anchors": []}),
         patch("backend.services.axis_mobility.get_mobility", return_value={}),
         patch("backend.services.axis_mobility.mobility_test_dict", return_value={}),
     ):

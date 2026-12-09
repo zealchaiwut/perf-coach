@@ -96,6 +96,25 @@
         var mm = String(d.getMinutes()).padStart(2, '0');
         return days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ' ' + hh + ':' + mm;
       }
+      function _dayMonth(v) {
+        var d = new Date(v);
+        if (isNaN(d.getTime())) return '';
+        var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return d.getDate() + ' ' + months[d.getMonth()];
+      }
+      // One summary line shared by Strava + Stryd rows (#2091).
+      function _connSummaryLine(d, renewsLabel, renewsAt) {
+        var parts = [];
+        if (!d) parts = [];
+        else if (!d.synced_at) parts.push('Never synced');
+        else parts.push('Last synced ' + window.SettingsFmt.dateTime(d.synced_at) + ' · ' +
+          d.activities_synced + ' activities (' + d.new_workouts + ' new)');
+        var r = renewsAt ? _dayMonth(renewsAt) : '';
+        if (r) parts.push(renewsLabel + ' ' + r);
+        return parts.join(' · ');
+      }
+      var _stravaRenewsAt = null;
+      var _strydRenewsAt = null;
       function _stravaRelativeTime(isoStr) {
         if (!isoStr) return 'Never synced';
         var d = new Date(isoStr);
@@ -116,12 +135,11 @@
           .then(function (d) {
             if (!d) { el.textContent = ''; return; }
             if (!d.synced_at) {
-              el.textContent = 'Never synced';
+              el.textContent = _connSummaryLine(d, 'token renews', _stravaRenewsAt);
             } else {
               var age = (Date.now() - new Date(d.synced_at).getTime()) / 1000;
               var stale = age > 48 * 3600;
-              el.textContent = _stravaRelativeTime(d.synced_at) +
-                ': synced ' + d.activities_synced + ' activities (' + d.new_workouts + ' new workouts)' +
+              el.textContent = _connSummaryLine(d, 'token renews', _stravaRenewsAt) +
                 (stale ? ' · needs attention' : '');
               if (stale) {
                 var badge = document.getElementById('strava-badge');
@@ -477,18 +495,11 @@
           var ms = new Date(expiresAt).getTime() - Date.now();
           if (ms < 2 * 86400000) stale = true;
         }
-        var badgeText = stale
-          ? 'Needs attention' + (athleteName ? ' — ' + athleteName : '')
-          : 'Connected' + (athleteName ? ' — ' + athleteName : '');
+        var badgeText = stale ? 'Needs attention' : 'Connected';
         badgeEl.textContent = badgeText;
         badgeEl.className = 'integration-badge ' + (stale ? 'integration-badge--unconfigured v3-conn-chip--warn' : 'integration-badge--connected v3-conn-chip--ok');
-        var meta = '';
-        if (expiresAt) {
-          var exp = new Date(expiresAt);
-          var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          meta = 'Token expires ' + exp.getDate() + ' ' + months[exp.getMonth()];
-        }
-        document.getElementById('strava-meta').textContent = meta;
+        _stravaRenewsAt = expiresAt || null;
+        document.getElementById('strava-meta').textContent = '';
 
         // Identity / debug row: avatar + athlete name + profile id.
         var idRow = document.getElementById('strava-identity');
@@ -557,7 +568,7 @@
           rc.addEventListener('click', stravaConnect);
           primary.replaceWith(rc);
           var badgeEl2 = document.getElementById('strava-badge');
-          badgeEl2.textContent = 'Needs reconnect' + (athleteName ? ' — ' + athleteName : '');
+          badgeEl2.textContent = 'Sign in again';
           badgeEl2.className = 'integration-badge integration-badge--reauth';
         });
       }
@@ -737,7 +748,7 @@
       // ── Stryd ──────────────────────────────────────────────────────────────
 
       function renderStrydReauth(email) {
-        document.getElementById('stryd-badge').textContent = 'Needs your password again';
+        document.getElementById('stryd-badge').textContent = 'Sign in again';
         document.getElementById('stryd-badge').className = 'integration-badge integration-badge--reauth';
         document.getElementById('stryd-meta').textContent =
           (email ? email + ' — ' : '') + 'Stryd needs your password again';
@@ -805,11 +816,9 @@
         fetch('/api/sync/stryd/latest')
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
-            if (!d || !d.synced_at) { el.textContent = d ? 'Never synced' : ''; return; }
-            el.textContent = 'Last synced ' + window.SettingsFmt.dateTime(d.synced_at) +
-              ': ' + d.activities_synced + ' activities (' + d.new_workouts + ' new)';
+            el.textContent = _connSummaryLine(d, 'session renews', _strydRenewsAt);
           })
-          .catch(function () { el.textContent = ''; });
+          .catch(function () { el.textContent = _connSummaryLine(null, 'session renews', _strydRenewsAt); });
       }
 
       function loadStrydDataQuality() {
@@ -968,15 +977,10 @@
       }
 
       function renderStrydConnected(email, expiresAt) {
-        var badgeText = 'Connected' + (email ? ' — ' + email : '');
-        document.getElementById('stryd-badge').textContent = badgeText;
+        document.getElementById('stryd-badge').textContent = 'Connected';
         document.getElementById('stryd-badge').className = 'integration-badge integration-badge--connected';
-        var meta = '';
-        if (expiresAt) {
-          var exp = new Date(expiresAt);
-          meta = 'Session expires ' + _prettyClock(exp).replace(/ \d{2}:\d{2}$/, '');
-        }
-        document.getElementById('stryd-meta').textContent = meta;
+        _strydRenewsAt = expiresAt || null;
+        document.getElementById('stryd-meta').textContent = '';
         document.getElementById('stryd-form-wrap').innerHTML =
           '<div class="stryd-form" id="stryd-cred-form" hidden>' +
           '<label for="stryd-email">Email</label>' +
@@ -1028,6 +1032,11 @@
         var strydDet = _wrapDetails(actions, [syncAllBtn, btn],
           ['stryd-history-toggle', 'stryd-data-quality']);
         var strydBody = strydDet.querySelector('.integration-details-body');
+        var acct = document.createElement('div');
+        acct.className = 'integration-account-line';
+        acct.id = 'stryd-account';
+        acct.textContent = email ? 'Account: ' + email : 'Account: not set';
+        strydBody.insertBefore(acct, strydBody.firstChild);
         strydBody.appendChild(chgLink);
         var formEl = document.getElementById('stryd-cred-form');
         if (formEl) strydBody.appendChild(formEl);
@@ -1061,6 +1070,8 @@
               }
               renderStrydConnected(st.stryd_email, st.session_expires_at);
               if (st.status === 'unreachable') {
+                var _sb = document.getElementById('stryd-badge');
+                if (_sb) _sb.textContent = 'Unreachable';
                 intFeedback(
                   'stryd-feedback',
                   'Stryd is temporarily unreachable — your password is still saved.',
@@ -1179,7 +1190,9 @@
           disc.className = 'integration-btn integration-btn--danger';
           disc.textContent = 'Disconnect';
           disc.addEventListener('click', driveSleepDisconnect);
-          wrap.appendChild(disc);
+          var det = _wrapDetails(wrap, [disc], []);
+          if (folderWrap) { folderWrap.style.display = ''; det.querySelector('.integration-details-body').appendChild(folderWrap); }
+          wrap.appendChild(det);
         } else {
           if (folderWrap) folderWrap.style.display = 'none';
           var conn = document.createElement('button');

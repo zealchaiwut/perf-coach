@@ -149,13 +149,23 @@ def normalize_anchor_lifts(raw: Any) -> list[dict[str, Any]]:
             )
             if factor <= 0 or not label or not match:
                 continue
+            key = str(a.get("key") or re.sub(r"\W+", "_", label.lower()).strip("_"))
+            default = next((d["target_factor"] for d in DEFAULT_ANCHOR_LIFTS if d["key"] == key), None)
+            if default is None:
+                try:
+                    default = float(a.get("default_factor"))
+                except (TypeError, ValueError):
+                    default = factor
+                if default <= 0:
+                    default = factor
             out.append({
-                "key": str(a.get("key") or re.sub(r"\W+", "_", label.lower()).strip("_")),
+                "key": key,
                 "label": label,
                 "target_factor": factor,
+                "default_factor": default,
                 "match": match,
             })
-    return out or [dict(a) for a in DEFAULT_ANCHOR_LIFTS]
+    return out or [{**a, "default_factor": a["target_factor"]} for a in DEFAULT_ANCHOR_LIFTS]
 
 
 def _clamp(v: float) -> float:
@@ -364,6 +374,25 @@ def get_strength(session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]:
     anchors = get_anchor_lifts(session, user_id)
     mass, _ = fetch_trend_mass(session, user_id, as_of)
     return compute_strength(fetch_lift_rows(session, user_id, as_of, anchors), anchors, mass, as_of)
+
+
+def get_anchors_view(session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]:
+    """Status strength-anchors card: per-lift best e1RM, kg target, factor, score + axis score."""
+    strength = get_strength(session, user_id, as_of)
+    mass = strength.get("trend_mass_kg")
+    by_key = {d["key"]: d for d in strength.get("anchors", [])}
+    rows = []
+    for a in get_anchor_lifts(session, user_id):
+        d = by_key.get(a["key"], {})
+        ratio = d.get("ratio")
+        rows.append({
+            **a,
+            "best_e1rm_kg": d.get("best_e1rm_kg"),
+            "ratio": ratio,
+            "score": int(round(_clamp(ratio * 100.0))) if ratio is not None else None,
+            "target_kg": round(a["target_factor"] * mass, 1) if mass else None,
+        })
+    return {"anchors": rows, "trend_mass_kg": mass, "score": strength.get("score")}
 
 
 def get_power_to_weight(session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]:

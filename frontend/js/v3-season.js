@@ -225,13 +225,11 @@
     if (sel) state.selectedRaceId = sel.id;
     root.innerHTML =
       '<div class="v3-v4">' +
+      renderPlanCard(weeks, range, applied) +
       '<div class="v3-v4-split">' +
       renderRaceList() +
-      renderPlanCard(weeks, range, applied) +
-      "</div>" +
-      renderRaceDetail(sel) +
-      renderGoalCheck() +
-      "</div>";
+      '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderGoalCheck() + "</div>" +
+      "</div></div>";
     bindV4();
     syncRaceCardHeight();
   }
@@ -999,7 +997,8 @@
       svg += '<g data-week="' + esc(ws.slice(0, 10)) + '" tabindex="0" role="img" aria-label="Week of ' + esc(fmtDay(ws)) + '">';
       svg += '<rect x="' + x + '" y="' + yTrain + '" width="' + barW + '" height="' + Math.max(2, base - yTrain) + '" fill="' + col + '"></rect>';
       var totY = yTss(tot) - 8;
-      if ((w.races || []).length && totY < 36) totY = 36;
+      var hasDone = w.done_tss != null && Number(w.done_tss) > 0;
+      if ((w.races || []).length && totY < (hasDone ? 54 : 36)) totY = hasDone ? 54 : 36;
       var totLabel = String(Math.round(tot));
       if (race > 0) {
         var yRace = yTss(tot);
@@ -1022,10 +1021,10 @@
       });
       if (w.done_tss != null && Number(w.done_tss) > 0) {
         var yDone = yTss(w.done_tss);
-        svg += '<line class="v3-done-mark" x1="' + (x - 4) + '" y1="' + yDone + '" x2="' + (x + barW + 4) + '" y2="' + yDone +
-          '" stroke="#0b1530" stroke-width="3"><title>' + Math.round(w.done_tss) + " TSS done of " + Math.round(tot) + " planned</title></line>";
-        svg += '<text class="v3-done-lab" x="' + (x + barW + 7) + '" y="' + (yDone + 4) + '" text-anchor="start" font-size="11" font-weight="700" fill="#0b1530">' +
-          Math.round(w.done_tss) + " done of " + Math.round(tot) + "</text>";
+        svg += '<line class="v3-done-mark" x1="' + (x - 3) + '" y1="' + yDone + '" x2="' + (x + barW + 3) + '" y2="' + yDone +
+          '" stroke="#0b1530" stroke-width="1.5"><title>' + Math.round(w.done_tss) + " TSS done of " + Math.round(tot) + " planned</title></line>";
+        svg += '<text class="v3-done-lab" x="' + cx + '" y="' + (Math.min(totY, yDone - 8) - 15) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#0b1530">' +
+          Math.round(w.done_tss) + " done</text>";
       }
       if (w.phase === "blocked") {
         svg += '<text x="' + cx + '" y="' + (base - 18) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#33405e">travel</text>';
@@ -1128,12 +1127,13 @@
       });
     }
     var tsbN = tsb == null ? "—" : ((Number(tsb) >= 0 ? "+" : "") + Math.round(Number(tsb)));
-    return '<div class="v3-outcome"><ul class="v3-outcome-stats">' +
-      "<li>Race-day freshness <b class=\"v3-mono\" style=\"color:#15803d\">TSB " + esc(String(tsbN)) + "</b></li>" +
-      "<li>Biggest week <b class=\"v3-mono\">" + esc(String(peak != null ? Math.round(peak) : "—")) + "</b></li>" +
-      (longRun ? "<li>Longest run <b class=\"v3-mono\">" + esc(longRun) + "</b>" + (sum.planned_longest_km ? " (planned)" : "") + "</li>" : "") +
-      (soFar ? "<li>Longest so far <b class=\"v3-mono\">" + esc(soFar) + "</b></li>" : "") +
-      "</ul>" +
+    var parts = [
+      "Race-day TSB <b class=\"v3-mono\" style=\"color:#15803d\">" + esc(String(tsbN)) + "</b>",
+      "Biggest week <b class=\"v3-mono\">" + esc(String(peak != null ? Math.round(peak) : "—")) + "</b>"
+    ];
+    if (longRun) parts.push("Longest run <b class=\"v3-mono\">" + esc(longRun) + "</b>" + (sum.planned_longest_km ? " (planned)" : ""));
+    if (soFar) parts.push("Longest so far <b class=\"v3-mono\">" + esc(soFar) + "</b>");
+    return '<div class="v3-outcome"><p class="v3-outcome-stats">' + parts.join(" · ") + "</p>" +
       '<span style="display:flex;gap:8px;align-items:center"><a href="#" class="v3-lk" id="v3-weeks-table">Weeks as a table</a>' +
       '<button type="button" class="rv-btn v3-btn-lime" id="v3-apply-plan">Apply to Training</button></span></div>';
   }
