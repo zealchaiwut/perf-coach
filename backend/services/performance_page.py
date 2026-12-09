@@ -239,9 +239,9 @@ def _section_mobility(ctx: PageCtx, **_) -> dict[str, Any]:
 
 
 def _section_anchors(ctx: PageCtx, **_) -> dict[str, Any]:
-    from backend.services.axis_strength import get_anchor_lifts
+    from backend.services.axis_strength import get_anchors_view
 
-    return {"anchors": get_anchor_lifts(ctx.session, ctx.user_id)}
+    return get_anchors_view(ctx.session, ctx.user_id, ctx.today)
 
 
 _BUILDERS = {

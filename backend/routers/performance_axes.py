@@ -29,7 +29,9 @@ MAX_ANCHORS = 8
 
 class _AnchorLiftBody(BaseModel):
     label: str
-    target_factor: float
+    target_factor: float | None = None
+    target_kg: float | None = None
+    default_factor: float | None = None
     match: list[str] | None = None
     key: str | None = None
 
@@ -55,12 +57,28 @@ def put_anchor_lifts(body: _AnchorLiftsBody, user: User = Depends(resolve_user))
         raise HTTPException(status_code=422, detail="anchors must contain at least one lift")
     if len(body.anchors) > MAX_ANCHORS:
         raise HTTPException(status_code=422, detail=f"anchors is limited to {MAX_ANCHORS} lifts")
+    from datetime import date as _date
+    from backend.services.axis_strength import fetch_trend_mass
+
+    with Session(engine) as db:
+        mass, _days = fetch_trend_mass(db, user.id, _date.today())
+    items = []
     for a in body.anchors:
         if not a.label.strip():
             raise HTTPException(status_code=422, detail="anchor label is required")
-        if not (0 < a.target_factor <= 5):
+        d = a.model_dump()
+        if a.target_kg is not None:
+            if not mass:
+                raise HTTPException(status_code=422, detail="log a weigh-in before setting a kg target")
+            if a.target_kg <= 0:
+                raise HTTPException(status_code=422, detail="target_kg must be > 0")
+            d["target_factor"] = round(a.target_kg / mass, 4)
+        if d.get("target_factor") is None:
+            raise HTTPException(status_code=422, detail="target_factor or target_kg is required")
+        if not (0 < d["target_factor"] <= 5):
             raise HTTPException(status_code=422, detail="target_factor must be > 0 and <= 5")
-    cleaned = normalize_anchor_lifts([a.model_dump() for a in body.anchors])
+        items.append(d)
+    cleaned = normalize_anchor_lifts(items)
     with Session(engine) as db:
         prefs = db.query(UserPreferences).filter(UserPreferences.user_id == user.id).first()
         if prefs is None:

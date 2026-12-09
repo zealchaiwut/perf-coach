@@ -189,60 +189,120 @@
 
   // ── Strength anchors (P4-4) ───────────────────────────────────────────────
 
+  var ANCHOR_STEP_KG = 2.5;
+
   function renderAnchors(host, data) {
     var anchors = (data && data.anchors) || data || [];
     if (!Array.isArray(anchors)) anchors = [];
     var mass = data && data.trend_mass_kg;
     var score = data && data.score;
+    function kg(v) { return (Math.round(Number(v) * 10) / 10) + " kg"; }
     var head =
       '<div class="rv-row" style="align-items:flex-start;flex-wrap:wrap"><div>' +
       '<span class="rv-label">Strength anchors</span>' +
-      '<p class="rv-subtitle">Best e1RM in the last 45 days. Target is factor × trend mass.</p></div>' +
+      '<p class="rv-subtitle">Your Strength score compares your best lift in the last 45 days with a target based on your body weight.</p></div>' +
       (score != null ? '<span class="rv-chip">Strength ' + esc(String(Math.round(score))) + "</span>" : "") +
-      "</div>" +
-      '<div class="rv-anchor-row rv-anchor-head" style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#5f6b84;text-transform:uppercase;border-bottom:1px solid #eef1f7">' +
-      "<span>Lift</span><span>Best e1RM</span><span>Target</span><span>Score</span></div>";
-    function kg(v) { return (Math.round(Number(v) * 10) / 10) + " kg"; }
+      "</div>";
     var rows = anchors.map(function (a, i) {
       var best = a.best_e1rm_kg != null
-        ? kg(a.best_e1rm_kg)
-        : '<a class="rv-anchor-log" href="/v2/training/log?log=strength&amp;lift=' + encodeURIComponent(a.key || a.label || "") +
-          '" data-anchor-log="' + i + '">Log a lift</a>';
-      var tgtKg = (mass && a.target_factor) ? kg(Number(a.target_factor) * Number(mass)) : "—";
+        ? '<span class="rv-mono">Best e1RM ' + esc(kg(a.best_e1rm_kg)) + "</span>"
+        : '<span class="rv-mono">Not logged yet</span> <a class="rv-anchor-log" href="/v2/training/log?log=strength&amp;lift=' +
+          encodeURIComponent(a.label || a.key || "") + '" data-anchor-log="' + i + '">Log a lift</a>';
+      var tgtKg = (mass && a.target_factor) ? Math.round(Number(a.target_factor) * Number(mass) * 10) / 10 : "";
       var fac = a.target_factor != null ? Number(a.target_factor).toFixed(2) : "—";
-      var ratio = a.ratio != null ? Math.round(Number(a.ratio) * 100) : null;
+      var sc = a.score != null ? a.score : (a.ratio != null ? Math.round(Math.min(1, Number(a.ratio)) * 100) : null);
       return '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
-        "<span>" + esc(a.label) + "</span>" +
-        '<span class="rv-mono">' + (a.best_e1rm_kg != null ? esc(best) : best) + "</span>" +
-        '<span class="rv-anchor-step"><button type="button" data-anchor-dec="' + i + '" aria-label="Lower factor">−</button>' +
-        '<span class="rv-mono rv-anchor-target" data-anchor-factor-lab="' + i + '">' + esc(fac) + " × " + esc(mass ? kg(mass) : "—") + " = " + esc(tgtKg) + "</span>" +
-        '<button type="button" data-anchor-inc="' + i + '" aria-label="Raise factor">+</button>' +
-        '<input type="hidden" data-anchor-factor="' + i + '" value="' + esc(a.target_factor) + '"></span>' +
-        '<span class="rv-mono">' + (ratio != null ? esc(String(ratio)) : "—") + "</span></div>";
+        '<span class="rv-anchor-name">' + esc(a.label) + "</span>" +
+        '<span class="rv-anchor-best">' + best + "</span>" +
+        '<span class="rv-anchor-step"><button type="button" data-anchor-dec="' + i + '" aria-label="Lower target by 2.5 kg">−</button>' +
+        '<input type="number" step="0.5" min="1" class="rv-mono rv-anchor-input" data-anchor-kg="' + i + '" value="' + esc(String(tgtKg)) + '" aria-label="' + esc(a.label) + ' target in kg">' +
+        '<span class="rv-mono">kg</span>' +
+        '<button type="button" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
+        '<span class="rv-anchor-factor" data-anchor-factor-lab="' + i + '">' + esc(fac) + " × body weight " + esc(mass ? kg(mass) : "—") + "</span>" +
+        '<span class="rv-anchor-score"><span class="rv-mono" data-anchor-score="' + i + '">' + (sc != null ? esc(String(sc)) : "—") + "</span>" +
+        '<span class="rv-anchor-bar" aria-hidden="true"><span style="width:' + (sc != null ? sc : 0) + '%"></span></span></span>' +
+        '<span class="rv-anchor-actions"><button type="button" data-anchor-reset="' + i + '">Reset</button>' +
+        '<button type="button" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></span></div>';
     }).join("");
-    host.innerHTML = head + rows;
-    function bump(i, dlt) {
-      var input = host.querySelector('[data-anchor-factor="' + i + '"]');
-      if (!input) return;
-      var v = Math.round((parseFloat(input.value) + dlt) * 100) / 100;
-      if (v < 0.05 || v > 5) return;
-      input.value = String(v);
+    var add =
+      '<div class="rv-anchor-add"><input type="search" data-anchor-add-q placeholder="Add a lift from the library" aria-label="Add a lift from the library" list="v2-anchor-lib">' +
+      '<datalist id="v2-anchor-lib"></datalist><button type="button" data-anchor-add>Add lift</button></div>';
+    host.innerHTML = head + rows + add;
+
+    function payload(mutate) {
       var next = anchors.map(function (a, j) {
-        var inp = host.querySelector('[data-anchor-factor="' + j + '"]');
-        return { key: a.key, label: a.label, match: a.match, target_factor: parseFloat(inp.value) };
+        var o = { key: a.key, label: a.label, match: a.match, target_factor: a.target_factor, default_factor: a.default_factor };
+        return o;
       });
+      return mutate(next);
+    }
+    function save(next) {
       sendJSON("PUT", "/api/performance/anchor-lifts", { anchors: next })
         .then(function () {
           loadAnchors();
           refetchSections("radar", function (b) { applyRadar(b && b.radar); });
         })
-        .catch(function (e) { toast("Could not save: " + e.message); });
+        .catch(function (e) { toast("Could not save: " + e.message); loadAnchors(); });
+    }
+    function saveKg(i, val) {
+      var v = parseFloat(val);
+      if (!isFinite(v) || v <= 0) { toast("Enter a target above 0 kg"); loadAnchors(); return; }
+      save(payload(function (n) { n[i] = Object.assign(n[i], { target_kg: v, target_factor: null }); return n; }));
+    }
+    host.querySelectorAll("[data-anchor-kg]").forEach(function (inp) {
+      var i = parseInt(inp.getAttribute("data-anchor-kg"), 10);
+      var orig = inp.value;
+      function commit() { if (inp.value !== orig) { orig = inp.value; saveKg(i, inp.value); } }
+      inp.addEventListener("change", commit);
+      inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); commit(); inp.blur(); } });
+    });
+    function step(i, dlt) {
+      var inp = host.querySelector('[data-anchor-kg="' + i + '"]');
+      var cur = parseFloat(inp && inp.value);
+      if (!isFinite(cur)) return;
+      var v = Math.max(ANCHOR_STEP_KG, cur + dlt);
+      inp.value = String(v);
+      saveKg(i, v);
     }
     host.querySelectorAll("[data-anchor-dec]").forEach(function (b) {
-      b.addEventListener("click", function () { bump(parseInt(b.getAttribute("data-anchor-dec"), 10), -0.05); });
+      b.addEventListener("click", function () { step(parseInt(b.getAttribute("data-anchor-dec"), 10), -ANCHOR_STEP_KG); });
     });
     host.querySelectorAll("[data-anchor-inc]").forEach(function (b) {
-      b.addEventListener("click", function () { bump(parseInt(b.getAttribute("data-anchor-inc"), 10), 0.05); });
+      b.addEventListener("click", function () { step(parseInt(b.getAttribute("data-anchor-inc"), 10), ANCHOR_STEP_KG); });
+    });
+    host.querySelectorAll("[data-anchor-reset]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var i = parseInt(b.getAttribute("data-anchor-reset"), 10);
+        save(payload(function (n) { if (anchors[i].default_factor) n[i].target_factor = anchors[i].default_factor; return n; }));
+      });
+    });
+    host.querySelectorAll("[data-anchor-remove]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var i = parseInt(b.getAttribute("data-anchor-remove"), 10);
+        if (anchors.length <= 1) { toast("Keep at least one anchor lift"); return; }
+        save(payload(function (n) { n.splice(i, 1); return n; }));
+      });
+    });
+    var q = host.querySelector("[data-anchor-add-q]");
+    var dl = host.querySelector("#v2-anchor-lib");
+    var timer = null;
+    q.addEventListener("input", function () {
+      var term = q.value.trim();
+      if (timer) clearTimeout(timer);
+      if (!term) return;
+      timer = setTimeout(function () {
+        fetch("/api/exercises/library-search?q=" + encodeURIComponent(term), { credentials: "same-origin" })
+          .then(function (r) { return r.ok ? r.json() : []; })
+          .then(function (rows) { dl.innerHTML = rows.map(function (r) { return '<option value="' + esc(r.name) + '">'; }).join(""); })
+          .catch(function () {});
+      }, 150);
+    });
+    host.querySelector("[data-anchor-add]").addEventListener("click", function () {
+      var name = q.value.trim();
+      if (!name) return;
+      if (anchors.some(function (a) { return a.label.toLowerCase() === name.toLowerCase(); })) { toast("Already an anchor"); return; }
+      // New anchors start at a 0.5 x body-weight target; the kg box then edits it.
+      save(payload(function (n) { n.push({ label: name, match: [name.toLowerCase()], target_factor: 0.5 }); return n; }));
     });
   }
 
