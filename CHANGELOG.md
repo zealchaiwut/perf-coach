@@ -1,5 +1,9 @@
 # Changelog
 
+## Sprint 163 — Home fast and honest
+
+- #2086: `GET /api/home/revamp` is served from a 60 s per-user in-process cache (`backend/services/home_cache.py`, keyed by user and Bangkok day). It is dropped on any successful-path POST/PUT/PATCH/DELETE under `/api/plan`, `/api/strava`, `/api/stryd`, `/api/sync`, `/api/races`, `/api/body-log`, `/api/workouts` or `/api/coach` (HTTP middleware in `main.py`) and when a sync job finishes (`sync_jobs.mark_success` / `mark_error`). The TTL bounds staleness for writes made by another process such as the compute worker. While `home_payload` runs, repeated reads (week board, week view, chronic load, provider status, plan settings, axis snapshot, A-race checklist) are memoised per request via `backend/services/request_memo.py` (`memo_scope` / `@memoized`; a no-op outside a scope). Cold payload on UAT Neon: 156 → 89 queries, ~6.9 s → ~3.85 s. The This week strip shows a dash instead of "Rest" for days without a planned session, the steps body font is fixed, and the Today link opens the week board. Tests: `tests/test_home_fast_honest_2086.py`, `tests/test_home_cold_path_2086.py`. No schema migrations.
+
 ## Sprint 161 — UAT test athlete for Lookout
 
 - #2067: UAT-only `POST /auth/test-login` (`backend/routers/test_login.py`) gives an unattended client (Lookout screenshot capture) a normal session for the seeded `lookout-test` user. Auth is a bearer token matched against `LOOKOUT_UAT_TOKEN` (constant-time compare; an unset/empty server token never authenticates), with per-IP failure rate limiting. The router is registered only when `APP_ENV=uat`; elsewhere the route 404s and is absent from OpenAPI. Tests: `tests/test_2067_uat_test_login.py`
