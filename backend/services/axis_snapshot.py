@@ -10,6 +10,7 @@ mobility) add themselves via ``register_axis``.
 """
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import logging
 import uuid
 from datetime import date
@@ -126,6 +127,7 @@ def snapshot_user(session, user_id: uuid.UUID, as_of: date, *, overall: Optional
     return blocks
 
 
+@memoized("axis_snap", copy_result=False)
 def snapshot_row_on_or_before(session, user_id: uuid.UUID, day: date, *, formula_version: str = SCORE_VERSION):
     """Latest snapshot row on/before ``day`` (None when history does not reach back).
 

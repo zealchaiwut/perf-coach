@@ -1,6 +1,7 @@
 """A-race readiness checklist (revamp P6-7, #1881)."""
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import math
 import uuid
 from datetime import date, timedelta
@@ -59,6 +60,7 @@ def _state_from_counts(done: int, target: int) -> str:
     return "not_started"
 
 
+@memoized("run_workouts", copy_result=False)
 def _run_workouts(session, user_id: uuid.UUID, start: date, end: date) -> list[Workout]:
     rows = (
         session.query(Workout)

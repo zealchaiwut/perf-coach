@@ -92,7 +92,7 @@
       '<div class="rv-row"><span class="rv-label" style="color:#e4ff52">Today</span>' +
       (t.done ? '<span class="rv-chip">done</span>' : "") + "</div>" +
       (empty
-        ? '<p class="rv-subtitle">Nothing planned yet · <a href="/v2/training/plan" style="color:#e4ff52">Open the week</a></p>'
+        ? '<p class="rv-subtitle">Nothing planned yet · <a href="/v2/training/plan#v2-plan-week-board" style="color:#e4ff52">Open the week</a></p>'
         : '<strong class="v3-today-title">' + esc(t.title) + "</strong>" +
           (t.summary ? '<p class="rv-subtitle">' + esc(t.summary) + "</p>" : "") +
           (blocks ? '<p class="rv-subtitle">' + blocks + "</p>" : "") +

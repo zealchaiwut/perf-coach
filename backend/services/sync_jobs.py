@@ -63,7 +63,18 @@ def reset_progress(user_id: uuid.UUID, total: int) -> None:
             _registry[user_id]["total"] = total
 
 
+def _drop_home_cache(user_id: uuid.UUID) -> None:
+    """#2086: a finished sync makes the cached Home payload stale."""
+    try:
+        from backend.services import home_cache
+
+        home_cache.invalidate(user_id)
+    except Exception:  # never let cache hygiene break a sync
+        pass
+
+
 def mark_success(user_id: uuid.UUID) -> None:
+    _drop_home_cache(user_id)
     with _lock:
         if user_id in _registry:
             _registry[user_id]["status"] = "success"
@@ -71,6 +82,7 @@ def mark_success(user_id: uuid.UUID) -> None:
 
 
 def mark_error(user_id: uuid.UUID, error: str) -> None:
+    _drop_home_cache(user_id)
     with _lock:
         if user_id in _registry:
             _registry[user_id]["status"] = "error"

@@ -1,6 +1,7 @@
 """Per-provider sync status for revamp training toolbar (P1-2)."""
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -360,6 +361,7 @@ def _one_provider(
     }
 
 
+@memoized("build_providers")
 def build_providers(
     session: Session,
     user_id: uuid.UUID,

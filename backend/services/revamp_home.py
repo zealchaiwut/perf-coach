@@ -622,6 +622,13 @@ def build_alerts(
 
 
 def home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] = None) -> dict[str, Any]:
+    from backend.services.request_memo import memo_scope
+
+    with memo_scope(session):
+        return _home_payload(session, user_id, today=today)
+
+
+def _home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] = None) -> dict[str, Any]:
     today = today or today_bangkok()
     board = week_board(user_id, normalize_week_start(today), session=session, today=today)
     hero = build_today_hero(session, user_id, today, board=board)
