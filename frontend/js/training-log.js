@@ -7213,6 +7213,7 @@
   var TF = window.TrainingFormat;
 
   var _athleteId = null;
+  var _athleteBrand = "";
   var _activePeriod = "week";
   var _when = "last"; // "last" (default) | "this"
   // Displayed calendar month (YYYY-MM) the monthly summary should follow, and
