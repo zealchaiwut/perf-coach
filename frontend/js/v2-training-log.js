@@ -287,6 +287,7 @@
       '<span class="rv-key"><i class="rv-swatch rv-swatch--race"></i>Race</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span>' +
+      '<span class="rv-key rv-month-bars-legend">Bar = TSS \u00b7 thin bar = km \u00b7 tick = target</span>' +
       '<label class="rv-key rv-key--toggle"><input type="checkbox" data-show-skipped-toggle' + (state.showSkipped ? ' checked' : '') + '> Show skipped</label></div>'
     );
     body.innerHTML = html.join('');
@@ -948,15 +949,6 @@
     var attrs = (run || str)
       ? ' data-run-id="' + esc(entry.id) + '" data-workout-type="' + esc(entry.type || '') + '" tabindex="0" role="button"'
       : '';
-    var weekTss = Number(roll.tss_total) || 0;
-    var share = '';
-    if (!missed && !skipped && entry.tss != null && weekTss > 0) {
-      var pct = Math.round((Number(entry.tss) / weekTss) * 100);
-      share =
-        '<span class="rv-session-share" title="' + pct + '% share of week"><span class="rv-session-sbar"><span class="rv-session-share-fill' +
-        (race ? ' rv-session-share-fill--race' : '') +
-        '" style="width:' + pct + '%"></span></span></span>';
-    }
     var feel = '';
     if (!missed && !skipped && entry.id && String(entry.id).indexOf('plan:') !== 0) {
       var isRun = isRunType(entry) ? '1' : '0';
@@ -986,7 +978,7 @@
       tssBlock =
         '<span class="rv-session-tss-block"><span class="rv-session-tss">' +
         (entry.tss != null ? Math.max(0, Math.round(entry.tss)) : '—') +
-        '</span>' + share + '</span>';
+        '</span></span>';
     }
     return (
       '<div class="' + rowCls + '"' + attrs + '>' +
@@ -1051,41 +1043,22 @@
     }
     var meter = '';
     var started = ws <= today;
-    var maxT = Number(opts.maxTss) || 0;
-    // Scaled to the largest week in view; per-week scale only when no view max is known.
-    var scale = maxT > 0
-      ? Math.max(maxT, tss, hasTarget && started ? tnum : 0, 1)
-      : Math.max(hasTarget && started ? Math.max(tnum / 0.87, tss) : tss, 1);
-    var fillPct = Math.min(100, (tss / scale) * 100);
-    var fillEl = '';
-    if (!emptyCurrent && tss > 0) {
-      fillEl = '<span class="rv-log-wkbar-fill' + (over ? ' rv-log-wkbar-fill--over' : '') + '" style="width:' + fillPct + '%"></span>';
-    }
-    var tickEl = '';
+    // #2082: no bar - plain text label only; only the over/under number is coloured.
     var label = '';
     if (hasTarget && !started) {
       label = 'Target ' + Math.round(tnum);
+    } else if (hasTarget && emptyCurrent) {
+      label = '0 of ' + Math.round(tnum) + ' target \u00b7 <a class="rv-log-wkbar-plan" href="/v2/training/plan">Open in Plan \u203a</a>';
     } else if (hasTarget) {
-      var tickPct = Math.min(100, (tnum / scale) * 100);
-      tickEl = '<span class="rv-log-wkbar-tick" style="left:' + tickPct + '%"></span>';
-      if (emptyCurrent) {
-        label = '<b>0%</b> of ' + Math.round(tnum) + ' target · <a class="rv-log-wkbar-plan" href="/v2/training/plan">Open in Plan ›</a>';
-      } else if (over) {
-        label = '<b class="rv-log-wkbar-over">+' + Math.round(tss - tnum) + '</b> over ' + Math.round(tnum) + ' target';
-      } else {
-        var pctOf = tnum > 0 ? Math.round((tss / tnum) * 100) : 0;
-        label = '<b>' + pctOf + '%</b> of ' + Math.round(tnum) + ' target';
-      }
-      if (!emptyCurrent && roll.tss_delta_prev != null && isFinite(Number(roll.tss_delta_prev))) {
-        var delta = Number(roll.tss_delta_prev);
-        var deltaCls = 'rv-log-wkbar-delta' + (delta < 0 ? ' rv-log-wkbar-delta--down' : '');
-        label += ' · <span class="' + deltaCls + '">' + fmtSignedDelta(delta) + ' vs prev</span>';
-      }
+      var diff = Math.round(tss) - Math.round(tnum);
+      label = Math.round(tss) + ' of ' + Math.round(tnum) + ' target';
+      if (diff > 0) label += ' \u00b7 <b class="rv-log-wkbar-over">+' + diff + '</b> over';
+      else if (diff < 0) label += ' \u00b7 <b class="rv-log-wkbar-under">\u2212' + Math.abs(diff) + '</b> under';
+      else label += ' \u00b7 on target';
+    } else if (!emptyCurrent) {
+      label = Math.round(tss) + ' TSS';
     }
-    meter =
-      '<div class="rv-log-wkbar-meter">' +
-      '<div class="rv-log-wkbar-track">' + fillEl + tickEl + '</div>' +
-      (label ? '<span class="rv-log-wkbar-ml">' + label + '</span>' : '') + '</div>';
+    meter = label ? '<div class="rv-log-wkbar-meter"><span class="rv-log-wkbar-ml">' + label + '</span></div>' : '';
     var kmHtml = '';
     if (!emptyCurrent && roll.distance_km) {
       kmHtml = '<div class="rv-log-wkbar-stat"><span class="rv-log-wkbar-mid">' +
