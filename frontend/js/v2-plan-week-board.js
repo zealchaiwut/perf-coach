@@ -119,15 +119,16 @@
     var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--coach' : '') + (done ? ' rv-sess--done' : '') + (skipped ? ' rv-sess--skipped' : '') + (missed ? ' rv-sess--missed' : '') + (isRace ? ' rv-sess--race-dash' : '');
     var drag = locked || done || skipped ? '' : ' draggable="true"';
     var meta = [];
-    if (item.distance_km != null) meta.push((Math.round(item.distance_km * 10) / 10) + ' km');
+    if (skipped) { /* #2081: greyed card shows no load figures */ }
+    else if (item.distance_km != null) meta.push((Math.round(item.distance_km * 10) / 10) + ' km');
     else if (item.duration_min != null) meta.push(Math.round(item.duration_min) + ' min');
     if (done && item.logged_tss != null) meta.push(Math.round(item.logged_tss) + ' TSS');
-    else if (!done && item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
+    else if (!done && !skipped && item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
     if (item.note) meta.push(item.note);
     var sub = '';
     if (done && item.replaced && item.plan_name) sub = 'replaced ' + item.plan_name;
     else if (done && item.plan_name && item.plan_name !== item.name) sub = 'planned: ' + item.plan_name;
-    else if (skipped) sub = 'skipped' + (item.skip_reason ? ' · ' + String(item.skip_reason).replace(/_/g, ' ') : '');
+    else if (skipped) sub = 'Skipped' + (item.skip_reason ? ' · ' + String(item.skip_reason).replace(/_/g, ' ') : '');
     var coachTag = locked ? '<span class="rv-chip v3-coach-tag">Coach</span>' : '';
     return (
       '<article class="' + cls + '"' + drag +
@@ -280,6 +281,9 @@
         '<span class="rv-week-nav-tss" id="v2-week-nav-tss">' + esc(tssNavLine(state.lastWl)) + '</span>' +
         '</div>' +
         '<div class="rv-week-nav-actions">' +
+        '<label class="rv-key rv-key--toggle"><input type="checkbox" id="v2-show-skipped"' +
+        (window.V2TrainingPlan && window.V2TrainingPlan.showSkipped ? ' checked' : '') + '> Show skipped' +
+        (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</label>' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v2-week-new">+ New session</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" id="v3-redraft">Redraft</button>' +
@@ -479,6 +483,10 @@
           });
         };
       }
+      var skTog = q('#v2-show-skipped');
+      if (skTog) skTog.addEventListener('change', function () {
+        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.checked);
+      });
       var expBtn = q('#v2-week-export');
       if (expBtn) {
         expBtn.onclick = function () {

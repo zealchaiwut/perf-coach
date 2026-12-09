@@ -156,6 +156,7 @@ def build_revamp_week(
     week_start: date,
     sections: Optional[list[str]] = None,
     today: Optional[date] = None,
+    include_skipped: bool = False,
 ) -> dict[str, Any]:
     today = today or today_bangkok()
     ws = normalize_week_start(week_start)
@@ -166,7 +167,7 @@ def build_revamp_week(
     out: dict[str, Any] = {"week_start": ws.isoformat()}
 
     if "board" in wanted:
-        out["board"] = week_board(uid, ws, session=session, today=today)
+        out["board"] = week_board(uid, ws, session=session, today=today, include_skipped=include_skipped)
     if "week_load" in wanted:
         load = revamp_week_load(uid, ws, session=session, today=today, ctx=ctx)
         if load is None:

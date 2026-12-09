@@ -581,6 +581,7 @@
     function fetchWeek(ws, sections) {
       var q = '/api/plan/revamp-week?week_start=' + encodeURIComponent(ws);
       if (sections) q += '&sections=' + encodeURIComponent(sections);
+      if (window.V2TrainingPlan && window.V2TrainingPlan.showSkipped) q += '&include_skipped=1';
       var headers = {};
       if (etags[q]) headers['If-None-Match'] = etags[q];
       return fetch(q, { credentials: 'include', headers: headers }).then(function (r) {
@@ -653,6 +654,13 @@
 
     mountWeekBoard(board, state.ws, week, state, navFetch);
     window.V2TrainingPlan.reload = loadAll;
+    // #2081: Show skipped toggle (off by default) — drop cached weeks and refetch.
+    window.V2TrainingPlan.setShowSkipped = function (on) {
+      window.V2TrainingPlan.showSkipped = !!on;
+      weekCache = {};
+      etags = {};
+      return loadAll();
+    };
     loadAll();
   }
 
