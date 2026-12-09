@@ -4020,7 +4020,7 @@ body.rv-page .rv-readiness-bar > span.is-open { background: #dfe5f1; }
 body.rv-page .rv-readiness-row.is-done { opacity: 0.55; }
 body.rv-page .rv-anchor-row {
   display: grid;
-  grid-template-columns: minmax(80px, 1fr) minmax(90px, auto) auto 48px;
+  grid-template-columns: minmax(110px, 1fr) minmax(120px, auto) auto auto auto auto;
   gap: 12px;
   white-space: nowrap;
   overflow-x: auto;
@@ -6583,3 +6583,17 @@ body.rv-page .rv-perf-status-radar-col .perf-radar-legend { font-size: 12px; mar
 /* #2082: only the over/under number is coloured in the Log week header label */
 body.rv-page .rv-log-wkbar-under { color: #c2410c; }
 body.rv-page .rv-month-bars-legend { font-size: 0.8rem; color: #5b6b8c; }
+
+/* #2088 strength anchors: editable kg target, factor note, score bar */
+body.rv-page .rv-anchor-input { width: 72px; font-size: 14px; padding: 4px 6px; border: 1px solid #c9d2e3; border-radius: 6px; }
+body.rv-page .rv-anchor-factor { font-size: 12px; color: #5f6b84; }
+body.rv-page .rv-anchor-score { display: inline-flex; flex-direction: column; gap: 3px; min-width: 48px; }
+body.rv-page .rv-anchor-bar { display: block; height: 4px; border-radius: 2px; background: #dfe5f1; }
+body.rv-page .rv-anchor-bar > span { display: block; height: 100%; border-radius: 2px; background: #1f3b8a; }
+body.rv-page .rv-anchor-actions { display: inline-flex; gap: 6px; }
+body.rv-page .rv-anchor-actions button, body.rv-page .rv-anchor-add button { font-size: 12px; padding: 4px 8px; border: 1px solid #c9d2e3; border-radius: 6px; background: #fff; cursor: pointer; }
+body.rv-page .rv-anchor-add { display: flex; gap: 8px; padding-top: 10px; }
+body.rv-page .rv-anchor-add input { flex: 1; font-size: 14px; padding: 6px 8px; border: 1px solid #c9d2e3; border-radius: 6px; min-width: 0; }
+@media (max-width: 600px) {
+  body.rv-page .rv-anchor-row { grid-template-columns: 1fr 1fr; white-space: normal; row-gap: 6px; }
+}

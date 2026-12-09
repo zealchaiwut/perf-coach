@@ -1809,7 +1809,9 @@
 
   function init() {
     readQuery();
-    var openLog = new URLSearchParams(window.location.search).get('log') === 'strength';
+    var qs = new URLSearchParams(window.location.search);
+    var openLog = qs.get('log') === 'strength';
+    var openLift = qs.get('lift');
     writeQuery();
     renderFilters();
     paintSubtitle(null);
@@ -1821,7 +1823,18 @@
     window.addEventListener('v2:log-refresh', refreshAll);
     window.V2TrainingLogReload = refreshAll;
     if (openLog && window.V2StrengthDrawer) {
-      window.V2StrengthDrawer.openEdit(null);
+      if (openLift) {
+        // #2088: Status "Log a lift" opens the editor with that lift pre-added, dated today.
+        window.V2StrengthDrawer.openEdit(null, {
+          name: 'Strength session',
+          workout_date: window.AppCommon.todayISO(),
+          session_effort: 7,
+          duration_seconds: 52 * 60,
+          exercises_json: [{ name: openLift, sets: [{ reps: '', kg: '', rest: '' }] }],
+        });
+      } else {
+        window.V2StrengthDrawer.openEdit(null);
+      }
     }
   }
 
