@@ -67,3 +67,14 @@ def test_easy_dropped_with_note():
     for s in specs:
         if s["session_type"] not in ("rest", "strength", "plyo"):
             assert s["estimated_tss"] > 0
+
+
+def test_2080_target_card_renders_draft_notes():
+    """Scope: the drop note shows on the target card (Training > Week)."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "frontend" / "js"
+    board = (root / "v2-plan-week-board.js").read_text()
+    card = (root / "v2-training-plan.js").read_text()
+    assert "draft_notes" in board and "/api/week-draft/preview" in board
+    assert "wl.draft_notes" in card and "v3-draft-notes" in card
