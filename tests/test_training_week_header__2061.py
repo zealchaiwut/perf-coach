@@ -57,10 +57,11 @@ def test_old_rail_cards_removed():
 
 
 def test_draft_strip_and_drag_accept():
-    assert "Suggested by the plan" in BOARD
-    assert "Accept all" in BOARD and "Discard" in BOARD
+    # #2079 superseded the strip: drafts are dotted cards on the board.
+    assert "Suggested by the plan" not in BOARD
+    assert "Keep all drafts" in BOARD and "Discard drafts" in BOARD
     assert "v3-draft-card" in BOARD and 'draggable="true"' in BOARD
-    assert "acceptDraftOnDay" in BOARD and "planned_date: date" in BOARD
+    assert "moveDraftToDay" in BOARD and "planned_date: date" in BOARD
 
 
 def test_done_card_subtext_and_coach_tag():

@@ -8562,6 +8562,11 @@ def patch_planned_session(
             row.structure = body.structure
         if body.notes is not None:
             row.notes = body.notes.strip() or None
+        if (row.plan_source or "") == "draft" and body.model_fields_set & {"session_type", "name", "structure", "notes"}:
+            # #2079: saving an edited draft turns it into a planned session.
+            from backend.services.week_draft import accept_draft_row
+
+            accept_draft_row(row)
         row.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(row)

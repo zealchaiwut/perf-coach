@@ -95,6 +95,54 @@ def _logged_board_item(workout: Workout) -> dict[str, Any]:
     }
 
 
+def draft_allowed(row: PlannedSession, today: date) -> bool:
+    """#2079: drafts never sit on past days and are never rest or race."""
+    if row.planned_date < today:
+        return False
+    if (row.session_type or "") in ("rest", "race"):
+        return False
+    struct = row.structure if isinstance(row.structure, dict) else {}
+    if struct.get("race") or struct.get("run_subtype") == "race":
+        return False
+    return True
+
+
+def _season_race_items(session: Session, user_id: uuid.UUID, ws: date, we: date) -> dict[str, dict[str, Any]]:
+    """#2079: races from Season always show as fixed race cards on their day."""
+    from backend.models import Race
+    from backend.services.race_tss_estimate import estimate_race_tss
+
+    out: dict[str, dict[str, Any]] = {}
+    races = (
+        session.query(Race)
+        .filter(Race.user_id == user_id, Race.race_date >= ws, Race.race_date <= we)
+        .order_by(Race.race_date)
+        .all()
+    )
+    for r in races:
+        try:
+            tss = (estimate_race_tss(r, getattr(r, "status_estimate_sec", None), session=session) or {}).get("tss")
+        except Exception:
+            tss = None
+        tss = max(0, int(round(float(tss)))) if tss else None
+        out[r.race_date.isoformat()] = {
+            "id": f"race-{r.id}",
+            "planned_date": r.race_date.isoformat(),
+            "session_type": "run",
+            "kind": "race",
+            "run_subtype": "race",
+            "plan_source": "race",
+            "name": r.name,
+            "status": "planned",
+            "priority": str(getattr(r, "priority", None) or "C").upper(),
+            "estimated_tss": tss,
+            "logged_tss": None,
+            "distance_km": float(r.distance_km) if r.distance_km is not None else None,
+            "fixed": True,
+        }
+    return out
+
+
 def week_board(
     user_id: uuid.UUID,
     week_start: date,
@@ -132,8 +180,14 @@ def week_board(
     matched_ids = {r.matched_workout_id for r in rows if r.matched_workout_id}
     by_date: dict[str, list[dict[str, Any]]] = {}
     draft_items: list[dict[str, Any]] = []
+    dropped = False
     for r in rows:
         if (r.status or "") == "draft":
+            if not draft_allowed(r, today):
+                # #2079: past, rest and race drafts are dropped when the week opens.
+                session.delete(r)
+                dropped = True
+                continue
             it = _planned_board_item(session, r, today, None)
             it["status"] = "draft"
             draft_items.append(it)
@@ -145,6 +199,13 @@ def week_board(
         if w.id in matched_ids:
             continue
         by_date.setdefault(w.workout_date.isoformat(), []).append(_logged_board_item(w))
+
+    if dropped:
+        session.commit()
+    for iso, race_item in _season_race_items(session, user_id, ws, we).items():
+        existing = by_date.setdefault(iso, [])
+        if not any(x.get("kind") == "race" for x in existing):
+            existing.append(race_item)
 
     days: list[dict[str, Any]] = []
     for i in range(7):
@@ -175,6 +236,7 @@ def week_board(
         "preferred_rest_days": rest_days,
         "days": days,
         "drafts": draft_items,
+        "draft_tss": max(0, int(round(sum(float(i.get("estimated_tss") or 0) for i in draft_items)))),
         # #2061: rules count only done + still-planned sessions.
         "rules": {"strength_sessions": len(live)},
         # #2051: canonical days/states/totals/next shared by every screen.

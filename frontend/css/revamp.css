@@ -4625,6 +4625,7 @@ body.rv-page .rv-plan-load-bar__planned {
   height: 100%;
   background: repeating-linear-gradient(135deg, #6d93e8 0 6px, #a9c0ef 6px 12px);
 }
+body.rv-page .rv-plan-load-bar__drafts { height: 100%; opacity: .6; }
 body.rv-page .rv-plan-load-bar__tick {
   position: absolute;
   top: -6px;
@@ -6509,9 +6510,15 @@ body.rv-page .rv-session-row--skipped {
 body.rv-page .rv-skip-label { color: #8a8a8a; font-style: italic; }
 
 /* #2061 Training > Week */
-body.rv-page .v3-draft-strip { border: 1px dashed #8ba7e6; }
+body.rv-page .v3-draft-bar { border: 1px dashed #8ba7e6; }
 body.rv-page .v3-draft-cards { display: flex; flex-wrap: wrap; gap: 10px; }
-body.rv-page .v3-draft-card { border-style: dashed; cursor: grab; min-width: 160px; }
+body.rv-page .v3-draft-card { border: 1.5px dotted #8ba7e6; cursor: grab; position: relative; }
+body.rv-page .v3-draft-tag { font-size: 10px; margin-right: 4px; }
+body.rv-page .v3-draft-actions { display: none; gap: 4px; margin-top: 4px; }
+body.rv-page .v3-draft-card:hover .v3-draft-actions,
+body.rv-page .v3-draft-card:focus-within .v3-draft-actions { display: flex; }
+@media (hover: none) { body.rv-page .v3-draft-actions { display: flex; } }
+body.rv-page .v3-draft-hatch { background: repeating-linear-gradient(45deg, #8ba7e6 0 3px, transparent 3px 6px); }
 body.rv-page .rv-sess--skipped { opacity: .55; filter: grayscale(1); }
 body.rv-page .v3-plan-sub { font-size: 12px; color: #56627f; }
 body.rv-page .v3-coach-tag { align-self: flex-start; }
