@@ -43,10 +43,12 @@ class _AnchorLiftsBody(BaseModel):
 @router.get("/api/performance/anchor-lifts")
 @_query_logged("/api/performance/anchor-lifts")
 def get_anchor_lifts(user: User = Depends(resolve_user)):
-    from backend.services.axis_strength import get_anchor_lifts as _get
+    from backend.services.axis_strength import get_anchors_view
+    from backend.utils.time import today_bangkok
 
+    # Same payload as the page's ``anchors`` section (kept in parity, #1939).
     with Session(engine) as db:
-        return JSONResponse({"anchors": _get(db, user.id)})
+        return JSONResponse(get_anchors_view(db, user.id, today_bangkok()))
 
 
 @router.put("/api/performance/anchor-lifts")
@@ -57,11 +59,11 @@ def put_anchor_lifts(body: _AnchorLiftsBody, user: User = Depends(resolve_user))
         raise HTTPException(status_code=422, detail="anchors must contain at least one lift")
     if len(body.anchors) > MAX_ANCHORS:
         raise HTTPException(status_code=422, detail=f"anchors is limited to {MAX_ANCHORS} lifts")
-    from datetime import date as _date
     from backend.services.axis_strength import fetch_trend_mass
+    from backend.utils.time import today_bangkok
 
     with Session(engine) as db:
-        mass, _days = fetch_trend_mass(db, user.id, _date.today())
+        mass, _days = fetch_trend_mass(db, user.id, today_bangkok())
     items = []
     for a in body.anchors:
         if not a.label.strip():
