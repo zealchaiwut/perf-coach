@@ -12,6 +12,8 @@
     listFrom: null,
     listTo: null,
     openWeeks: {},
+    openSkipped: {},
+    showSkipped: false,
     runIds: [],
     showAllWeeks: false,
     expandedWeeks: {},
@@ -218,7 +220,7 @@
           var stateBadge = item.status === 'missed' ? '<span class="v3-state-badge">Missed</span>' : '';
           if (item.status === 'skipped') {
             cardCls += ' rv-session--skipped v3-month-card--dim';
-            stateBadge = '<span class="v3-state-badge">Skipped</span>';
+            stateBadge = '';
             skipLine = '<div class="rv-month-card-meta rv-skip-label">' + esc(skipLabelText(item)) + '</div>';
           }
           html.push(
@@ -284,9 +286,13 @@
       '<span class="rv-key"><i class="rv-swatch rv-swatch--support"></i>Strength / Plyo / Mobility</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--race"></i>Race</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span></div>'
+      '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span>' +
+      '<span class="rv-key rv-month-bars-legend">Bar = TSS \u00b7 thin bar = km \u00b7 tick = target</span>' +
+      '<label class="rv-key rv-key--toggle"><input type="checkbox" data-show-skipped-toggle' + (state.showSkipped ? ' checked' : '') + '> Show skipped</label></div>'
     );
     body.innerHTML = html.join('');
+    var skTog = body.querySelector('[data-show-skipped-toggle]');
+    if (skTog) skTog.addEventListener('change', function () { state.showSkipped = skTog.checked; loadMonth(); });
     body.querySelectorAll('[data-workout-id]').forEach(function (el) {
       var id = el.getAttribute('data-workout-id');
       if (!id) return;
@@ -309,7 +315,7 @@
     var seq = ++state.monthSeq;
     if (monthCtrl) monthCtrl.abort();
     monthCtrl = new AbortController();
-    fetch('/api/training/month?month=' + encodeURIComponent(state.month), { signal: monthCtrl.signal })
+    fetch('/api/training/month?month=' + encodeURIComponent(state.month) + (state.showSkipped ? '&include_skipped=1' : ''), { signal: monthCtrl.signal })
       .then(function (r) { if (!r.ok) throw new Error('Month failed'); return r.json(); })
       .then(function (data) {
         if (seq !== state.monthSeq) return;
@@ -777,6 +783,7 @@
       chips.push('<span class="rv-chip rv-chip--missed">PLANNED, NOT DONE</span>');
       return chips.join('');
     }
+    if (entry.row_kind === 'skipped_plan') return '';
     if (entry.has_strava) chips.push(sourceMark('strava', 'Strava'));
     if (entry.is_stryd_synced || entry.has_stryd) chips.push(sourceMark('stryd', 'Stryd'));
     if (isStrengthType(entry)) {
@@ -942,15 +949,6 @@
     var attrs = (run || str)
       ? ' data-run-id="' + esc(entry.id) + '" data-workout-type="' + esc(entry.type || '') + '" tabindex="0" role="button"'
       : '';
-    var weekTss = Number(roll.tss_total) || 0;
-    var share = '';
-    if (!missed && !skipped && entry.tss != null && weekTss > 0) {
-      var pct = Math.round((Number(entry.tss) / weekTss) * 100);
-      share =
-        '<span class="rv-session-share" title="' + pct + '% share of week"><span class="rv-session-sbar"><span class="rv-session-share-fill' +
-        (race ? ' rv-session-share-fill--race' : '') +
-        '" style="width:' + pct + '%"></span></span></span>';
-    }
     var feel = '';
     if (!missed && !skipped && entry.id && String(entry.id).indexOf('plan:') !== 0) {
       var isRun = isRunType(entry) ? '1' : '0';
@@ -963,7 +961,8 @@
     }
     var tssBlock;
     if (skipped) {
-      tssBlock = '<span class="rv-session-tss-block"><span class="rv-skip-label">' + esc(skipLabelText(entry)) + '</span></span>';
+      tssBlock = '<span class="rv-session-tss-block"><span class="rv-skip-label">' + esc(skipLabelText(entry)) + '</span>' +
+        '<button type="button" class="rv-btn rv-btn--ghost-amber" data-plan-unskip="' + esc(planIdOf(entry)) + '" data-week="' + esc(mondayISO(entry.date)) + '">Unskip</button></span>';
     } else if (missed) {
       var pid = (entry.plan_match && entry.plan_match.planned_id) || String(entry.id).replace('plan:', '');
       tssBlock =
@@ -979,7 +978,7 @@
       tssBlock =
         '<span class="rv-session-tss-block"><span class="rv-session-tss">' +
         (entry.tss != null ? Math.max(0, Math.round(entry.tss)) : '—') +
-        '</span>' + share + '</span>';
+        '</span></span>';
     }
     return (
       '<div class="' + rowCls + '"' + attrs + '>' +
@@ -1037,48 +1036,32 @@
       var sc = roll.session_count != null ? Number(roll.session_count) : logged.length;
       if (sc) sub.push(sc + (sc === 1 ? ' session' : ' sessions'));
     }
-    var raceTss = Number(roll.race_planned_tss) || 0;
-    if (raceTss > 0) sub.push('race ' + Math.round(raceTss));
-    if ((isCurrent || ws > thisMon) && planned > 0 && !emptyCurrent) {
+    var raceTss = Math.max(0, Number(roll.race_planned_tss) || 0);
+    if (raceTss > 0) {
+      // #2085: race week reads "training X + race Y", never a merged planned total.
+      var trainPlanned = Math.max(0, Number(roll.planned_tss_training) || 0);
+      sub.push('training ' + Math.round(trainPlanned) + ' + race ' + Math.round(raceTss));
+    } else if ((isCurrent || ws > thisMon) && planned > 0 && !emptyCurrent) {
       sub.push('planned ' + Math.round(planned));
     }
     var meter = '';
     var started = ws <= today;
-    var maxT = Number(opts.maxTss) || 0;
-    // Scaled to the largest week in view; per-week scale only when no view max is known.
-    var scale = maxT > 0
-      ? Math.max(maxT, tss, hasTarget && started ? tnum : 0, 1)
-      : Math.max(hasTarget && started ? Math.max(tnum / 0.87, tss) : tss, 1);
-    var fillPct = Math.min(100, (tss / scale) * 100);
-    var fillEl = '';
-    if (!emptyCurrent && tss > 0) {
-      fillEl = '<span class="rv-log-wkbar-fill' + (over ? ' rv-log-wkbar-fill--over' : '') + '" style="width:' + fillPct + '%"></span>';
-    }
-    var tickEl = '';
+    // #2082: no bar - plain text label only; only the over/under number is coloured.
     var label = '';
     if (hasTarget && !started) {
       label = 'Target ' + Math.round(tnum);
+    } else if (hasTarget && emptyCurrent) {
+      label = '0 of ' + Math.round(tnum) + ' target \u00b7 <a class="rv-log-wkbar-plan" href="/v2/training/plan">Open in Plan \u203a</a>';
     } else if (hasTarget) {
-      var tickPct = Math.min(100, (tnum / scale) * 100);
-      tickEl = '<span class="rv-log-wkbar-tick" style="left:' + tickPct + '%"></span>';
-      if (emptyCurrent) {
-        label = '<b>0%</b> of ' + Math.round(tnum) + ' target · <a class="rv-log-wkbar-plan" href="/v2/training/plan">Open in Plan ›</a>';
-      } else if (over) {
-        label = '<b class="rv-log-wkbar-over">+' + Math.round(tss - tnum) + '</b> over ' + Math.round(tnum) + ' target';
-      } else {
-        var pctOf = tnum > 0 ? Math.round((tss / tnum) * 100) : 0;
-        label = '<b>' + pctOf + '%</b> of ' + Math.round(tnum) + ' target';
-      }
-      if (!emptyCurrent && roll.tss_delta_prev != null && isFinite(Number(roll.tss_delta_prev))) {
-        var delta = Number(roll.tss_delta_prev);
-        var deltaCls = 'rv-log-wkbar-delta' + (delta < 0 ? ' rv-log-wkbar-delta--down' : '');
-        label += ' · <span class="' + deltaCls + '">' + fmtSignedDelta(delta) + ' vs prev</span>';
-      }
+      var diff = Math.round(tss) - Math.round(tnum);
+      label = Math.round(tss) + ' of ' + Math.round(tnum) + ' target';
+      if (diff > 0) label += ' \u00b7 <b class="rv-log-wkbar-over">+' + diff + '</b> over';
+      else if (diff < 0) label += ' \u00b7 <b class="rv-log-wkbar-under">\u2212' + Math.abs(diff) + '</b> under';
+      else label += ' \u00b7 on target';
+    } else if (!emptyCurrent) {
+      label = Math.round(tss) + ' TSS';
     }
-    meter =
-      '<div class="rv-log-wkbar-meter">' +
-      '<div class="rv-log-wkbar-track">' + fillEl + tickEl + '</div>' +
-      (label ? '<span class="rv-log-wkbar-ml">' + label + '</span>' : '') + '</div>';
+    meter = label ? '<div class="rv-log-wkbar-meter"><span class="rv-log-wkbar-ml">' + label + '</span></div>' : '';
     var kmHtml = '';
     if (!emptyCurrent && roll.distance_km) {
       kmHtml = '<div class="rv-log-wkbar-stat"><span class="rv-log-wkbar-mid">' +
@@ -1220,6 +1203,15 @@
           html.push('</div></div>');
         }
       }
+      var skippedRows = (cache.skipped || []).filter(function (e) { return typeMatches(e); });
+      if (!cache.error && skippedRows.length) {
+        html.push('<div class="rv-week-skipped"><button type="button" class="rv-week-plan-link" aria-expanded="' + (state.openSkipped[ws] ? 'true' : 'false') +
+          '" data-show-skipped="' + esc(ws) + '">' + skippedRows.length + ' skipped</button>');
+        if (state.openSkipped[ws]) {
+          skippedRows.forEach(function (e) { html.push(renderSessionRow(e, false, roll)); });
+        }
+        html.push('</div>');
+      }
       html.push('</section>');
       shown += 1;
       if (state.range === 'all' && !searching && idx === weeks.length - 1) {
@@ -1278,18 +1270,24 @@
             if (ws) refreshWeekRollup(ws);
             else paintList();
             toastUndo('Skipped planned session', function () {
-              fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
-                .then(function () {
-                  if (ws && prior && state.weekCache[ws] && state.weekCache[ws].entries) {
-                    state.weekCache[ws].entries.push(prior);
-                    state.entriesByPlanId[pid] = prior;
-                    paintList();
-                  }
-                  refreshWeekRollup(ws);
-                });
+              unskipPlanned(pid, ws);
             });
+            loadMonth();
           })
           .catch(function () { toast('Could not skip session'); });
+      });
+    });
+    el.querySelectorAll('[data-plan-unskip]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        unskipPlanned(btn.getAttribute('data-plan-unskip'), btn.getAttribute('data-week'));
+      });
+    });
+    el.querySelectorAll('[data-show-skipped]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var k = btn.getAttribute('data-show-skipped');
+        state.openSkipped[k] = !state.openSkipped[k];
+        paintList();
       });
     });
     el.querySelectorAll('[data-log-late]').forEach(function (btn) {
@@ -1396,10 +1394,22 @@
     return out;
   }
 
+  function flattenWeekSkipped(data) {
+    var out = [];
+    (data.weeks || []).forEach(function (wk) {
+      (wk.skipped || []).forEach(function (e) { out.push(e); });
+    });
+    return out;
+  }
+
+  function planIdOf(e) {
+    return (e.plan_match && e.plan_match.planned_id) || e.planned_id || String(e.id || '').replace('plan:', '');
+  }
+
   function applyLogPayload(data, expectedMondays) {
     (data.weeks || []).forEach(function (wk) {
       if (!wk.week_start) return;
-      state.weekCache[wk.week_start] = { loaded: true, entries: wk.entries || [], error: null };
+      state.weekCache[wk.week_start] = { loaded: true, entries: wk.entries || [], skipped: wk.skipped || [], error: null };
     });
     (expectedMondays || []).forEach(function (ws) {
       if (!state.weekCache[ws] || !state.weekCache[ws].loaded) {
@@ -1482,15 +1492,30 @@
     if (shareEl) shareEl.title = pct + '% share of week';
   }
 
+  // #2081: one unskip path for the toast Undo and the inline Unskip button;
+  // refetches the week and the calendar so every screen updates without a reload.
+  function unskipPlanned(pid, ws) {
+    return fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(); })
+      .then(function () {
+        var p = ws ? fetchWeek(ws, { force: true }) : Promise.resolve();
+        refreshWeekRollup(ws);
+        loadMonth();
+        return p;
+      })
+      .catch(function () { toast('Could not unskip session'); });
+  }
+
   function applySkipInPlace(plannedId) {
     var hit = null;
     Object.keys(state.weekCache).forEach(function (ws) {
       var cache = state.weekCache[ws];
       if (!cache || !cache.entries) return;
       cache.entries = cache.entries.filter(function (e) {
-        var pid = (e.plan_match && e.plan_match.planned_id) || String(e.id || '').replace('plan:', '');
-        if (String(pid) === String(plannedId)) {
+        if (String(planIdOf(e)) === String(plannedId)) {
           hit = ws;
+          // #2081: moves to the week's skipped list — never carries a Matched chip.
+          cache.skipped = (cache.skipped || []).concat([Object.assign({}, e, { row_kind: 'skipped_plan', plan_match: null, planned_id: String(plannedId) })]);
           return false;
         }
         return true;
@@ -1608,7 +1633,7 @@
       .then(function (r) { if (!r.ok) throw new Error('list'); return r.json(); })
       .then(function (data) {
         if (state.weekInflight[ws] !== p) return;
-        state.weekCache[ws] = { loaded: true, entries: flattenWeekEntries(data), error: null };
+        state.weekCache[ws] = { loaded: true, entries: flattenWeekEntries(data), skipped: flattenWeekSkipped(data), error: null };
         delete state.weekInflight[ws];
         paintList();
         return state.weekCache[ws];

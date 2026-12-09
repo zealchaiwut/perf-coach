@@ -1,6 +1,7 @@
 """Per-provider sync status for revamp training toolbar (P1-2)."""
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -360,6 +361,7 @@ def _one_provider(
     }
 
 
+@memoized("build_providers")
 def build_providers(
     session: Session,
     user_id: uuid.UUID,
@@ -581,3 +583,39 @@ def decorate_sync_status(payload: dict[str, Any], *, now: Optional[datetime] = N
     payload["overall"] = overall_state(providers, job_status=payload.get("status"), now=now)
     payload["overall_label"] = overall_label(providers, payload["overall"], now=now)
     return payload
+
+# --- Scheduled-sync health (#2084) -------------------------------------------
+SCHEDULED_SYNC_STALE_AFTER = timedelta(hours=6)
+_BKK = ZoneInfo("Asia/Bangkok")
+
+
+def scheduled_sync_health(run: Any, *, now: Optional[datetime] = None) -> dict[str, Any]:
+    """Health of the worker's scheduled Strava sync from its latest worker_job_runs row.
+
+    ``run`` is a row-like (status/error/started_at/finished_at) or None. ``stale``
+    is True when the last run is older than 6 hours, or there never was one.
+    """
+    now = now or _utc_now()
+    if run is None:
+        return {"state": "never", "last_run_at": None, "error": None, "stale": True,
+                "line": "Scheduled sync · never run"}
+    when = _as_utc(run.finished_at) or _as_utc(run.started_at)
+    local, local_now = when.astimezone(_BKK), now.astimezone(_BKK)
+    stamp = local.strftime("%H:%M")
+    if local.date() != local_now.date():
+        stamp = f"{local.day} {local.strftime('%b')} {stamp}"
+    status = (run.status or "").lower()
+    if status == "error":
+        reason = (run.error or "unknown error").strip().splitlines()[0][:160]
+        state, tail = "failed", f"failed: {reason}"
+    elif status == "running":
+        state, tail = "running", "running"
+    else:
+        state, tail = "ok", "ok"
+    return {
+        "state": state,
+        "last_run_at": when.isoformat(),
+        "error": run.error if state == "failed" else None,
+        "stale": (now - when) > SCHEDULED_SYNC_STALE_AFTER,
+        "line": f"Scheduled sync · last run {stamp} · {tail}",
+    }

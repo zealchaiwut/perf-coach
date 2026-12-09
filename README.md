@@ -198,6 +198,14 @@ Start it (on zeal-server, from a clone with `.env` filled in):
 
     ./start_worker.sh
 
+To start the app **and** the worker with one command (so scheduled syncs can't
+be forgotten):
+
+    scripts/start_all.sh uat    # or prd
+
+Settings › Connections shows a `Scheduled sync · last run 12:00 · ok` health
+line, and Home alerts when the last scheduled run is over 6 hours old.
+
 It syncs all connected users automatically at `WORKER_SYNC_TIMES`
 (default `06:00,18:00` Asia/Bangkok). To trigger a sync manually:
 

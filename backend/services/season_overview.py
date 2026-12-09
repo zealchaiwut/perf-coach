@@ -170,6 +170,22 @@ def _planned_longest_run(session: Session, user_id, start: Optional[date], end: 
             continue
         if best_km is None or km > best_km:
             best_km, best_d = km, r.planned_date
+    # Planned long-run races / checkpoints count as planned long runs too.
+    from backend.models import Race
+
+    rq = session.query(Race).filter(
+        Race.user_id == user_id, Race.status == "planned", Race.distance_km.isnot(None)
+    )
+    if start:
+        rq = rq.filter(Race.race_date >= start)
+    if end:
+        rq = rq.filter(Race.race_date <= end)
+    for r in rq.all():
+        if str(getattr(r, "role", None) or "") != "long_run":
+            continue
+        km = float(r.distance_km)
+        if best_km is None or km > best_km:
+            best_km, best_d = km, r.race_date
     if best_km is None:
         return {"km": None, "date": None}
     return {"km": round(best_km, 1), "date": _iso(best_d)}

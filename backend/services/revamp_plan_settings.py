@@ -1,6 +1,7 @@
 """Revamp plan settings — load + save + preview (P3-12)."""
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import uuid
 from datetime import date
 from typing import Any, Optional
@@ -104,6 +105,7 @@ def resolve_block_start(
     return block_start_for_race(race_date, settings)
 
 
+@memoized("plan_context")
 def plan_context(
     session: Session,
     user_id: uuid.UUID,

@@ -53,7 +53,7 @@
   }
 
   function failedLabel(key, p) {
-    if (key === 'stryd' && p.needs_reauth) return 'Stryd needs reconnecting';
+    if (key === 'stryd' && isReauth(p)) return 'Stryd needs reconnecting';
     return providerName(key) + ' sync failed';
   }
 
@@ -66,9 +66,13 @@
   // Settings › Connections, Stryd password field focused (settings-integrations.js reads ?focus=).
   var STRYD_REAUTH_HREF = '/v2/settings?focus=stryd-password#integrations';
 
+  function isReauth(p) {
+    return global.StrydState ? global.StrydState.isReauth(p) : !!(p && p.needs_reauth);
+  }
+
   function rowTime(p) {
     if (!p || p.connected === false) return 'Not connected';
-    if (p.needs_reauth) return 'Sign in again';
+    if (isReauth(p)) return 'Sign in again';
     return clockLabel(p.last_success_at) || 'Never';
   }
 
@@ -152,6 +156,7 @@
       });
       document.getElementById('v2-sync-btn-stryd').addEventListener('click', function () {
         closePanel();
+        if (this.getAttribute('data-reauth') === '1') { openReauthDialog(); return; }
         startSync('/api/stryd/sync', 'Stryd');
       });
       document.addEventListener('keydown', function (e) {
@@ -165,6 +170,69 @@
       });
       window.addEventListener('resize', positionPanel);
       window.addEventListener('scroll', positionPanel, true);
+    }
+
+
+    // ── Sign in again dialog (#2083) ────────────────────────────────────
+    function openReauthDialog() {
+      if (document.getElementById('v2-stryd-reauth')) return;
+      var overlay = document.createElement('div');
+      overlay.id = 'v2-stryd-reauth';
+      overlay.className = 'rv-reauth-overlay';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px;';
+      overlay.innerHTML =
+        '<form class="rv-reauth-dialog" role="dialog" aria-modal="true" aria-labelledby="v2-reauth-title" ' +
+        'style="background:var(--rv-surface,#fff);color:inherit;border-radius:12px;padding:20px;width:100%;max-width:360px;box-sizing:border-box;">' +
+        '<h2 id="v2-reauth-title" style="margin:0 0 12px;font-size:16px;">Sign in to Stryd again</h2>' +
+        '<label for="v2-reauth-email" style="display:block;font-size:13px;margin-bottom:4px;">Email</label>' +
+        '<input id="v2-reauth-email" type="email" readonly autocomplete="username" style="width:100%;box-sizing:border-box;margin-bottom:10px;font-size:14px;padding:8px;">' +
+        '<label for="v2-reauth-password" style="display:block;font-size:13px;margin-bottom:4px;">Password</label>' +
+        '<input id="v2-reauth-password" type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;font-size:14px;padding:8px;">' +
+        '<p id="v2-reauth-error" role="alert" hidden style="color:#b3261e;font-size:13px;margin:8px 0 0;"></p>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">' +
+        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-reauth-cancel">Cancel</button>' +
+        '<button type="submit" class="rv-btn rv-btn--primary" id="v2-reauth-submit">Sign in</button>' +
+        '</div></form>';
+      document.body.appendChild(overlay);
+      var form = overlay.querySelector('form');
+      var emailEl = document.getElementById('v2-reauth-email');
+      var pwEl = document.getElementById('v2-reauth-password');
+      var errEl = document.getElementById('v2-reauth-error');
+      var submit = document.getElementById('v2-reauth-submit');
+      function close() { overlay.remove(); }
+      function showErr(m) { errEl.textContent = m; errEl.hidden = !m; }
+      document.getElementById('v2-reauth-cancel').addEventListener('click', close);
+      overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+      overlay.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+      fetch('/api/stryd/status').then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (st) { if (st && st.stryd_email) emailEl.value = st.stryd_email; })
+        .catch(function () {});
+      pwEl.focus();
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        showErr('');
+        if (!pwEl.value) { showErr('Enter your password.'); return; }
+        submit.disabled = true;
+        (global.ensureCsrfReady ? global.ensureCsrfReady() : Promise.resolve())
+          .then(function () {
+            return fetch('/api/stryd/connect', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: emailEl.value, password: pwEl.value }),
+            });
+          })
+          .then(function (r) {
+            if (r.ok) {
+              close();
+              startSync('/api/stryd/sync', 'Stryd');
+              return;
+            }
+            submit.disabled = false;
+            showErr(r.status === 401 ? 'Wrong password. Try again.' : 'Stryd is unreachable. Try again later.');
+            pwEl.select();
+          })
+          .catch(function () { submit.disabled = false; showErr('Could not reach the server.'); });
+      });
     }
 
     function positionPanel() {
@@ -229,17 +297,17 @@
         var timeEl = document.getElementById('v2-sync-time-' + key);
         var btn = document.getElementById('v2-sync-btn-' + key);
         if (timeEl) {
-          if (p.connected !== false && p.needs_reauth) {
-            timeEl.innerHTML = '<a class="rv-sync-reauth-link" id="v2-sync-reauth-' + key +
-              '" href="' + STRYD_REAUTH_HREF + '">' + esc(rowTime(p)) + '</a>';
-          } else {
-            timeEl.textContent = rowTime(p);
-          }
+          timeEl.textContent = key === 'stryd' && isReauth(p) ? 'Needs your password' : rowTime(p);
+        }
+        if (btn && key === 'stryd') {
+          var reauth = isReauth(p);
+          btn.textContent = reauth ? 'Sign in again' : 'Sync new';
+          btn.setAttribute('data-reauth', reauth ? '1' : '0');
         }
         if (btn) {
           // needs_reauth is only true when the cached token no longer works,
           // so a stale auth_failed_at never blocks Sync new.
-          var blocked = running || p.connected === false || !!p.needs_reauth;
+          var blocked = running || p.connected === false;
           btn.disabled = blocked;
         }
       });
@@ -270,7 +338,7 @@
           if (state === 'failed') {
             var title = p.last_error ? esc(p.last_error) : '';
             parts.push(
-              '<a class="rv-sync-pill rv-sync-pill--failed" href="' + (key === 'stryd' && p.needs_reauth ? STRYD_REAUTH_HREF : '/v2/settings#integrations') + '"' +
+              '<a class="rv-sync-pill rv-sync-pill--failed" href="' + (key === 'stryd' && isReauth(p) ? STRYD_REAUTH_HREF : '/v2/settings#integrations') + '"' +
               (title ? ' title="' + title + '"' : '') + '>' +
               '<span class="rv-sync-dot rv-sync-dot--red" aria-hidden="true"></span>' +
               '<b>' + esc(name) + '</b><span>' + esc(failedLabel(key, p)) + '</span></a>'

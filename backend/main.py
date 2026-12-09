@@ -8315,6 +8315,7 @@ def _get_planned_session_or_404(session, ps_id: str, user: User):
 def get_planned_sessions(
     from_date: Optional[str] = Query(default=None, alias="from"),
     to_date: Optional[str] = Query(default=None, alias="to"),
+    include_skipped: bool = Query(default=False),
     user: User = Depends(resolve_user),
 ):
     """Week bundle: planned sessions (each with status + matched actual summary)
@@ -8383,6 +8384,11 @@ def get_planned_sessions(
             bucket = by_day.get(r.planned_date)
             if bucket is None:
                 continue
+            if r.status == "skipped":
+                # #2081: hidden by default (Home, phone); counted for the UI.
+                bucket["skipped_count"] = bucket.get("skipped_count", 0) + 1
+                if include_skipped is not True:
+                    continue
             matched = matched_map.get(r.matched_workout_id) if r.matched_workout_id else None
             d = _planned_session_dict(r, matched, estimate_baseline)
             # Attach the ±1-day candidate pool so the UI can offer a confirm list
@@ -8562,6 +8568,11 @@ def patch_planned_session(
             row.structure = body.structure
         if body.notes is not None:
             row.notes = body.notes.strip() or None
+        if (row.plan_source or "") == "draft" and body.model_fields_set & {"session_type", "name", "structure", "notes"}:
+            # #2079: saving an edited draft turns it into a planned session.
+            from backend.services.week_draft import accept_draft_row
+
+            accept_draft_row(row)
         row.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(row)
@@ -11035,6 +11046,7 @@ def get_training_log(
     include_load_context: bool = Query(default=False),
     include_plan: bool = Query(default=False),
     canonical_week_totals: bool = Query(default=False),
+    include_skipped: bool = Query(default=False),
     user: User = Depends(resolve_user),
 ):
     from datetime import timedelta
@@ -11234,12 +11246,14 @@ def get_training_log(
                         "notes": p.notes or "",
                         "feeling": None,
                         "weight_context": None,
-                        "plan_match": {
+                        # #2081: a skipped session never carries a Matched chip.
+                        "plan_match": None if _is_skipped else {
                             "planned_id": str(p.id),
                             "planned_name": p.name,
                             "planned_tss": planned_tss,
                             "source": _planned_source(p.session_type),
                         },
+                        "planned_id": str(p.id),
                         "speed_signal": None,
                         "speed_signal_basis": None,
                         "exercise_count": 0,
@@ -11283,8 +11297,15 @@ def get_training_log(
                 "label": _week_label(mon_key),
                 "entries": [],
                 "workouts": [],
+                "skipped": [],
             }
             week_order.append(mon_key)
+        if entry.get("row_kind") == "skipped_plan":
+            # #2081: hidden from entries by default; listed apart for the
+            # "N skipped" header link (or merged back with include_skipped).
+            weeks_map[mon_key]["skipped"].append(entry)
+            if not include_skipped:
+                continue
         weeks_map[mon_key]["entries"].append(entry)
         if entry["type"] != "rest":
             weeks_map[mon_key]["workouts"].append(entry)
@@ -11301,6 +11322,8 @@ def get_training_log(
             "label": wk["label"],
             "entries": wk["entries"],
             "workouts": ws,
+            "skipped": wk["skipped"],
+            "skipped_count": len(wk["skipped"]),
             "summary": {
                 "workout_count": len(ws),
                 "total_distance_km": sum((w.get("distance_km") or 0) for w in ws),
@@ -12257,6 +12280,27 @@ def strava_sync(body: _StravaSyncBody = Body(default=None), user: User = Depends
 
     _sync_pool.submit(_strava_sync_worker, str(uid), since, full=full)
     return JSONResponse({"started": True}, status_code=202)
+
+
+def _scheduled_sync_health_for(user_id):
+    from sqlalchemy import select as _sel
+    from backend.models import WorkerJobRun as _W
+    from backend.services.sync_provider_status import scheduled_sync_health as _h
+
+    with Session(engine) as session:
+        run = session.execute(
+            _sel(_W)
+            .where(_W.user_id == user_id, _W.job_type == "strava_sync", _W.triggered_by == "schedule")
+            .order_by(_W.started_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        return _h(run)
+
+
+@app.get("/api/sync/scheduled-health")
+def sync_scheduled_health(user: User = Depends(resolve_user)):
+    """Last scheduled (worker) Strava run for the session user — Settings health line + Home alert."""
+    return JSONResponse(_scheduled_sync_health_for(user.id))
 
 
 @app.post("/api/strava/sync-if-stale")
@@ -14170,6 +14214,7 @@ def get_weekly_rollup_endpoint(
 def get_training_month(
     request: Request,
     month: str = Query(..., description="YYYY-MM"),
+    include_skipped: bool = Query(default=False),
     user: User = Depends(resolve_user),
 ):
     """Month board grid (revamp P1-3): full Mon–Sun weeks overlapping the month."""
@@ -14186,12 +14231,12 @@ def get_training_month(
         raise HTTPException(status_code=422, detail="month must be YYYY-MM")
     today = _today_bkk()
     grid_start, grid_end = grid_range(anchor)
-    params = f"month={month.strip()}"
+    params = f"month={month.strip()}&include_skipped={int(include_skipped)}"
     with Session(engine) as session:
         etag = range_etag(session, user.id, grid_start, grid_end, today, params)
         if not_modified(request, etag):
             return not_modified_response(etag)
-        payload = _training_month(session, user.id, anchor, today=today)
+        payload = _training_month(session, user.id, anchor, today=today, include_skipped=include_skipped)
     return JSONResponse(payload, headers=etag_headers(etag))
 
 
@@ -19981,11 +20026,27 @@ def post_plan_revamp_suggest_apply(
 @app.get("/api/home/revamp")
 def get_home_revamp(user: User = Depends(resolve_user)):
     """Revamp Home: today hero, race-week panel, alerts (P5-1)."""
+    from backend.services import home_cache
     from backend.services.revamp_home import home_payload
 
     today = _today_bkk()
-    with Session(engine) as db:
-        return JSONResponse(home_payload(db, user.id, today=today))
+
+    def _compute():
+        with Session(engine) as db:
+            return home_payload(db, user.id, today=today)
+
+    return JSONResponse(home_cache.get_or_compute(user.id, today.isoformat(), _compute))
+
+
+@app.middleware("http")
+async def _home_cache_invalidation(request: Request, call_next):
+    """#2086: any plan/sync/body-log write drops the cached Home payload."""
+    response = await call_next(request)
+    from backend.services import home_cache
+
+    if home_cache.should_invalidate(request.method, request.url.path):
+        home_cache.invalidate()
+    return response
 
 
 @app.get("/api/training/trends/revamp")
@@ -20010,6 +20071,7 @@ def get_plan_revamp_week(
     request: Request,
     week_start: Optional[str] = Query(default=None),
     sections: Optional[str] = Query(default=None),
+    include_skipped: bool = Query(default=False),
     user: User = Depends(resolve_user),
 ):
     """One Plan-tab boot: selected sections share one session and plan context (#1927)."""
@@ -20032,10 +20094,12 @@ def get_plan_revamp_week(
             detail={"unknown": exc.unknown, "allowed": exc.allowed},
         )
     with Session(engine) as db:
-        etag = revamp_week_etag(db, user.id, today, ws, wanted)
+        etag = revamp_week_etag(db, user.id, today, ws, list(wanted) + (["+skipped"] if include_skipped else []))
         if not_modified(request, etag):
             return not_modified_response(etag)
-        body = build_revamp_week(db, user.id, week_start=ws, sections=wanted, today=today)
+        body = build_revamp_week(
+            db, user.id, week_start=ws, sections=wanted, today=today, include_skipped=include_skipped,
+        )
         return JSONResponse(body, headers=etag_headers(etag))
 
 

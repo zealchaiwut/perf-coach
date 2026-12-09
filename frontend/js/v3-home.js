@@ -92,14 +92,14 @@
       '<div class="rv-row"><span class="rv-label" style="color:#e4ff52">Today</span>' +
       (t.done ? '<span class="rv-chip">done</span>' : "") + "</div>" +
       (empty
-        ? '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan" style="color:#e4ff52">Draft this week</a></p>'
+        ? '<p class="rv-subtitle">Nothing planned yet · <a href="/v2/training/plan#v2-plan-week-board" style="color:#e4ff52">Open the week</a></p>'
         : '<strong class="v3-today-title">' + esc(t.title) + "</strong>" +
           (t.summary ? '<p class="rv-subtitle">' + esc(t.summary) + "</p>" : "") +
           (blocks ? '<p class="rv-subtitle">' + blocks + "</p>" : "") +
           (t.done
             ? '<a class="rv-btn" href="/v2/training/log">Review it</a>'
             : '<a class="v3-start-link" href="/m/week">Start on phone</a>')) +
-      '<p class="rv-subtitle v3-tomorrow"><b>Tomorrow</b> · ' + esc(t.tomorrow || "Rest") + "</p>";
+      '<p class="rv-subtitle v3-tomorrow"><b>Tomorrow</b> · ' + esc(t.tomorrow || "–") + "</p>";
   }
   function renderForm(f) {
     var host = document.getElementById("rv-home-form");
@@ -130,7 +130,7 @@
       var icon = rest ? "" : (ICON[st] != null ? ICON[st] : "○");
       var tss = it.estimated_tss != null && !rest ? Math.round(it.estimated_tss) + " TSS" : "";
       return '<div class="v3-week-cell' + (it.kind === "race" ? " v3-week-cell--race" : "") + (st === "done" ? " is-done" : "") + (d.is_today ? " is-today" : "") + '">' +
-        "<b>" + esc(d.weekday) + " " + esc(String(d.day_of_month)) + "</b><div>" + esc(it.name || "Rest") + "</div>" +
+        "<b>" + esc(d.weekday) + " " + esc(String(d.day_of_month)) + "</b><div>" + esc(it.name || "–") + "</div>" +
         '<span class="rv-subtitle">' + esc(tss) + (icon ? ' <span class="v3-state">' + icon + "</span>" : "") + "</span></div>";
     }).join("") : '<p class="rv-subtitle">Nothing planned yet. <a href="/v2/training/plan" style="color:#e4ff52">Draft this week</a></p>';
     host.innerHTML =

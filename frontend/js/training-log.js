@@ -5792,7 +5792,7 @@
       if (!strydConnected) {
         if (strydBtn) strydBtn.disabled = true;
         if (strydTimeEl) strydTimeEl.textContent = "Not connected";
-      } else if (strydSt.status === "reauth_required") {
+      } else if ((window.StrydState ? window.StrydState.isReauth(strydSt) : strydSt.status === "reauth_required")) {
         if (strydBtn) strydBtn.disabled = true;
         if (strydTimeEl) strydTimeEl.textContent = "Stryd needs your password again";
       } else if (strydSt.status === "unreachable" && strydTimeEl) {
@@ -7213,6 +7213,7 @@
   var TF = window.TrainingFormat;
 
   var _athleteId = null;
+  var _athleteBrand = "";
   var _activePeriod = "week";
   var _when = "last"; // "last" (default) | "this"
   // Displayed calendar month (YYYY-MM) the monthly summary should follow, and

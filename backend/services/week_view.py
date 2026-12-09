@@ -9,6 +9,7 @@ Day states: done | missed | skipped | rest | today | upcoming.
 """
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import uuid
 from datetime import date, timedelta
 from typing import Any, Callable, Optional
@@ -581,6 +582,7 @@ def _with_view(weeks, planned_rows, workouts, today, baseline=None):
     return weeks
 
 
+@memoized("week_view")
 def week_view(session, user_id, week_start: date, *, today: Optional[date] = None) -> dict[str, Any]:
     """The one week builder: Mon-Sun Bangkok, accepted plan only (#2051)."""
     ws, _ = week_bounds(week_start)

@@ -156,6 +156,7 @@ def build_revamp_week(
     week_start: date,
     sections: Optional[list[str]] = None,
     today: Optional[date] = None,
+    include_skipped: bool = False,
 ) -> dict[str, Any]:
     today = today or today_bangkok()
     ws = normalize_week_start(week_start)
@@ -166,7 +167,7 @@ def build_revamp_week(
     out: dict[str, Any] = {"week_start": ws.isoformat()}
 
     if "board" in wanted:
-        out["board"] = week_board(uid, ws, session=session, today=today)
+        out["board"] = week_board(uid, ws, session=session, today=today, include_skipped=include_skipped)
     if "week_load" in wanted:
         load = revamp_week_load(uid, ws, session=session, today=today, ctx=ctx)
         if load is None:
@@ -177,10 +178,14 @@ def build_revamp_week(
         if wt is not None:
             load = dict(load or {})
             load["target_tss"] = wt["target_tss"]
-            load["race_tss"] = wt["race_tss"]
+            race_tss = wt["race_tss"]
+            if load.get("race_tss"):  # one source: live race estimate from the week rollup
+                race_tss = load["race_tss"]
+            race_tss = max(0, int(round(float(race_tss or 0))))
+            load["race_tss"] = race_tss
             load["phase"] = wt.get("phase") or load.get("phase")
-            if wt["race_tss"]:
-                load["race_note"] = f"+ race {wt['race_tss']}"
+            if race_tss:
+                load["race_note"] = f"+ race {race_tss}"
         out["week_load"] = load
     if "road" in wanted:
         if ctx is None:

@@ -491,7 +491,7 @@ body.rv-page .v3-bar-label { font-size: 13px; white-space: nowrap; }
 body.rv-page .v3-race { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #eef1f7; color: inherit; text-decoration: none; }
 body.rv-page .v3-race:last-child { border-bottom: 0; }
 body.rv-page .v3-pr { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #fff; }
-body.rv-page .v3-steps { font-size: 15px; font-weight: 600; }
+body.rv-page .v3-steps { font-size: 15px; font-weight: 600; font-family: inherit; }
 body.rv-page .v3-focus-h { font-size: 17px; font-weight: 700; }
 
 /* #2065 phone: contrast >= 4.5:1, 12px nav labels, 48px taps, skeletons, type colours */

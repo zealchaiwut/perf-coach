@@ -4625,6 +4625,7 @@ body.rv-page .rv-plan-load-bar__planned {
   height: 100%;
   background: repeating-linear-gradient(135deg, #6d93e8 0 6px, #a9c0ef 6px 12px);
 }
+body.rv-page .rv-plan-load-bar__drafts { height: 100%; opacity: .6; }
 body.rv-page .rv-plan-load-bar__tick {
   position: absolute;
   top: -6px;
@@ -6509,9 +6510,15 @@ body.rv-page .rv-session-row--skipped {
 body.rv-page .rv-skip-label { color: #8a8a8a; font-style: italic; }
 
 /* #2061 Training > Week */
-body.rv-page .v3-draft-strip { border: 1px dashed #8ba7e6; }
+body.rv-page .v3-draft-bar { border: 1px dashed #8ba7e6; }
 body.rv-page .v3-draft-cards { display: flex; flex-wrap: wrap; gap: 10px; }
-body.rv-page .v3-draft-card { border-style: dashed; cursor: grab; min-width: 160px; }
+body.rv-page .v3-draft-card { border: 1.5px dotted #8ba7e6; cursor: grab; position: relative; }
+body.rv-page .v3-draft-tag { font-size: 10px; margin-right: 4px; }
+body.rv-page .v3-draft-actions { display: none; gap: 4px; margin-top: 4px; }
+body.rv-page .v3-draft-card:hover .v3-draft-actions,
+body.rv-page .v3-draft-card:focus-within .v3-draft-actions { display: flex; }
+@media (hover: none) { body.rv-page .v3-draft-actions { display: flex; } }
+body.rv-page .v3-draft-hatch { background: repeating-linear-gradient(45deg, #8ba7e6 0 3px, transparent 3px 6px); }
 body.rv-page .rv-sess--skipped { opacity: .55; filter: grayscale(1); }
 body.rv-page .v3-plan-sub { font-size: 12px; color: #56627f; }
 body.rv-page .v3-coach-tag { align-self: flex-start; }
@@ -6569,3 +6576,7 @@ body.rv-page .rv-anchor-target { font-size: 13px; white-space: nowrap; }
 body.rv-page .rv-anchor-step button { width: 24px; height: 24px; font-size: 14px; line-height: 1; padding: 0; }
 body.rv-page .rv-anchor-log { color: var(--rv-accent, #1f3b8a); font-weight: 600; text-decoration: underline; }
 body.rv-page .rv-perf-status-radar-col [data-perf-radar] { flex: 1; display: flex; align-items: center; justify-content: center; }
+
+/* #2082: only the over/under number is coloured in the Log week header label */
+body.rv-page .rv-log-wkbar-under { color: #c2410c; }
+body.rv-page .rv-month-bars-legend { font-size: 0.8rem; color: #5b6b8c; }

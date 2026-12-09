@@ -21,6 +21,7 @@ until the EWMA "charges up" over several weeks.
 
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import math
 import os
 import uuid as _uuid_mod
@@ -1470,6 +1471,7 @@ _RUN_DURATION_BUCKETS = (("short", 0, 35), ("moderate", 35, 75), ("long", 75, No
 _STRENGTH_MIN_PER_EXERCISE = 5.0
 
 
+@memoized("est_hist", skip=lambda *a, **k: k.get("workouts") is not None or len(a) > 2)
 def estimate_historical_pace_and_tss(user_id, db=None, workouts=None) -> dict:
     """Rough per-user baseline for estimate_planned_session_metrics(): average
     run pace (min/km) bucketed by duration, plus average TSS-per-minute for

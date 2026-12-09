@@ -28,9 +28,7 @@ def test_row_grid_and_share_bar():
     row = _fn(LOG_JS, "renderSessionRow")
     paint = _fn(LOG_JS, "paintList")
     assert "grid-template-columns: 56px minmax(0, 1fr) auto 170px" in CSS
-    assert "rv-session-share" in row
-    assert "Math.round((Number(entry.tss) / weekTss) * 100)" in row
-    assert "weekTss > 0" in row
+    assert "rv-session-share" not in row  # #2082: mini bar removed
     assert "Math.round(entry.tss)" in row
     assert "rv-session-row--race" in row
     assert "rv-chip--race-flag" in _fn(LOG_JS, "badgeChips")
