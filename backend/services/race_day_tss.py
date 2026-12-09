@@ -133,6 +133,29 @@ def races_in_week(
     )
 
 
+def _unified_race_tss(session, race, *, allow_finish_estimate: bool) -> dict[str, Any]:
+    """Single race-TSS source (``estimate_race_tss``) so every screen agrees."""
+    from backend.services.race_tss_estimate import estimate_race_tss, resolved_planned_rpe
+
+    est_sec = None
+    pri = str(getattr(race, "priority", None) or "A").upper()
+    if pri != "C":
+        est_sec = getattr(race, "status_estimate_sec", None)
+        if est_sec is None and allow_finish_estimate and resolved_planned_rpe(race) > 7:
+            try:
+                est = estimate_race_finish(race.user_id, race, db=session)
+                if est and not est.get("unavailable") and est.get("est_sec"):
+                    est_sec = int(est["est_sec"])
+            except Exception:
+                est_sec = None
+    out = estimate_race_tss(race, est_sec, session=session)
+    if out.get("tss") is None:
+        out = compute_race_day_tss(session, race, allow_finish_estimate=allow_finish_estimate)
+    if out.get("tss") is not None:
+        out = dict(out, tss=max(0, int(round(float(out["tss"])))))
+    return out
+
+
 def race_week_payload(
     session: Session,
     user_id,
@@ -163,7 +186,7 @@ def race_week_payload(
         if race.status == "done":
             actual = logged_race_tss(session, user_id, race, workouts=workouts)
             if actual is None:
-                est = compute_race_day_tss(
+                est = _unified_race_tss(
                     session, race, allow_finish_estimate=allow_finish_estimate
                 )
                 tss = est.get("tss")
@@ -185,7 +208,7 @@ def race_week_payload(
                 }
             )
         else:
-            est = compute_race_day_tss(
+            est = _unified_race_tss(
                 session, race, allow_finish_estimate=allow_finish_estimate
             )
             out.append(

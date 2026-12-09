@@ -178,10 +178,14 @@ def build_revamp_week(
         if wt is not None:
             load = dict(load or {})
             load["target_tss"] = wt["target_tss"]
-            load["race_tss"] = wt["race_tss"]
+            race_tss = wt["race_tss"]
+            if load.get("race_tss"):  # one source: live race estimate from the week rollup
+                race_tss = load["race_tss"]
+            race_tss = max(0, int(round(float(race_tss or 0))))
+            load["race_tss"] = race_tss
             load["phase"] = wt.get("phase") or load.get("phase")
-            if wt["race_tss"]:
-                load["race_note"] = f"+ race {wt['race_tss']}"
+            if race_tss:
+                load["race_note"] = f"+ race {race_tss}"
         out["week_load"] = load
     if "road" in wanted:
         if ctx is None:
