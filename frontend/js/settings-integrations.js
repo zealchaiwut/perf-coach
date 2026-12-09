@@ -967,13 +967,14 @@
         }
         document.getElementById('stryd-meta').textContent = meta;
         document.getElementById('stryd-form-wrap').innerHTML =
-          '<details class="integration-details"><summary>Update Stryd password</summary>' +
-          '<div class="stryd-form" id="stryd-cred-form">' +
+          '<div class="stryd-form" id="stryd-cred-form" hidden>' +
           '<label for="stryd-email">Email</label>' +
           '<input type="email" id="stryd-email" autocomplete="username" aria-label="Stryd email" value="' + (email ? String(email).replace(/"/g, '&quot;') : '') + '">' +
           '<label for="stryd-password">Password</label>' +
           '<input type="password" id="stryd-password" placeholder="Stryd password" autocomplete="current-password" aria-label="Stryd password">' +
-          '</div></details>';
+          '<button type="button" class="integration-btn integration-btn--primary" id="stryd-connect-btn">Save password</button>' +
+          '</div>';
+        document.getElementById('stryd-connect-btn').addEventListener('click', strydConnect);
 
         loadStrydSyncLatest();
         loadStrydDataQuality();
@@ -1003,9 +1004,23 @@
         btn.textContent = 'Disconnect';
         btn.addEventListener('click', strydDisconnect);
 
+        var chgLink = document.createElement('button');
+        chgLink.type = 'button';
+        chgLink.className = 'integration-link';
+        chgLink.id = 'stryd-change-password-link';
+        chgLink.textContent = 'Change password';
+        chgLink.addEventListener('click', function () {
+          var f = document.getElementById('stryd-cred-form');
+          if (f) { f.hidden = !f.hidden; if (!f.hidden) { var pw = document.getElementById('stryd-password'); if (pw) pw.focus(); } }
+        });
         actions.appendChild(syncNewBtn);
-        actions.appendChild(_wrapDetails(actions, [syncAllBtn, btn],
-          ['stryd-history-toggle', 'stryd-data-quality']));
+        var strydDet = _wrapDetails(actions, [syncAllBtn, btn],
+          ['stryd-history-toggle', 'stryd-data-quality']);
+        var strydBody = strydDet.querySelector('.integration-details-body');
+        strydBody.appendChild(chgLink);
+        var formEl = document.getElementById('stryd-cred-form');
+        if (formEl) strydBody.appendChild(formEl);
+        actions.appendChild(strydDet);
       }
 
       function loadStrydStatus() {
@@ -1029,7 +1044,7 @@
                 renderStrydDisconnected();
                 return;
               }
-              if (st.status === 'reauth_required') {
+              if (window.StrydState ? window.StrydState.isReauth(st) : st.status === 'reauth_required') {
                 renderStrydReauth(st.stryd_email);
                 return;
               }

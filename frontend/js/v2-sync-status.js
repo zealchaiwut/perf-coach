@@ -148,7 +148,8 @@
       var p = providers[key] || {};
       var state = p.ui_state || "ok";
       var right;
-      if (p.ui_action === "reauth" || p.ui_action === "reconnect") {
+      if (p.ui_action === "reauth" || p.ui_action === "reconnect" ||
+          (key === "stryd" && global.StrydState && global.StrydState.isReauth(p))) {
         right = '<a class="rv-sync-pop__action" href="/v2/settings#integrations">' +
           esc(p.ui_label || (p.ui_action === "reauth" ? "Sign in again" : "Reconnect")) + "</a>";
       } else if (p.ui_action === "retry") {
