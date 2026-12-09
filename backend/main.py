@@ -212,6 +212,9 @@ app.include_router(_performance_axes_router)
 app.include_router(_athlete_shoes_router)
 app.include_router(_mobile_router)
 app.include_router(_v3_season_router)
+# UAT-only test login (#2067): registered only when APP_ENV=uat.
+from backend.routers.test_login import include_if_uat as _include_test_login
+_include_test_login(app)
 
 
 def _today_bkk() -> _date:
@@ -340,7 +343,7 @@ _CSRF_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # username + password and *establishes* the session, so it has no pre-existing
 # authenticated state to protect. A stale/leftover `session` cookie (e.g. from a
 # prior deploy) must never lock a user out of re-authenticating.
-_CSRF_EXEMPT_PATHS = frozenset({"/api/auth/login"})
+_CSRF_EXEMPT_PATHS = frozenset({"/api/auth/login", "/auth/test-login"})
 
 
 @app.middleware("http")
