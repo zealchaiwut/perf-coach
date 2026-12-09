@@ -347,10 +347,12 @@
     var target = Math.round(wl.target_tss || 0);
     var logged = wl.logged_tss || 0;
     var planned = wl.planned_tss || 0;
-    var total = logged + planned;
+    var drafts = Math.max(0, wl.draft_tss || 0);
+    var total = logged + planned + drafts;
     var scale = Math.max(target, total, 1);
     var loggedPct = Math.min(100, (logged / scale) * 100);
     var plannedPct = Math.min(100 - loggedPct, (planned / scale) * 100);
+    var draftPct = Math.min(100 - loggedPct - plannedPct, (drafts / scale) * 100);
     var targetTick = target > 0 ? Math.min(98, (target / scale) * 100) : 0;
     var phase = wl.mode === 'generic' ? 'general' : phaseName(wl.phase);
     var phaseLabel = phase === 'general' ? 'Build' : phase;
@@ -372,11 +374,13 @@
       (wl.race_tss ? ' <span class="rv-subtitle">+ race ' + esc(String(Math.round(wl.race_tss))) + '</span>' : '') +
       '<br><a href="/v2/performance?tab=season">from Season ›</a></span>' +
       '<span class="v3-week-done">Done <b class="rv-mono">' + esc(String(Math.round(logged))) + '</b> of ' +
-      esc(String(target)) + '<br><span class="rv-subtitle">' + esc(String(Math.round(planned))) + ' still planned</span> ' + chip + '</span></div></div>' +
+      esc(String(target)) + '<br><span class="rv-subtitle">' + esc(String(Math.round(planned))) + ' still planned' +
+      (drafts ? ' · ' + esc(String(Math.round(drafts))) + ' drafts' : '') + '</span> ' + chip + '</span></div></div>' +
       '<div class="rv-plan-load-wrap">' +
       '<div class="rv-plan-load-bar" role="presentation">' +
       '<span class="rv-plan-load-bar__logged" style="width:' + loggedPct + '%"></span>' +
       '<span class="rv-plan-load-bar__planned" style="width:' + plannedPct + '%;background:repeating-linear-gradient(135deg,#8ba7e6 0 6px,#b7c8ef 6px 12px)"></span>' +
+      (drafts ? '<span class="rv-plan-load-bar__drafts v3-draft-hatch" style="width:' + draftPct + '%"></span>' : '') +
       '</div>' +
       (target > 0 ? '<span class="rv-plan-load-bar__tick rv-plan-load-bar__tick--target" style="left:' + targetTick + '%" title="Target"></span>' : '') +
       '</div>' +
