@@ -1296,7 +1296,7 @@
             toastUndo('Skipped planned session', function () {
               unskipPlanned(pid, ws);
             });
-            if (state.showSkipped) loadMonth();
+            loadMonth();
           })
           .catch(function () { toast('Could not skip session'); });
       });

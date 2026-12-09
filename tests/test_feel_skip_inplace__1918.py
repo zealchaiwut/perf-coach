@@ -40,7 +40,7 @@ def test_feel_tap_issues_exactly_one_request():
     assert "applySubtypeInPlace" in LOG_JS
 
 
-def test_skip_refetches_only_that_week_rollup():
+def test_skip_refetches_week_rollup_and_month():
     skip = LOG_JS[LOG_JS.find("data-plan-skip") :]
     skip = skip[: skip.find("el.querySelectorAll('[data-log-late]')")]
     assert "/api/planned-sessions/" in skip
@@ -48,7 +48,8 @@ def test_skip_refetches_only_that_week_rollup():
     assert "refreshWeekRollup" in skip
     assert "refreshAll" not in skip
     assert "loadList" not in skip
-    assert "loadMonth" not in skip
+    # #2081: the calendar must also reflect the skip without a reload
+    assert "loadMonth()" in skip
     roll = _fn(LOG_JS, "refreshWeekRollup")
     assert "/api/weekly-rollup?week_start=" in roll
     assert "drawChart" in roll
