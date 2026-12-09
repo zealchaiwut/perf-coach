@@ -100,7 +100,7 @@ body.rv-page .v3-stp b { font-family: "JetBrains Mono", monospace; font-size: 15
 body.rv-page .v3-stp-btns { display: flex; gap: 4px; }
 body.rv-page .v3-sb { appearance: none; width: 32px; height: 32px; border-radius: 8px; border: 0; background: #eef2fb; color: #0b1530; font-size: 16px; font-weight: 700; cursor: pointer; }
 body.rv-page .v3-outcome { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-top: auto; padding-top: 12px; flex-shrink: 0; }
-body.rv-page .v3-outcome-stats { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; margin: 0; padding: 0; list-style: none; }
+body.rv-page .v3-outcome-stats { font-size: 13.5px; margin: 0; padding: 0; white-space: nowrap; }
 body.rv-page .v3-outcome-stats li { padding: 0; }
 body.rv-page .v3-wk { display: grid; grid-template-columns: 88px 140px 120px minmax(0, 1fr) 180px; gap: 8px; padding: 8px 4px; border-bottom: 1px solid #eef1f7; font-size: 13px; align-items: center; }
 body.rv-page .v3-wk-h { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #5f6b84; text-transform: uppercase; }
@@ -362,13 +362,13 @@ body.rv-page .v3-week-kpis { gap: 28px; }
 body.rv-page .v3-rule { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
 
 body.rv-page .v3-v4 { display: flex; flex-direction: column; gap: 16px; }
-body.rv-page .v3-v4-split { display: grid; grid-template-columns: minmax(380px, 4.5fr) minmax(0, 7.5fr); gap: 16px; align-items: stretch; }
+body.rv-page .v3-v4-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
 body.rv-page .v3-v4-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 body.rv-page .v3-plan-card { min-width: 0; display: flex; flex-direction: column; overflow: visible; }
 body.rv-page .v3-plan-card .v3-chart-block { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 body.rv-page .v3-plan-card .v3-chart-scroll { flex: 1 1 auto; min-height: 240px; }
 body.rv-page .v3-plan-svg { width: 100%; height: auto; min-height: 0; display: block; }
-body.rv-page .v3-v4-races { min-width: 380px; display: flex; flex-direction: column; overflow: visible; }
+body.rv-page .v3-v4-races { min-width: 0; display: flex; flex-direction: column; overflow: visible; }
 body.rv-page .v3-v4-split > .v3-card-h,
 body.rv-page .v3-v4-races > .v3-card-h,
 body.rv-page .v3-plan-card > .v3-card-h { flex-wrap: nowrap; align-items: flex-start; }
@@ -441,7 +441,9 @@ body.rv-page .muted { color: #8792a8; }
   body.rv-page .v3-v4-split { grid-template-columns: 1fr; }
   body.rv-page .v3-v4-races { min-width: 0; min-height: 0; max-height: none; height: auto; overflow: visible; }
   body.rv-page .v3-plan-card { min-height: 0; height: auto; }
-  body.rv-page .v3-plan-card .v3-chart-scroll { min-height: 200px; }
+  body.rv-page .v3-plan-card .v3-chart-scroll { min-height: 200px; overflow-x: auto; }
+  body.rv-page .v3-plan-svg { min-width: 900px; }
+  body.rv-page .v3-outcome-stats { white-space: normal; }
   body.rv-page .v3-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.rv-page .v3-cal-pop { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: 100%; border-radius: 16px 16px 0 0; }
 }
