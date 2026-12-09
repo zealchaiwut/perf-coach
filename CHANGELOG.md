@@ -1,5 +1,11 @@
 # Changelog
 
+## Sprint 161 — UAT test athlete for Lookout
+
+- #2067: UAT-only `POST /auth/test-login` (`backend/routers/test_login.py`) gives an unattended client (Lookout screenshot capture) a normal session for the seeded `lookout-test` user. Auth is a bearer token matched against `LOOKOUT_UAT_TOKEN` (constant-time compare; an unset/empty server token never authenticates), with per-IP failure rate limiting. The router is registered only when `APP_ENV=uat`; elsewhere the route 404s and is absent from OpenAPI. Tests: `tests/test_2067_uat_test_login.py`
+- #2068: idempotent `scripts/seed_uat_test_athlete.py` creates/refreshes `lookout-test` (~12 weeks of runs with linked Strava/Stryd activities, a planned week, an A race, weights, PRs; dates relative to today). Exits 1 unless `APP_ENV=uat`. Setup and token rotation: `docs/uat-test-athlete.md`
+- No schema migrations.
+
 ## Sprint 162 — Revamp QA pass
 
 - #2073: site-wide UI QA — `make ui-qa` (`scripts/ui_qa.py`, Playwright; needs a running server and `playwright install chromium`; env `UI_QA_BASE_URL`, `UI_QA_USER` default `uxmock`, `UI_QA_PASSWORD`) opens all 11 revamp/mobile pages at 1440 and 390 px and fails on `undefined`/`NaN`/`None` text, ISO or US-format dates, snake_case leakage, stuck "Loading…", text under 11 px, contrast below 4.5:1 and console errors. Screenshots and findings are written to `docs/revamp/qa/<date>/` (see `2026-12-09/FINDINGS.md`). Fixes from the first run: 10px text raised to 11px, contrast tokens darkened (`revamp.css`, `v3.css`, `m.css`, `nav.js`), pace `4:60 /km` rounding bug, and Season/Status no longer call `score-breakdown` for unscored axes (no more 409 console error). Pure checks are unit-tested in `tests/test_ui_qa_checks.py`. No schema migrations.
