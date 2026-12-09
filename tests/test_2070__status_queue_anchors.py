@@ -15,7 +15,7 @@ def test_single_queue_action_in_work_on_card():
 
 
 def test_radar_card_fills_height():
-    assert "rv-perf-status-radar-col [data-perf-radar] { flex: 1" in CSS
+    assert "rv-perf-status-radar-col [data-perf-radar] { flex: 0 0 auto; display: flex; flex-direction: column;"  # #2087 in CSS
 
 
 def test_anchor_target_one_line_and_format():

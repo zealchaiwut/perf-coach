@@ -3096,7 +3096,7 @@ body.rv-page .rv-perf-status-radar-col {
   padding-right: 18px;
 }
 body.rv-page .rv-perf-status-radar-col [data-perf-radar] {
-  max-width: 380px;
+  max-width: 420px;
   margin: 0 auto;
   width: 100%;
 }
@@ -6575,7 +6575,10 @@ body.rv-page .v3-str-skel-tiles { display: grid; grid-template-columns: repeat(4
 body.rv-page .rv-anchor-target { font-size: 13px; white-space: nowrap; }
 body.rv-page .rv-anchor-step button { width: 24px; height: 24px; font-size: 14px; line-height: 1; padding: 0; }
 body.rv-page .rv-anchor-log { color: var(--rv-accent, #1f3b8a); font-weight: 600; text-decoration: underline; }
-body.rv-page .rv-perf-status-radar-col [data-perf-radar] { flex: 1; display: flex; align-items: center; justify-content: center; }
+/* #2087: legend stacks UNDER the radar; radar fills the column, top-aligned */
+body.rv-page .rv-perf-status-radar-col [data-perf-radar] { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+body.rv-page .rv-perf-status-radar-col [data-perf-radar] .perf-radar { max-width: none; width: 100%; }
+body.rv-page .rv-perf-status-radar-col .perf-radar-legend { font-size: 12px; margin-top: 8px; padding-top: 8px; }
 
 /* #2082: only the over/under number is coloured in the Log week header label */
 body.rv-page .rv-log-wkbar-under { color: #c2410c; }
