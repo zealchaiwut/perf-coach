@@ -6576,3 +6576,7 @@ body.rv-page .rv-anchor-target { font-size: 13px; white-space: nowrap; }
 body.rv-page .rv-anchor-step button { width: 24px; height: 24px; font-size: 14px; line-height: 1; padding: 0; }
 body.rv-page .rv-anchor-log { color: var(--rv-accent, #1f3b8a); font-weight: 600; text-decoration: underline; }
 body.rv-page .rv-perf-status-radar-col [data-perf-radar] { flex: 1; display: flex; align-items: center; justify-content: center; }
+
+/* #2082: only the over/under number is coloured in the Log week header label */
+body.rv-page .rv-log-wkbar-under { color: #c2410c; }
+body.rv-page .rv-month-bars-legend { font-size: 0.8rem; color: #5b6b8c; }

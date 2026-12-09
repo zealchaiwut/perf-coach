@@ -43,8 +43,8 @@ def test_tick_and_over_under_only_when_target_and_started():
 def test_list_bar_renders_without_target_and_future_shows_target_only():
     assert "if (hasTarget && !started) {" in JS
     assert "label = 'Target ' + Math.round(tnum);" in JS
-    # tick is only appended inside the started+target branch
-    assert JS.count("rv-log-wkbar-tick") == 1
+    # #2082: the Log header bar/tick are gone; the label stays
+    assert JS.count("rv-log-wkbar-tick") == 0
 
 
 def test_over_target_is_amber_not_red_or_orange():

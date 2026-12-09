@@ -77,15 +77,11 @@ def test_week_bar_markup_covers_under_on_over_empty_no_target():
     assert "#0b1530" in CSS
     assert "rv-log-wkbar--empty" in bar
     assert "rv-log-wkbar-big--over" in bar
-    assert "rv-log-wkbar-fill--over" in bar
     assert "hasTarget" in bar
+    assert "rv-log-wkbar-track" not in bar  # #2082: bar removed
     assert "emptyCurrent" in bar
-    assert "max(tnum / 0.87, tss)" in bar
     assert "Open in Plan" in bar
     assert "/v2/training/plan" in bar
-    assert "tss_delta_prev" in bar
-    assert "vs prev" in bar
-    assert "rv-log-wkbar-delta--down" in bar
     assert "race_planned_tss" in bar
     assert "race " in bar
     assert "headerPlannedTss" in bar
