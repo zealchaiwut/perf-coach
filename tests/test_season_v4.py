@@ -56,7 +56,7 @@ def test_race_list_toggle_and_even_tss_chips():
     assert "data-select-race" in SEASON_JS
     assert "syncRaceCardHeight" in SEASON_JS
     css = (REPO / "frontend/css/v3.css").read_text()
-    assert "minmax(380px, 4.5fr)" in css
+    assert "minmax(0, 5fr) minmax(0, 7fr)" in css  # #2089: 5/12 + 7/12
     assert "minmax(0,1fr) 76px 76px 52px" in css
     assert "weekCtl" in SEASON_JS
     assert "Gap to goal" in SEASON_JS
