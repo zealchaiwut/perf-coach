@@ -409,6 +409,22 @@
     }
   }
 
+  function _showStravaReconnectBanner() {
+    var container = document.getElementById('strava-stale-banner');
+    if (!container) return;
+    container.hidden = false;
+    container.innerHTML =
+      '<div class="strava-stale-banner" id="strava-stale-banner-inner">' +
+        '<span aria-hidden="true">&#9888;</span>' +
+        '<span class="strava-stale-msg"><b>Strava needs to be reconnected.</b> ' +
+          'Syncing is paused until you sign in again.</span>' +
+        '<button type="button" id="strava-reconnect-home">Reconnect</button>' +
+      '</div>';
+    document.getElementById('strava-reconnect-home').addEventListener('click', function () {
+      window.location.href = '/settings#integrations';
+    });
+  }
+
   async function _checkStravaStaleBanner() {
     try {
       // #2055: catch-up on open — server starts a sync only if the last one is >6h old.
@@ -417,6 +433,21 @@
       if (!statusRes.ok) return;
       var status = await statusRes.json();
       if (!status.connected) return;
+      try {
+        var ssRes = await fetch('/api/sync/status');
+        var ss = ssRes.ok ? await ssRes.json() : null;
+        var sp = ss && ss.providers && ss.providers.strava;
+        if (sp && (sp.needs_reauth || sp.ui_action === 'reauth')) { _showStravaReconnectBanner(); return; }
+      } catch (_) { /* fall through to staleness checks */ }
+      // #2084: alert when the last scheduled run is older than 6 hours.
+      var schedRes = await fetch('/api/sync/scheduled-health');
+      if (schedRes.ok) {
+        var sched = await schedRes.json();
+        if (sched.stale && sched.last_run_at) {
+          _showStravaStaleBanner((Date.now() - new Date(sched.last_run_at).getTime()) / 3600000);
+          return;
+        }
+      }
       var latestRes = await fetch('/api/sync/strava/latest');
       if (!latestRes.ok) return;
       var latest = await latestRes.json();

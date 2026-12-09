@@ -562,6 +562,17 @@
         });
       }
 
+      // #2084: scheduled-sync health line.
+      function _loadScheduledSyncHealth() {
+        var el = document.getElementById('strava-scheduled-sync-line');
+        if (!el) return;
+        fetch('/api/sync/scheduled-health')
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (h) { el.textContent = h && h.line ? h.line : 'Scheduled sync · unavailable'; })
+          .catch(function () { el.textContent = 'Scheduled sync · unavailable'; });
+      }
+      _loadScheduledSyncHealth();
+
       // Sprint A helper (sync_provider_status) → ui_action === 'reauth'.
       function _stravaIsReauth(p) {
         return !!p && (p.ui_action === 'reauth' || p.needs_reauth === true);
