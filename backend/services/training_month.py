@@ -175,6 +175,7 @@ def training_month(
     month: date,
     *,
     today: Optional[date] = None,
+    include_skipped: bool = False,
 ) -> dict[str, Any]:
     """Build month grid weeks Mon–Sun with P0-4 rollups per row."""
     today = today or today_bangkok()
@@ -237,6 +238,7 @@ def training_month(
     while cursor <= grid_end:
         week_start = normalize_week_start(cursor)
         week_days: list[dict[str, Any]] = []
+        skipped_in_week = 0
         for offset in range(7):
             d = week_start + timedelta(days=offset)
             key = d.isoformat()
@@ -253,6 +255,11 @@ def training_month(
                 month_sessions += 1
             for p in planned_by_date.get(key, []):
                 item = _planned_item(session, p, today)
+                if item["status"] == "skipped":
+                    # #2081: hidden unless the Show skipped toggle is on.
+                    skipped_in_week += 1
+                    if not include_skipped:
+                        continue
                 items.append(item)
                 if is_missed_planned(p, today):
                     missed_count += 1
@@ -291,6 +298,7 @@ def training_month(
             "days": week_days,
             "rollup": rollup,
             "target_meta": _week_target_meta(rollup, today),
+            "skipped_count": skipped_in_week,
         })
         cursor = week_start + timedelta(days=7)
 

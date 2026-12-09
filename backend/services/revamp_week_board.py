@@ -149,6 +149,7 @@ def week_board(
     *,
     session: Session,
     today: Optional[date] = None,
+    include_skipped: bool = False,
 ) -> dict[str, Any]:
     today = today or today_bangkok()
     ws = normalize_week_start(week_start)
@@ -181,7 +182,13 @@ def week_board(
     by_date: dict[str, list[dict[str, Any]]] = {}
     draft_items: list[dict[str, Any]] = []
     dropped = False
+    skipped_count = 0
     for r in rows:
+        if (r.status or "") == "skipped":
+            # #2081: hidden by default; the Show skipped toggle brings them back.
+            skipped_count += 1
+            if not include_skipped:
+                continue
         if (r.status or "") == "draft":
             if not draft_allowed(r, today):
                 # #2079: past, rest and race drafts are dropped when the week opens.
@@ -236,6 +243,7 @@ def week_board(
         "preferred_rest_days": rest_days,
         "days": days,
         "drafts": draft_items,
+        "skipped_count": skipped_count,
         "draft_tss": max(0, int(round(sum(float(i.get("estimated_tss") or 0) for i in draft_items)))),
         # #2061: rules count only done + still-planned sessions.
         "rules": {"strength_sessions": len(live)},

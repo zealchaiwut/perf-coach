@@ -12,6 +12,8 @@
     listFrom: null,
     listTo: null,
     openWeeks: {},
+    openSkipped: {},
+    showSkipped: false,
     runIds: [],
     showAllWeeks: false,
     expandedWeeks: {},
@@ -218,7 +220,7 @@
           var stateBadge = item.status === 'missed' ? '<span class="v3-state-badge">Missed</span>' : '';
           if (item.status === 'skipped') {
             cardCls += ' rv-session--skipped v3-month-card--dim';
-            stateBadge = '<span class="v3-state-badge">Skipped</span>';
+            stateBadge = '';
             skipLine = '<div class="rv-month-card-meta rv-skip-label">' + esc(skipLabelText(item)) + '</div>';
           }
           html.push(
@@ -284,9 +286,12 @@
       '<span class="rv-key"><i class="rv-swatch rv-swatch--support"></i>Strength / Plyo / Mobility</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--race"></i>Race</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span></div>'
+      '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span>' +
+      '<label class="rv-key rv-key--toggle"><input type="checkbox" data-show-skipped-toggle' + (state.showSkipped ? ' checked' : '') + '> Show skipped</label></div>'
     );
     body.innerHTML = html.join('');
+    var skTog = body.querySelector('[data-show-skipped-toggle]');
+    if (skTog) skTog.addEventListener('change', function () { state.showSkipped = skTog.checked; loadMonth(); });
     body.querySelectorAll('[data-workout-id]').forEach(function (el) {
       var id = el.getAttribute('data-workout-id');
       if (!id) return;
@@ -309,7 +314,7 @@
     var seq = ++state.monthSeq;
     if (monthCtrl) monthCtrl.abort();
     monthCtrl = new AbortController();
-    fetch('/api/training/month?month=' + encodeURIComponent(state.month), { signal: monthCtrl.signal })
+    fetch('/api/training/month?month=' + encodeURIComponent(state.month) + (state.showSkipped ? '&include_skipped=1' : ''), { signal: monthCtrl.signal })
       .then(function (r) { if (!r.ok) throw new Error('Month failed'); return r.json(); })
       .then(function (data) {
         if (seq !== state.monthSeq) return;
@@ -777,6 +782,7 @@
       chips.push('<span class="rv-chip rv-chip--missed">PLANNED, NOT DONE</span>');
       return chips.join('');
     }
+    if (entry.row_kind === 'skipped_plan') return '';
     if (entry.has_strava) chips.push(sourceMark('strava', 'Strava'));
     if (entry.is_stryd_synced || entry.has_stryd) chips.push(sourceMark('stryd', 'Stryd'));
     if (isStrengthType(entry)) {
@@ -963,7 +969,8 @@
     }
     var tssBlock;
     if (skipped) {
-      tssBlock = '<span class="rv-session-tss-block"><span class="rv-skip-label">' + esc(skipLabelText(entry)) + '</span></span>';
+      tssBlock = '<span class="rv-session-tss-block"><span class="rv-skip-label">' + esc(skipLabelText(entry)) + '</span>' +
+        '<button type="button" class="rv-btn rv-btn--ghost-amber" data-plan-unskip="' + esc(planIdOf(entry)) + '" data-week="' + esc(mondayISO(entry.date)) + '">Unskip</button></span>';
     } else if (missed) {
       var pid = (entry.plan_match && entry.plan_match.planned_id) || String(entry.id).replace('plan:', '');
       tssBlock =
@@ -1220,6 +1227,15 @@
           html.push('</div></div>');
         }
       }
+      var skippedRows = (cache.skipped || []).filter(function (e) { return typeMatches(e); });
+      if (!cache.error && skippedRows.length) {
+        html.push('<div class="rv-week-skipped"><button type="button" class="rv-week-plan-link" aria-expanded="' + (state.openSkipped[ws] ? 'true' : 'false') +
+          '" data-show-skipped="' + esc(ws) + '">' + skippedRows.length + ' skipped</button>');
+        if (state.openSkipped[ws]) {
+          skippedRows.forEach(function (e) { html.push(renderSessionRow(e, false, roll)); });
+        }
+        html.push('</div>');
+      }
       html.push('</section>');
       shown += 1;
       if (state.range === 'all' && !searching && idx === weeks.length - 1) {
@@ -1278,18 +1294,24 @@
             if (ws) refreshWeekRollup(ws);
             else paintList();
             toastUndo('Skipped planned session', function () {
-              fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
-                .then(function () {
-                  if (ws && prior && state.weekCache[ws] && state.weekCache[ws].entries) {
-                    state.weekCache[ws].entries.push(prior);
-                    state.entriesByPlanId[pid] = prior;
-                    paintList();
-                  }
-                  refreshWeekRollup(ws);
-                });
+              unskipPlanned(pid, ws);
             });
+            if (state.showSkipped) loadMonth();
           })
           .catch(function () { toast('Could not skip session'); });
+      });
+    });
+    el.querySelectorAll('[data-plan-unskip]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        unskipPlanned(btn.getAttribute('data-plan-unskip'), btn.getAttribute('data-week'));
+      });
+    });
+    el.querySelectorAll('[data-show-skipped]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var k = btn.getAttribute('data-show-skipped');
+        state.openSkipped[k] = !state.openSkipped[k];
+        paintList();
       });
     });
     el.querySelectorAll('[data-log-late]').forEach(function (btn) {
@@ -1396,10 +1418,22 @@
     return out;
   }
 
+  function flattenWeekSkipped(data) {
+    var out = [];
+    (data.weeks || []).forEach(function (wk) {
+      (wk.skipped || []).forEach(function (e) { out.push(e); });
+    });
+    return out;
+  }
+
+  function planIdOf(e) {
+    return (e.plan_match && e.plan_match.planned_id) || e.planned_id || String(e.id || '').replace('plan:', '');
+  }
+
   function applyLogPayload(data, expectedMondays) {
     (data.weeks || []).forEach(function (wk) {
       if (!wk.week_start) return;
-      state.weekCache[wk.week_start] = { loaded: true, entries: wk.entries || [], error: null };
+      state.weekCache[wk.week_start] = { loaded: true, entries: wk.entries || [], skipped: wk.skipped || [], error: null };
     });
     (expectedMondays || []).forEach(function (ws) {
       if (!state.weekCache[ws] || !state.weekCache[ws].loaded) {
@@ -1482,15 +1516,30 @@
     if (shareEl) shareEl.title = pct + '% share of week';
   }
 
+  // #2081: one unskip path for the toast Undo and the inline Unskip button;
+  // refetches the week and the calendar so every screen updates without a reload.
+  function unskipPlanned(pid, ws) {
+    return fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(); })
+      .then(function () {
+        var p = ws ? fetchWeek(ws, { force: true }) : Promise.resolve();
+        refreshWeekRollup(ws);
+        loadMonth();
+        return p;
+      })
+      .catch(function () { toast('Could not unskip session'); });
+  }
+
   function applySkipInPlace(plannedId) {
     var hit = null;
     Object.keys(state.weekCache).forEach(function (ws) {
       var cache = state.weekCache[ws];
       if (!cache || !cache.entries) return;
       cache.entries = cache.entries.filter(function (e) {
-        var pid = (e.plan_match && e.plan_match.planned_id) || String(e.id || '').replace('plan:', '');
-        if (String(pid) === String(plannedId)) {
+        if (String(planIdOf(e)) === String(plannedId)) {
           hit = ws;
+          // #2081: moves to the week's skipped list — never carries a Matched chip.
+          cache.skipped = (cache.skipped || []).concat([Object.assign({}, e, { row_kind: 'skipped_plan', plan_match: null, planned_id: String(plannedId) })]);
           return false;
         }
         return true;
@@ -1608,7 +1657,7 @@
       .then(function (r) { if (!r.ok) throw new Error('list'); return r.json(); })
       .then(function (data) {
         if (state.weekInflight[ws] !== p) return;
-        state.weekCache[ws] = { loaded: true, entries: flattenWeekEntries(data), error: null };
+        state.weekCache[ws] = { loaded: true, entries: flattenWeekEntries(data), skipped: flattenWeekSkipped(data), error: null };
         delete state.weekInflight[ws];
         paintList();
         return state.weekCache[ws];
