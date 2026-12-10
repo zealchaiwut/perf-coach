@@ -8515,6 +8515,47 @@ def _attach_mutation_sections(
     return out
 
 
+def _refuse_race_day(session, user_id, day) -> None:
+    """#2101: a Season race fixes its day; planned/draft sessions cannot be dropped on it."""
+    from backend.models import Race
+
+    hit = session.query(Race.id).filter(Race.user_id == user_id, Race.race_date == day).first()
+    if hit is not None:
+        raise HTTPException(status_code=422, detail="Race days can't take another session.")
+
+
+class PlannedSessionDuplicateIn(BaseModel):
+    planned_date: Optional[str] = None
+
+
+@app.post("/api/planned-sessions/{ps_id}/duplicate", status_code=201)
+def duplicate_planned_session(
+    ps_id: str,
+    body: Optional[PlannedSessionDuplicateIn] = None,
+    user: User = Depends(resolve_user),
+):
+    """#2101: copy a planned/draft session (same day unless planned_date is given)."""
+    with Session(engine) as session:
+        src = _get_planned_session_or_404(session, ps_id, user)
+        day = _validate_planned_date(body.planned_date) if body and body.planned_date else src.planned_date
+        _refuse_race_day(session, user.id, day)
+        psrc = (src.plan_source or "user").lower()
+        row = PlannedSession(
+            user_id=user.id,
+            planned_date=day,
+            session_type=src.session_type,
+            name=src.name,
+            structure=src.structure,
+            notes=src.notes,
+            plan_source="draft" if psrc == "draft" else ("user" if psrc == "coach" else psrc),
+            status="planned",
+        )
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return JSONResponse(status_code=201, content=_planned_session_dict(row))
+
+
 @app.patch("/api/planned-sessions/{ps_id}")
 def patch_planned_session(
     ps_id: str,
@@ -8527,7 +8568,9 @@ def patch_planned_session(
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
         if (row.plan_source or "user").lower() == "coach":
-            fields = body.model_fields_set - {"confirm_warnings"}
+            # #2101: a coach session may be moved to another day (drag / Move to…);
+            # its content stays read-only.
+            fields = body.model_fields_set - {"confirm_warnings", "planned_date"}
             if fields:
                 raise HTTPException(
                     status_code=409,
@@ -8539,6 +8582,7 @@ def patch_planned_session(
             new_date = _validate_planned_date(body.planned_date)
             moving = new_date != row.planned_date
         if moving and new_date is not None:
+            _refuse_race_day(session, user.id, new_date)
             change = {
                 "action": "move",
                 "session_id": str(row.id),

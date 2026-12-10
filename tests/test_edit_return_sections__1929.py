@@ -129,11 +129,12 @@ def test_frontend_patches_road_and_limits_drag_requests():
     assert "function patchRoadColumn" in PLAN_JS
     assert "function applyMutation" in PLAN_JS
     assert "return=sections" in BOARD_JS
-    assert "planned-sessions/' + id + '?return=sections'" in BOARD_JS
+    assert "'?return=sections'" in BOARD_JS and "planned-sessions/' + encodeURIComponent(id)" in BOARD_JS
     assert "applyReturned" in BOARD_JS
-    # Drag is rule-evaluate + PATCH with return=sections; no extra GET on success.
-    apply = BOARD_JS.split("function applyMove")[1].split("function bindDnD")[0]
-    assert "ruleEvaluate" in apply
+    # #2101: drag is one PATCH with return=sections (the PATCH evaluates the rules itself,
+    # so the separate rule-evaluate call is gone); no extra GET on success.
+    apply = BOARD_JS.split("function applyMove")[1].split("function refuseDrop")[0]
+    assert "ruleEvaluate" not in BOARD_JS
     assert "patchMove" in apply
-    assert "applyReturned(res.body)" in apply
+    assert "refreshAfterMove(res.body)" in apply and "applyReturned(payload)" in BOARD_JS
     assert "refresh();\n          });\n        }\n        doPatch" not in apply

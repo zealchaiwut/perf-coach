@@ -513,21 +513,10 @@
         weekStart: data.week_start,
         onSaved: afterSave,
         act: function (name, el) {
-          var pid = el.getAttribute('data-planned-id');
-          if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {});
-          else if (name === 'discard') draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
-          else if (name === 'edit') openDraft(pid, el.getAttribute('data-date'));
-          else if (name === 'skip') draftCall('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {});
-          else if (name === 'move' || name === 'log') window.SessionCard.open(el, { weekStart: data.week_start, onSaved: afterSave });
+          if (name === 'move' || name === 'log') { window.SessionCard.open(el, { weekStart: data.week_start, onSaved: afterSave }); return; }
+          cardAct(name, el);
         },
       });
-      function openDraft(id, d) {
-        if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
-          window.V2SessionEditor.openPlanned({ sessionId: id, plannedDate: d, weekStart: data.week_start, onSaved: afterSave });
-        } else {
-          toast('Session editor did not load. Refresh and try again.');
-        }
-      }
       bindDnD(boardHost, data);
       bindCoachImport(document.getElementById('v2-plan-week-head') || host, data);
     }
@@ -737,94 +726,107 @@
       refresh();
     }
 
-    function ruleEvaluate(id, targetDate, cb) {
-      // PATCH already evaluates; skip this call if the client will treat 422/409
-      // from PATCH as the source of truth. Kept so a blocked drop does not write.
-      fetch('/api/plan/rule-evaluate', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'move', session_id: id, planned_date: targetDate }),
-      }).then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
-        .then(cb);
-    }
-
     function patchMove(id, targetDate, confirmWarnings, cb) {
-      fetch('/api/planned-sessions/' + id + '?return=sections', {
+      csrfFetch('/api/planned-sessions/' + encodeURIComponent(id) + '?return=sections', {
         method: 'PATCH',
-        credentials: 'include',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ planned_date: targetDate, confirm_warnings: !!confirmWarnings }),
-      }).then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
-        .then(cb);
+      }).then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }, function () { return { status: r.status, body: {} }; }); })
+        .then(cb).catch(function () { cb({ status: 0, body: {} }); });
     }
 
-    function applyMove(id, targetDate) {
-      ruleEvaluate(id, targetDate, function (ev) {
-        if (ev.body.level === 'block') {
-          var msg = (ev.body.results && ev.body.results[0] && ev.body.results[0].message) || 'Move blocked';
-          toast(msg);
-          refresh();
-          return;
-        }
-        function doPatch(confirm) {
-          patchMove(id, targetDate, confirm, function (res) {
-            if (res.status === 409 && res.body.needs_confirm) {
-              var warn = (res.body.plan_rules && res.body.plan_rules[0] && res.body.plan_rules[0].message) || 'Confirm move?';
-              if (window.confirm(warn)) doPatch(true);
-              else refresh();
-              return;
-            }
-            if (res.status >= 400) {
-              toast('Could not move session');
-              refresh();
-              return;
-            }
-            applyReturned(res.body);
+    function errMsg(body, fallback) {
+      var d = body && body.detail;
+      if (typeof d === 'string') return d;
+      if (d && d.plan_rules && d.plan_rules[0] && d.plan_rules[0].message) return d.plan_rules[0].message;
+      return fallback;
+    }
+
+    function refreshAfterMove(payload) {
+      if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
+      applyReturned(payload);
+      // The Log calendar listens for this and reloads its month without a page reload.
+      document.dispatchEvent(new CustomEvent('plan:changed', { detail: { weekStart: state.weekStart } }));
+    }
+
+    /* One PATCH moves a planned or draft card; a draft stays a draft. Undo patches it back. */
+    function applyMove(id, targetDate, fromDate, quiet) {
+      var D = window.V2PlanWeekDrag;
+      var sess = D.findSession ? D.findSession(state.data || {}, id) : null;
+      function doPatch(confirm) {
+        patchMove(id, targetDate, confirm, function (res) {
+          if (res.status === 409 && res.body && res.body.detail && res.body.detail.needs_confirm) {
+            var warn = errMsg(res.body, 'Confirm move?');
+            if (window.confirm(warn)) doPatch(true);
+            else refresh();
+            return;
+          }
+          if (res.status >= 400 || !res.status) {
+            toast(errMsg(res.body, 'Could not move session'));
+            refresh();
+            return;
+          }
+          refreshAfterMove(res.body);
+          if (quiet) return;
+          var name = (sess && sess.name) || 'session';
+          var msg = 'Moved ' + name + ' to ' + D.fmtDay(targetDate);
+          if (window.V2Toast && fromDate) {
+            window.V2Toast.show(msg, { actionLabel: 'Undo', ms: 8000, onAction: function () { applyMove(id, fromDate, targetDate, true); } });
+          } else toast(msg);
+        });
+      }
+      doPatch(false);
+    }
+
+    function refuseDrop() { toast("Race days can't take another session."); }
+
+    function cardAct(name, el, extra) {
+      var pid = el.getAttribute('data-planned-id');
+      var wid = el.getAttribute('data-workout-id');
+      var date = el.getAttribute('data-date');
+      var ctx = { weekStart: state.data ? state.data.week_start : state.weekStart, onSaved: afterSave };
+      if (name === 'open') window.SessionCard.open(el, ctx);
+      else if (name === 'edit') {
+        if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
+          window.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: date, weekStart: ctx.weekStart, onSaved: afterSave });
+        } else toast('Session editor did not load. Refresh and try again.');
+      } else if (name === 'move-to') applyMove(pid, extra.date, date);
+      else if (name === 'duplicate') {
+        csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/duplicate', {
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        }).then(function (r) { if (!r.ok) throw new Error('dup'); toast('Duplicated'); afterSave(); })
+          .catch(function () { toast('Could not duplicate session'); });
+      } else if (name === 'skip') {
+        csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        }).then(function (r) {
+          if (!r.ok) throw new Error('skip');
+          afterSave();
+          if (window.V2Toast) window.V2Toast.show('Skipped ' + (el.querySelector('.sc-name') ? el.querySelector('.sc-name').textContent : 'session'), {
+            actionLabel: 'Undo', ms: 8000,
+            onAction: function () { csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' }).then(afterSave); },
           });
-        }
-        doPatch(ev.body.level !== 'warn');
-      });
-    }
-
-    function moveDraftToDay(draftId, date) {
-      var post = window.AppCommon && window.AppCommon.fetchWithCsrf
-        ? window.AppCommon.fetchWithCsrf
-        : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
-      post('/api/planned-sessions/' + encodeURIComponent(draftId), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planned_date: date, confirm_warnings: true }),
-      }).then(function (r) {
-        if (!r.ok) throw new Error('move failed');
-        if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
-        refresh();
-      }).catch(function () { toast('Draft action failed. Try again.'); });
+        }).catch(function () { toast('Could not skip session'); });
+      } else if (name === 'delete' || name === 'discard') {
+        draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
+      } else if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {});
+      else if ((name === 'retype' || name === 'unlink') && wid) {
+        if (name === 'unlink' && pid) {
+          csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST', credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) throw new Error('unlink'); afterSave(); })
+            .catch(function () { toast('Could not unlink session'); });
+        } else window.SessionCard.open(el, ctx);
+      }
     }
 
     function bindDnD(host, data) {
-      host.querySelectorAll('.sc[draggable="true"]:not([data-sc-state="draft"])').forEach(function (card) {
-        card.addEventListener('dragstart', function (ev) {
-          state.dragId = card.getAttribute('data-id');
-          ev.dataTransfer.setData('text/plain', state.dragId);
-        });
+      window.V2PlanWeekDrag.bind(host, {
+        data: function () { return state.data || data; },
+        move: function (id, date, isDraft, from) { applyMove(id, date, from); },
+        refuse: refuseDrop,
       });
-      var root = document;
-      root.querySelectorAll('.sc[data-sc-state="draft"]').forEach(function (card) {
-        card.addEventListener('dragstart', function (ev) {
-          ev.dataTransfer.setData('text/plain', 'draft:' + card.getAttribute('data-planned-id'));
-        });
-      });
-      host.querySelectorAll('.wk-day').forEach(function (col) {
-        col.addEventListener('dragover', function (ev) { ev.preventDefault(); });
-        col.addEventListener('drop', function (ev) {
-          ev.preventDefault();
-          var id = ev.dataTransfer.getData('text/plain') || state.dragId;
-          var target = col.getAttribute('data-date');
-          if (id && id.indexOf('draft:') === 0 && target) { moveDraftToDay(id.slice(6), target); return; }
-          if (id && target) applyMove(id, target);
-        });
-      });
+      window.V2PlanWeekCardMenu.bind(host, { data: function () { return state.data || data; }, act: cardAct });
     }
 
     if (options.initial && options.initial.board) {
