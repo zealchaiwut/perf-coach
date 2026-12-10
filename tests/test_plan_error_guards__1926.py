@@ -15,7 +15,7 @@ def test_board_mounted_exactly_once():
 
 def test_section_renderers_accept_data_arguments():
     assert "function renderRoadChart(data, host" in PLAN_JS
-    assert "function renderWeekLoad(card, wl)" in PLAN_JS
+    assert "function headerHtml(data, wl, today)" in BOARD_JS  # #2100: week header replaces renderWeekLoad
     assert "function renderWarnings(host, w)" in PLAN_JS
     assert "function renderRail(rail, data, warnings, wl)" in PLAN_JS
     assert "window.V2TrainingPlan" in PLAN_JS
@@ -46,6 +46,6 @@ def test_board_and_week_load_have_error_handling():
 
 
 def test_mutations_surface_non_ok():
-    assert "Could not apply suggestions. Try again." in BOARD_JS
+    assert "Draft action failed. Try again." in BOARD_JS
     assert "Could not parse coach week. Try again." in BOARD_JS
     assert "Could not reschedule. Try again." in PLAN_JS

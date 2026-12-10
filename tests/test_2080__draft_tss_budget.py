@@ -75,6 +75,6 @@ def test_2080_target_card_renders_draft_notes():
 
     root = Path(__file__).resolve().parent.parent / "frontend" / "js"
     board = (root / "v2-plan-week-board.js").read_text()
-    card = (root / "v2-training-plan.js").read_text()
     assert "draft_notes" in board and "/api/week-draft/preview" in board
-    assert "wl.draft_notes" in card and "v3-draft-notes" in card
+    # #2100: the target card is gone; the note shows under the header progress bar.
+    assert "wl.draft_notes" in board and "v3-draft-notes" in board

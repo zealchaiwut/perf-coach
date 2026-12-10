@@ -66,8 +66,9 @@ def test_editing_draft_turns_planned():
 
 
 def test_target_bar_has_hatched_drafts():
-    assert "rv-plan-load-bar__drafts" in PLAN and "draft_tss" in PLAN
+    # #2100: striped draft segment in the header bar
+    assert "wk-bar-draft" in BOARD and "draft_tss" in BOARD
 
 
 def test_next_week_keeps_drafted_tag():
-    assert "<span class=\"rv-chip\">Drafted</span>" in BOARD
+    assert "Drafted from the phase" in BOARD and "wk-mc--dr" in BOARD  # #2100

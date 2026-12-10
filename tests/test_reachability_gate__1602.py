@@ -530,6 +530,13 @@ _PERMANENT_EXEMPT_API: dict[str, str] = {
 _BASELINE_ORPHANS_PAGES: dict[str, str] = {}
 
 _BASELINE_ORPHANS_API: dict[str, str] = {
+    "/api/plan/revamp-suggest/preview": (
+        "#2100: 'Suggest sessions' was replaced by 'Draft the rest of the week' "
+        "(/api/week-draft); the UI caller is gone, endpoint kept for API consumers."
+    ),
+    "/api/plan/revamp-suggest/apply": (
+        "#2100: same as /api/plan/revamp-suggest/preview — Suggest sessions UI removed."
+    ),
     "/api/training-load/current": (
         "#2064: Home now reads form (CTL/ATL/TSB) from the single /api/home/revamp "
         "payload instead of this endpoint; kept for API consumers."

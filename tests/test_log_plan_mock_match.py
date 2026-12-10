@@ -76,10 +76,10 @@ def test_plan_warnings_host_is_in_main_and_hidden_empty():
 
 
 def test_plan_week_nav_uses_week_of_not_iso_only():
-    assert "Week of " in BOARD_JS
-    assert "rv-week-nav" in BOARD_JS
-    assert "v2-week-new" in BOARD_JS
-    assert "rv-suggest-banner" in BOARD_JS
+    # #2100: header reads "7 – 13 Dec" with phase beneath, per TrainingWeekV2.dc.html.
+    assert "fmtWeekOf" in BOARD_JS
+    assert "wk-head" in BOARD_JS
+    assert "v2-week-new" in BOARD_JS and "+ Add session" in BOARD_JS
     assert "SessionCard.html" in BOARD_JS  # #2099: old rv-sess-who renderer replaced by the shared card
     assert "Rest day" in BOARD_JS
 
@@ -90,16 +90,16 @@ def test_plan_page_order_is_road_then_board_beside_rail():
     assert 'id="v2-plan-rail"' in PLAN_HTML
     assert "rv-plan-main" not in PLAN_HTML
     road_i = PLAN_HTML.find('id="v2-plan-road"')
-    load_i = PLAN_HTML.find('id="v2-plan-week-load"')
+    assert 'id="v2-plan-week-load"' not in PLAN_HTML  # #2100: old target card removed
     head_i = PLAN_HTML.find('id="v2-plan-week-head"')
     board_i = PLAN_HTML.find('id="v2-plan-week-board"')
     rail_i = PLAN_HTML.find('id="v2-plan-rail"')
-    assert road_i < load_i < head_i < board_i < rail_i
+    assert road_i < head_i < board_i < rail_i
     # #2061: the narrow rail column is gone; the board uses the full width.
     assert "minmax(0, 1fr) 316px" not in CSS
     assert "position: sticky" not in CSS.split("body.rv-page .rv-plan-rail")[1][:80]
     assert "v2-plan-week-head" in BOARD_JS
-    assert "rv-week-board-card" in BOARD_JS
+    assert "wk-board-card" in BOARD_JS
     assert "v2-week-export" in BOARD_JS
 
 
@@ -113,7 +113,8 @@ def test_plan_generic_mode_hides_phase_ribbon_and_week_hint():
     assert "rv-plan-next-bar" in PLAN_JS
     assert "wl.plan_hint" not in PLAN_JS
     assert "data.plan_hint" in PLAN_JS
-    assert 'phase = wl.mode === \'generic\' ? \'general\'' in PLAN_JS or 'wl.mode === \'generic\' ? \'general\'' in PLAN_JS
+    # #2100: generic mode shows no phase in the week header (phaseLabel drops 'general').
+    assert "p === 'general'" in BOARD_JS
 
 
 def test_toolbar_segnav_active_is_white():
