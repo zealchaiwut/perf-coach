@@ -47,8 +47,10 @@ def test_skipped_item_carries_reason():
 
 
 def test_header_reads_done_of_target_and_still_planned():
-    assert "</b> of '" in PLAN and "still planned" in PLAN
-    assert "Done <b" in PLAN
+    # #2100: four numbers Done / Still ahead / Race / Week target in the board header.
+    board = (ROOT / "frontend/js/v2-plan-week-board.js").read_text(encoding="utf-8")
+    for label in ("Done", "Still ahead", "Race", "Week target"):
+        assert label in board
 
 
 def test_old_rail_cards_removed():
@@ -71,7 +73,8 @@ def test_done_card_subtext_and_coach_tag():
 
 
 def test_next_week_preview_drafted_label_and_tss():
-    assert "Drafted</span>" in BOARD and "' TSS</span>'" in BOARD
+    # #2100: next week is read-only dashed cards + "Drafted from the phase" copy, with ~TSS per day.
+    assert "Drafted from the phase" in BOARD and "' TSS</span>'" in BOARD and "wk-mc--dr" in BOARD
 
 
 def test_skipped_declared_before_use__2061():

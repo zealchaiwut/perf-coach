@@ -33,7 +33,8 @@ def test_phase3_v2_plan_page_wires_phase3_js():
     ):
         assert needle in html
     board = Path("frontend/js/v2-plan-week-board.js").read_text(encoding="utf-8")
-    assert "revamp-suggest" in board
+    assert "revamp-suggest" not in board  # #2100: Suggest sessions replaced by Draft the rest of the week
+    assert "/api/week-draft" in board
     assert "V2SessionEditor" in board
 
 

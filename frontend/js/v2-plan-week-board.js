@@ -114,6 +114,200 @@
     };
   }
 
+    /* #2100 Training > Week v2. Mock: docs/revamp/mocks/v3/TrainingWeekV2.dc.html.
+       Header card (nav, toolbar, four numbers, bar, rules) + board + next week. */
+    var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var WD3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    function todayIso() {
+      var ac = window.AppCommon || {};
+      return ac.todayISO ? ac.todayISO() : new Date().toISOString().slice(0, 10);
+    }
+
+    function dayNum(iso) {
+      var p = String(iso || '').split('-');
+      return p.length === 3 ? String(parseInt(p[2], 10)) : iso;
+    }
+
+    /* "Mon 14" */
+    function wkDay(iso) {
+      var p = String(iso || '').split('-');
+      if (p.length !== 3) return String(iso || '');
+      return WD3[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()] + ' ' + parseInt(p[2], 10);
+    }
+
+    function fmtWeekOf(start, end) {
+      var a = String(start || '').split('-');
+      var b = String(end || start || '').split('-');
+      var ad = parseInt(a[2], 10);
+      var bd = parseInt(b[2], 10);
+      var am = parseInt(a[1], 10);
+      var bm = parseInt(b[1], 10);
+      if (!am) return start;
+      if (am === bm) return ad + ' – ' + bd + ' ' + MONTHS[am - 1];
+      return ad + ' ' + MONTHS[am - 1] + ' – ' + bd + ' ' + MONTHS[bm - 1];
+    }
+
+    function phaseLabel(phase) {
+      var p = String(phase || '').replace(/_/g, ' ').trim();
+      if (!p || p === 'general') return '';
+      return p.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    }
+
+    function weekRel(ws, today) {
+      var ac = window.AppCommon || {};
+      if (!ac.addDaysISO) return '';
+      if (today >= ws && today <= ac.addDaysISO(ws, 6)) return 'this week';
+      if (ws === ac.addDaysISO(today, 7 - ((new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7))) return 'next week';
+      return '';
+    }
+
+    function raceOfWeek(data) {
+      var found = null;
+      (data.days || []).forEach(function (d) {
+        (d.items || []).forEach(function (it) {
+          if (!found && String(it.kind || it.session_type || '').toLowerCase().indexOf('race') >= 0) found = { day: d, item: it };
+        });
+      });
+      return found;
+    }
+
+    function headerHtml(data, wl, today) {
+      wl = wl || {};
+      var done = Math.round(wl.logged_tss || 0);
+      var drafts = Math.round(data.draft_tss != null ? data.draft_tss : (data.drafts || []).reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0));
+      var planned = Math.round(wl.planned_tss || 0);
+      var ahead = planned + drafts;
+      var aheadUnit = drafts && planned ? 'planned + draft' : (drafts ? 'draft' : 'planned');
+      var target = Math.round(wl.target_tss || 0);
+      var raceTss = Math.round(wl.race_tss || 0);
+      var race = raceOfWeek(data);
+      var raceSub = race ? (String(race.day.label || '').slice(0, 3) + ' · ' + String(race.item.name || '').split(' ')[0]) : 'none this week';
+      var scale = Math.max(target, done + ahead, 1);
+      function pct(n) { return Math.round((n / scale) * 1000) / 10; }
+      var tick = target > 0 ? Math.min(100, (target / scale) * 100) : null;
+      var phase = phaseLabel(wl.phase);
+      var rel = weekRel(data.week_start, today);
+      var sub = [phase, rel].filter(Boolean).join(' · ');
+      var nothing = !done && !planned && !drafts;
+      var nStr = wl.rules ? wl.rules.strength_sessions : null;
+      var strengthOk = nStr == null || nStr >= 2;
+      var rules = nothing
+        ? '<span class="wk-rule wk-rule--idle">Rules not checked yet</span>'
+        : '<span class="wk-rule"><b class="wk-ok">✓</b>Hard days 48 h apart</span>' +
+          '<span class="wk-rule"><b class="wk-ok">✓</b>Long run share</span>' +
+          '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
+          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength sessions') + '</span>';
+      var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
+      var menu =
+        '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
+        (drafts ? '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-accept-all">Keep all drafts</button>' +
+          '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-discard">Discard drafts</button>' : '') +
+        '</div>';
+      function num(label, big, unit) {
+        return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big">' + big + ' ' + unit + '</div></div>';
+      }
+      return '<div class="rv-card wk-head">' +
+        '<div class="wk-head-top">' +
+        '<div class="wk-nav">' +
+        '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
+        '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
+        '<span class="wk-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + 'Nothing planned yet' : '') + '</span></div>' +
+        '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button></div>' +
+        '<div class="wk-tools">' +
+        '<label class="wk-k"><input type="checkbox" id="v2-show-skipped"' + (showSk ? ' checked' : '') + '> Show skipped' +
+        (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</label>' +
+        '<button type="button" class="wk-btn" id="v2-week-new">+ Add session</button>' +
+        '<button type="button" class="wk-btn" id="v3-draft-week">Draft the rest of the week</button>' +
+        '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
+        '</div></div>' +
+        '<div class="wk-nums">' +
+        num('Done', done, '<span class="wk-unit">TSS</span>') +
+        num('Still ahead', ahead, '<span class="wk-unit">' + aheadUnit + '</span>') +
+        num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
+        '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big">' + (target || '—') +
+        ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a></div></div></div>' +
+        '<div class="wk-prog"><div class="wk-barwrap"><div class="wk-bar" role="presentation">' +
+        '<span class="wk-bar-done" style="width:' + pct(done) + '%"></span>' +
+        (planned ? '<span class="wk-bar-plan" style="width:' + pct(planned) + '%"></span>' : '') +
+        '<span class="wk-bar-draft" style="width:' + pct(drafts) + '%"></span></div>' +
+        (tick != null ? '<span class="wk-tick" style="left:' + tick + '%"></span>' : '') + '</div>' +
+        '<div class="wk-legrow"><div class="wk-leg">' +
+        '<span class="wk-k"><span class="wk-sw wk-sw--done"></span>done ' + done + '</span>' +
+        (planned ? '<span class="wk-k"><span class="wk-sw wk-sw--plan"></span>planned ' + planned + '</span>' : '') +
+        '<span class="wk-k"><span class="wk-sw wk-sw--draft"></span>draft ' + drafts + '</span>' +
+        '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>target ' + target + ' (race not included)</span></div>' +
+        '<div class="wk-rules">' + rules + '</div></div>' +
+        ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
+        '</div></div>';
+    }
+
+    function dayColHtml(day, data, today) {
+      var vday = ((data.view && data.view.days) || []).filter(function (vd) { return vd.date === day.date; })[0] || {};
+      var vby = {};
+      (vday.cards || []).forEach(function (c) { if (c.workout_id) vby[c.workout_id] = c; });
+      var past = day.date < today;
+      var isToday = day.date === today;
+      var hasRace = (day.items || []).some(function (it) { return String(it.kind || '').toLowerCase() === 'race'; });
+      var body = (day.items || []).map(function (it) { return window.SessionCard.html(cardModel(it, vby[it.workout_id], false)); }).join('') +
+        (data.drafts || []).filter(function (it) { return it.planned_date === day.date; }).map(function (it) {
+          return window.SessionCard.html(cardModel(it, null, true));
+        }).join('') +
+        (vday.ghosts || []).map(window.SessionCard.ghostHtml).join('');
+      if (!body) body = '<div class="wk-empty">' + (past ? 'Nothing done' : (day.rest_placeholder ? 'Rest day' : 'Free day')) + '</div>';
+      var add = (!past && !isToday && !hasRace)
+        ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
+        : '';
+      return '<div class="wk-day' + (isToday ? ' wk-day--today' : '') + (past ? ' wk-day--past' : '') + '" data-date="' + esc(day.date) + '" data-weekday="' + day.weekday + '">' +
+        '<div class="wk-dh"><span><span class="wk-dn">' + esc((day.label || '').toUpperCase()) + '</span> <span class="wk-dd">' + esc(dayNum(day.date)) + '</span></span>' +
+        (isToday ? '<span class="wk-chip-today">TODAY</span>' : add) + '</div>' + body + '</div>';
+    }
+
+    function boardHtml(data, today) {
+      return '<div class="rv-card wk-board-card"><div class="wk-board">' +
+        data.days.map(function (d) { return dayColHtml(d, data, today); }).join('') + '</div>' +
+        '<div class="wk-legend"><div class="wk-leg">' +
+        '<span class="wk-k"><span class="wk-sw wk-sw--l-done"></span>Done (placed on the day you did it)</span>' +
+        '<span class="wk-k"><span class="wk-sw wk-sw--l-plan"></span>Planned</span>' +
+        '<span class="wk-k"><span class="wk-sw wk-sw--l-draft"></span>Draft · not counted until kept</span>' +
+        '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>Race (fixed, from Season)</span></div>' +
+        '<span class="wk-sub">Click any card to open it. Drag a planned or draft card to another day.</span></div></div>';
+    }
+
+    function nextWeekHtml(nextStart, nextEnd, board, wl) {
+      var days = (board && board.days) || [];
+      var drafts = (board && board.drafts) || [];
+      var phase = phaseLabel(wl && wl.phase);
+      var target = wl && wl.target_tss != null ? Math.round(wl.target_tss) : null;
+      var raceTss = wl && wl.race_tss ? Math.round(wl.race_tss) : 0;
+      var cells = days.map(function (day) {
+        var items = day.items || [];
+        var dayDrafts = drafts.filter(function (it) { return it.planned_date === day.date; });
+        var raceIt = items.filter(function (it) { return String(it.kind || '').toLowerCase() === 'race'; })[0];
+        var head = wkDay(day.date);
+        if (raceIt) {
+          var tss = raceIt.estimated_tss ? Math.round(raceIt.estimated_tss) + ' TSS' : '';
+          return '<div class="wk-mc wk-mc--race"><b>' + esc(head + ' · ') + '<span class="wk-pri">' + esc(raceIt.priority || 'C') + '</span></b>' +
+            esc(raceIt.name || 'Race') + (tss ? '<span class="wk-mm">' + tss + '</span>' : '') + '</div>';
+        }
+        var all = items.concat(dayDrafts);
+        if (!all.length) return '<div class="wk-mc"><b>' + esc(head) + '</b><span class="wk-dash">—</span></div>';
+        var names = all.map(function (it) { return it.name; }).filter(Boolean).join(' · ');
+        var sum = all.reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0);
+        var approx = dayDrafts.length && !items.length;
+        return '<div class="wk-mc' + (dayDrafts.length ? ' wk-mc--dr' : '') + '"><b>' + esc(head) + '</b>' + esc(names) +
+          (sum ? '<span class="wk-mm">' + (approx ? '~' : '') + Math.round(sum) + ' TSS</span>' : '') + '</div>';
+      }).join('');
+      return '<div class="rv-card wk-next"><div class="wk-next-h">' +
+        '<div class="wk-next-t"><span class="wk-lbl">Next week · ' + esc(fmtWeekOf(nextStart, nextEnd)) + (phase ? ' · ' + esc(phase) : '') + '</span>' +
+        '<span class="wk-sub">Drafted from the phase. Nothing counts until you open the week and keep it.</span></div>' +
+        '<div class="wk-next-r"><span class="wk-mm">' + (target != null ? 'target ' + target : '') + (raceTss ? ' · race ' + raceTss : '') + '</span>' +
+        '<button type="button" class="wk-link wk-link--btn" id="v2-open-next-week">Open week ›</button></div></div>' +
+        '<div class="wk-next-grid">' + cells + '</div></div>';
+    }
+
   function mount(host, options) {
     var state = { weekStart: options.weekStart, dragId: null, onWeekChanged: options.onWeekChanged };
     var loadGen = 0;
@@ -139,255 +333,110 @@
       });
     }
 
-    function tssNavLine(wl) {
-      if (!wl) return '';
-      var phase = String(wl.phase || '').replace(/_/g, ' ');
-      return phase ? phase : '';
+    function paintNextWeek(data) {
+      var nextHost = document.getElementById('v3-week-bottom');
+      if (!nextHost || !data || !data.week_start) return;
+      var ac = window.AppCommon || {};
+      var nextStart = ac.addDaysISO ? ac.addDaysISO(data.week_start, 7) : data.week_start;
+      var nextEnd = ac.addDaysISO ? ac.addDaysISO(data.week_start, 13) : data.week_end;
+      function paint(board, wl) {
+        if (state.weekStart !== data.week_start) return;
+        nextHost.innerHTML = nextWeekHtml(nextStart, nextEnd, board, wl);
+        var open = nextHost.querySelector('#v2-open-next-week');
+        if (open) open.onclick = function () { shiftWeek(7); };
+      }
+      if (!options.fetchWeek) { paint({ days: [] }, null); return; }
+      options.fetchWeek(nextStart, 'board,week_load').then(function (payload) {
+        paint((payload && payload.board) || { days: [] }, payload && payload.week_load);
+      }).catch(function () { paint({ days: [] }, null); });
     }
 
     function applyWeekLoad(wl) {
       state.lastWl = wl;
-      if (wl && options.weekLoadEl && options.renderWeekLoad) {
-        options.renderWeekLoad(options.weekLoadEl, wl);
-      }
-      var tssEl = document.getElementById('v2-week-nav-tss');
-      if (tssEl) tssEl.textContent = tssNavLine(wl);
+      if (state.data) paintHeader();
       return wl;
-    }
-
-    function paintNextWeek(data) {
-      var host = document.getElementById('v3-week-bottom');
-      if (!host || !data || !data.week_start) return;
-      var ac = window.AppCommon || {};
-      var nextStart = ac.addDaysISO ? ac.addDaysISO(data.week_start, 7) : data.week_start;
-      var nextEnd = ac.addDaysISO ? ac.addDaysISO(data.week_start, 13) : data.week_end;
-      function cellsFromBoard(board, wl) {
-        var days = (board && board.days) || [];
-        var anyDraft = false;
-        var mini = days.map(function (day) {
-          var race = (day.items || []).some(function (it) {
-            return String(it.kind || it.session_type || '').toLowerCase().indexOf('race') >= 0;
-          });
-          var dayDrafts = (board.drafts || []).filter(function (it) { return it.planned_date === day.date; });
-          var all = (day.items || []).concat(dayDrafts);
-          var names = all.map(function (it) { return it.name; }).filter(Boolean);
-          var dayTss = all.reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0);
-          if (dayDrafts.length) anyDraft = true;
-          var label = (day.label || '').slice(0, 3);
-          if (race) {
-            var pri = ((day.items || []).find(function (it) { return it.priority; }) || {}).priority || 'C';
-            label = label + ' · ' + pri;
-          }
-          return '<div class="v3-mc' + (race ? ' v3-mc--race' : '') + '"><b>' + esc(label) +
-            '</b><span>' + esc(names.join(' · ') || 'Rest') + '</span>' +
-            (dayTss ? '<span class="rv-mono">' + Math.round(dayTss) + ' TSS</span>' : '') + '</div>';
-        }).join('');
-        var tgt = wl && wl.target_tss != null ? Math.round(wl.target_tss) : '—';
-        host.innerHTML =
-          '<div class="rv-card v3-next-week"><div class="rv-row" style="justify-content:space-between">' +
-          '<span class="rv-label">Next week · ' + esc(fmtWeekOf(nextStart, nextEnd)) + '</span>' +
-          '<span class="rv-mono rv-subtitle">target ' + esc(String(tgt)) + '</span></div>' +
-          '<div class="v3-mini">' + mini + '</div>' +
-          '<p class="rv-subtitle">' + (anyDraft ? '<span class="rv-chip">Drafted</span> ' : '') + 'Drafted from the phase. Nothing is fixed until you open that week.</p></div>';
-      }
-      if (!options.fetchWeek) {
-        cellsFromBoard({ days: [] }, null);
-        return;
-      }
-      options.fetchWeek(nextStart, 'board,week_load').then(function (payload) {
-        cellsFromBoard((payload && payload.board) || { days: [] }, payload && payload.week_load);
-      }).catch(function () {
-        cellsFromBoard({ days: [] }, null);
-      });
     }
 
     function applyPayload(payload) {
       if (!payload) return;
       if (payload.board && payload.week_load) payload.week_load.rules = payload.board.rules;
       if (payload.board && payload.rail) payload.board.coach_imported = !!payload.rail.coach_imported;
+      if (payload.week_load !== undefined) state.lastWl = payload.week_load;
       if (payload.board) render(payload.board);
-      if (payload.week_load !== undefined) applyWeekLoad(payload.week_load);
+      else if (payload.week_load !== undefined) applyWeekLoad(payload.week_load);
     }
 
-    function shortDate(iso) {
-      var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      var p = String(iso || '').split('-');
-      return p.length === 3 ? parseInt(p[2], 10) + ' ' + months[parseInt(p[1], 10) - 1] : String(iso || '');
+    function afterSave() {
+      if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) {
+        window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
+      }
+      refresh();
     }
 
-    function dayNum(iso) {
-      var p = String(iso || '').split('-');
-      return p.length === 3 ? String(parseInt(p[2], 10)) : iso;
-    }
-
-    function fmtWeekOf(start, end) {
-      var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      var a = String(start || '').split('-');
-      var b = String(end || start || '').split('-');
-      var ad = parseInt(a[2], 10);
-      var bd = parseInt(b[2], 10);
-      var am = parseInt(a[1], 10);
-      var bm = parseInt(b[1], 10);
-      if (!am) return start;
-      if (am === bm) return ad + ' – ' + bd + ' ' + months[am - 1];
-      return ad + ' ' + months[am - 1] + ' – ' + bd + ' ' + months[bm - 1];
-    }
-
-    function render(data) {
-      var headHost = document.getElementById('v2-plan-week-head') || host;
-      var boardHost = document.getElementById('v2-plan-week-board') || host;
-      var head =
-        '<div class="rv-card rv-week-nav">' +
-        '<div class="rv-week-nav-left">' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-week-prev" aria-label="Previous week">‹</button>' +
-        '<span class="rv-week-nav-title">Week of ' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-week-next" aria-label="Next week">›</button>' +
-        '<span class="rv-week-nav-tss" id="v2-week-nav-tss">' + esc(tssNavLine(state.lastWl)) + '</span>' +
-        '</div>' +
-        '<div class="rv-week-nav-actions">' +
-        '<label class="rv-key rv-key--toggle"><input type="checkbox" id="v2-show-skipped"' +
-        (window.V2TrainingPlan && window.V2TrainingPlan.showSkipped ? ' checked' : '') + '> Show skipped' +
-        (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</label>' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-week-new">+ New session</button>' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v3-redraft">Redraft</button>' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-suggest-open">Suggest sessions</button>' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-week-export">Export</button>' +
-        '</div></div>';
-      var cols = data.days.map(function (day) {
-        var colCls = 'rv-week-col' + (day.rest_placeholder ? ' rv-week-col--rest' : '');
-        var vday = ((data.view && data.view.days) || []).filter(function (vd) { return vd.date === day.date; })[0] || {};
-        var vby = {};
-        (vday.cards || []).forEach(function (c) { if (c.workout_id) vby[c.workout_id] = c; });
-        var body = day.items.map(function (it) { return window.SessionCard.html(cardModel(it, vby[it.workout_id], false)); }).join('') +
-          (data.drafts || []).filter(function (it) { return it.planned_date === day.date; }).map(function (it) {
-            return window.SessionCard.html(cardModel(it, null, true));
-          }).join('') +
-          (vday.ghosts || []).map(window.SessionCard.ghostHtml).join('');
-        if (!body) body = window.SessionCard.emptyDayHtml(day.date, 'Free day');
-        return (
-          '<div class="' + colCls + '" data-date="' + esc(day.date) + '" data-weekday="' + day.weekday + '">' +
-          '<div class="rv-week-col-head"><span class="rv-week-dh">' + esc((day.label || '').toUpperCase()) +
-          ' <span class="rv-week-dn">' + esc(dayNum(day.date)) + '</span></span>' +
-          '<button type="button" class="rv-btn rv-btn--ghost-plus" data-add-date="' + esc(day.date) + '" title="Add session">+</button></div>' +
-          '<div class="rv-week-col-body">' + body + '</div></div>'
-        );
-      }).join('');
-      var drafts = data.drafts || [];
-      var draftTss = Math.max(0, drafts.reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0));
-      var draftBar = drafts.length
-        ? '<div class="rv-card rv-row v3-draft-bar" id="v3-draft-bar" style="justify-content:space-between;align-items:center">' +
-          '<span class="rv-subtitle">' + drafts.length + ' draft' + (drafts.length === 1 ? '' : 's') + ' · ' + Math.round(draftTss) + ' TSS</span>' +
-          '<span><button type="button" class="rv-btn" id="v3-draft-accept-all">Keep all drafts</button> ' +
-          '<button type="button" class="rv-btn rv-btn--secondary" id="v3-draft-discard">Discard drafts</button></span></div>'
-        : '';
-      var suggestBar = draftBar + '<div id="v2-suggest-panel" class="rv-card rv-stack rv-suggest-banner" hidden></div>';
-      var empty = !(data.days || []).some(function (d) {
-        return (d.items || []).some(function (it) { return it.kind !== 'rest'; });
-      });
-      var draftFail = empty
-        ? '<p class="rv-subtitle" id="v3-draft-empty">Nothing planned yet. <button type="button" class="rv-btn" id="v3-draft-week">Draft this week</button></p>'
-        : '';
-      var boardCard =
-        '<div class="rv-card rv-week-board-card">' +
-        '<div class="rv-week-board">' + cols + '</div>' +
-        draftFail +
-        '<p class="rv-week-board-note">Drag to move. Done sessions take the place of their plan on the same card (green tick, real TSS); unplanned ones are added to the day.</p>' +
-        '</div>';
-      if (headHost !== boardHost) {
-        headHost.innerHTML = head + suggestBar;
-        boardHost.innerHTML = boardCard;
+    function openNew(d) {
+      if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
+        window.V2SessionEditor.openPlanned({
+          plannedDate: d || '',
+          weekStart: state.data ? state.data.week_start : state.weekStart,
+          onSaved: afterSave,
+        });
       } else {
-        boardHost.innerHTML = head + suggestBar + boardCard;
+        toast('Session editor did not load. Refresh and try again.');
       }
-      paintNextWeek(data);
-      if (state.lastWl && options.weekLoadEl && options.renderWeekLoad) {
-        state.lastWl.draft_tss = data.draft_tss || 0;
-        options.renderWeekLoad(options.weekLoadEl, state.lastWl);
-      }
-      // #2080: show the drop note ("One easy run dropped to fit the target") on the target card.
-      if (state.lastWl) state.lastWl.draft_notes = [];
-      if (drafts.length && options.weekLoadEl && options.renderWeekLoad) {
-        var noteFetch = window.AppCommon && window.AppCommon.fetchWithCsrf
-          ? window.AppCommon.fetchWithCsrf
-          : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
-        noteFetch('/api/week-draft/preview', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ week: data.week_start, keep_user: true })
-        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (prev) {
-          if (!prev || !prev.draft_notes || !prev.draft_notes.length || !state.lastWl) return;
-          if (state.weekStart && state.weekStart !== data.week_start) return;
-          state.lastWl.draft_notes = prev.draft_notes;
-          options.renderWeekLoad(options.weekLoadEl, state.lastWl);
-        }).catch(function () {});
-      }
+    }
 
-      function q(sel) {
-        return headHost.querySelector(sel) || boardHost.querySelector(sel);
-      }
+    function csrfFetch(url, opts) {
+      var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
+        ? window.AppCommon.fetchWithCsrf
+        : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+      return fetchFn(url, opts);
+    }
 
+    function draftCall(url, method, body) {
+      return csrfFetch(url, {
+        method: method,
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      }).then(function (r) {
+        if (!r.ok) throw new Error('Draft action failed (' + r.status + ')');
+        afterSave();
+      }).catch(function () { toast('Draft action failed. Try again.'); });
+    }
+
+    function paintHeader() {
+      var headHost = document.getElementById('v2-plan-week-head') || host;
+      var data = state.data;
+      headHost.innerHTML = headerHtml(data, state.lastWl, todayIso());
+      bindHeader(headHost, data);
+    }
+
+    function bindHeader(headHost, data) {
+      function q(sel) { return headHost.querySelector(sel); }
       var prev = q('#v2-week-prev');
       var next = q('#v2-week-next');
       if (prev) prev.onclick = function () { shiftWeek(-7); };
       if (next) next.onclick = function () { shiftWeek(7); };
-      function afterSave() {
-        if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) {
-          window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
-        }
-        refresh();
-      }
-      function openNew(d) {
-        if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
-          window.V2SessionEditor.openPlanned({
-            plannedDate: d || '',
-            weekStart: data.week_start,
-            onSaved: afterSave,
-          });
-        } else {
-          toast('Session editor did not load. Refresh and try again.');
-        }
-      }
-      boardHost.querySelectorAll('[data-add-date]').forEach(function (btn) {
-        btn.onclick = function () { openNew(btn.getAttribute('data-add-date')); };
-      });
       var newBtn = q('#v2-week-new');
-      if (newBtn) {
-        newBtn.onclick = function () { openNew(''); };
+      if (newBtn) newBtn.onclick = function () { openNew(''); };
+      var more = q('#v2-week-more');
+      var menu = q('#v2-week-menu');
+      function closeMenu() {
+        if (!menu) return;
+        menu.hidden = true;
+        if (more) more.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('click', onDoc, true);
       }
-      function draftCall(url, method, body) {
-        var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
-          ? window.AppCommon.fetchWithCsrf
-          : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
-        return fetchFn(url, {
-          method: method,
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: body ? JSON.stringify(body) : undefined
-        }).then(function (r) {
-          if (!r.ok) throw new Error('Draft action failed (' + r.status + ')');
-          afterSave();
-        }).catch(function () { toast('Draft action failed. Try again.'); });
-      }
-      window.SessionCard.bind(boardHost, {
-        weekStart: data.week_start,
-        onSaved: afterSave,
-        act: function (name, el) {
-          var pid = el.getAttribute('data-planned-id');
-          if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {});
-          else if (name === 'discard') draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
-          else if (name === 'edit') openDraft(pid, el.getAttribute('data-date'));
-          else if (name === 'skip') draftCall('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {});
-          else if (name === 'move' || name === 'log') window.SessionCard.open(el, { weekStart: data.week_start, onSaved: afterSave });
-        },
-      });
-      function openDraft(id, d) {
-        if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
-          window.V2SessionEditor.openPlanned({ sessionId: id, plannedDate: d, weekStart: data.week_start, onSaved: afterSave });
-        } else {
-          toast('Session editor did not load. Refresh and try again.');
-        }
+      function onDoc(ev) { if (menu && !menu.contains(ev.target) && ev.target !== more) closeMenu(); }
+      if (more && menu) {
+        more.onclick = function () {
+          var open = menu.hidden;
+          menu.hidden = !open;
+          more.setAttribute('aria-expanded', open ? 'true' : 'false');
+          if (open) document.addEventListener('click', onDoc, true);
+          else closeMenu();
+        };
+        menu.addEventListener('click', closeMenu);
       }
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = function () { draftCall('/api/plan/weeks/' + data.week_start + '/accept-drafts', 'POST'); };
@@ -396,11 +445,8 @@
       var draftBtn = q('#v3-draft-week');
       if (draftBtn) {
         draftBtn.onclick = function () {
-          var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
-            ? window.AppCommon.fetchWithCsrf
-            : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
           draftBtn.disabled = true;
-          fetchFn('/api/week-draft', {
+          csrfFetch('/api/week-draft', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
@@ -408,33 +454,9 @@
           }).then(function (r) {
             if (!r.ok) throw new Error('Draft failed (' + r.status + ')');
             return r.json();
-          }).then(function () { afterSave(); }).catch(function (err) {
+          }).then(function () { afterSave(); }).catch(function () {
             draftBtn.disabled = false;
-            var hostEl = q('#v3-draft-empty');
-            if (hostEl) hostEl.textContent = (err && err.message) || 'Draft this week failed.';
-          });
-        };
-      }
-      var redraft = q('#v3-redraft');
-      if (redraft) {
-        redraft.onclick = function () {
-          var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
-            ? window.AppCommon.fetchWithCsrf
-            : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
-          fetchFn('/api/week-draft/preview', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ week: data.week_start, keep_user: true })
-          }).then(function (r) { return r.json(); }).then(function (prev) {
-            var n = (prev && prev.sessions) ? prev.sessions.length : 0;
-            if (!confirm('Redraft this week? ' + n + ' coach sessions will be replaced. Your edits stay.')) return;
-            return fetchFn('/api/week-draft', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ week: data.week_start, keep_user: true })
-            }).then(function () { afterSave(); });
+            toast('Could not draft the week. Try again.');
           });
         };
       }
@@ -456,66 +478,61 @@
           }
         };
       }
-      bindDnD(boardHost, data);
-      bindCoachImport(headHost, data);
-      bindSuggestFill(headHost, data);
+      var openImport = q('#v2-coach-import-open');
+      if (openImport) openImport.onclick = function () { if (state.openCoachImport) state.openCoachImport(); };
     }
 
-    function bindSuggestFill(host, data) {
-      var open = (host && host.querySelector('#v2-suggest-open')) || document.getElementById('v2-suggest-open');
-      var panel = (host && host.querySelector('#v2-suggest-panel')) || document.getElementById('v2-suggest-panel');
-      if (!open || !panel) return;
-      open.onclick = function () {
-        var post = window.AppCommon && window.AppCommon.fetchWithCsrf
-          ? window.AppCommon.fetchWithCsrf
-          : function (u, o) { return fetch(u, o); };
-        post('/api/plan/revamp-suggest/preview' + weekQuery(), {
+    function render(data) {
+      var boardHost = document.getElementById('v2-plan-week-board') || host;
+      state.data = data;
+      var today = todayIso();
+      if (state.lastWl) state.lastWl.draft_notes = [];
+      paintHeader();
+      boardHost.innerHTML = boardHtml(data, today);
+      paintNextWeek(data);
+      var drafts = data.drafts || [];
+      // #2080: show the drop note ("One easy run dropped to fit the target") under the bar.
+      if (drafts.length && state.lastWl) {
+        csrfFetch('/api/week-draft/preview', {
           method: 'POST',
-          credentials: 'include',
-        }).then(function (r) {
-          if (!r.ok) throw new Error(r.status === 403 ? 'Session expired — refresh and try again' : 'Suggest failed (' + r.status + ')');
-          return r.json();
-        }).then(function (payload) {
-          panel.hidden = false;
-          if (!payload.proposed || !payload.proposed.length) {
-            panel.innerHTML = '<p class="rv-subtitle">' + esc(payload.message || 'Nothing to suggest.') + '</p>';
-            return;
-          }
-          var rows = payload.proposed.map(function (p) {
-            return '<li>' + esc(p.planned_date) + ' · ' + esc(p.name) + ' · ' + esc(String(p.estimated_tss)) + ' TSS</li>';
-          }).join('');
-          panel.innerHTML =
-            '<p class="rv-subtitle">Gap ' + esc(String(payload.gap_tss)) + ' TSS → target ' + esc(String(payload.target_tss)) + '</p>' +
-            '<ul class="rv-subtitle">' + rows + '</ul>' +
-            '<button type="button" class="rv-btn" id="v2-suggest-apply">Apply suggestions</button>';
-          panel.querySelector('#v2-suggest-apply').onclick = function () {
-            post('/api/plan/revamp-suggest/apply?return=sections', {
-              method: 'POST',
-              credentials: 'include',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ proposed: payload.proposed }),
-            }).then(function (r) {
-              if (!r.ok) throw new Error('Could not apply suggestions. Try again.');
-              return r.json();
-            }).then(function (json) {
-              panel.hidden = true;
-              applyReturned(json);
-            }).catch(function (e) {
-              panel.hidden = false;
-              panel.innerHTML = '<p class="rv-subtitle" role="alert">' + esc(e.message || 'Could not apply suggestions.') + '</p>';
-              toast(e.message || 'Could not apply suggestions');
-            });
-          };
-        }).catch(function (e) {
-          panel.hidden = false;
-          panel.innerHTML = '<p class="rv-subtitle" role="alert">' + esc(e.message || 'Could not suggest sessions.') + '</p>';
-          toast(e.message || 'Could not suggest sessions');
-        });
-      };
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ week: data.week_start, keep_user: true })
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (prev) {
+          if (!prev || !prev.draft_notes || !prev.draft_notes.length || !state.lastWl) return;
+          if (state.weekStart && state.weekStart !== data.week_start) return;
+          state.lastWl.draft_notes = prev.draft_notes;
+          paintHeader();
+        }).catch(function () {});
+      }
+
+      boardHost.querySelectorAll('[data-add-date]').forEach(function (btn) {
+        btn.onclick = function () { openNew(btn.getAttribute('data-add-date')); };
+      });
+      window.SessionCard.bind(boardHost, {
+        weekStart: data.week_start,
+        onSaved: afterSave,
+        act: function (name, el) {
+          var pid = el.getAttribute('data-planned-id');
+          if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {});
+          else if (name === 'discard') draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
+          else if (name === 'edit') openDraft(pid, el.getAttribute('data-date'));
+          else if (name === 'skip') draftCall('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {});
+          else if (name === 'move' || name === 'log') window.SessionCard.open(el, { weekStart: data.week_start, onSaved: afterSave });
+        },
+      });
+      function openDraft(id, d) {
+        if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
+          window.V2SessionEditor.openPlanned({ sessionId: id, plannedDate: d, weekStart: data.week_start, onSaved: afterSave });
+        } else {
+          toast('Session editor did not load. Refresh and try again.');
+        }
+      }
+      bindDnD(boardHost, data);
+      bindCoachImport(document.getElementById('v2-plan-week-head') || host, data);
     }
 
     function bindCoachImport(host, data) {
-      var openBtn = host.querySelector('#v2-coach-import-open');
       var panel = document.getElementById('v2-coach-import');
       var backdrop = document.getElementById('v2-coach-import-backdrop');
       var text = document.getElementById('v2-coach-import-text');
@@ -558,7 +575,7 @@
             if (photoHint) photoHint.textContent = '';
           });
       }
-      if (openBtn) openBtn.onclick = show;
+      state.openCoachImport = show;
       if (cancelBtn) cancelBtn.onclick = close;
       if (backdrop) backdrop.onclick = close;
       if (useExampleBtn) {
@@ -706,6 +723,7 @@
     }
 
     host._applyWeek = applyPayload;
+    host._applyWeekLoad = applyWeekLoad;
 
     function applyReturned(payload) {
       if (payload && (payload.board || payload.week_load || payload.road_column || payload.warnings)) {
@@ -797,7 +815,7 @@
           ev.dataTransfer.setData('text/plain', 'draft:' + card.getAttribute('data-planned-id'));
         });
       });
-      host.querySelectorAll('.rv-week-col').forEach(function (col) {
+      host.querySelectorAll('.wk-day').forEach(function (col) {
         col.addEventListener('dragover', function (ev) { ev.preventDefault(); });
         col.addEventListener('drop', function (ev) {
           ev.preventDefault();
@@ -816,5 +834,5 @@
     }
   }
 
-  window.V2PlanWeekBoard = { mount: mount };
+  window.V2PlanWeekBoard = { mount: mount, _test: { headerHtml: headerHtml, boardHtml: boardHtml, nextWeekHtml: nextWeekHtml } };
 })();
