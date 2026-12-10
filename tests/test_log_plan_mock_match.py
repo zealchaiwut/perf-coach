@@ -80,7 +80,7 @@ def test_plan_week_nav_uses_week_of_not_iso_only():
     assert "rv-week-nav" in BOARD_JS
     assert "v2-week-new" in BOARD_JS
     assert "rv-suggest-banner" in BOARD_JS
-    assert "rv-sess-who" in BOARD_JS
+    assert "SessionCard.html" in BOARD_JS  # #2099: old rv-sess-who renderer replaced by the shared card
     assert "Rest day" in BOARD_JS
 
 

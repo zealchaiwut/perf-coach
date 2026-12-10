@@ -81,73 +81,37 @@
     return Promise.resolve();
   }
 
-  function cardClass(item) {
-    var kind = (item.kind || item.session_type || '').toLowerCase();
-    var sub = String(item.run_subtype || '').toLowerCase();
-    if (item.kind === 'rest') return 'rv-sess--rest';
-    if (kind.indexOf('race') >= 0 || sub === 'race') return 'rv-sess--race';
-    if (kind === 'quality_run' || sub === 'interval' || sub === 'tempo' || sub === 'hills') return 'rv-sess--quality';
-    if (sub === 'longrun' || sub === 'long') return 'rv-sess--long';
-    if (sub === 'easy') return 'rv-sess--easy';
-    if (kind === 'plyo' || item.session_type === 'plyo') return 'rv-sess--plyo';
-    if (kind === 'run') return 'rv-sess--run';
-    return 'rv-sess--support';
-  }
-
-  function draftCard(it) {
-    var meta = it.estimated_tss != null ? Math.max(0, Math.round(it.estimated_tss)) + ' TSS' : '';
-    return '<article class="rv-sess v3-draft-card" draggable="true" data-draft-id="' + esc(it.id) + '" data-date="' + esc(it.planned_date) + '" tabindex="0">' +
-      '<span class="rv-chip v3-draft-tag">Draft</span>' +
-      '<span class="rv-sess-title">' + esc(it.name) + '</span>' +
-      (meta ? '<span class="rv-sess-meta">' + esc(meta) + '</span>' : '') +
-      '<span class="v3-draft-actions">' +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-draft-accept="' + esc(it.id) + '" aria-label="Keep draft" title="Keep">✓</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-draft-discard-one="' + esc(it.id) + '" aria-label="Discard draft" title="Discard">✕</button>' +
-      '</span></article>';
-  }
-
-  function sessionCard(item) {
-    var locked = item.plan_source === 'coach';
+  /* #2099: board items -> the shared SessionCard model (frontend/js/lib/session-card.js). */
+  function cardModel(item, vcard, isDraft) {
     var kind = (item.kind || item.session_type || '').toLowerCase();
     var sub = String(item.run_subtype || '').toLowerCase();
     var isRace = kind.indexOf('race') >= 0 || sub === 'race';
-    var done = item.status === 'done' || item.status === 'done_auto' || item.status === 'done_manual';
-    var skipped = item.status === 'skipped';
-    var missed = item.status === 'missed' || item.status === 'missed_auto' || item.status === 'missed_manual';
-    var who = done ? '✓' : (missed ? 'MISSED' : (isRace ? 'RACE' : ''));
-    var whoCls = done ? 'rv-sess-who--done' : (missed ? 'rv-sess-who--missed' : (isRace ? 'rv-sess-who--race' : 'rv-sess-who--support'));
-    var cls = 'rv-sess rv-session ' + cardClass(item) + (locked ? ' rv-session--coach' : '') + (done ? ' rv-sess--done' : '') + (skipped ? ' rv-sess--skipped' : '') + (missed ? ' rv-sess--missed' : '') + (isRace ? ' rv-sess--race-dash' : '');
-    var drag = locked || done || skipped ? '' : ' draggable="true"';
-    var meta = [];
-    if (skipped) { /* #2081: greyed card shows no load figures */ }
-    else if (item.distance_km != null) meta.push((Math.round(item.distance_km * 10) / 10) + ' km');
-    else if (item.duration_min != null) meta.push(Math.round(item.duration_min) + ' min');
-    if (done && item.logged_tss != null) meta.push(Math.round(item.logged_tss) + ' TSS');
-    else if (!done && !skipped && item.estimated_tss != null) meta.push(Math.round(item.estimated_tss) + ' TSS');
-    if (item.note) meta.push(item.note);
-    var sub = '';
-    if (done && item.replaced && item.plan_name) sub = 'replaced ' + item.plan_name;
-    else if (done && item.plan_name && item.plan_name !== item.name) sub = 'planned: ' + item.plan_name;
-    else if (skipped) sub = 'Skipped' + (item.skip_reason ? ' · ' + String(item.skip_reason).replace(/_/g, ' ') : '');
-    var coachTag = locked ? '<span class="rv-chip v3-coach-tag">Coach</span>' : '';
-    return (
-      '<article class="' + cls + '"' + drag +
-      ' data-id="' + esc(item.id) + '" data-date="' + esc(item.planned_date) + '"' +
-      ' data-readonly="' + (locked ? '1' : '0') + '" tabindex="0">' +
-      (who ? '<span class="rv-sess-who ' + whoCls + '">' + esc(who) + '</span>' : '') +
-      '<span class="rv-sess-title">' + esc(item.name) + '</span>' +
-      coachTag +
-      (meta.length ? '<span class="rv-sess-meta">' + esc(meta.join(' · ')) + '</span>' : '') +
-      (sub ? '<span class="rv-sess-plan v3-plan-sub">' + esc(sub) + '</span>' : '') +
-      (!locked && !done ? (
-        '<div class="rv-week-card-actions">' +
-        '<button type="button" class="rv-sess-edit" data-edit-id="' + esc(item.id) + '">Edit</button>' +
-        '<label class="sr-only">Move <select class="rv-move-select" data-move-id="' + esc(item.id) + '" aria-label="Move to day">' +
-        '</select></label>' +
-        '</div>'
-      ) : '') +
-      '</article>'
-    );
+    var st = item.status || 'planned';
+    var state = 'planned';
+    if (isDraft) state = 'draft';
+    else if (st === 'skipped') state = 'skipped';
+    else if (st.indexOf('missed') === 0) state = 'missed';
+    else if (st.indexOf('done') === 0) state = (vcard && vcard.state) || (item.unplanned ? 'unplanned' : 'done');
+    else if (isRace) state = 'race';
+    if (state === 'planned' && isRace) state = 'race';
+    var done = st.indexOf('done') === 0;
+    var tss = done ? item.logged_tss : item.estimated_tss;
+    var moved = vcard && vcard.moved_from ? vcard.moved_from.label : null;
+    var planName = null;
+    if (vcard && vcard.instead_of) planName = vcard.instead_of.name;
+    else if (done && item.plan_name && item.plan_name !== item.name) planName = item.plan_name;
+    return {
+      state: state, kind: kind, subtype: sub, name: item.name, date: item.planned_date,
+      plannedId: item.unplanned ? null : item.id, workoutId: item.workout_id || (item.unplanned ? item.id : null),
+      raceId: isRace ? item.race_id : null,
+      source: done ? (item.workout_source || (item.plan_source === 'logged' ? 'stryd' : item.plan_source)) : (isRace ? 'season' : item.plan_source),
+      durationMin: state === 'skipped' ? null : item.duration_min,
+      distanceKm: state === 'skipped' ? null : item.distance_km,
+      tss: state === 'skipped' ? null : tss, approx: isDraft || (!done && state !== 'race'),
+      percent: vcard ? vcard.percent : null, planName: planName, movedFrom: moved,
+      skipReason: item.skip_reason, priority: item.priority,
+      draggable: state === 'planned' || state === 'draft' || state === 'missed',
+    };
   }
 
   function mount(host, options) {
@@ -292,8 +256,15 @@
         '</div></div>';
       var cols = data.days.map(function (day) {
         var colCls = 'rv-week-col' + (day.rest_placeholder ? ' rv-week-col--rest' : '');
-        var body = day.items.map(sessionCard).join('') +
-          (data.drafts || []).filter(function (it) { return it.planned_date === day.date; }).map(draftCard).join('');
+        var vday = ((data.view && data.view.days) || []).filter(function (vd) { return vd.date === day.date; })[0] || {};
+        var vby = {};
+        (vday.cards || []).forEach(function (c) { if (c.workout_id) vby[c.workout_id] = c; });
+        var body = day.items.map(function (it) { return window.SessionCard.html(cardModel(it, vby[it.workout_id], false)); }).join('') +
+          (data.drafts || []).filter(function (it) { return it.planned_date === day.date; }).map(function (it) {
+            return window.SessionCard.html(cardModel(it, null, true));
+          }).join('') +
+          (vday.ghosts || []).map(window.SessionCard.ghostHtml).join('');
+        if (!body) body = window.SessionCard.emptyDayHtml(day.date, 'Free day');
         return (
           '<div class="' + colCls + '" data-date="' + esc(day.date) + '" data-weekday="' + day.weekday + '">' +
           '<div class="rv-week-col-head"><span class="rv-week-dh">' + esc((day.label || '').toUpperCase()) +
@@ -357,15 +328,6 @@
         return headHost.querySelector(sel) || boardHost.querySelector(sel);
       }
 
-      boardHost.querySelectorAll('.rv-move-select').forEach(function (sel) {
-        data.days.forEach(function (d) {
-          var opt = document.createElement('option');
-          opt.value = d.date;
-          opt.textContent = d.label;
-          sel.appendChild(opt);
-        });
-      });
-
       var prev = q('#v2-week-prev');
       var next = q('#v2-week-next');
       if (prev) prev.onclick = function () { shiftWeek(-7); };
@@ -408,24 +370,17 @@
           afterSave();
         }).catch(function () { toast('Draft action failed. Try again.'); });
       }
-      var acceptBtns = Array.prototype.slice.call(headHost.querySelectorAll('[data-draft-accept]'));
-      if (boardHost !== headHost) acceptBtns = acceptBtns.concat(Array.prototype.slice.call(boardHost.querySelectorAll('[data-draft-accept]')));
-      acceptBtns.forEach(function (b) {
-        b.onclick = function () {
-          draftCall('/api/plan/drafts/' + encodeURIComponent(b.getAttribute('data-draft-accept')) + '/accept', 'POST', {});
-        };
-      });
-      boardHost.querySelectorAll('[data-draft-discard-one]').forEach(function (b) {
-        b.onclick = function (ev) {
-          ev.stopPropagation();
-          draftCall('/api/planned-sessions/' + encodeURIComponent(b.getAttribute('data-draft-discard-one')), 'DELETE');
-        };
-      });
-      boardHost.querySelectorAll('.v3-draft-card').forEach(function (card) {
-        card.addEventListener('click', function (ev) {
-          if (ev.target.closest('button')) return;
-          openDraft(card.getAttribute('data-draft-id'), card.getAttribute('data-date'));
-        });
+      window.SessionCard.bind(boardHost, {
+        weekStart: data.week_start,
+        onSaved: afterSave,
+        act: function (name, el) {
+          var pid = el.getAttribute('data-planned-id');
+          if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {});
+          else if (name === 'discard') draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
+          else if (name === 'edit') openDraft(pid, el.getAttribute('data-date'));
+          else if (name === 'skip') draftCall('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {});
+          else if (name === 'move' || name === 'log') window.SessionCard.open(el, { weekStart: data.week_start, onSaved: afterSave });
+        },
       });
       function openDraft(id, d) {
         if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
@@ -501,25 +456,7 @@
           }
         };
       }
-      boardHost.querySelectorAll('[data-edit-id]').forEach(function (btn) {
-        btn.onclick = function (ev) {
-          ev.stopPropagation();
-          var id = btn.getAttribute('data-edit-id');
-          var card = boardHost.querySelector('[data-id="' + id + '"]');
-          var d = card ? card.getAttribute('data-date') : data.week_start;
-          if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
-            window.V2SessionEditor.openPlanned({
-              sessionId: id,
-              plannedDate: d,
-              weekStart: data.week_start,
-              onSaved: afterSave,
-            });
-          }
-        };
-      });
       bindDnD(boardHost, data);
-      bindCoachPopover(boardHost, data);
-      bindKeyboardMove(boardHost);
       bindCoachImport(headHost, data);
       bindSuggestFill(headHost, data);
     }
@@ -848,16 +785,16 @@
     }
 
     function bindDnD(host, data) {
-      host.querySelectorAll('.rv-session[draggable="true"]').forEach(function (card) {
+      host.querySelectorAll('.sc[draggable="true"]:not([data-sc-state="draft"])').forEach(function (card) {
         card.addEventListener('dragstart', function (ev) {
           state.dragId = card.getAttribute('data-id');
           ev.dataTransfer.setData('text/plain', state.dragId);
         });
       });
       var root = document;
-      root.querySelectorAll('.v3-draft-card').forEach(function (card) {
+      root.querySelectorAll('.sc[data-sc-state="draft"]').forEach(function (card) {
         card.addEventListener('dragstart', function (ev) {
-          ev.dataTransfer.setData('text/plain', 'draft:' + card.getAttribute('data-draft-id'));
+          ev.dataTransfer.setData('text/plain', 'draft:' + card.getAttribute('data-planned-id'));
         });
       });
       host.querySelectorAll('.rv-week-col').forEach(function (col) {
@@ -868,63 +805,6 @@
           var target = col.getAttribute('data-date');
           if (id && id.indexOf('draft:') === 0 && target) { moveDraftToDay(id.slice(6), target); return; }
           if (id && target) applyMove(id, target);
-        });
-      });
-    }
-
-    function bindCoachPopover(host, data) {
-      var backdrop = document.getElementById('v2-coach-popover-backdrop');
-      var pop = document.getElementById('v2-coach-popover');
-      var body = document.getElementById('v2-coach-popover-body');
-      var closeBtn = document.getElementById('v2-coach-popover-close');
-      function close() {
-        if (backdrop) backdrop.hidden = true;
-        if (pop) pop.hidden = true;
-      }
-      if (closeBtn) closeBtn.onclick = close;
-      if (backdrop) backdrop.onclick = close;
-      host.querySelectorAll('.rv-session').forEach(function (card) {
-        card.addEventListener('click', function (ev) {
-          if (ev.target.closest('button, select, a, label')) return;
-          var id = card.getAttribute('data-id');
-          var d = card.getAttribute('data-date');
-          if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
-            window.V2SessionEditor.openPlanned({
-              sessionId: id,
-              plannedDate: d,
-              weekStart: data.week_start,
-              onSaved: function () {
-                if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) {
-                  window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
-                }
-                refresh();
-              },
-            });
-            return;
-          }
-          var item = null;
-          data.days.forEach(function (day) {
-            day.items.forEach(function (it) { if (it.id === id) item = it; });
-          });
-          if (!item) return;
-          if (body) body.textContent = item.notes || 'No notes for this coach session.';
-          if (backdrop) backdrop.hidden = false;
-          if (pop) pop.hidden = false;
-        });
-      });
-    }
-
-    function bindKeyboardMove(host) {
-      host.querySelectorAll('.rv-move-select').forEach(function (sel) {
-        sel.addEventListener('change', function () {
-          var id = sel.getAttribute('data-move-id');
-          var target = sel.value;
-          var card = host.querySelector('[data-id="' + id + '"]');
-          var origin = card ? card.getAttribute('data-date') : null;
-          if (target && id && target !== origin) {
-            applyMove(id, target);
-          }
-          sel.selectedIndex = 0;
         });
       });
     }

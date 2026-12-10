@@ -8,14 +8,15 @@
   function esc(s) { return global.AppCommon ? global.AppCommon.escapeHtml(s) : String(s); }
   function today() { return global.AppCommon && global.AppCommon.todayISO ? global.AppCommon.todayISO() : new Date().toISOString().slice(0, 10); }
 
+  /* #2099: the phone Week tab uses the same SessionCard as the Week board. */
   function card(s) {
-    var blocks = (s.blocks || []).map(function (b) { return b.name || b.title; }).filter(Boolean).join(" · ");
-    var tss = s.estimated_tss != null ? Math.round(s.estimated_tss) + " TSS" : "";
-    var inner = "<b>" + esc(s.name || "Session") + "</b><span>" + esc(blocks || tss) + "</span>";
-    var cls = "m-week-card m-type-" + F.typeClass(s);
-    return s.id
-      ? '<a class="' + cls + '" href="' + (F.isStrength(s) ? "/m/gym/" : "/v2/training/plan#") + encodeURIComponent(s.id) + '">' + inner + "</a>"
-      : '<div class="' + cls + '">' + inner + "</div>";
+    var st = s.status === "skipped" ? "skipped" : s.status === "missed" ? "missed" : F.isDone(s) ? "done" : "planned";
+    var blocks = (s.structure && s.structure.duration_minutes) || s.duration_min;
+    return global.SessionCard.html({
+      state: st, kind: F.isStrength(s) ? "strength" : (s.kind || s.session_type), name: s.name || "Session", date: s.planned_date,
+      subtype: s.run_subtype, plannedId: s.id, workoutId: s.workout_id, source: s.plan_source || s.source,
+      durationMin: blocks, distanceKm: s.distance_km, tss: s.logged_tss != null ? s.logged_tss : s.estimated_tss, approx: st === "planned"
+    });
   }
 
   function paint(main, payload) {
@@ -32,8 +33,14 @@
           var st = d.state || "upcoming";
           return '<div class="m-card"><span class="m-kicker--grey"><span class="m-state" aria-hidden="true">' + (ICON[st] || "○") + "</span> " +
             esc(prettyDay(d.date)) + " · " + esc(LABEL[st] || st) + "</span>" +
-            (d.planned.length ? d.planned.map(card).join("") : "") + "</div>";
+            (d.planned.length ? d.planned.map(card).join("") : global.SessionCard.emptyDayHtml(d.date, "Free day")) + "</div>";
         }).join("") : '<div class="m-card"><p>No sessions planned from today.</p><a class="m-primary" href="/v2/training/plan">Draft this week</a></div>');
+    }).then(function (r) {
+      global.SessionCard.bind(main, { open: function (o) {
+        if (o.workoutId) { global.location.href = (o.kind === "strength" ? "/m/gym/" : "/v2/training/log#") + encodeURIComponent(o.workoutId); }
+        else if (o.plannedId) { global.location.href = (o.kind === "strength" ? "/m/gym/" : "/v2/training/plan#") + encodeURIComponent(o.plannedId); }
+      } });
+      return r;
     });
   }
 
