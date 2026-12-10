@@ -1,0 +1,155 @@
+/* #2099 one session card for Training > Week, the Log calendar and the phone Week tab.
+   Mock: docs/revamp/mocks/v3/TrainingWeekStates.dc.html (section 1).
+   States: done | partial | planned | draft | race | missed | skipped | unplanned | instead_of. */
+(function (global) {
+  'use strict';
+  function esc(s) { return global.AppCommon.escapeHtml(s == null ? '' : s); }
+  var SRC = {
+    coach: ['Coach', 'Coach plan'], mine: ['Mine', 'My plan'], user: ['Mine', 'My plan'],
+    strava: ['Strava', 'Synced from Strava'], stryd: ['Stryd', 'Synced from Stryd'],
+    season: ['from Season', 'Race from Season']
+  };
+  var DONE = { done: 1, done_auto: 1, done_manual: 1, partial: 1, unplanned: 1, instead_of: 1 };
+
+  function typeLabel(kind, subtype, name) {
+    kind = String(kind || '').toLowerCase();
+    if (kind === 'race') return 'Race';
+    if (kind === 'strength' || kind === 'support') return 'Strength';
+    if (kind === 'plyo') return 'Plyo';
+    if (kind === 'mobility') return 'Mobility';
+    var hay = (String(subtype || '') + ' ' + String(name || '')).toLowerCase();
+    if (/interval|repeat|vo2|fartlek/.test(hay)) return 'Intervals';
+    if (/tempo|threshold/.test(hay)) return 'Tempo';
+    if (/long/.test(hay)) return 'Long';
+    return kind === 'quality_run' ? 'Tempo' : 'Easy';
+  }
+  function typeClass(label) {
+    return { Easy: 't-easy', Long: 't-easy', Intervals: 't-q', Tempo: 't-q', Strength: 't-str',
+      Plyo: 't-str', Mobility: 't-str', Race: 't-race' }[label] || 't-easy';
+  }
+  function shortDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso + 'T12:00:00');
+    return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  }
+  function weekday(iso) {
+    return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' }) : '';
+  }
+  /* "40 min · 4.6 km · 36 TSS" — one mono line; TSS integer. */
+  function metaLine(c) {
+    var p = [];
+    if (c.durationMin) p.push(Math.round(c.durationMin) + ' min');
+    if (c.distanceKm != null) p.push((Math.round(c.distanceKm * 10) / 10) + ' km');
+    if (c.rpe != null) p.push('RPE ' + c.rpe);
+    if (c.tss != null) p.push((c.approx ? '~' : '') + Math.round(c.tss) + ' TSS');
+    return p.join(' · ');
+  }
+  function sourceHtml(c) {
+    var key = String(c.source || '').toLowerCase();
+    var s = SRC[key];
+    if (!s) return '';
+    var tick = DONE[c.state] && (key === 'strava' || key === 'stryd') ? '✓ ' : '';
+    return '<span class="sc-src" title="' + esc(s[1]) + '" aria-label="' + esc(s[1]) + '">' + tick + esc(s[0]) + '</span>';
+  }
+  function noteHtml(c) {
+    var parts = [];
+    if (c.planName && c.state !== 'instead_of') {
+      parts.push('counts for ' + c.planName + (c.movedFrom ? ' · moved from ' + c.movedFrom : ''));
+    } else if (c.planName && c.state === 'instead_of') {
+      parts.push('instead of ' + c.planName);
+    } else if (c.movedFrom) {
+      parts.push('moved from ' + c.movedFrom);
+    }
+    if (c.plannedNote) parts.push('planned: ' + c.plannedNote);
+    return parts.length ? '<span class="sc-note">' + esc(parts.join(' · ')) + '</span>' : '';
+  }
+  function dataAttrs(c) {
+    return ' data-sc-state="' + esc(c.state) + '"' +
+      (c.plannedId ? ' data-id="' + esc(c.plannedId) + '" data-planned-id="' + esc(c.plannedId) + '"' : '') +
+      (c.workoutId ? ' data-workout-id="' + esc(c.workoutId) + '"' : '') +
+      ' data-date="' + esc(c.date || '') + '" data-session-kind="' + esc(c.kind || '') + '"' +
+      (c.raceId ? ' data-race-id="' + esc(c.raceId) + '"' : '');
+  }
+
+  /* c: {state, kind, name, date, plannedId, workoutId, raceId, subtype, source, durationMin, distanceKm,
+         tss, approx, rpe, percent, planName, movedFrom, plannedNote, skipReason, priority, draggable} */
+  function html(c) {
+    var label = c.typeLabel || typeLabel(c.kind, c.subtype, c.name);
+    var st = c.state || 'planned';
+    var cls = 'sc sc--' + st.replace('_', '-');
+    var ty = '<span class="sc-ty ' + typeClass(label) + '">' + esc(label + (st === 'race' && c.priority ? ' · ' + c.priority : '')) + '</span>';
+    var top, tail = '';
+    if (st === 'draft') {
+      top = ty + '<span class="sc-chip sc-chip--draft">Draft</span>';
+      tail = '<span class="sc-actions">' +
+        '<button type="button" class="sc-mini sc-mini--keep" data-sc-act="keep">Keep</button>' +
+        '<button type="button" class="sc-mini" data-sc-act="edit">Edit</button>' +
+        '<button type="button" class="sc-mini" data-sc-act="discard" aria-label="Discard draft">✕</button></span>';
+    } else if (st === 'missed') {
+      top = ty + '<span class="sc-chip sc-chip--missed">Missed</span>';
+      tail = '<span class="sc-actions">' +
+        '<button type="button" class="sc-mini" data-sc-act="log">Log it</button>' +
+        '<button type="button" class="sc-mini" data-sc-act="move">Move</button>' +
+        '<button type="button" class="sc-mini" data-sc-act="skip">Skip</button></span>';
+    } else if (st === 'skipped') {
+      top = ty + '<span class="sc-chip sc-chip--skipped">' + esc('Skipped' + (c.skipReason ? ' · ' + String(c.skipReason).replace(/_/g, ' ') : '')) + '</span>';
+    } else if (st === 'partial') {
+      top = ty + '<span class="sc-chip sc-chip--partial">' + esc(c.percent) + '%</span>';
+      tail = '<span class="sc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + esc(c.percent) + '"><i style="width:' + Math.max(0, Math.min(100, c.percent || 0)) + '%"></i></span>';
+    } else {
+      top = ty + sourceHtml(c);
+    }
+    var inner = '<span class="sc-top">' + top + '</span>' +
+      '<span class="sc-name">' + esc(c.name) + '</span>' +
+      (metaLine(c) ? '<span class="sc-meta">' + esc(metaLine(c)) + '</span>' : '') +
+      noteHtml(c) + tail;
+    var drag = c.draggable ? ' draggable="true"' : '';
+    // Draft/missed carry nested buttons, so the card is a div[role=button]; the rest are real buttons.
+    if (st === 'draft' || st === 'missed') {
+      return '<div class="' + cls + '" role="button" tabindex="0"' + drag + dataAttrs(c) + '>' + inner + '</div>';
+    }
+    return '<button type="button" class="' + cls + '"' + drag + dataAttrs(c) + '>' + inner + '</button>';
+  }
+  function ghostHtml(g) {
+    return '<div class="sc sc--ghost" aria-hidden="true" data-planned-id="' + esc(g.planned_id || '') + '">' + esc(g.label || '') + '</div>';
+  }
+  function emptyDayHtml(date, restLabel) {
+    return '<button type="button" class="sc-empty" data-add-date="' + esc(date) + '">' + esc(restLabel || 'Free day') + ' · +</button>';
+  }
+
+  /* Every card opens the session drawer. Done -> run/strength detail; planned/draft -> plan editor;
+     race -> race page in Season. */
+  function open(el, ctx) {
+    ctx = ctx || {};
+    var wid = el.getAttribute('data-workout-id');
+    var pid = el.getAttribute('data-planned-id');
+    var kind = el.getAttribute('data-session-kind') || '';
+    var race = el.getAttribute('data-race-id');
+    if (ctx.open) { ctx.open({ workoutId: wid, plannedId: pid, kind: kind, raceId: race, date: el.getAttribute('data-date') }); return; }
+    if (wid) {
+      if (global.V2StrengthDrawer && global.V2StrengthDrawer.isStrengthType(kind) && global.V2StrengthDrawer.openView) global.V2StrengthDrawer.openView(wid);
+      else if (global.V2RunDrawer) global.V2RunDrawer.open(wid, ctx.runIds || []);
+      return;
+    }
+    if (race) { global.location.href = '/v2/season?race=' + encodeURIComponent(race); return; }
+    if (pid && global.V2SessionEditor && global.V2SessionEditor.openPlanned) {
+      global.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: el.getAttribute('data-date'), weekStart: ctx.weekStart, onSaved: ctx.onSaved });
+    }
+  }
+  /* ctx.act(name, el) handles Keep/Edit/Discard/Log it/Move/Skip. */
+  function bind(root, ctx) {
+    ctx = ctx || {};
+    root.querySelectorAll('.sc[data-sc-state]').forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-sc-act]');
+        if (b && el.contains(b)) { ev.stopPropagation(); if (ctx.act) ctx.act(b.getAttribute('data-sc-act'), el); return; }
+        open(el, ctx);
+      });
+      el.addEventListener('keydown', function (ev) {
+        if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); open(el, ctx); }
+      });
+    });
+  }
+  global.SessionCard = { html: html, ghostHtml: ghostHtml, emptyDayHtml: emptyDayHtml, bind: bind, open: open,
+    typeLabel: typeLabel, shortDate: shortDate, weekday: weekday, metaLine: metaLine };
+})(typeof window !== 'undefined' ? window : this);
