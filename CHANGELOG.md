@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Cold Home snapshot
+
+- #2092: `GET /api/home/revamp` reads a durable Home snapshot (`summary_cache` row `derived:home:v1`, keyed by Bangkok day, `backend/services/home_cache.py`) when the in-process cache is cold, instead of running ~75 queries on remote Neon. The compute worker writes it during `precompute_user` (`_warm_v2_derived`); the first live compute after a miss writes it too. Any plan/sync/body-log/race/workout/coach write (`should_invalidate`) and any finished sync (`sync_jobs._drop_home_cache`) deletes the snapshot; it is also ignored once older than 10 min (`SNAPSHOT_MAX_AGE`), which bounds staleness for writes the web process never sees. Measured on UAT Neon from a laptop: snapshot hit ~135 ms (5 calls, 124-143 ms) against 3.4-4.2 s live. The first load after a write still recomputes once (~3.5 s). No schema migrations. Tests: `tests/test_home_snapshot_2092.py`.
+
 ## Sprint 164 — Status anchors, Season layout, Log cards, Connections rows
 
 - #2088: Status strength anchors are editable by kg. `PUT /api/performance/anchor-lifts` accepts `target_kg` (converted to `target_factor` using trend mass; 422 if no weigh-in or `target_kg <= 0`) as well as `target_factor`; each anchor carries `default_factor` so the UI can Reset, and lifts can be added/removed. `GET` anchor-lifts now returns the same view as the page's `anchors` section (`axis_strength.get_anchors_view`: best e1RM, ratio, score, `target_kg`, axis score). "Log a lift" prefills from the anchor.

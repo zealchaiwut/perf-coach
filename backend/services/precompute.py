@@ -238,7 +238,11 @@ def _warm_v2_derived(user_id: str, today: date) -> dict:
         except Exception:
             _log.exception("precompute race_list failed for %s", user_id)
         try:
-            revamp_home.home_payload(session, uid, today=today)
+            from backend.services import home_cache
+
+            home_cache.snapshot_write(
+                uid, today.isoformat(), revamp_home.home_payload(session, uid, today=today)
+            )
             warmed.append("home_revamp")
         except Exception:
             _log.exception("precompute home_revamp failed for %s", user_id)
