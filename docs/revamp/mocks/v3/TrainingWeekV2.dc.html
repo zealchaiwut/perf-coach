@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Training · Week v2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.card{background:#ffffff;border-radius:14px;box-shadow:0 2px 12px rgba(13,30,67,0.10);padding:22px 24px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.tab{font-size:14px;font-weight:700;color:#e3ecff;text-decoration:none;padding:9px 16px;border-radius:10px}
+.tab.on{background:#ffffff;color:#0b1530}
+.sv{font-size:13.5px;font-weight:700;color:#3c4a6b;text-decoration:none;padding:8px 16px;border-radius:8px}
+.sv.on{background:#0b1530;color:#ffffff}
+.btn{appearance:none;font:inherit;font-size:13.5px;font-weight:700;border-radius:10px;min-height:40px;padding:9px 14px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.btnp{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.ib{appearance:none;width:40px;height:40px;border-radius:10px;border:1px solid #c9d2e3;background:#ffffff;color:#0b1530;font-size:16px;font-weight:700;cursor:pointer}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.day{background:#f7f9fd;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:330px;border:2px solid transparent}
+.day.today{border-color:#1f3b8a;background:#f2f6ff}
+.day.past .dd,.day.past .dn{color:#8792a8}
+.dh{display:flex;justify-content:space-between;align-items:center;min-height:28px}
+.dn{font-size:12px;font-weight:700;letter-spacing:0.08em;color:#5f6b84}
+.dd{font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700}
+.add{appearance:none;width:28px;height:28px;border-radius:8px;border:1px dashed #c3cbdb;background:transparent;color:#56627f;font-size:15px;cursor:pointer}
+.s{appearance:none;font:inherit;text-align:left;background:#ffffff;border-radius:10px;padding:10px;border:1px solid #e6ebf5;display:flex;flex-direction:column;gap:6px;cursor:pointer;width:100%;box-sizing:border-box;position:relative}
+.s:hover{border-color:#1f3b8a}
+.top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.ty{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.t-easy{background:#e3f6dc;color:#2d5e10}.t-q{background:#fde4e4;color:#8a1c1c}.t-str{background:#ece8fb;color:#4b2a9a}.t-race{background:#0b1530;color:#e4ff52}
+.sn{font-size:13.5px;font-weight:700;line-height:1.3;color:#0b1530}
+.sm{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:12px;color:#56627f}
+.note{font-size:11.5px;color:#56627f;line-height:1.4}
+.src{font-size:12px;color:#8792a8;display:inline-flex;gap:4px;align-items:center}
+.done{background:#ffffff;border-left:4px solid #2d8a3e}
+.draft{background:transparent;border:2px dashed #8ba7e6}
+.draft .acts{display:flex;gap:6px}
+.mini-b{appearance:none;font:inherit;font-size:12px;font-weight:700;border-radius:8px;padding:5px 9px;border:1px solid #c9d2e3;background:#ffffff;color:#0b1530;cursor:pointer}
+.mini-b.keep{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.race{background:#f4ffb8;border:1px solid #c9dd2e}
+.moved{font-size:11.5px;color:#8792a8;border:1px dashed #dfe5f1;border-radius:8px;padding:7px 8px;line-height:1.35}
+.empty{flex:1;border:1px dashed #e3e8f2;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#a3adc2;font-size:12px}
+.bar{height:12px;border-radius:999px;background:#eef1f7;position:relative;overflow:hidden;display:flex}
+.k{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#56627f}
+.sw{width:14px;height:10px;border-radius:3px;display:inline-block}
+.rule{display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.mc{background:#f7f9fd;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:3px;font-size:12px;min-height:62px}
+.mc.dr{border:1.5px dashed #b7c7ee;background:#ffffff}
+.mc.rc{background:#f4ffb8;border:1px solid #c9dd2e}
+.ann{font-size:12px;color:#7a3a10;background:#fff4e0;border-radius:6px;padding:2px 7px;font-weight:700}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 32px 48px 56px; background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em">
+<div style="max-width: 1344px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap">
+    <div style="color: #ffffff; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 34px; font-weight: 700; letter-spacing: -0.025em">Training</span>
+      <span style="font-size: 15px; color: #e3ecff">Thursday 10 Dec · 3 days to Adda Half (C) · 10 days to Bangsaen21 (B)</span>
+    </div>
+    <nav aria-label="Primary" style="display: flex; gap: 4px; background: rgba(11,21,48,0.3); padding: 5px; border-radius: 13px">
+      <a href="Home.dc.html" class="tab">Home</a>
+      <a href="TrainingLog.dc.html" class="tab on">Training</a>
+      <a href="Season.dc.html" class="tab">Performance</a>
+    </nav>
+  </div>
+
+  <div class="card" style="padding: 12px 16px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap">
+    <nav aria-label="Training" style="display: inline-flex; background: #eef2fb; border-radius: 10px; padding: 3px; gap: 2px">
+      <a href="TrainingWeekV2.dc.html" class="sv on">Week</a><a href="TrainingLog.dc.html" class="sv">Log</a><a href="Trends.dc.html" class="sv">Trends</a>
+    </nav>
+    <div style="display: flex; gap: 14px; align-items: center; font-size: 13px; color: #33405e">
+      <span><span style="color: #2d8a3e">●</span> <b>Strava</b> 17:05</span><span><span style="color: #2d8a3e">●</span> <b>Stryd</b> 06:01</span>
+      <button type="button" class="btn">Sync now</button>
+    </div>
+  </div>
+
+  <!-- Week header: navigation + numbers + toolbar in one card -->
+  <div class="card" style="gap: 16px">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <button type="button" class="ib" aria-label="Previous week">‹</button>
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 22px; font-weight: 700">7 – 13 Dec</span>
+          <span class="sub" style="font-size: 12.5px">Build 1 · this week</span>
+        </div>
+        <button type="button" class="ib" aria-label="Next week">›</button>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+        <label class="k" style="font-size: 13px; color: #33405e"><input type="checkbox"> Show skipped</label>
+        <button type="button" class="btn">+ Add session</button>
+        <button type="button" class="btn">Draft the rest of the week</button>
+        <button type="button" class="btn" aria-label="More week actions">More ▾</button>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+      <div style="background: #f7f9fd; border-radius: 12px; padding: 12px 14px"><span class="lbl" style="font-size: 11px">Done</span><div class="mono" style="font-size: 24px; font-weight: 700">107 <span style="font-size: 13px; color: #56627f">TSS</span></div></div>
+      <div style="background: #f7f9fd; border-radius: 12px; padding: 12px 14px"><span class="lbl" style="font-size: 11px">Still ahead</span><div class="mono" style="font-size: 24px; font-weight: 700">40 <span style="font-size: 13px; color: #56627f">draft</span></div></div>
+      <div style="background: #f7f9fd; border-radius: 12px; padding: 12px 14px"><span class="lbl" style="font-size: 11px">Race</span><div class="mono" style="font-size: 24px; font-weight: 700">121 <span style="font-size: 13px; color: #56627f">Sun · Adda</span></div></div>
+      <div style="background: #f7f9fd; border-radius: 12px; padding: 12px 14px"><span class="lbl" style="font-size: 11px">Week target</span><div class="mono" style="font-size: 24px; font-weight: 700">196 <a href="Season.dc.html" style="font-size: 12.5px; font-family: 'Inter Tight'; font-weight: 700; text-decoration: none">from Season ›</a></div></div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="position: relative">
+        <div class="bar"><span style="width: 54.6%; background: #1f3b8a"></span><span style="width: 20.4%; background: repeating-linear-gradient(90deg, #8ba7e6 0 6px, transparent 6px 10px)"></span></div>
+        <span style="position: absolute; left: 100%; top: -4px; width: 2px; height: 20px; background: #0b1530; transform: translateX(-2px)"></span>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px">
+        <div style="display: flex; gap: 14px; flex-wrap: wrap">
+          <span class="k"><span class="sw" style="background: #1f3b8a"></span>done 107</span>
+          <span class="k"><span class="sw" style="background: repeating-linear-gradient(90deg, #8ba7e6 0 4px, transparent 4px 7px); border: 1px solid #8ba7e6"></span>draft 40</span>
+          <span class="k"><span style="width: 2px; height: 12px; background: #0b1530"></span>target 196 (race not included)</span>
+        </div>
+        <div style="display: flex; gap: 14px; flex-wrap: wrap">
+          <span class="rule"><b style="color: #2d5e10">✓</b>Hard days 48 h apart</span>
+          <span class="rule"><b style="color: #2d5e10">✓</b>Long run share</span>
+          <span class="rule"><b style="color: #b45309">!</b>1 of 2 strength sessions</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Board -->
+  <div class="card">
+    <div class="days">
+
+      <div class="day past">
+        <div class="dh"><span><span class="dn">MON</span> <span class="dd">7</span></span></div>
+        <div class="empty">Nothing done</div>
+      </div>
+
+      <div class="day past">
+        <div class="dh"><span><span class="dn">TUE</span> <span class="dd">8</span></span></div>
+        <button type="button" class="s done"><span class="top"><span class="ty t-easy">Easy</span><span class="src">✓ Stryd</span></span><span class="sn">Evening Run</span><span class="sm">40 min · 4.6 km · 36 TSS</span></button>
+        <button type="button" class="s done"><span class="top"><span class="ty t-str">Strength</span><span class="src">✓ Strava</span></span><span class="sn">Night Workout</span><span class="sm">23 min · 9 TSS</span></button>
+      </div>
+
+      <div class="day past">
+        <div class="dh"><span><span class="dn">WED</span> <span class="dd">9</span></span></div>
+        <div class="moved">Intervals 6 × 800 m<br>done Thu ↓</div>
+      </div>
+
+      <div class="day today">
+        <div class="dh"><span><span class="dn">THU</span> <span class="dd">10</span></span><span class="chip" style="background: #0b1530; color: #e4ff52">TODAY</span></div>
+        <button type="button" class="s done"><span class="top"><span class="ty t-str">Plyo</span><span class="src">✓ Strava</span></span><span class="sn">Afternoon Workout</span><span class="sm">29 min · 12 TSS</span><span class="note">planned: Plyo + heavy calf raise</span></button>
+        <button type="button" class="s done"><span class="top"><span class="ty t-q">Intervals</span><span class="src">✓ Stryd</span></span><span class="sn">Afternoon Run</span><span class="sm">62 min · 7.2 km · 50 TSS</span><span class="note">counts for Intervals 6 × 800 m · moved from Wed</span></button>
+      </div>
+
+      <div class="day">
+        <div class="dh"><span><span class="dn">FRI</span> <span class="dd">11</span></span><button type="button" class="add" aria-label="Add a session on Fri 11 Dec">+</button></div>
+        <div class="empty">Free day</div>
+      </div>
+
+      <div class="day">
+        <div class="dh"><span><span class="dn">SAT</span> <span class="dd">12</span></span><button type="button" class="add" aria-label="Add a session on Sat 12 Dec">+</button></div>
+        <div class="s draft" role="group" aria-label="Draft: Easy 45 min">
+          <span class="top"><span class="ty t-easy">Easy</span><span class="chip" style="background: #e9effc; color: #1f3b8a">Draft</span></span>
+          <span class="sn">Easy 45 min</span>
+          <span class="sm">45 min · ~40 TSS</span>
+          <span class="note">Before Adda: keep it easy, Z2 under 149 bpm.</span>
+          <span class="acts"><button type="button" class="mini-b keep">Keep</button><button type="button" class="mini-b">Edit</button><button type="button" class="mini-b" aria-label="Discard draft">✕</button></span>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh"><span><span class="dn">SUN</span> <span class="dd">13</span></span></div>
+        <button type="button" class="s race"><span class="top"><span class="ty t-race">C race</span><span class="src">fixed</span></span><span class="sn">Adda Half Marathon</span><span class="sm">21.1 km · RPE 6 · 121 TSS</span><span class="note">Run it as the long run. Target hidden (C race).</span></button>
+      </div>
+
+    </div>
+    <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid #eef1f7; padding-top: 12px">
+      <div style="display: flex; gap: 16px; flex-wrap: wrap">
+        <span class="k"><span class="sw" style="border-left: 4px solid #2d8a3e; background: #fff; border-top: 1px solid #e6ebf5; border-right: 1px solid #e6ebf5; border-bottom: 1px solid #e6ebf5"></span>Done (placed on the day you did it)</span>
+        <span class="k"><span class="sw" style="border: 1.5px solid #c9d2e3; background: #fff"></span>Planned</span>
+        <span class="k"><span class="sw" style="border: 2px dashed #8ba7e6"></span>Draft · not counted until kept</span>
+        <span class="k"><span class="sw" style="background: #f4ffb8; border: 1px solid #c9dd2e"></span>Race (fixed, from Season)</span>
+      </div>
+      <span class="sub" style="font-size: 12.5px">Click any card to open it. Drag a planned or draft card to another day.</span>
+    </div>
+  </div>
+
+  <!-- Next week -->
+  <div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+      <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">Next week · 14 – 20 Dec · Mini-taper</span><span class="sub">Drafted from the phase. Nothing counts until you open the week and keep it.</span></div>
+      <div style="display: flex; gap: 14px; align-items: center"><span class="sm">target 110 · race 155</span><a href="#" style="font-size: 13.5px; font-weight: 700; text-decoration: none">Open week ›</a></div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px">
+      <div class="mc dr"><b>Mon 14</b>Light strength<span class="sm">18 TSS</span></div>
+      <div class="mc dr"><b>Tue 15</b>Easy 35 min<span class="sm">~30 TSS</span></div>
+      <div class="mc dr"><b>Wed 16</b>Sharpener 4 × 400 m<span class="sm">~32 TSS</span></div>
+      <div class="mc dr"><b>Thu 17</b>Easy 30 min<span class="sm">~25 TSS</span></div>
+      <div class="mc"><b>Fri 18</b><span style="color: #8792a8">—</span></div>
+      <div class="mc"><b>Sat 19</b><span style="color: #8792a8">— (pre-race rest)</span></div>
+      <div class="mc rc"><b>Sun 20 · <span style="color: #b45309">B</span></b>Bangsaen21<span class="sm">goal 1:55:00 · 155 TSS</span></div>
+    </div>
+  </div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1150}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

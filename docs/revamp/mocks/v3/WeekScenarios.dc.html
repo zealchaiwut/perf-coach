@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Week · plan vs done</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}
+.card{background:#ffffff;border-radius:14px;box-shadow:0 2px 12px rgba(13,30,67,0.10);padding:22px 24px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.btn{appearance:none;font:inherit;font-size:13px;font-weight:700;border-radius:10px;min-height:36px;padding:7px 12px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer;white-space:nowrap}
+.btnp{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.day{background:#f7f9fd;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:300px;border:2px solid transparent}
+.day.today{border-color:#1f3b8a;background:#f2f6ff}
+.dn{font-size:12px;font-weight:700;letter-spacing:0.08em;color:#5f6b84}
+.dd{font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700}
+.s{appearance:none;font:inherit;text-align:left;background:#ffffff;border-radius:10px;padding:10px;border:1px solid #e6ebf5;display:flex;flex-direction:column;gap:6px;cursor:pointer;width:100%;box-sizing:border-box}
+.top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.ty{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.t-easy{background:#e3f6dc;color:#2d5e10}.t-q{background:#fde4e4;color:#8a1c1c}.t-str{background:#ece8fb;color:#4b2a9a}.t-long{background:#dff0ff;color:#0f4c81}
+.sn{font-size:13.5px;font-weight:700;line-height:1.3;color:#0b1530}
+.sm{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:12px;color:#56627f}
+.note{font-size:11.5px;color:#56627f;line-height:1.4}
+.done{border-left:4px solid #2d8a3e}
+.partial{border-left:4px solid #d97706}
+.missed{border:1px solid #f2c6a4;background:#fffaf4}
+.ghost{font-size:11.5px;color:#8792a8;border:1px dashed #dfe5f1;border-radius:8px;padding:7px 8px;line-height:1.35}
+.pb{height:6px;border-radius:999px;background:#eef1f7;overflow:hidden}
+.pb span{display:block;height:100%}
+.mini-b{appearance:none;font:inherit;font-size:12px;font-weight:700;border-radius:8px;padding:5px 9px;border:1px solid #c9d2e3;background:#ffffff;color:#0b1530;cursor:pointer}
+.tag{font-size:11px;font-weight:800;color:#ffffff;background:#7c3aed;border-radius:999px;width:22px;height:22px;display:flex;align-items:center;justify-content:center}
+.dw{background:#f2f6ff;border-radius:14px;border:1px solid #dfe5f1;display:flex;flex-direction:column}
+.dwh{display:flex;justify-content:space-between;align-items:flex-start;padding:16px 18px 8px;gap:10px}
+.dwb{padding:0 18px 14px;display:flex;flex-direction:column;gap:10px}
+.dwf{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid #dfe5f1;background:#ffffff;border-radius:0 0 14px 14px;flex-wrap:wrap}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 92px 92px 22px;gap:8px;align-items:center;font-size:12.5px;padding:7px 10px;background:#ffffff;border-radius:8px}
+.row.h{background:transparent;padding:0 10px;font-size:11px;font-weight:700;letter-spacing:0.06em;color:#8792a8;text-transform:uppercase}
+.rule{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;font-size:13px;padding:8px 0;border-bottom:1px solid #eef1f7;align-items:start}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 32px 48px 56px; background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em">
+<div style="max-width: 1344px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+  <div style="color: #ffffff; display: flex; flex-direction: column; gap: 4px">
+    <span style="font-size: 30px; font-weight: 700; letter-spacing: -0.025em">Week board · when the plan and the training don't line up</span>
+    <span style="font-size: 15px; color: #e3ecff">Example week 14 – 20 Dec, viewed on Sun 20 Dec. Numbered cases are explained below with the drawer each one opens.</span>
+  </div>
+
+  <div class="card">
+    <div class="days">
+      <div class="day">
+        <span><span class="dn">MON</span> <span class="dd">14</span></span>
+        <button type="button" class="s done"><span class="top"><span class="ty t-str">Strength</span><span class="sm">✓</span></span><span class="sn">Light strength</span><span class="sm">30 min · 18 TSS</span><span class="note">as planned</span></button>
+      </div>
+      <div class="day">
+        <span style="display: flex; align-items: center; gap: 6px"><span class="dn">TUE</span> <span class="dd">15</span><span class="tag">1</span></span>
+        <div class="ghost">Easy 35 min<br>done Wed →</div>
+      </div>
+      <div class="day">
+        <span><span class="dn">WED</span> <span class="dd">16</span></span>
+        <button type="button" class="s done"><span class="top"><span class="ty t-easy">Easy</span><span class="sm">✓ Stryd</span></span><span class="sn">Evening Run</span><span class="sm">38 min · 5.1 km · 31 TSS</span><span class="note">counts for Easy 35 min · moved from Tue</span></button>
+        <button type="button" class="s"><span class="top"><span class="ty t-q">Intervals</span><span class="sm">Coach</span></span><span class="sn">Sharpener 4 × 400 m</span><span class="sm">40 min · 32 TSS</span><span class="note">still planned · Move to…</span></button>
+      </div>
+      <div class="day">
+        <span style="display: flex; align-items: center; gap: 6px"><span class="dn">THU</span> <span class="dd">17</span><span class="tag">2</span></span>
+        <button type="button" class="s partial"><span class="top"><span class="ty t-q">Tempo</span><span class="chip" style="background: #fff1dc; color: #7a3a10">Partial · 58%</span></span><span class="sn">Tempo 3 × 10 min</span><span class="sm">35 of 60 min · 45 of 78 TSS</span><div class="pb"><span style="width: 58%; background: #d97706"></span></div><span class="note">2 of 3 reps · cool-down skipped</span></button>
+      </div>
+      <div class="day">
+        <span style="display: flex; align-items: center; gap: 6px"><span class="dn">FRI</span> <span class="dd">18</span><span class="tag">3</span></span>
+        <button type="button" class="s missed"><span class="top"><span class="ty t-str">Plyo</span><span class="chip" style="background: #fde8d2; color: #7a3a10">Missed</span></span><span class="sn">Plyo + heavy calf raise</span><span class="sm">25 min · 15 TSS</span><span style="display: flex; gap: 6px; flex-wrap: wrap"><span class="mini-b">Log it</span><span class="mini-b">Move</span><span class="mini-b">Skip</span></span></button>
+      </div>
+      <div class="day">
+        <span style="display: flex; align-items: center; gap: 6px"><span class="dn">SAT</span> <span class="dd">19</span><span class="tag">4</span></span>
+        <button type="button" class="s done"><span class="top"><span class="ty t-q">Tempo</span><span class="sm">✓ Stryd</span></span><span class="sn">Morning Run</span><span class="sm">62 min · 10.2 km · 74 TSS</span><span class="note">instead of Long run 16 km (different type)</span></button>
+      </div>
+      <div class="day today">
+        <span style="display: flex; justify-content: space-between"><span style="display: flex; align-items: center; gap: 6px"><span class="dn">SUN</span> <span class="dd">20</span><span class="tag">5</span></span><span class="chip" style="background: #0b1530; color: #e4ff52">TODAY</span></span>
+        <button type="button" class="s" style="background: #f4ffb8; border-color: #c9dd2e"><span class="top"><span class="ty" style="background: #b45309; color: #fff">B race</span><span class="sm">fixed</span></span><span class="sn">Bangsaen21</span><span class="sm">21.1 km · goal 1:55:00 · 155 TSS</span><span class="note">not done yet · syncs after the race</span></button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 16px; flex-wrap: wrap; border-top: 1px solid #eef1f7; padding-top: 12px; font-size: 12px; color: #56627f">
+      <span><b style="color: #2d8a3e">▌</b> Done (80% or more of the plan)</span>
+      <span><b style="color: #d97706">▌</b> Partial (30–79%)</span>
+      <span><b style="color: #b45309">▢</b> Missed (planned day passed, nothing counted)</span>
+      <span>┆ Ghost: where a moved plan was planned</span>
+      <span>Under 30% of the plan: the session is unplanned and the plan stays open</span>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start">
+
+    <div class="card" style="gap: 10px">
+      <span class="lbl">1 · Done on a different day</span>
+      <span class="sub">Plan on Tue, run on Wed. The run sits on Wed (the day it happened) and counts for Tue's plan. Tue keeps a ghost so the week still reads in order.</span>
+      <div class="dw">
+        <div class="dwh"><div><span class="chip" style="background: #e3f6dc; color: #2d5e10">Done · Wed 16 Dec</span><div style="font-size: 19px; font-weight: 700; margin-top: 4px">Evening Run</div></div><button type="button" class="btn" aria-label="Close">✕</button></div>
+        <div class="dwb">
+          <div style="background: #ffffff; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.55">Counts for <b>Easy 35 min</b> planned <b>Tue 15 Dec</b>.<br><span style="color: #56627f">Matched by type (easy) and duration (38 vs 35 min), one day later.</span></div>
+          <div class="row h"><span>Block</span><span>Plan</span><span>Done</span><span></span></div>
+          <div class="row"><span>Easy run</span><span class="mono">35 min Z2</span><span class="mono">38 min · 138 bpm</span><span style="color: #2d8a3e">✓</span></div>
+        </div>
+        <div class="dwf"><a href="#" style="font-size: 12.5px; font-weight: 700; text-decoration: none">Not this plan · unlink</a><span style="display: flex; gap: 6px"><button type="button" class="btn">Match another plan…</button></span></div>
+      </div>
+    </div>
+
+    <div class="card" style="gap: 10px">
+      <span class="lbl">2 · Partly done</span>
+      <span class="sub">The run covered 58% of the planned work. The card shows how much, and the drawer compares each block. TSS counts what was done (45), not the plan (78).</span>
+      <div class="dw">
+        <div class="dwh"><div><span class="chip" style="background: #fff1dc; color: #7a3a10">Partial · Thu 17 Dec</span><div style="font-size: 19px; font-weight: 700; margin-top: 4px">Tempo 3 × 10 min</div></div><button type="button" class="btn" aria-label="Close">✕</button></div>
+        <div class="dwb">
+          <div class="row h"><span>Block</span><span>Plan</span><span>Done</span><span></span></div>
+          <div class="row"><span>Warm-up</span><span class="mono">15 min</span><span class="mono">14:20</span><span style="color: #2d8a3e">✓</span></div>
+          <div class="row"><span>Rep 1</span><span class="mono">10 min @5:55</span><span class="mono">10:00 @5:58</span><span style="color: #2d8a3e">✓</span></div>
+          <div class="row"><span>Rep 2</span><span class="mono">10 min @5:55</span><span class="mono">10:00 @6:04</span><span style="color: #2d8a3e">✓</span></div>
+          <div class="row"><span>Rep 3</span><span class="mono">10 min @5:55</span><span class="mono">—</span><span style="color: #b91c1c">✕</span></div>
+          <div class="row"><span>Cool-down</span><span class="mono">10 min</span><span class="mono">—</span><span style="color: #b91c1c">✕</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 13px; padding: 2px 4px"><span>Total</span><span class="mono"><b>35 of 60 min · 45 of 78 TSS</b></span></div>
+          <select class="btn" style="width: 100%; text-align: left" aria-label="Why it was cut short"><option>Why cut short? (optional) · tired · time · pain · weather</option></select>
+        </div>
+        <div class="dwf"><a href="#" style="font-size: 12.5px; font-weight: 700; text-decoration: none">Count as done</a><span style="display: flex; gap: 6px"><button type="button" class="btn">Unlink</button><button type="button" class="btn btnp">Keep as partial</button></span></div>
+      </div>
+    </div>
+
+    <div class="card" style="gap: 10px">
+      <span class="lbl">3 · Missed</span>
+      <span class="sub">The day passed with nothing that counts. Three ways out; each shows what it does to the week before you choose.</span>
+      <div class="dw">
+        <div class="dwh"><div><span class="chip" style="background: #fde8d2; color: #7a3a10">Missed · Fri 18 Dec</span><div style="font-size: 19px; font-weight: 700; margin-top: 4px">Plyo + heavy calf raise</div></div><button type="button" class="btn" aria-label="Close">✕</button></div>
+        <div class="dwb">
+          <div style="background: #ffffff; border-radius: 10px; padding: 4px 12px">
+            <div class="rule"><b>Log it</b><span>I did it but it didn't sync. Opens the session form prefilled from the plan.</span></div>
+            <div class="rule"><b>Move to…</b><span>Pick a day this week or next. <span style="color: #56627f">Sat 19 is already 74 TSS; Mon 21 is free.</span></span></div>
+            <div class="rule" style="border: 0"><b>Skip</b><span>Reason: sick · travel · coach changed · other. Never counted as missed again.</span></div>
+          </div>
+          <div style="font-size: 12.5px; color: #56627f">Week effect: done 168 of 255 target · −15 TSS planned</div>
+        </div>
+        <div class="dwf"><span></span><span style="display: flex; gap: 6px"><button type="button" class="btn">Skip…</button><button type="button" class="btn">Move to…</button><button type="button" class="btn btnp">Log it</button></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start">
+    <div class="card" style="gap: 10px">
+      <span class="lbl">4 · Different session instead</span>
+      <span class="sub">Long run planned, tempo done the same day. The done card says instead of. The long run counts as replaced (not missed); the week's long-run rule turns to a check. One tap to say it was a different plan or to move the long run.</span>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" class="btn">Move Long run 16 km to Sun…</button><button type="button" class="btn">It was a separate session</button></div>
+    </div>
+    <div class="card" style="gap: 10px">
+      <span class="lbl">5 · Today, not done yet</span>
+      <span class="sub">Nothing is missed until the day ends (23:59 Bangkok). A run synced later the same night fills it. For races the result arrives with the sync and replaces the estimate.</span>
+      <div style="font-size: 12.5px; color: #56627f">Matching rules: same day first; then the day before or after, same type, duration within 40%. An unreviewed run gets its type from laps and heart rate before matching.</div>
+    </div>
+  </div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1380}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
