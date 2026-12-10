@@ -329,6 +329,12 @@ def reconcile_user(session: _Session, user_id, *, since: _date | None = None) ->
                     continue
                 delta = abs((w.workout_date - p.planned_date).days)
                 ratio = _duration_ratio(psecs, w)
+                if kind == "run":
+                    # #2098: under 30% of the plan => unplanned, the plan stays open.
+                    from backend.services.plan_vs_done import PARTIAL_MIN, share_of_plan
+                    sh = share_of_plan(p, w)
+                    if sh is not None and sh < PARTIAL_MIN:
+                        continue
                 if tier == 1:
                     if delta != 0 or not _types_compatible(p, w):
                         continue
