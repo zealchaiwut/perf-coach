@@ -264,7 +264,7 @@
             return window.SessionCard.html(cardModel(it, null, true));
           }).join('') +
           (vday.ghosts || []).map(window.SessionCard.ghostHtml).join('');
-        if (!body) body = window.SessionCard.emptyDayHtml(day.date, day.rest_placeholder ? 'Rest day' : 'Free day');
+        if (!body) body = window.SessionCard.emptyDayHtml(day.date, 'Free day');
         return (
           '<div class="' + colCls + '" data-date="' + esc(day.date) + '" data-weekday="' + day.weekday + '">' +
           '<div class="rv-week-col-head"><span class="rv-week-dh">' + esc((day.label || '').toUpperCase()) +

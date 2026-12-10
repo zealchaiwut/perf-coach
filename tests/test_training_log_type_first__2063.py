@@ -5,24 +5,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "frontend/js/v2-training-log.js").read_text()
 CSS = (ROOT / "frontend/css/v3.css").read_text()
+SC = (ROOT / "frontend/js/lib/session-card.js").read_text()
 
 
 def test_card_label_is_type_not_source():
-    body = JS[JS.index("function cardTypeLabel"):JS.index("function whoChipHtml")]
+    body = SC[SC.index("function typeLabel"):SC.index("function typeClass")]
     for w in ("Strength", "Intervals", "Easy", "Long", "Tempo", "Race", "Plyo", "Mobility"):
         assert "'%s'" % w in body
     for bad in ("SUPPORT", "COACH", "LOCKED"):
         assert bad not in body
-    assert "var who = cardTypeLabel(item);" in JS
     assert "item.who ||" not in JS
 
 
 def test_source_icon_and_states():
-    assert "sourceIconHtml(item)" in JS
+    assert "function sourceHtml" in SC
     for k in ("coach", "mine", "strava", "stryd"):
-        assert k + ":" in JS[JS.index("SOURCE_ICONS"):JS.index("function sourceIconHtml")]
-    assert "v3-state-badge" in JS and "v3-month-card--dim" in JS
-    assert "v3-month-card--planned" in JS and "border-style: dashed" in (ROOT / "frontend/css/v3.css").read_text()
+        assert k + ":" in SC[SC.index("var SRC"):SC.index("var DONE")]
+    for st in ("sc--done", "sc--planned", "sc--draft", "sc--missed", "sc--skipped"):
+        assert st.replace("sc--", "") in SC
+    css = CSS
+    assert ".sc--draft{" in css and "dashed" in css.split(".sc--draft{")[1][:80]
 
 
 def test_list_has_no_visible_percent():

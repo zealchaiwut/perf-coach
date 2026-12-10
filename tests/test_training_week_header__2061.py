@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from backend.services.revamp_week_board import _planned_board_item
 
 ROOT = Path(__file__).resolve().parents[1]
+SC = (ROOT / "frontend/js/lib/session-card.js").read_text(encoding="utf-8")
 BOARD = (ROOT / "frontend/js/v2-plan-week-board.js").read_text(encoding="utf-8")
 PLAN = (ROOT / "frontend/js/v2-training-plan.js").read_text(encoding="utf-8")
 
@@ -60,13 +61,13 @@ def test_draft_strip_and_drag_accept():
     # #2079 superseded the strip: drafts are dotted cards on the board.
     assert "Suggested by the plan" not in BOARD
     assert "Keep all drafts" in BOARD and "Discard drafts" in BOARD
-    assert "v3-draft-card" in BOARD and 'draggable="true"' in BOARD
+    assert "'sc sc--' + st" in SC and 'draggable="true"' in SC
     assert "moveDraftToDay" in BOARD and "planned_date: date" in BOARD
 
 
 def test_done_card_subtext_and_coach_tag():
-    assert "'planned: '" in BOARD and "'replaced '" in BOARD
-    assert "v3-coach-tag" in BOARD and "Re-import coach week" in BOARD
+    assert "'planned: '" in SC and "'instead of '" in SC
+    assert "Coach" in SC and "Re-import coach week" in BOARD
 
 
 def test_next_week_preview_drafted_label_and_tss():
@@ -74,9 +75,8 @@ def test_next_week_preview_drafted_label_and_tss():
 
 
 def test_skipped_declared_before_use__2061():
-    """AC: skipped cards are greyed — `skipped` must be assigned before cls/drag use it."""
-    import pathlib, re
-    src = pathlib.Path("frontend/js/v2-plan-week-board.js").read_text()
-    decl = src.index("var skipped = item.status === 'skipped'")
-    assert decl < src.index("(skipped ? ' rv-sess--skipped'")
-    assert decl < src.index("locked || done || skipped ?")
+    """AC: skipped cards are their own state; the board maps status -> state before drag use."""
+    src = BOARD
+    decl = src.index("st === 'skipped'")
+    assert decl < src.index("draggable: state ===")
+    assert "sc--skipped" in (ROOT / "frontend/css/v3.css").read_text() or "sc-chip--skipped" in SC
