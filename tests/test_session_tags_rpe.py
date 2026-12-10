@@ -16,7 +16,7 @@ from backend.services.week_view import _assemble_week
 REPO = Path(__file__).resolve().parents[1]
 FEEL_JS = (REPO / "frontend" / "js" / "lib" / "v2-feel-buttons.js").read_text(encoding="utf-8")
 LOG_JS = (REPO / "frontend" / "js" / "v2-training-log.js").read_text(encoding="utf-8")
-DRAWER_JS = (REPO / "frontend" / "js" / "v2-run-drawer.js").read_text(encoding="utf-8")
+DRAWER_JS = (REPO / "frontend" / "js" / "v2-session-drawer.js").read_text(encoding="utf-8")
 MAIN_PY = (REPO / "backend" / "main.py").read_text(encoding="utf-8")
 CONSULT_PY = (REPO / "backend" / "services" / "session_consult.py").read_text(encoding="utf-8")
 

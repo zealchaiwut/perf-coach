@@ -6,7 +6,7 @@ STATUS = (REPO / "frontend" / "js" / "v2-sync-status.js").read_text(encoding="ut
 TOOLBAR = (REPO / "frontend" / "js" / "lib" / "v2-sync-toolbar.js").read_text(encoding="utf-8")
 NAV = (REPO / "frontend" / "js" / "v2-nav.js").read_text(encoding="utf-8")
 REVAMP = (REPO / "frontend" / "js" / "revamp-ui.js").read_text(encoding="utf-8")
-DRAWER = (REPO / "frontend" / "js" / "v2-run-drawer.js").read_text(encoding="utf-8")
+DRAWER = (REPO / "frontend" / "js" / "v2-session-drawer.js").read_text(encoding="utf-8")
 LOG_HTML = (REPO / "frontend" / "pages" / "v2-training-log.html").read_text(encoding="utf-8")
 
 

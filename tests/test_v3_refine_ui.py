@@ -211,9 +211,9 @@ def test_r2_12_run_drawer_hides_id_and_uses_cp():
     rd = (REPO / "frontend/js/lib/run-detail-view.js").read_text()
     assert "rd4-idrow" not in rd
     assert "CP " in rd
-    drawer = (REPO / "frontend/js/v2-run-drawer.js").read_text()
+    drawer = (REPO / "frontend/js/v2-session-drawer.js").read_text()
     assert "Planned vs Done" in drawer
-    assert "title=" in drawer
+    assert "title=" in (REPO / "frontend/js/lib/session-drawer-view.js").read_text()
 
 
 def test_r2_13_trends_skeletons_and_spaces():

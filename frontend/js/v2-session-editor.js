@@ -511,9 +511,7 @@
       global.V2StrengthDrawer.openEdit(opts.workoutId);
       return;
     }
-    if (global.V2StrengthDrawer && global.V2StrengthDrawer.openView) {
-      global.V2StrengthDrawer.openView(opts.workoutId);
-    }
+    if (global.V2SessionDrawer) global.V2SessionDrawer.open({ workoutId: opts.workoutId, kind: 'strength' });
   }
 
   global.V2SessionEditor = {

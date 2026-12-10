@@ -1573,8 +1573,8 @@
     return {
       html:
         '<div class="rd4-stack">' +
-        header +
-        signalBlock +
+        (syncMeta.skipHeader ? "" : header) +
+        (syncMeta.skipSignal ? "" : signalBlock) +
         load +
         pzBlock +
         profileBlock +

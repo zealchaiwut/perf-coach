@@ -4,7 +4,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 LOG_JS = (REPO / "frontend" / "js" / "v2-training-log.js").read_text(encoding="utf-8")
 FEEL_JS = (REPO / "frontend" / "js" / "lib" / "v2-feel-buttons.js").read_text(encoding="utf-8")
-DRAWER = (REPO / "frontend" / "js" / "v2-run-drawer.js").read_text(encoding="utf-8")
+DRAWER = (REPO / "frontend" / "js" / "v2-session-drawer.js").read_text(encoding="utf-8")
 
 
 def _fn(src: str, name: str) -> str:

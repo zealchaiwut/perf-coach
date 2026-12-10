@@ -117,7 +117,7 @@
     return '<button type="button" class="sc-empty" data-add-date="' + esc(date) + '">' + esc(restLabel || 'Free day') + ' · +</button>';
   }
 
-  /* Every card opens the session drawer. Done -> run/strength detail; planned/draft -> plan editor;
+  /* Every card opens the one session drawer (V2SessionDrawer). Done -> run/strength; planned/draft -> planned;
      race -> race page in Season. */
   function open(el, ctx) {
     ctx = ctx || {};
@@ -126,12 +126,12 @@
     var kind = el.getAttribute('data-session-kind') || '';
     var race = el.getAttribute('data-race-id');
     if (ctx.open) { ctx.open({ workoutId: wid, plannedId: pid, kind: kind, raceId: race, date: el.getAttribute('data-date') }); return; }
-    if (wid) {
-      if (global.V2StrengthDrawer && global.V2StrengthDrawer.isStrengthType(kind) && global.V2StrengthDrawer.openView) global.V2StrengthDrawer.openView(wid);
-      else if (global.V2RunDrawer) global.V2RunDrawer.open(wid, ctx.runIds || []);
+    if (race && !wid) { global.location.href = '/v2/season?race=' + encodeURIComponent(race); return; }
+    if ((wid || pid) && global.V2SessionDrawer) {
+      global.V2SessionDrawer.open({ workoutId: wid, plannedId: pid, kind: kind, date: el.getAttribute('data-date'), runIds: ctx.runIds || [],
+        weekStart: ctx.weekStart, onSaved: ctx.onSaved, card: el });
       return;
     }
-    if (race) { global.location.href = '/v2/season?race=' + encodeURIComponent(race); return; }
     if (pid && global.V2SessionEditor && global.V2SessionEditor.openPlanned) {
       global.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: el.getAttribute('data-date'), weekStart: ctx.weekStart, onSaved: ctx.onSaved });
     }
