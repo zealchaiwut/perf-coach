@@ -69,6 +69,7 @@ def _drop_home_cache(user_id: uuid.UUID) -> None:
         from backend.services import home_cache
 
         home_cache.invalidate(user_id)
+        home_cache.snapshot_drop(user_id)
     except Exception:  # never let cache hygiene break a sync
         pass
 

@@ -46,6 +46,7 @@ def test_warm_v2_derived_then_get_radar_payload_skips_build():
         patch("backend.services.projection_view.build_projection", return_value={}),
         patch("backend.services.race_list.build_race_list", return_value={}),
         patch("backend.services.revamp_home.home_payload", return_value={}),
+        patch("backend.services.home_cache.snapshot_write"),
     ):
         out = precompute._warm_v2_derived(str(UID), TODAY)
         assert "radar" in out["warmed"]

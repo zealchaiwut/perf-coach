@@ -20035,7 +20035,7 @@ def get_home_revamp(user: User = Depends(resolve_user)):
         with Session(engine) as db:
             return home_payload(db, user.id, today=today)
 
-    return JSONResponse(home_cache.get_or_compute(user.id, today.isoformat(), _compute))
+    return JSONResponse(home_cache.get_or_snapshot(user.id, today.isoformat(), _compute))
 
 
 @app.middleware("http")
@@ -20045,7 +20045,10 @@ async def _home_cache_invalidation(request: Request, call_next):
     from backend.services import home_cache
 
     if home_cache.should_invalidate(request.method, request.url.path):
+        from starlette.concurrency import run_in_threadpool
+
         home_cache.invalidate()
+        await run_in_threadpool(home_cache.snapshot_drop)
     return response
 
 
