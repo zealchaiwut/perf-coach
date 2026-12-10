@@ -1,0 +1,164 @@
+{
+  "sections": [
+    {
+      "type": "warmup",
+      "name": "Warm-up",
+      "params": {
+        "minutes": 6
+      },
+      "exercises": [
+        {
+          "name": "Arm circles + band pull-apart",
+          "sets": [
+            {
+              "reps": 15
+            },
+            {
+              "reps": 15
+            }
+          ]
+        },
+        {
+          "name": "90/90 hip switch",
+          "sets": [
+            {
+              "reps": 8,
+              "side": "each"
+            },
+            {
+              "reps": 8,
+              "side": "each"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "straight",
+      "name": "Heavy",
+      "params": {
+        "rest_s": 120
+      },
+      "exercises": [
+        {
+          "name": "Back squat",
+          "sets": [
+            {
+              "reps": 5,
+              "kg": 70
+            },
+            {
+              "reps": 5,
+              "kg": 70
+            },
+            {
+              "reps": 5,
+              "kg": 70
+            },
+            {
+              "reps": 5,
+              "kg": 70
+            }
+          ]
+        },
+        {
+          "name": "Single-leg RDL",
+          "sets": [
+            {
+              "reps": 8,
+              "kg": 20,
+              "side": "each"
+            },
+            {
+              "reps": 8,
+              "kg": 20,
+              "side": "each"
+            },
+            {
+              "reps": 8,
+              "kg": 20,
+              "side": "each"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "superset",
+      "name": "Superset A",
+      "params": {
+        "rounds": 3,
+        "rest_s": 90
+      },
+      "exercises": [
+        {
+          "name": "Bulgarian split squat",
+          "sets": [
+            {
+              "reps": 8,
+              "kg": 16,
+              "side": "each"
+            }
+          ]
+        },
+        {
+          "name": "Heavy calf raise",
+          "sets": [
+            {
+              "reps": 12,
+              "kg": 40
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "interval",
+      "name": "40/20",
+      "params": {
+        "rounds": 6,
+        "work_s": 40,
+        "rest_s": 20
+      },
+      "exercises": [
+        {
+          "name": "Pogo hops"
+        },
+        {
+          "name": "Lateral bounds"
+        }
+      ]
+    },
+    {
+      "type": "cooldown",
+      "name": "Cool-down",
+      "params": {
+        "minutes": 5
+      },
+      "exercises": [
+        {
+          "name": "Calf stretch",
+          "sets": [
+            {
+              "time_s": 30,
+              "side": "each"
+            },
+            {
+              "time_s": 30,
+              "side": "each"
+            }
+          ]
+        },
+        {
+          "name": "Couch stretch",
+          "sets": [
+            {
+              "time_s": 45,
+              "side": "each"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

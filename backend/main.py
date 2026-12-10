@@ -21109,6 +21109,33 @@ def post_validate_exercises(body: ValidateExercisesBody, user: User = Depends(re
     return JSONResponse(payload)
 
 
+class ValidateSessionBody(BaseModel):
+    session: Optional[dict] = None
+    text: Optional[str] = None
+
+
+@app.post("/api/sessions/validate")
+def post_validate_session(body: ValidateSessionBody, user: User = Depends(resolve_user)):
+    """Validate a schema_version 2 session; derive duration and TSS."""
+    import json as _json
+    from backend.services.session_schema import validate_and_derive
+    from backend.services.tss import get_user_thresholds
+
+    payload = body.session
+    if payload is None and body.text is not None:
+        try:
+            payload = _json.loads(body.text)
+        except ValueError as e:
+            return JSONResponse({"ok": False, "errors": [
+                {"path": "", "line": getattr(e, "lineno", 1), "message": f"invalid JSON: {e.msg}"}]})
+    if payload is None:
+        raise HTTPException(status_code=422, detail="session or text is required")
+    with Session(engine) as session:
+        ftp, _hr, tpace = get_user_thresholds(user.id, session)
+    return JSONResponse(validate_and_derive(
+        payload, threshold_pace_s_per_km=tpace, ftp_w=ftp))
+
+
 class SessionDryRunBody(BaseModel):
     workout_id: Optional[str] = None
     workout_date: Optional[str] = None

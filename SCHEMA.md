@@ -1312,3 +1312,12 @@ Global strength exercise pool for pattern fill. Admin UI: `/admin/plan-library`
 | updated_at | timestamptz | server default now() |
 
 Index: `active`.
+
+## Session schema v2 (#2097)
+
+`planned_sessions`, `workouts` and `workout_templates` each gain a nullable JSONB
+`session_v2` column holding the `schema_version: 2` session JSON
+(`backend/services/session_schema.py`). Legacy `planned_sessions.structure`,
+`workout_exercises` and `workout_templates.exercises` are read-only for one release.
+Backfill: `scripts/migrate_session_schema_v2.py` (prints a converted/skipped report).
+Validate: `POST /api/sessions/validate`.
