@@ -388,6 +388,12 @@ async def resolve_user(
                 raise HTTPException(status_code=401, detail="User not found")
             touch_device(row)
             db.commit()
+            # commit() expires both instances; reload then detach so they stay
+            # readable after this Session closes (else DetachedInstanceError).
+            db.refresh(user)
+            db.refresh(row)
+            db.expunge(user)
+            db.expunge(row)
             request.state.device_session_row = row
             return user
     raise HTTPException(status_code=401, detail="Not authenticated")
