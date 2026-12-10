@@ -246,6 +246,7 @@
     });
   }
 
+  document.addEventListener('plan:changed', function () { loadMonth(); });
   function loadMonth() {
     var body = document.getElementById('v2-month-body');
     sectionLoading(body, 'Loading month…');

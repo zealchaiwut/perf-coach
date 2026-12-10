@@ -64,7 +64,7 @@ def test_draft_strip_and_drag_accept():
     assert "Suggested by the plan" not in BOARD
     assert "Keep all drafts" in BOARD and "Discard drafts" in BOARD
     assert "'sc sc--' + st" in SC and 'draggable="true"' in SC
-    assert "moveDraftToDay" in BOARD and "planned_date: date" in BOARD
+    assert "function applyMove" in BOARD and "planned_date: targetDate" in BOARD
 
 
 def test_done_card_subtext_and_coach_tag():

@@ -55,7 +55,7 @@ def test_draft_card_ui():
 
 
 def test_drag_draft_moves_without_accepting():
-    body = BOARD.split("function moveDraftToDay")[1].split("function bindDnD")[0]
+    body = BOARD.split("function patchMove")[1].split("function cardAct")[0]
     assert "/api/planned-sessions/" in body and "PATCH" in body
     assert "/accept" not in body
 
