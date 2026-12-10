@@ -72,7 +72,10 @@ def migrate(session: Session, *, today: Optional[date] = None, dry_run: bool = F
     def skip(table: str, row_id: Any, reason: str) -> None:
         report["skipped"].append({"table": table, "id": str(row_id), "reason": reason})
 
-    for ps in session.query(PlannedSession).filter(PlannedSession.planned_date >= since):
+    # Drafts are unaccepted proposals, not plan; exclude them (see test_plan_source_drafts guard).
+    for ps in session.query(PlannedSession).filter(
+        PlannedSession.status != "draft", PlannedSession.planned_date >= since
+    ):
         if ps.session_v2 is not None:
             continue
         if ps.session_type == "rest":
