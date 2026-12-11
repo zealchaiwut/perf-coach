@@ -297,10 +297,11 @@
     var board = w.strength_board || { tiles: [], sections: [] };
     var pm = w.plan_match || {};
     var d = {
-      workoutId: w.id, typeLabel: 'Strength', source: w.source ? (/strava|stryd/i.test(w.source) ? w.source : 'Logged on phone') : 'Logged',
+      workoutId: w.id, typeLabel: /^plyo/i.test(w.workout_type || '') ? 'Plyo' : /^mobility/i.test(w.workout_type || '') ? 'Mobility' : 'Strength',
+      source: w.source ? (/strava|stryd/i.test(w.source) ? w.source.charAt(0).toUpperCase() + w.source.slice(1).toLowerCase() : 'Logged on phone') : 'Logged',
       name: w.name || 'Strength', date: w.workout_date, startTime: clock(w.start_time),
       tiles: board.tiles || [],
-      plannedId: pm.planned_id || null, planName: pm.planned_name || '', plannedBy: pm.source === 'coach' ? 'Coach' : '',
+      plannedId: pm.planned_id || null, planName: pm.planned_name || '', plannedBy: pm.source === 'coach' || pm.source === 'support' ? 'Coach' : '',
       sectionsHtml: V.strengthBoard(board, signalHtml(w)),
     };
     S.variant = 'strength'; S.data = d; S.payload = { workout: w };
@@ -442,6 +443,7 @@
       if (S.variant === 'strength' && global.V2StrengthDrawer) { global.V2StrengthDrawer.openEdit(S.data.workoutId); return; }
       editName(); return;
     }
+    if (name === 'log-sets' && S.variant === 'strength' && global.V2SessionEditor && global.V2SessionEditor.openLogged) { var ol = S.ctx || {}; close(); global.V2SessionEditor.openLogged({ workoutId: S.data.workoutId, onSaved: ol.onSaved }); return; }
     if (name === 'unlink' && pid) {
       send('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Unlinked'); changed(); load(S.ctx); }).catch(function () { toast('Could not unlink session'); });
       return;
