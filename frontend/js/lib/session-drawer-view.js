@@ -121,8 +121,22 @@
   function strengthTiles(tiles) {
     return '<div class="sd-tiles sd-tiles5">' + (tiles || []).map(function (t) { return tile(t.label, esc(t.value), t.sub); }).join('') + '</div>';
   }
-  function strengthSectionList(sections) {
-    if (!sections || !sections.length) return '';
+  function strengthSectionList(sections, state) {
+    if (state === 'empty' || !sections || !sections.length) {
+      return '<div class="sd-card sd-empty"><span class="sd-sub">No sets logged</span> · <a href="#" data-sd-act="log-sets">Log sets</a></div>';
+    }
+    if (state === 'planned') {
+      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="sd-btn sd-btnp" data-sd-act="log-sets">Log sets</button></div>';
+      sections.forEach(function (s) {
+        pl += sectionCard({
+          badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
+          rows: (s.rows || []).map(function (r) {
+            return { label: r.label, name: r.name, done: false, sets: (r.chips || []).map(function (c) { return { text: c.text, cls: '' }; }) };
+          }),
+        });
+      });
+      return pl;
+    }
     var legend = '<span class="sd-legend"><span class="sd-set ok">done</span><span class="sd-set low">under plan</span><span class="sd-set">planned</span></span>';
     var out = '<div class="sd-sechead"><span class="sd-lbl">Sections</span>' + legend + '</div>';
     sections.forEach(function (s) {
@@ -142,7 +156,7 @@
   /* Sections, then the fitness signal (HTML from the caller), then the anchor lift history. */
   function strengthBoard(board, signalHtml) {
     board = board || {};
-    return strengthSectionList(board.sections) + (signalHtml || '') + lastThree(board.last3);
+    return strengthSectionList(board.sections, board.state) + (signalHtml || '') + lastThree(board.last3);
   }
 
   /* #2108 plan vs done actions. Board: WeekScenarios.dc.html (drawers 1-3, cases 4-5).

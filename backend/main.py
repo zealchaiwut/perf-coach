@@ -7253,7 +7253,9 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
         data.update(_workout_signal_scores(session, workout, exercises=exercises))
         from backend.utils.workout_types import is_strength_workout as _is_str
 
-        if _is_str(workout.workout_type):
+        _wt = (workout.workout_type or "").strip().lower()
+        data["plan_match"] = _plan_match_map(session, [wid]).get(str(wid))
+        if _is_str(workout.workout_type) or _wt in ("plyo", "mobility"):
             from backend.services.strength_detail import build_detail, exercises_from_notes
             from backend.services.strength_tss import canonical_from_workout_exercises
 
@@ -7284,9 +7286,10 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
                     _sts.build_board(
                         session, workout, logged_v2, plan_v2,
                         _ss.derive_duration_minutes(plan_v2) if plan_v2 else None,
-                    ) if logged_v2 else None
+                    )
                 )
             except Exception:
+                _logging.getLogger(__name__).exception("strength_board failed for %s", wid)
                 data["strength_board"] = None
         return JSONResponse(data)
 
