@@ -143,11 +143,13 @@ def test_backfill_is_suggestion_only_never_written():
 def test_detail_has_four_tiles_and_sections():
     # #2102: the view-mode tiles/sections moved into the one session drawer.
     view = (REPO / "frontend/js/lib/session-drawer-view.js").read_text()
-    for label in ("'Time'", "'Sets'", "'TSS'"):
-        assert "tile(" + label in view
-    assert "Volume" in view
+    # #2104: the five tiles come from strength_sections.build_tiles; the view renders them.
+    assert "strengthTiles" in view
+    tiles = (REPO / "backend/services/strength_sections.py").read_text()
+    for label in ('"Time"', '"Volume"', '"Sets"', '"RPE"', '"TSS"'):
+        assert label in tiles
     assert "Not affected" in (REPO / "backend/services/strength_detail.py").read_text()
-    assert "Last 3 times per lift" in view and "Turn notes into exercises" in JS
+    assert "lastThree" in view and "Last 3 times · " in (REPO / "backend/services/strength_sections.py").read_text() and "Turn notes into exercises" in JS
 
 
 def test_editor_is_a_form_with_json_behind_advanced():
