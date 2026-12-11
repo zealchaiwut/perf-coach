@@ -664,16 +664,6 @@
   function render() {
     var e = els();
     if (!e.body) return;
-    if (state.viewOnly) {
-      e.body.innerHTML = renderView();
-      var c = e.body.querySelector('#v2-str-close');
-      if (c) c.onclick = close;
-      var editBtn = e.body.querySelector('#v2-str-edit');
-      if (editBtn) editBtn.onclick = function () { enterEdit(); };
-      var bf = e.body.querySelector('#v2-str-backfill');
-      if (bf) bf.onclick = applyBackfill;
-      return;
-    }
     e.body.innerHTML = renderEdit();
     bindEdit();
   }

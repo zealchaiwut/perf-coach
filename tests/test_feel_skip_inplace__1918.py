@@ -86,7 +86,7 @@ def test_drawer_prefs_and_shoes_cached_once():
     assert "if (shoesCache) return Promise.resolve(shoesCache)" in DRAWER
     assert "function clearLookups" in DRAWER
     assert "clearLookups: clearLookups" in DRAWER
-    load = _fn(DRAWER, "loadCurrent")
+    load = _fn(DRAWER, "loadRun")
     assert "fetchPrefs()" in load
     assert "fetchShoes()" in load
     assert load.count("fetch('/api/user-preferences'") == 0
