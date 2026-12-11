@@ -28,22 +28,17 @@ def test_current_week_still_has_delta():
     assert m["started"] is True and m["delta"] == -72.0
 
 
-def test_month_bar_always_rendered_and_scaled_to_max_week():
-    assert "maxTss" in JS and "var bar = '<div class=\"' + barCls" in JS
-    # the old target-gated bar is gone
-    assert "if (tm.bar_pct != null && tm.target_tss != null)" not in JS
+def test_week_totals_are_tss_and_km_only_2121():
+    # #2121 supersedes #2056's bars/target captions: no target, under/over or tick text.
+    assert "rv-month-target-tick" not in JS
+    assert "cap = 'Target ' + tgtN;" not in JS
+    assert "' over'" not in JS and "' under'" not in JS
+    assert "' TSS \\u00b7 '" in JS or "TSS \\u00b7 " in JS
 
 
-def test_tick_and_over_under_only_when_target_and_started():
-    assert "var showTick = tgtN != null && started;" in JS
-    assert "(showTick ? '<i class=\"rv-month-target-tick\"" in JS
-    assert "cap = 'Target ' + tgtN;" in JS
-
-
-def test_list_bar_renders_without_target_and_future_shows_target_only():
-    assert "if (hasTarget && !started) {" in JS
-    assert "label = 'Target ' + Math.round(tnum);" in JS
-    # #2082: the Log header bar/tick are gone; the label stays
+def test_list_header_has_no_target_label_2121():
+    assert "label = 'Target ' + Math.round(tnum);" not in JS
+    assert "rv-log-wkbar-ml" not in JS
     assert JS.count("rv-log-wkbar-tick") == 0
 
 

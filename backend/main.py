@@ -11460,6 +11460,23 @@ def get_training_log(
             ):
                 exercise_counts[row[0]] = int(row[1])
 
+        # #2121: grouped sets summary for strength rows ("3×8 · 4×10").
+        sets_summaries: dict = {}
+        if exercise_counts:
+            groups: dict = {}
+            for ex in (
+                session.query(WorkoutExercise)
+                .filter(WorkoutExercise.workout_id.in_(list(exercise_counts)))
+            ):
+                if ex.sets and ex.reps:
+                    g = groups.setdefault(ex.workout_id, {})
+                    key = f"{int(ex.sets)}×{int(ex.reps)}"
+                    g[key] = g.get(key, 0) + 1
+            for wid_, g in groups.items():
+                sets_summaries[wid_] = " · ".join(
+                    k if n == 1 else f"{k} (×{n})" for k, n in g.items()
+                )
+
         plan_matches = _plan_match_map(session, wids) if wids else {}
 
         if today_snap is not None:
@@ -11496,6 +11513,7 @@ def get_training_log(
                 "speed_signal": w.speed_signal,
                 "speed_signal_basis": w.speed_signal_basis,
                 "exercise_count": exercise_counts.get(w.id, 0),
+                "sets_summary": sets_summaries.get(w.id),
                 "start_time": w.start_time.isoformat() if w.start_time else None,
                 "avg_power": w.avg_power,
             }
