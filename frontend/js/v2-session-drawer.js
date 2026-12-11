@@ -187,7 +187,9 @@
       if (r.status === 409) {
         return r.json().then(function (j) {
           var det = j && j.detail;
-          if (det && det.needs_confirm && global.confirm(det.message || 'Confirm move?')) {
+          if (det && det.needs_confirm) {
+            var why = det.message || (det.plan_rules && det.plan_rules[0] && det.plan_rules[0].message) || '';
+            if (why) toast(why);
             body.confirm_warnings = true;
             return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r2) { return r2.ok; });
           }
@@ -422,8 +424,10 @@
         return;
       }
       if (name === 'delete') {
-        if (!global.confirm('Delete this planned session?')) return;
-        send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); }).catch(function () { toast('Could not delete session'); });
+        if (!global.V2InlineConfirm) return;
+        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () {
+          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); }).catch(function () { toast('Could not delete session'); });
+        });
         return;
       }
       if (name === 'edit') {
@@ -445,9 +449,7 @@
     if (name === 'match') { toast('Pick the plan from the Week board, then use Log it.'); return; }
     if (name === 'more') {
       var wid = S.data && S.data.workoutId; if (!wid) return;
-      if (global.confirm('Duplicate this session?')) {
-        send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
-      }
+      send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
     }
   }
 

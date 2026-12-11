@@ -631,6 +631,8 @@ body.rv-page .wk-day--refuse{cursor:not-allowed;opacity:.55}
 body.rv-page .wk-day--over{border-color:#1f3b8a}
 .wk-drop{border:2px dashed #1f3b8a;background:#e9effc;border-radius:10px;min-height:86px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#1f3b8a;font-weight:700;font-size:12.5px;text-align:center;padding:6px}
 .wk-drop-t{font-weight:500}
+.wk-drop-w{margin-top:4px;font-weight:600;font-size:12px;color:#8a5a00;background:#fff4d6;border:1px solid #f0c75e;border-radius:6px;padding:2px 6px}
+.v2-inline-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600;padding:8px 0}
 .wk-cm-t{position:absolute;top:4px;right:4px;min-width:24px;min-height:24px;display:none;align-items:center;justify-content:center;border-radius:6px;font-size:16px;line-height:1;color:#56627f;background:#fff}
 .sc:hover .wk-cm-t,.sc:focus-within .wk-cm-t,.wk-cm-t:focus-visible{display:flex}
 @media (hover:none){.wk-cm-t{display:flex}}

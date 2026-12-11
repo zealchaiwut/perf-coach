@@ -594,12 +594,16 @@
     }
     if (action === 'delete') {
       if (!st.sessionId) { close(); return; }
-      if (!global.confirm('Delete this session?')) return;
       var url = (st.mode === SESSION_EDITOR_MODE_PLANNED ? '/api/planned-sessions/' : '/api/workouts/') + encodeURIComponent(st.sessionId);
-      return fetchJson(url, { method: 'DELETE' }).then(function (r) {
-        if (!r.ok) throw new Error();
-        var cb = st.onSaved; close(); if (cb) cb();
-      }).catch(function () { toast('Could not delete'); });
+      var doDel = function () {
+        return fetchJson(url, { method: 'DELETE' }).then(function (r) {
+          if (!r.ok) throw new Error();
+          var cb = st.onSaved; close(); if (cb) cb();
+        }).catch(function () { toast('Could not delete'); });
+      };
+      if (!global.V2InlineConfirm) return;
+      global.V2InlineConfirm.ask(document.querySelector('.se-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, doDel);
+      return;
     }
   }
 

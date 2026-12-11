@@ -740,12 +740,11 @@
     function applyMove(id, targetDate, fromDate, quiet) {
       var D = window.V2PlanWeekDrag;
       var sess = D.findSession ? D.findSession(state.data || {}, id) : null;
-      function doPatch(confirm) {
+      function doPatch(confirm, reason) {
         patchMove(id, targetDate, confirm, function (res) {
-          if (res.status === 409 && res.body && res.body.detail && res.body.detail.needs_confirm) {
-            var warn = errMsg(res.body, 'Confirm move?');
-            if (window.confirm(warn)) doPatch(true);
-            else refresh();
+          if (res.status === 409 && res.body && res.body.detail && res.body.detail.needs_confirm && !confirm) {
+            // The drop preview already showed the warning; move now and put the reason in the toast.
+            doPatch(true, errMsg(res.body, ''));
             return;
           }
           if (res.status >= 400 || !res.status) {
@@ -756,13 +755,13 @@
           refreshAfterMove(res.body);
           if (quiet) return;
           var name = (sess && sess.name) || 'session';
-          var msg = 'Moved ' + name + ' to ' + D.fmtDay(targetDate);
+          var msg = 'Moved ' + name + ' to ' + D.fmtDay(targetDate) + (reason ? ' — ' + reason : '');
           if (window.V2Toast && fromDate) {
             window.V2Toast.show(msg, { actionLabel: 'Undo', ms: 8000, onAction: function () { applyMove(id, fromDate, targetDate, true); } });
           } else toast(msg);
         });
       }
-      doPatch(false);
+      doPatch(false, '');
     }
 
     function refuseDrop() { toast("Race days can't take another session."); }
@@ -809,6 +808,7 @@
     function bindDnD(host, data) {
       window.V2PlanWeekDrag.bind(host, {
         data: function () { return state.data || data; },
+        weekLoad: function () { return state.lastWl; },
         move: function (id, date, isDraft, from) { applyMove(id, date, from); },
         refuse: refuseDrop,
       });

@@ -83,8 +83,16 @@
     document.addEventListener('keydown', onKey);
   }
 
+  var discardOk = false;
+
   function close() {
-    if (dirty && !confirm('Discard unsaved changes?')) return;
+    if (dirty && !discardOk) {
+      var fb = document.querySelector('.rv-drawer-foot');
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Discard unsaved changes?', yes: 'Discard', no: 'Keep editing' }, function () { discardOk = true; close(); discardOk = false; });
+        return;
+      }
+    }
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
@@ -672,7 +680,17 @@
   function saveAsTemplate() {
     readFields();
     var w = state.workout || {};
-    var name = window.prompt('Template name', w.name || 'My template');
+    var fb = document.querySelector('.rv-drawer-foot');
+    if (!state.templateName) {
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Template name', input: w.name || 'My template', yes: 'Save', no: 'Cancel', danger: false }, function (v) {
+          if (!v) return;
+          state.templateName = v; saveAsTemplate(); state.templateName = null;
+        });
+      }
+      return;
+    }
+    var name = state.templateName;
     if (!name) return;
     fetch('/api/workout-templates', {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
@@ -741,7 +759,13 @@
 
   function deleteWorkout() {
     if (!state.workout || !state.workout.id) return;
-    if (!confirm('Delete this session?')) return;
+    if (!state.deleteOk) {
+      var fb = document.querySelector('.rv-drawer-foot');
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () { state.deleteOk = true; deleteWorkout(); state.deleteOk = false; });
+      }
+      return;
+    }
     fetch('/api/workouts/' + state.workout.id, { method: 'DELETE', credentials: 'include' }).then(function () {
       dirty = false;
       close();

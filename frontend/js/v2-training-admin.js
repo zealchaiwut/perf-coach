@@ -388,16 +388,23 @@
     if (!row) return;
     var preview = row.remap_preview || { sessions: 0, weeks: 0 };
     var guess = row.closest_match || "";
-    var pick = window.prompt("Map to library exercise (exact name)", guess);
-    if (!pick) return;
-    var lib = _all.filter(function (e) { return e.name === pick; })[0];
-    if (!lib) {
-      window.RevampUI && window.RevampUI.showToast("No library exercise with that name");
-      return;
-    }
-    if (!window.confirm(
-      "Recount " + preview.sessions + " session(s) across " + preview.weeks + " week(s)?"
-    )) return;
+    var host = document.querySelector('[data-pending-map="' + pendingId + '"]');
+    host = host && host.parentNode;
+    if (!host || !window.V2InlineConfirm) return;
+    window.V2InlineConfirm.ask(host, {
+      message: "Map to library exercise (exact name). Recounts " + preview.sessions + " session(s) across " + preview.weeks + " week(s).",
+      input: guess, yes: "Map", no: "Cancel", danger: false,
+    }, function (pick) {
+      var lib = _all.filter(function (e) { return e.name === pick; })[0];
+      if (!lib) {
+        window.RevampUI && window.RevampUI.showToast("No library exercise with that name");
+        return;
+      }
+      doRemap(pendingId, lib);
+    });
+  }
+
+  function doRemap(pendingId, lib) {
     api("/api/admin/pending-exercises/" + encodeURIComponent(pendingId) + "/remap", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
