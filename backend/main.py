@@ -8707,7 +8707,8 @@ def duplicate_planned_session(
             session_v2=_dup_v2,
             notes=src.notes,
             plan_source="draft" if psrc == "draft" else ("user" if psrc == "coach" else psrc),
-            status="planned",
+            # #2120: a duplicated draft stays a draft (it was landing as a kept, solid session)
+            status="draft" if psrc == "draft" else "planned",
         )
         session.add(row)
         session.commit()
