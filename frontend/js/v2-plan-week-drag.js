@@ -43,6 +43,40 @@
     return found;
   }
 
+  function isHard(it) {
+    var t = (String(it.run_subtype || '') + ' ' + String(it.intensity || '') + ' ' + String(it.session_type || '')).toLowerCase();
+    return /tempo|interval|threshold|vo2|hard|race|long/.test(t);
+  }
+
+  function dayOf(data, date) {
+    return (data.days || []).filter(function (d) { return d.date === date; })[0] || null;
+  }
+
+  /* Amber notes for a drop target. Never blocks; only a race day refuses. */
+  function dropWarnings(data, id, date, wl) {
+    var out = [];
+    var it = findSession(data, id);
+    var add = it ? Math.round(itemTss(it)) : 0;
+    var day = dayOf(data, date);
+    if (day && day.is_preferred_rest) out.push('preferred rest day');
+    var target = wl && wl.target_tss != null ? Number(wl.target_tss) : null;
+    var from = it && (it.planned_date || it.date);
+    var inWeek = (data.days || []).some(function (d) { return d.date === from; });
+    if (target && wl && wl.planned_tss != null && !inWeek) {
+      var over = Math.round(Number(wl.planned_tss) + add - target);
+      if (over > target * 0.05) out.push('over target by ' + over + ' TSS');
+    }
+    if (it && isHard(it)) {
+      var t = Date.parse(date + 'T00:00:00Z');
+      var near = (data.days || []).some(function (d) {
+        if (d.date === date || d.date === from) return false;
+        return Math.abs(Date.parse(d.date + 'T00:00:00Z') - t) < 48 * 3600e3 + 1 && (d.items || []).some(isHard);
+      });
+      if (near) out.push('hard days closer than 48 h');
+    }
+    return out;
+  }
+
   function dropLabel(data, id, date) {
     var it = findSession(data, id);
     var add = it ? Math.round(itemTss(it)) : 0;
@@ -86,11 +120,13 @@
       col.classList.add('wk-day--over');
       if (!col.querySelector('.wk-drop')) {
         var l = dropLabel(data, drag.id, date);
+        l.warnings = dropWarnings(data, drag.id, date, ctx.weekLoad ? ctx.weekLoad() : null);
         var el = document.createElement('div');
         el.className = 'wk-drop';
-        el.innerHTML = '<span></span><span class="wk-drop-t"></span>';
+        el.innerHTML = '<span></span><span class="wk-drop-t"></span>' + (l.warnings.length ? '<span class="wk-drop-w"></span>' : '');
         el.children[0].textContent = l.head;
         el.children[1].textContent = l.total;
+        if (l.warnings.length) el.children[2].textContent = l.warnings.join(' · ');
         col.appendChild(el);
       }
       return true;
@@ -164,5 +200,5 @@
     });
   }
 
-  window.V2PlanWeekDrag = { bind: bind, fmtDay: fmtDay, dayTotal: dayTotal, isRaceDay: isRaceDay, dropLabel: dropLabel, findSession: findSession, shortName: shortName };
+  window.V2PlanWeekDrag = { bind: bind, fmtDay: fmtDay, dayTotal: dayTotal, isRaceDay: isRaceDay, dropLabel: dropLabel, dropWarnings: dropWarnings, findSession: findSession, shortName: shortName };
 })();

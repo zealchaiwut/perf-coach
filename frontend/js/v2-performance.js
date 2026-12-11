@@ -2312,7 +2312,13 @@
   }
 
   function requestCloseRaceModal() {
-    if (raceModalDirty() && !window.confirm("Discard unsaved race details?")) return;
+    if (raceModalDirty()) {
+      var panel = document.getElementById("v2-race-modal");
+      if (panel && window.V2InlineConfirm) {
+        window.V2InlineConfirm.ask(panel, { message: "Discard unsaved race details?", yes: "Discard", no: "Keep editing" }, closeRaceModal);
+      }
+      return;
+    }
     closeRaceModal();
   }
 
