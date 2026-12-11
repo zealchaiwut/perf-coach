@@ -7521,6 +7521,16 @@ def get_workout_full(
         }
         plan_match = _plan_match_map(session, [wid]).get(str(wid))
         response_body["plan_match"] = plan_match
+        try:  # #2103: run section cards (plan target + one done summary each)
+            from backend.services import plan_vs_done as _pvd
+            _ps = (
+                session.query(PlannedSession)
+                .filter(PlannedSession.matched_workout_id == wid, PlannedSession.user_id == workout.user_id)
+                .first()
+            )
+            response_body["run_sections"] = _pvd.run_drawer_sections(_ps, split_rows) if _ps is not None else []
+        except Exception:
+            response_body["run_sections"] = []
         if plan_match and plan_match.get("planned_tss") is not None:
             actual_tss = _counted_tss.get("tss")
             planned_tss = float(plan_match["planned_tss"])
@@ -8246,6 +8256,12 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
+    if (p.session_type or "").lower() in ("run", "interval", "tempo", "long_run", "easy", "race"):
+        try:  # #2103: header-only section cards for the session drawer
+            from backend.services import plan_vs_done as _pvd
+            d["run_sections"] = _pvd.run_drawer_sections(p, None)
+        except Exception:
+            d["run_sections"] = []
     # Exercise-level actual spend (non-skipped) — planned pin stays on structure.
     try:
         from backend.services.session_pins import structure_actual_spend

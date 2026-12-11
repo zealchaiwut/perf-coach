@@ -88,11 +88,32 @@
     var head = '<div class="sd-sech"><span class="sd-sect"><span class="sd-badge" style="' + badge + '">' + esc(s.badge || 'RUN') + '</span>' +
       '<span class="sd-sn">' + esc(s.name || '') + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
     var rows = (s.rows || []).map(function (r) {
-      return '<div class="sd-ex"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') +
+      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + '"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') +
         (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '') +
         '</span><span></span></div>';
     }).join('');
     return '<div class="sd-sec">' + head + rows + '</div>';
+  }
+
+  /* #2103 run sections: one card per section, plan target in the header, one Done chip.
+     list: [{name, target, kind, done: {elapsed, distance_km, avg_pace, avg_hr, under_plan} | null}] */
+  function runSections(list) {
+    list = list || [];
+    if (!list.length) return '';
+    var out = '<span class="sd-lbl">Sections · plan vs done</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
+    list.forEach(function (s) {
+      var reps = s.kind === 'interval';
+      var badge = reps ? { b: 'REPS', st: 'background:#fde4e4;color:#8a1c1c' } : { b: 'RUN', st: 'background:#e3f6dc;color:#2d5e10' };
+      var rows = [];
+      if (s.done) {
+        var dn = s.done;
+        var txt = [dn.elapsed, dn.distance_km != null ? parseFloat((+dn.distance_km).toFixed(2)) + ' km' : '', dn.avg_pace || '', dn.avg_hr ? dn.avg_hr + ' bpm' : '']
+          .filter(Boolean).join(' · ');
+        rows.push({ label: '', name: 'Done', sets: [{ text: txt, cls: dn.under_plan ? 'low' : 'ok' }], done: true });
+      }
+      out += sectionCard({ badge: badge.b, badgeStyle: badge.st, name: s.name, sub: s.target, rows: rows });
+    });
+    return out;
   }
 
   /* Strength breakdown from strength_detail.groups: each superset is a card, straight sets share one. */
@@ -169,11 +190,11 @@
     }
     h += '<div class="sd-tiles">' + tiles + '</div>' + planLine(d, variant);
     if (variant === 'planned') {
-      if ((d.sections || []).length) h += '<span class="sd-lbl">Breakdown</span>' + d.sections.map(sectionCard).join('');
+      h += runSections(d.sections);
     } else if (variant === 'strength') {
       h += (d.sectionsHtml || '');
     } else {
-      h += '<div id="sd-run-sections"></div>';
+      h += runSections(d.sections) + '<div id="sd-run-sections"></div>';
     }
     return h;
   }
@@ -191,6 +212,6 @@
 
   global.SessionDrawerView = {
     header: header, body: body, footer: footer, strengthSections: strengthSections, strengthDetails: strengthDetails,
-    fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard,
+    fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);

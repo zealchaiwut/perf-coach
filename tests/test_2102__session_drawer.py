@@ -44,7 +44,7 @@ def test_planned_version():
         assert "<i>%s</i>" % lbl in h
     assert "Wed 16 ▾" in h and 'value="40"> min' in h and '~<input' in h and 'value="32"' in h
     assert "Coach note" in h and "Keep it crisp." in h
-    assert "Breakdown" in h and "Warm-up" in h
+    assert "Sections · plan vs done" in h and "Warm-up" in h
     assert "Fitness signal" not in h
     f = call("SessionDrawerView.footer('planned')")
     order = [f.index(x) for x in ("Skip…", "Delete", "Edit", "Done")]
