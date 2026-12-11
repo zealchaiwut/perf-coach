@@ -350,7 +350,7 @@
 
   function moreMenu(st) {
     return '<div class="se-menu" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-more="template">Save as template</button>' +
+      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
       '<button type="button" role="menuitem" data-more="duplicate">Duplicate</button>' +
       '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button>' +
       '<button type="button" role="menuitem" data-more="schema">JSON schema</button>' +
@@ -573,11 +573,16 @@
     if (action === 'format') return doFormat();
     if (action === 'schema') return schemaPanel();
     if (action === 'template') {
+      if (!flatExercises().length) { toast('Add an exercise first'); return; }
       if (!canSave(st)) { toast('Fix the JSON first'); return; }
-      var nm = (($('#v2-se-name') || {}).value || st.name || '').trim();
-      if (!nm) { toast('Name the session first'); return; }
-      return fetchJson('/api/workout-templates', { method: 'POST', body: { name: nm, exercises: flatExercises(), session_type: 'strength' } })
-        .then(function (r) { toast(r.ok ? 'Saved as template' : 'Could not save template'); });
+      if (!global.V2InlineConfirm) return;
+      var nm0 = (($('#v2-se-name') || {}).value || st.name || '').trim() || 'My template';
+      global.V2InlineConfirm.ask(document.querySelector('.se-foot'), { message: 'Template name', input: nm0, yes: 'Save', no: 'Cancel', danger: false }, function (nm) {
+        if (!nm) { toast('Name the template first'); return; }
+        return fetchJson('/api/workout-templates', { method: 'POST', body: { name: nm, exercises: flatExercises(), session_type: 'strength' } })
+          .then(function (r) { toast(r.ok ? 'Saved as template' : 'Could not save template'); });
+      });
+      return;
     }
     if (action === 'duplicate') {
       if (!st.sessionId) { toast('Save the session first'); return; }

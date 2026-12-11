@@ -281,7 +281,7 @@
       '<footer class="rv-drawer-foot">' +
       '<button type="button" class="rv-btn rv-btn--primary" id="v2-str-save"' + (canSave() ? '' : ' disabled') + '>Save</button>' +
       '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-cancel">Cancel</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-template">Save as template</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-template"' + (state.exercises.length ? '' : ' disabled') + '>Save as template</button>' +
       (w.id ? '<button type="button" class="rv-btn rv-btn--danger" id="v2-str-del">Delete</button>' : '') +
       '</footer>'
     );
@@ -679,6 +679,7 @@
   // ── persistence ────────────────────────────────────────────────────────────
   function saveAsTemplate() {
     readFields();
+    if (!state.exercises.length) return;
     var w = state.workout || {};
     var fb = document.querySelector('.rv-drawer-foot');
     if (!state.templateName) {
@@ -692,13 +693,14 @@
     }
     var name = state.templateName;
     if (!name) return;
-    fetch('/api/workout-templates', {
+    var csrf = global.AppCommon && global.AppCommon.fetchWithCsrf ? global.AppCommon.fetchWithCsrf : fetch;
+    csrf('/api/workout-templates', {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name, exercises: toPayload(), session_type: 'strength', tss_estimate: w.tss != null ? w.tss : null }),
     }).then(function (r) { if (!r.ok) throw new Error('fail'); return r.json(); })
       .then(function (data) {
         if (data && data.id) {
-          fetch('/api/workout-templates/' + encodeURIComponent(data.id) + '/touch', { method: 'POST', credentials: 'include' }).catch(function () {});
+          csrf('/api/workout-templates/' + encodeURIComponent(data.id) + '/touch', { method: 'POST', credentials: 'include' }).catch(function () {});
         }
         toast('Template saved');
       }).catch(function () { toast('Could not save template'); });

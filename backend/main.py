@@ -6642,6 +6642,15 @@ def _compute_session_signals(w: Workout) -> dict:
     }
 
 
+def _inferred_subtype(w) -> str | None:
+    """#2123: laps/HR-inferred run type, only while unreviewed and unset."""
+    try:
+        from backend.services.run_type_inference import displayed_run_subtype
+        return None if w.run_subtype else displayed_run_subtype(w)
+    except Exception:
+        return None
+
+
 def _workout_dict(w: Workout, exercises: list, prefs: UserPreferences | None = None) -> dict:
     from backend.services.strength_tss import canonical_from_workout_exercises
 
@@ -6655,6 +6664,7 @@ def _workout_dict(w: Workout, exercises: list, prefs: UserPreferences | None = N
         "workout_date": str(w.workout_date),
         "workout_type": w.workout_type,
         "run_subtype": w.run_subtype,
+        "inferred_run_subtype": _inferred_subtype(w),
         "remarks": w.remarks,
         "tss": int(_tss["tss"]) if _tss.get("tss") is not None else None,
         "tss_source": w.tss_source,

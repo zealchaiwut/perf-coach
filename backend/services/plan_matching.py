@@ -243,11 +243,17 @@ def _score(planned, workout, ratio) -> float:
 
 
 def _types_compatible(planned, workout) -> bool:
-    """True when run types agree or either is unknown (non-runs always agree)."""
+    """True when run types agree, or neither side has one (non-runs always agree).
+
+    #2123: an unknown type no longer passes — an unreviewed run never matches
+    on a type it was never given. Same-day unknowns still pair in tier 2.
+    """
     if _plan_kind(planned.session_type) != "run":
         return True
     prt, wrt = planned_run_type(planned), workout_run_type(workout)
-    return prt is None or wrt is None or prt == wrt
+    if prt is None and wrt is None:
+        return True  # nothing typed on either side: duration/day decide
+    return prt == wrt
 
 
 def reconcile_user(session: _Session, user_id, *, since: _date | None = None) -> dict:
