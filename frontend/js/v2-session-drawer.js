@@ -272,7 +272,7 @@
     S.variant = 'strength'; S.data = d; S.payload = { workout: w };
     frame('strength', V.body('strength', d));
     mountTags(w, false);
-    if (global.RunDetailView && global.RunDetailView.wireFitnessSignal) global.RunDetailView.wireFitnessSignal(document.getElementById('sd-body'));
+    if (global.FitnessSignalTable) global.FitnessSignalTable.wire(document.getElementById('sd-body'));
     var seq = S.seq;
     fetch('/api/workouts/' + encodeURIComponent(w.id) + '/session-versions', { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : { versions: [] }; })
@@ -287,7 +287,7 @@
       }).catch(function () {});
   }
   function signalHtml(w) {
-    return global.RunDetailView && global.RunDetailView.renderFitnessSignal ? global.RunDetailView.renderFitnessSignal(w) : '';
+    return global.FitnessSignalTable ? global.FitnessSignalTable.render(w, { kind: 'strength' }) : '';
   }
 
   // ── chrome + actions ───────────────────────────────────────────────────────

@@ -1,0 +1,19 @@
+/* Compact fitness signal table (#2105). Two rows, 7 columns, no wrapping at 390 px. */
+.fst { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.fst-head { display: flex; justify-content: space-between; align-items: center; }
+.fst-lbl { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #56627f; }
+.fst-go { font-size: 12px; font-weight: 700; text-decoration: none; color: inherit; }
+.fst-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.fst-h { text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #56627f; }
+.fst-c { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0; border-radius: 8px; cursor: help; }
+.fst-c.is-moved { background: #e3f6dc; }
+.fst-sc { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 15px; font-weight: 700; }
+.fst-sc.is-empty { color: #a3adc2; }
+.fst-d { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; color: #56627f; }
+.fst-d--up { color: #2d8a3e; font-weight: 700; }
+.fst-d--down { color: #7a1a1a; font-weight: 700; }
+.fst-foot { font-size: 11px; color: #56627f; }
+.fst-bub { display: none; position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: 180px; max-width: 70vw; padding: 8px 10px; border-radius: 8px; background: #0b1530; color: #fff; font-size: 11px; line-height: 1.35; text-align: left; font-weight: 500; pointer-events: none; }
+.fst-c.is-open .fst-bub { display: block; }
+.fst-c:nth-child(n+8):nth-child(-n+9) .fst-bub { left: 0; transform: none; }
+.fst-c:nth-last-child(-n+2) .fst-bub { left: auto; right: 0; transform: none; }

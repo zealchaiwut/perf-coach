@@ -21,8 +21,9 @@
     };
     root.setAttribute("aria-busy", "false");
     root.innerHTML = '<div class="sd" data-sd-variant="strength"><div class="sd-body">' +
-      V.titleBlock(d, "strength") + V.strengthTiles(board.tiles) + V.strengthBoard(board, "") +
+      V.titleBlock(d, "strength") + V.strengthTiles(board.tiles) + V.strengthBoard(board, window.FitnessSignalTable ? window.FitnessSignalTable.render(w, { kind: 'strength' }) : "") +
       "</div></div>";
+    if (window.FitnessSignalTable) window.FitnessSignalTable.wire(root);
   }
 
   var id = new URLSearchParams(window.location.search).get("id");
