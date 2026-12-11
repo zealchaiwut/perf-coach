@@ -154,20 +154,21 @@
           if (item.kind === 'race') {
             state.knownRaces.push({ name: item.name, race_date: day.date });
           }
-          var stt = item.status === 'skipped' ? 'skipped' : item.status === 'missed' ? 'missed'
-            : item.status === 'done' ? (item.workout_id && !item.planned_id ? 'unplanned' : 'done')
-            : item.kind === 'race' ? 'race' : (item.draft || item.status === 'draft') ? 'draft' : 'planned';
+          var stt = item.kind === 'race' ? 'race' : (item.draft || item.status === 'draft') ? 'draft' : (item.state || item.status);
           var skipped = stt === 'skipped';
           html.push(window.SessionCard.html({
-            state: stt, kind: item.kind, name: item.name, date: day.date, subtype: item.run_subtype,
+            state: stt, kind: item.kind, subtype: item.run_subtype, typeLabel: item.type_label, name: item.name, date: day.date,
             plannedId: item.planned_id, workoutId: item.workout_id, raceId: item.race_id,
-            source: item.status === 'done' && item.workout_source ? item.workout_source : (item.kind === 'race' ? 'season' : item.source),
-            durationMin: skipped ? null : item.duration_min || (item.duration_minutes) || (item.duration_seconds ? item.duration_seconds / 60 : null),
+            source: item.kind === 'race' ? 'season' : (item.workout_source || item.source), sources: item.sources,
+            durationMin: skipped ? null : item.duration_min,
             distanceKm: skipped || item.distance_km == null ? null : Number(item.distance_km),
             tss: skipped || item.tss == null ? null : Number(item.tss), approx: item.status !== 'done' && item.kind !== 'race',
+            percent: item.percent, movedFrom: item.moved_from ? item.moved_from.label : null,
+            planName: item.instead_of ? item.instead_of.name : (item.status === 'done' && item.plan_name && item.plan_name !== item.name ? item.plan_name : null),
             skipReason: item.skip_reason, priority: item.priority
           }));
         });
+        (day.ghosts || []).forEach(function (g) { html.push(window.SessionCard.ghostHtml(g)); });
         html.push('</div>');
       });
       var r = week.rollup || {};

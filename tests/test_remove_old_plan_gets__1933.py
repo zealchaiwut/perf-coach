@@ -46,5 +46,5 @@ def test_handlers_deleted_from_main():
 def test_kept_callers():
     assert "/api/plan/revamp-road-chart" in HOME_JS
     assert "/api/plan/week-bundle" in LEGACY_PLAN
-    assert "def week_board" in (ROOT / "backend" / "services" / "revamp_week_board.py").read_text(encoding="utf-8")
+    assert "def week_payload" in (ROOT / "backend" / "services" / "week_view.py").read_text(encoding="utf-8")  # #2112
     assert "def revamp_week_load" in (ROOT / "backend" / "services" / "revamp_load_plan.py").read_text(encoding="utf-8")

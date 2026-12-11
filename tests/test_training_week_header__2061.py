@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
-from backend.services.revamp_week_board import _planned_board_item
+from backend.services.week_view import build_week_view
 
 ROOT = Path(__file__).resolve().parents[1]
 SC = (ROOT / "frontend/js/lib/session-card.js").read_text(encoding="utf-8")
@@ -24,10 +24,26 @@ def _row(**kw):
     return SimpleNamespace(**base)
 
 
+def _item(row, w, today, pick):
+    """The card build_week_view emits for ``row`` (+ matched workout ``w``)."""
+    wk = [w] if w is not None else []
+    v = build_week_view([row], wk, date(2026, 11, 30), today)
+    items = [i for d in v["days"] for i in d["items"]]
+    return next(i for i in items if pick(i))
+
+
+def _wk(wid, name, tss, **kw):
+    base = dict(id=wid, name=name, tss=tss, workout_type="run", run_subtype=None, workout_date=date(2026, 12, 1),
+                start_time=None, distance_km=None, duration_seconds=None, strava_activity_pk=None,
+                stryd_activity_pk=None, source=None, remarks=None, zone2_minutes=None)
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
 def test_done_card_uses_real_name_and_tss_with_plan_in_small_text():
     wid = uuid.uuid4()
-    w = SimpleNamespace(id=wid, name="Morning Workout", tss=35.0)
-    it = _planned_board_item(None, _row(matched_workout_id=wid, status="done"), date(2026, 12, 6), w)
+    w = _wk(wid, "Morning Workout", 35.0, workout_type="strength")
+    it = _item(_row(matched_workout_id=wid, status="done"), w, date(2026, 12, 6), lambda i: i["workout_id"])
     assert it["name"] == "Morning Workout"
     assert it["logged_tss"] == 35.0
     assert it["plan_name"] == "Strength A · lower"
@@ -36,13 +52,13 @@ def test_done_card_uses_real_name_and_tss_with_plan_in_small_text():
 
 def test_swapped_card_flagged_replaced():
     wid = uuid.uuid4()
-    w = SimpleNamespace(id=wid, name="Easy run", tss=40.0)
-    it = _planned_board_item(None, _row(session_type="run", name="Long run 20 km", matched_workout_id=wid, match_swapped=True), date(2026, 12, 6), w)
+    w = _wk(wid, "Easy run", 40.0)
+    it = _item(_row(session_type="run", name="Long run 20 km", matched_workout_id=wid, match_swapped=True), w, date(2026, 12, 6), lambda i: i["workout_id"])
     assert it["replaced"] is True and it["plan_name"] == "Long run 20 km"
 
 
 def test_skipped_item_carries_reason():
-    it = _planned_board_item(None, _row(status="skipped", skip_reason="sick"), date(2026, 12, 6), None)
+    it = _item(_row(status="skipped", skip_reason="sick"), None, date(2026, 12, 6), lambda i: i["planned_id"])
     assert it["status"] == "skipped" and it["skip_reason"] == "sick"
 
 
@@ -80,6 +96,6 @@ def test_next_week_preview_drafted_label_and_tss():
 def test_skipped_declared_before_use__2061():
     """AC: skipped cards are their own state; the board maps status -> state before drag use."""
     src = BOARD
-    decl = src.index("st === 'skipped'")
+    decl = src.index("state === 'skipped'")
     assert decl < src.index("draggable: state ===")
     assert "sc--skipped" in (ROOT / "frontend/css/v3.css").read_text() or "sc-chip--skipped" in SC
