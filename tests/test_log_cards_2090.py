@@ -5,6 +5,7 @@ from backend.services.training_month import race_month_item
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / "frontend/js/v2-training-log.js").read_text()
+SC = (ROOT / "frontend/js/lib/session-card.js").read_text()
 SVC = (ROOT / "backend/services/training_month.py").read_text()
 
 
@@ -22,21 +23,23 @@ def test_month_grid_pulls_season_races_for_every_day():
 
 
 def test_no_single_letter_markers_without_tooltip():
-    # AC: no bare letters; every icon carries title + aria-label, with a legend entry
-    assert "['C', 'Coach plan']" not in JS and "['M', 'My plan']" not in JS
-    icon = JS[JS.index("function sourceIconHtml"):JS.index("function cardTypeLabel")]
-    assert "title=" in icon and "aria-label=" in icon and "SRC_SVG[ic[0]]" in icon
+    # AC: no bare letters; every source label carries title + aria-label (now in the shared session card, #2099)
+    assert "['C', 'Coach plan']" not in SC and "['M', 'My plan']" not in SC
+    src = SC[SC.index("function sourceHtml"):SC.index("function noteHtml")]
+    assert "title=" in src and "aria-label=" in src
     for k in ("coach", "mine", "strava", "stryd"):
-        assert k + ":" in JS
+        assert k + ":" in SC
     assert "v3-src-legend" in JS
 
 
 def test_skipped_pill_and_line_removed_from_cards():
-    assert "skipLine = '';" in JS
-    assert "esc(skipLabelText(item))" not in JS
+    # Skipped is its own card state (shown only with Show skipped), not a pill/line on other cards.
+    assert "esc(skipLabelText(item))" not in JS and "skipLabelText" not in SC
+    assert "sc-chip--skipped" in SC
 
 
 def test_race_priority_badge_and_no_placeholder():
-    assert "v3-prio-badge" in JS
+    # Race priority lives in the type chip: "Race · C"
+    assert "st === 'race' && c.priority" in SC
     month = JS[JS.index("function renderMonth") if "function renderMonth" in JS else 0:JS.index("function loadMonth")]
     assert "Nothing planned" not in month and "Rest day" not in month

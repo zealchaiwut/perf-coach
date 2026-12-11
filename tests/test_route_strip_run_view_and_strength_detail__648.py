@@ -327,320 +327,60 @@ def test_sv_backend_route_registered():
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# AC-S1 — Header: activity badge, name, date
+# AC-S1..S7 — rebuilt from StrengthSession.dc.html (#2104). The standalone page
+# now renders through the shared SessionDrawerView; the intent of each old
+# check is kept against the new code: header, tiles with "—" for absent values,
+# set summaries "N × M @ W kg", RPE, and a single workout endpoint.
 # ═════════════════════════════════════════════════════════════════════════════
 
+_SDV = _ROOT / "frontend" / "js" / "lib" / "session-drawer-view.js"
+_SS = _ROOT / "backend" / "services" / "strength_sections.py"
 
-def test_s1_header_badge_rendered():
-    """strength-view.js must render an activity badge in the header."""
+
+def test_s1_header_badge_name_date_rendered():
     js = _sv_js()
-    # Badge is a small label like "STRENGTH" or the workout type
-    has_badge = (
-        "sv-badge" in js
-        or "badge" in js.lower()
-        or "workout_type" in js
-        or "STRENGTH" in js
-    )
-    assert has_badge, (
-        "strength-view.js must render an activity badge (e.g. 'STRENGTH') "
-        "in the header section (AC-S1)"
-    )
+    assert 'typeLabel: "Strength"' in js and "titleBlock" in js
+    assert "w.name" in js and "workout_date" in js
 
 
-def test_s1_header_name_rendered():
-    """strength-view.js must render the workout name in the header."""
+def test_s2_tiles_rendered_with_dash_for_absent_values():
     js = _sv_js()
-    assert "w.name" in js or "workout.name" in js or ".name" in js, (
-        "strength-view.js must render the workout name in the header (AC-S1)"
-    )
+    assert "strengthTiles(board.tiles)" in js
+    ss = _SS.read_text()
+    for label in ("Time", "Volume", "Sets", "RPE", "TSS"):
+        assert f'"{label}"' in ss, label
+    assert "—" in ss
 
 
-def test_s1_header_date_rendered():
-    """strength-view.js must render the workout date in the header."""
+def test_s3_s5_sections_with_set_chips_rendered():
     js = _sv_js()
-    assert "workout_date" in js, (
-        "strength-view.js must render the workout date in the header (AC-S1)"
-    )
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# AC-S2 — Stats grid: six fields, absent values = "—"
-# ═════════════════════════════════════════════════════════════════════════════
-
-
-def test_s2_stats_grid_duration():
-    """Stats grid must include a Duration field."""
-    js = _sv_js()
-    assert "Duration" in js, "strength-view.js must render a Duration field in the stats grid"
-
-
-def test_s2_stats_grid_exercises():
-    """Stats grid must include an Exercises count field."""
-    js = _sv_js()
-    assert "Exercises" in js, (
-        "strength-view.js must render an Exercises count field in the stats grid"
-    )
-
-
-def test_s2_stats_grid_total_reps():
-    """Stats grid must include a Total Reps field."""
-    js = _sv_js()
-    assert "Total Reps" in js or "Reps" in js, (
-        "strength-view.js must render a Total Reps field in the stats grid"
-    )
-
-
-def test_s2_stats_grid_avg_rpe():
-    """Stats grid must include an Avg RPE field."""
-    js = _sv_js()
-    assert "RPE" in js, (
-        "strength-view.js must render an Avg RPE field in the stats grid"
-    )
-
-
-def test_s2_stats_grid_avg_hr():
-    """Stats grid must include an Avg HR field."""
-    js = _sv_js()
-    assert "Avg HR" in js or "avg_hr" in js, (
-        "strength-view.js must render an Avg HR field in the stats grid"
-    )
-
-
-def test_s2_stats_grid_tss():
-    """Stats grid must include a TSS field."""
-    js = _sv_js()
-    assert "TSS" in js, "strength-view.js must render a TSS field in the stats grid"
-
-
-def test_s2_absent_values_use_em_dash():
-    """Absent values must render as em dash (—)."""
-    js = _sv_js()
-    assert "—" in js or "\\u2014" in js or '"—"' in js or "'—'" in js, (
-        "strength-view.js must use em dash (—) for absent/null field values (AC-S2)"
-    )
-
-
-def test_s2_dash_helper_or_equivalent():
-    """A dash() helper or equivalent null-coalescing pattern must be used."""
-    js = _sv_js()
-    assert "function dash" in js or "dash(" in js or "?? " in js or "null ? " in js, (
-        "strength-view.js must use a dash() helper or null-coalescing to render '—' "
-        "for absent values (AC-S2)"
-    )
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# AC-S3 — Session-profile bar: height∝RPE, width∝duration, color∝RPE tier
-# ═════════════════════════════════════════════════════════════════════════════
-
-
-def test_s3_profile_bar_rendered():
-    """strength-view.js must render a session-profile bar."""
-    js = _sv_js()
-    has_bar = (
-        "sv-profile-bar" in js
-        or "profile-bar" in js
-        or "profile_bar" in js
-        or "profileBar" in js
-        or "renderProfileBar" in js
-        or "session-profile" in js
-    )
-    assert has_bar, (
-        "strength-view.js must render a session-profile bar (AC-S3)"
-    )
-
-
-def test_s3_bar_height_proportional_to_rpe():
-    """The segment height must be derived from the set's RPE value."""
-    js = _sv_js()
-    # RPE must influence height styling
-    assert "rpe" in js.lower(), "strength-view.js must reference RPE for segment sizing"
-    # There must be a height calculation tied to rpe
-    has_height_rpe = (
-        ("height" in js and "rpe" in js.lower())
-        or "heightPct" in js
-        or "height_pct" in js
-    )
-    assert has_height_rpe, (
-        "strength-view.js must calculate segment height proportional to RPE (AC-S3)"
-    )
-
-
-def test_s3_bar_width_proportional_to_duration():
-    """The segment width must be derived from the set's duration."""
-    js = _sv_js()
-    has_width_duration = (
-        ("width" in js and "duration" in js)
-        or "widthPct" in js
-        or "width_pct" in js
-    )
-    assert has_width_duration, (
-        "strength-view.js must calculate segment width proportional to set duration (AC-S3)"
-    )
-
-
-def test_s3_rpe_tier_color_mapping():
-    """The bar color must map to RPE tier (e.g. easy / moderate / hard / max)."""
-    js = _sv_js()
-    # There must be distinct colors for different RPE tiers
-    has_color_tiers = (
-        "easy" in js.lower()
-        or "moderate" in js.lower()
-        or "hard" in js.lower()
-        or ("rpe" in js.lower() and "#" in js)
-        or ("rpe" in js.lower() and "color" in js.lower())
-    )
-    assert has_color_tiers, (
-        "strength-view.js must map RPE tiers to fill colors for the profile bar (AC-S3)"
-    )
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# AC-S4 — Profile bar renders gracefully with partial data
-# ═════════════════════════════════════════════════════════════════════════════
-
-
-def test_s4_neutral_segment_when_rpe_missing():
-    """When a set has no RPE, the bar must render a neutral/default segment."""
-    js = _sv_js()
-    # There must be a null/fallback for RPE in the segment rendering
-    has_rpe_fallback = (
-        "null" in js and "rpe" in js.lower()
-        or "|| " in js and "rpe" in js.lower()
-        or "??" in js and "rpe" in js.lower()
-        or "default" in js.lower() and "rpe" in js.lower()
-    )
-    assert has_rpe_fallback, (
-        "strength-view.js must handle missing RPE gracefully with a neutral/default "
-        "segment rather than breaking the bar (AC-S4)"
-    )
-
-
-def test_s4_neutral_segment_when_duration_missing():
-    """When a set has no duration, the bar must render a default-width segment."""
-    js = _sv_js()
-    # Duration fallback must exist
-    has_duration_fallback = (
-        ("duration" in js and ("||" in js or "??" in js or "null" in js))
-    )
-    assert has_duration_fallback, (
-        "strength-view.js must handle missing duration gracefully with a default-width "
-        "segment (AC-S4)"
-    )
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# AC-S5 — Exercises list: colored bullet, set summary, RPE pill
-# ═════════════════════════════════════════════════════════════════════════════
-
-
-def test_s5_exercise_list_colored_bullet():
-    """Each exercise row must include a colored bullet matching its RPE tier."""
-    js = _sv_js()
-    has_bullet = (
-        "sv-ex-bullet" in js
-        or "bullet" in js.lower()
-        or ("background" in js and "rpe" in js.lower())
-    )
-    assert has_bullet, (
-        "strength-view.js must render a colored bullet for each exercise row, "
-        "with the color matching its RPE tier (AC-S5)"
-    )
+    assert "strengthBoard(board" in js
+    sdv = _SDV.read_text()
+    assert "sd-sechead" in sdv and "chips" in sdv
 
 
 def test_s5_set_summary_format():
-    """Each exercise must display a set summary in the format 'N × M @ W kg'."""
+    ss = _SS.read_text()
+    assert "×" in ss and "@" in ss
+
+
+def test_s6_absent_values_render_dash():
+    assert "—" in _SS.read_text()
+
+
+def test_s7_workout_endpoint_used_not_others():
     js = _sv_js()
-    # The summary uses × (times sign) and @
-    has_times = "×" in js or "\\u00d7" in js or "&times;" in js or "x " in js
-    has_at = " @ " in js or "@" in js
-    assert has_times, (
-        "strength-view.js must use '×' in the set summary (e.g. '3 × 8 @ 80 kg') (AC-S5)"
-    )
-    assert has_at, (
-        "strength-view.js must use '@' in the set summary to separate reps from weight (AC-S5)"
-    )
+    assert "/api/workouts/" in js
+    for pat in ["/api/daily", "/api/habits", "/api/weight", "/api/readiness"]:
+        assert pat not in js
 
 
-def test_s5_rpe_pill_in_exercises():
-    """Each exercise must include an RPE pill."""
-    js = _sv_js()
-    has_pill = (
-        "sv-rpe-pill" in js
-        or "rpe-pill" in js
-        or ("RPE" in js and "pill" in js.lower())
-        or ("rpe" in js.lower() and "pill" in js.lower())
-        or ("rpe" in js.lower() and "badge" in js.lower())
-    )
-    assert has_pill, (
-        "strength-view.js must render an RPE pill for each exercise row (AC-S5)"
-    )
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# AC-S6 — Absent set values render as "—"
-# ═════════════════════════════════════════════════════════════════════════════
-
-
-def test_s6_absent_weight_renders_dash():
-    """When weight is absent, the set summary must show '—' in place of weight."""
-    js = _sv_js()
-    # weight_kg must be null-guarded
-    has_weight_guard = (
-        ("weight_kg" in js or "weight" in js.lower())
-        and ("dash(" in js or "—" in js or "null" in js or "??" in js)
-    )
-    assert has_weight_guard, (
-        "strength-view.js must render '—' when weight is absent in a set summary (AC-S6)"
-    )
-
-
-def test_s6_absent_reps_renders_dash():
-    """When reps is absent, the set summary must show '—' in place of reps."""
-    js = _sv_js()
-    has_reps_guard = (
-        "reps" in js
-        and ("dash(" in js or "—" in js or "null" in js or "??" in js)
-    )
-    assert has_reps_guard, (
-        "strength-view.js must render '—' when reps is absent in a set summary (AC-S6)"
-    )
-
-
-def test_s6_absent_rpe_renders_dash():
-    """When RPE is absent, the RPE pill must show '—'."""
-    js = _sv_js()
-    # The pill renders RPE value with dash fallback
-    has_rpe_dash = (
-        "rpe" in js.lower()
-        and ("dash(" in js or "—" in js or "null" in js or "??" in js)
-    )
-    assert has_rpe_dash, (
-        "strength-view.js must render '—' in the RPE pill when RPE is absent (AC-S6)"
-    )
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# AC-S7 — All data from /full endpoint
-# ═════════════════════════════════════════════════════════════════════════════
-
-
-def test_s7_full_endpoint_used():
-    """strength-view.js must fetch from /api/workouts/{id}/full."""
-    js = _sv_js()
-    assert "/full" in js, (
-        "strength-view.js must call /api/workouts/{id}/full for all data (AC-S7)"
-    )
-
-
-def test_s7_no_other_data_endpoints():
-    """strength-view.js must not call separate API endpoints for workout data."""
-    js = _sv_js()
-    forbidden = ["/api/daily", "/api/habits", "/api/weight", "/api/readiness"]
-    for pat in forbidden:
-        assert pat not in js, (
-            f"strength-view.js must not call {pat!r}; all data comes from /full (AC-S7)"
-        )
+def test_old_standalone_renderers_removed():
+    # v2-strength-drawer.js stays: it is the strength *editor* (openEdit), still
+    # used by the log/plan pages; its view renderers went in #2102.
+    assert "function renderView" not in (_ROOT / "frontend/js/v2-strength-drawer.js").read_text()
+    assert "compute-tss" not in _sv_js()
+    assert "exercise-catalog" not in _sv_js()
 
 
 # ═════════════════════════════════════════════════════════════════════════════

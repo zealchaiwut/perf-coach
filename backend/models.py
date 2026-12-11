@@ -305,6 +305,7 @@ class Workout(Base):
     workout_date = Column(Date, nullable=False)
     name = Column(String(200), nullable=False)
     workout_type = Column(String(50), nullable=False)
+    session_v2 = Column(JSONB, nullable=True)  # schema_version 2 session JSON (logged)
     # Optional run subtype (interval | longrun | easy | tempo | race | NULL).
     # Runs keep workout_type='run' so they stay in the full run pipeline; this
     # labels the kind of run for the calendar, volume chart, and Speed feed.
@@ -1059,7 +1060,8 @@ class WorkoutTemplate(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(200), nullable=False)
-    exercises = Column(JSONB, nullable=False)
+    exercises = Column(JSONB, nullable=False)  # legacy, read-only (schema 1)
+    session_v2 = Column(JSONB, nullable=True)  # schema_version 2 session JSON
     session_type = Column(String(20), nullable=False, server_default=text("'strength'"))
     tss_estimate = Column(Float, nullable=True)
     last_used_at = Column(DateTime(timezone=True), nullable=True)
@@ -1885,7 +1887,8 @@ class PlannedSession(Base):
     session_type = Column(String(20), nullable=False)
     name = Column(String(200), nullable=True)
     # blocks[] for runs / exercises[] for strength·plyo; null for rest
-    structure = Column(JSONB, nullable=True)
+    structure = Column(JSONB, nullable=True)  # legacy, read-only (schema 1)
+    session_v2 = Column(JSONB, nullable=True)  # schema_version 2 session JSON
     notes = Column(Text, nullable=True)
     # coach | draft | mine — coach = created by coach_week_import; draft = app
     # suggestion (status 'draft', never counted); mine = user-added or accepted draft.
@@ -1905,6 +1908,12 @@ class PlannedSession(Base):
     # True when the matched workout is a different run type than planned
     # (e.g. tempo done on a long-run day): the plan is shown as replaced (#2050).
     match_swapped = Column(Boolean, nullable=False, server_default=text("false"))
+    # #2108: tired | time | pain | weather — optional "Why cut short?" on a partial.
+    short_reason = Column(String(20), nullable=True)
+    # #2108: "Count as done" on a partial — the card reads done, TSS still the done TSS.
+    count_as_done = Column(Boolean, nullable=False, server_default=text("false"))
+    # #2108: workout ids the user unlinked; the matcher never pairs them again.
+    excluded_workout_ids = Column(JSONB, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
     updated_at = Column(DateTime(timezone=True), nullable=True)
 

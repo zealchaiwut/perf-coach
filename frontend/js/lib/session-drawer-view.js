@@ -1,0 +1,253 @@
+/* #2102 Session drawer view: pure HTML builders for the one drawer (planned / done run / done strength).
+   Mock: docs/revamp/mocks/v3/SessionDrawer.dc.html. No DOM, no fetches — the controller (v2-session-drawer.js) owns those. */
+(function (global) {
+  'use strict';
+  var esc = global.AppCommon && global.AppCommon.escapeHtml ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* "Thu 10 Dec" */
+  function fmtDay(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (!m) return '';
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return DOW[d.getUTCDay()] + ' ' + (+m[3]) + ' ' + MON[+m[2] - 1];
+  }
+  /* "Wed 16" */
+  function fmtDayShort(iso) { return fmtDay(iso).replace(/ [A-Z][a-z]{2}$/, ''); }
+  /* h:mm:ss, or m:ss under an hour */
+  function fmtDur(sec) {
+    if (sec == null || !isFinite(sec) || sec <= 0) return '—';
+    sec = Math.round(sec);
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s);
+  }
+  /* "7:56 /km" */
+  function fmtPace(sec) {
+    if (!sec || !isFinite(sec)) return '—';
+    var t = Math.round(sec);
+    return Math.floor(t / 60) + ':' + pad(t % 60) + ' /km';
+  }
+  function int(n) { return n == null || !isFinite(n) ? '—' : String(Math.round(n)); }
+  function num(n) { return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+  var CHIP = {
+    Intervals: 'background:#fde4e4;color:#8a1c1c', Tempo: 'background:#fde4e4;color:#8a1c1c',
+    Strength: 'background:#f1eaff;color:#5b21b6', Plyo: 'background:#f1eaff;color:#5b21b6', Mobility: 'background:#f1eaff;color:#5b21b6',
+    Race: 'background:#f4ffb8;color:#4a5a00',
+  };
+  function chip(text, style) { return '<span class="sd-chip" style="' + (style || 'background:#eef2fb;color:#33405e') + '">' + esc(text) + '</span>'; }
+
+  var ICON_CHAT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  var ICON_CAM = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
+
+  /* pager: {index, total} for the Log, null for the Week. */
+  function header(pager) {
+    var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
+    if (pager && pager.total > 1) {
+      left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
+        '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
+        '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
+    }
+    return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
+      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult" title="Consult: ask the coach about this session">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera" title="Camera: add a photo">' + ICON_CAM + '</button></span></div>';
+  }
+
+  function tile(label, valueHtml, sub) {
+    return '<div class="sd-tile"><i>' + esc(label) + '</i><b>' + valueHtml + '</b>' + (sub ? '<span class="sd-sp">' + esc(sub) + '</span>' : '') + '</div>';
+  }
+
+  function titleBlock(d, variant) {
+    var chips = '';
+    if (variant === 'planned') {
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned');
+    } else {
+      chips = chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') +
+        (d.subLabel ? chip(d.subLabel, 'background:#fde4e4;color:#8a1c1c') : '') + (d.source ? chip(d.source) : '');
+    }
+    var edit = variant !== 'planned' && d.workoutId
+      ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
+    var when = fmtDay(d.date) + (variant === 'planned' ? (d.hint === false ? '' : ' · drag the card to move it') : (d.startTime ? ' · started ' + d.startTime : ''));
+    return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
+      '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.name || 'Session') + '</span>' + edit + '</span>' +
+      '<span class="sd-sub">' + esc(when) + '</span></div>';
+  }
+
+  function dayTile(d) {
+    var opts = (d.dayOptions && d.dayOptions.length ? d.dayOptions : [{ value: d.date, label: d.dayLabel || fmtDayShort(d.date) }]);
+    return '<label class="sd-daysel"><b>' + esc(d.dayLabel || fmtDayShort(d.date)) + ' ▾</b>' +
+      '<select data-sd-field="day" aria-label="Day">' + opts.map(function (o) {
+        return '<option value="' + esc(o.value) + '"' + (o.value === d.date ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select></label>';
+  }
+
+  function sectionCard(s) {
+    var badge = s.badgeStyle || 'background:#e3f6dc;color:#2d5e10';
+    var head = '<div class="sd-sech"><span class="sd-sect"><span class="sd-badge" style="' + badge + '">' + esc(s.badge || 'RUN') + '</span>' +
+      '<span class="sd-sn">' + esc(s.name || '') + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
+    var rows = (s.rows || []).map(function (r) {
+      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + '"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') +
+        (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '') +
+        '</span><span></span></div>';
+    }).join('');
+    return '<div class="sd-sec">' + head + rows + '</div>';
+  }
+
+  /* #2103 run sections: one card per section, plan target in the header, one Done chip.
+     list: [{name, target, kind, done: {elapsed, distance_km, avg_pace, avg_hr, under_plan} | null}] */
+  function runSections(list) {
+    list = list || [];
+    if (!list.length) return '';
+    var out = '<span class="sd-lbl">Sections · plan vs done</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
+    list.forEach(function (s) {
+      var reps = s.kind === 'interval';
+      var badge = reps ? { b: 'REPS', st: 'background:#fde4e4;color:#8a1c1c' } : { b: 'RUN', st: 'background:#e3f6dc;color:#2d5e10' };
+      var rows = [];
+      if (s.done) {
+        var dn = s.done;
+        var txt = [dn.elapsed, dn.distance_km != null ? parseFloat((+dn.distance_km).toFixed(2)) + ' km' : '', dn.avg_pace || '', dn.avg_hr ? dn.avg_hr + ' bpm' : '']
+          .filter(Boolean).join(' · ');
+        rows.push({ label: '', name: 'Done', sets: [{ text: txt, cls: dn.under_plan ? 'low' : 'ok' }], done: true });
+      }
+      out += sectionCard({ badge: badge.b, badgeStyle: badge.st, name: s.name, sub: s.target, rows: rows });
+    });
+    return out;
+  }
+
+  /* #2104 strength breakdown. Board: StrengthSession.dc.html.
+     board: {tiles:[{label,value,sub}], sections:[{badge,badgeStyle,name,meta,rows:[{label,name,chips:[{text,status}]}]}], last3:{title,line}|null} */
+  function strengthTiles(tiles) {
+    return '<div class="sd-tiles sd-tiles5">' + (tiles || []).map(function (t) { return tile(t.label, esc(t.value), t.sub); }).join('') + '</div>';
+  }
+  function strengthSectionList(sections) {
+    if (!sections || !sections.length) return '';
+    var legend = '<span class="sd-legend"><span class="sd-set ok">done</span><span class="sd-set low">under plan</span><span class="sd-set">planned</span></span>';
+    var out = '<div class="sd-sechead"><span class="sd-lbl">Sections</span>' + legend + '</div>';
+    sections.forEach(function (s) {
+      out += sectionCard({
+        badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
+        rows: (s.rows || []).map(function (r) {
+          return { label: r.label, name: r.name, done: true, sets: (r.chips || []).map(function (c) { return { text: c.text, cls: c.status === 'planned' ? '' : c.status }; }) };
+        }),
+      });
+    });
+    return out;
+  }
+  function lastThree(l) {
+    if (!l) return '';
+    return '<div class="sd-card"><span class="sd-lbl">' + esc(l.title) + '</span><span class="sd-mono">' + esc(l.line) + '</span></div>';
+  }
+  /* Sections, then the fitness signal (HTML from the caller), then the anchor lift history. */
+  function strengthBoard(board, signalHtml) {
+    board = board || {};
+    return strengthSectionList(board.sections) + (signalHtml || '') + lastThree(board.last3);
+  }
+
+  /* #2108 plan vs done actions. Board: WeekScenarios.dc.html (drawers 1-3, cases 4-5).
+     a = GET /api/planned-sessions/{id}/drawer payload. */
+  function planLine(d, variant) {
+    if (variant === 'planned') {
+      return d.coachNote ? '<div class="sd-plan"><b>Coach note</b> · ' + esc(d.coachNote) + '</div>' : '';
+    }
+    if (!d.plannedId) {
+      return '<div class="sd-plan">Unplanned · <a href="#" data-sd-act="match">Match another plan…</a></div>';
+    }
+    var a = d.action || {};
+    var s = '<b>Counts for</b> ' + esc(d.planName || a.name || 'plan');
+    if (a.moved && a.plan_label) s += ' planned <b>' + esc(fmtDay(a.planned_date)) + '</b>.';
+    if (d.plannedBy) s += ' · planned by ' + esc(d.plannedBy);
+    if (d.movedFrom && !(a.moved && a.plan_label)) s += ' · moved from ' + esc(d.movedFrom);
+    var reason = a.moved && a.match_reason ? '<br><span class="sd-sub">' + esc(a.match_reason) + '</span>' : '';
+    var links = ' · <a href="#" data-sd-act="unlink">' + (a.moved ? 'Not this plan · unlink' : 'unlink') + '</a> · <a href="#" data-sd-act="match">Match another plan…</a>';
+    return '<div class="sd-plan">' + s + reason + links + '</div>' + partialBlock(a) + insteadBlock(a);
+  }
+
+  /* Partial: plan vs done total, optional Why cut short?, three actions. */
+  function partialBlock(a) {
+    if (a.state !== 'partial' || !a.total) return '';
+    var opts = '<option value="">Why cut short? (optional)</option>' + (a.short_reasons || []).map(function (r) {
+      return '<option value="' + esc(r) + '"' + (a.short_reason === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+    }).join('');
+    return '<div class="sd-plan sd-act-block"><span class="sd-between"><span>Total</span><b class="sd-mono">' + esc(a.total.text) + '</b></span>' +
+      '<select class="sd-btn sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
+      '<span class="sd-row sd-end"><a href="#" class="sd-link" data-sd-act="count-done">Count as done</a>' +
+      '<button type="button" class="sd-btn" data-sd-act="unlink">Unlink</button>' +
+      '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep-partial">Keep as partial</button></span></div>';
+  }
+
+  /* Instead-of: move the planned session, or say it was a separate one. */
+  function insteadBlock(a) {
+    if (a.state !== 'instead_of') return '';
+    return '<div class="sd-plan sd-act-block"><span class="sd-row sd-wrap">' +
+      '<button type="button" class="sd-btn" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
+      '<button type="button" class="sd-btn" data-sd-act="separate">It was a separate session</button></span></div>';
+  }
+
+  /* Missed: three choices, each with its week effect before confirming. a.days = [{date,label,tss}]. */
+  function missedBlock(a) {
+    if (!a || a.state !== 'missed') return '';
+    var fx = a.effects || {};
+    var days = (a.days || []).map(function (x) {
+      return '<option value="' + esc(x.date) + '">' + esc(x.label) + ' · ' + (x.tss > 0 ? int(x.tss) + ' TSS' : 'free') + '</option>';
+    }).join('');
+    var skip = (a.skip_reasons || []).map(function (r) { return '<option value="' + esc(r) + '">' + esc(String(r).replace('_', ' ')) + '</option>'; }).join('');
+    return '<div class="sd-plan sd-rules">' +
+      '<div class="sd-rule"><b>Log it</b><span>I did it but it didn\'t sync. Opens the session form prefilled from the plan.<span class="sd-sub sd-fx"> ' + esc(fx.log || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Move to…</b><span><select class="sd-btn" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Skip…</b><span><select class="sd-btn" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
+      '<span class="sd-row sd-end"><button type="button" class="sd-btn" data-sd-act="skip-plan">Skip…</button>' +
+      '<button type="button" class="sd-btn" data-sd-act="move-day">Move to…</button>' +
+      '<button type="button" class="sd-btn sd-btnp" data-sd-act="log-it">Log it</button></span>';
+  }
+
+  /* variant: 'planned' | 'run' | 'strength'. */
+  function body(variant, d) {
+    d = d || {};
+    var h = titleBlock(d, variant);
+    var tiles;
+    if (variant === 'planned') {
+      var ed = d.editable !== false;
+      tiles = tile('Day', dayTile(d)) +
+        tile('Duration', ed ? '<input class="sd-in" type="number" min="0" inputmode="numeric" data-sd-field="duration" aria-label="Duration in minutes" value="' + esc(d.durationMin != null ? Math.round(d.durationMin) : '') + '"> min'
+          : (d.durationMin != null ? Math.round(d.durationMin) + ' min' : '—')) +
+        tile('TSS', ed ? '~<input class="sd-in" type="number" min="0" inputmode="numeric" data-sd-field="tss" aria-label="TSS" value="' + esc(d.tss != null ? Math.round(d.tss) : '') + '">'
+          : '~' + int(d.tss));
+    } else {
+      h += '<div class="sd-pills" id="sd-pills"></div>';
+      if (variant === 'run') {
+        tiles = tile('Distance', '<span class="sd-km">' + (d.distanceKm != null ? String(parseFloat((+d.distanceKm).toFixed(2))) : '—') + '</span>' + (d.distanceKm != null ? ' km' : '')) +
+          tile('Duration', esc(fmtDur(d.durationSec))) +
+          tile('Avg pace', esc(d.paceSec ? fmtPace(d.paceSec) : '—'));
+      } else {
+        tiles = null;
+      }
+    }
+    h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
+    if (variant === 'planned') {
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections);
+    } else if (variant === 'strength') {
+      h += (d.sectionsHtml || '');
+    } else {
+      h += runSections(d.sections) + '<div id="sd-run-sections"></div>';
+    }
+    return h;
+  }
+
+  function footer(variant) {
+    if (variant === 'planned') {
+      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link" data-sd-act="skip">Skip…</a>' +
+        '<a href="#" class="sd-link sd-danger" data-sd-act="delete">Delete</a></span><span class="sd-row">' +
+        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="sd-btn sd-btnp" data-sd-act="done">Done</button></span></div>';
+    }
+    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
+      '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
+  }
+
+  global.SessionDrawerView = {
+    header: header, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
+    fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
+  };
+})(typeof window !== 'undefined' ? window : this);

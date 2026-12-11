@@ -9,7 +9,11 @@
   <title>Training plan (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/revamp.css?v=20261201y">
-  <link rel="stylesheet" href="/css/v3.css?v=20261201w">
+  <link rel="stylesheet" href="/css/v3.css?v=20261211a">
+  <link rel="stylesheet" href="/css/run-detail-v4.css?v=20261211a">
+  <link rel="stylesheet" href="/css/fitness-signal.css?v=20261211a">
+  <link rel="stylesheet" href="/css/session-drawer.css?v=20261211c">
+  <link rel="stylesheet" href="/css/session-editor.css?v=20261211a">
 </head>
 <body class="rv-page">
   <div class="rv-shell rv-shell--wide rv-training-page">
@@ -34,7 +38,6 @@
 
     <section class="rv-card rv-plan-warnings" id="v2-plan-warnings" hidden aria-label="Plan warnings"></section>
     <section class="rv-card rv-stack rv-plan-road-card" id="v2-plan-road" hidden aria-label="Road to race chart"></section>
-    <section class="rv-card rv-stack rv-plan-week-load-card" id="v2-plan-week-load" aria-label="This week load"></section>
     <div id="v2-plan-week-head" class="rv-plan-week-head-host rv-stack"></div>
     <div id="v2-plan-shell" class="rv-plan-layout">
       <section class="rv-stack rv-plan-board-host" id="v2-plan-week-board" aria-label="Week plan board"></section>
@@ -45,6 +48,10 @@
 
   <div class="rv-toast" id="rv-toast" role="status" aria-live="polite"></div>
   <div id="v2-session-editor-backdrop" class="rv-drawer-backdrop" hidden></div>
+  <div id="v2-drawer-backdrop" class="rv-drawer-backdrop" hidden></div>
+  <aside id="v2-drawer" class="rv-drawer rv-drawer--wide" role="dialog" aria-modal="true" aria-label="Session" hidden>
+    <div class="rv-drawer-scroll" id="v2-drawer-body"></div>
+  </aside>
   <aside id="v2-session-editor" class="rv-drawer rv-drawer--wide" role="dialog" aria-modal="true" aria-labelledby="v2-session-editor-title" hidden>
     <button type="button" class="rv-btn rv-btn--secondary" id="v2-session-editor-close" aria-label="Close">✕</button>
     <div class="rv-drawer-scroll" id="v2-session-editor-body"></div>
@@ -91,9 +98,20 @@
   <script src="/js/lib/csrf-fetch.js"></script>
   <script src="/js/revamp-ui.js"></script>
   <script src="/js/v2-nav.js?v=20261124g"></script>
-  <script src="/js/v2-session-editor.js?v=20261201w"></script>
-  <script src="/js/v2-plan-week-board.js?v=20261209a"></script>
-  <script src="/js/v2-training-plan.js?v=20261209a"></script>
+  <script src="/js/v2-session-editor.js?v=20261211a"></script>
+  <script src="/js/lib/v2-feel-buttons.js?v=20261124b"></script>
+  <script src="/js/lib/fitness-signal-table.js?v=20261211a"></script>
+  <script src="/js/lib/run-detail-view.js?v=20261211a"></script>
+  <script src="/js/lib/run-screenshot.js?v=20261126a"></script>
+  <script src="/js/v2-strength-drawer.js?v=20261211a"></script>
+  <script src="/js/lib/session-card.js?v=20261211a"></script>
+  <script src="/js/lib/session-drawer-view.js?v=20261211c"></script>
+  <script src="/js/v2-session-drawer.js?v=20261211c"></script>
+  <script src="/js/v2-toast.js?v=20261211a"></script>
+  <script src="/js/v2-plan-week-drag.js?v=20261211a"></script>
+  <script src="/js/v2-plan-week-card-menu.js?v=20261211a"></script>
+  <script src="/js/v2-plan-week-board.js?v=20261211b"></script>
+  <script src="/js/v2-training-plan.js?v=20261211a"></script>
   <script src="/js/v2-plan-wizard.js?v=20261124h"></script>
 </body>
 </html>

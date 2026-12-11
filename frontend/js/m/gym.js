@@ -1,8 +1,9 @@
-/* Gym mode: overview, loggers, timers, finish. */
+/* Phone Gym tab (#2107): walks the session sections, writes ticks back as done_reps / done_kg / done_at. */
 (function (global) {
   "use strict";
 
-  var ctx = { session: null, bundle: null, state: null, root: null };
+  var S = global.MGymSession;
+  var ctx = { session: null, bundle: null, state: null, root: null, engine: null, clock: null };
 
   function sessionIdFromPath() {
     var m = location.pathname.match(/\/m\/gym\/([^/]+)/);
@@ -15,46 +16,23 @@
     return null;
   }
 
-  function sectionsOf(session) {
-    var exercises = (session && session.exercises) || [];
-    var sections = [];
-    var map = {};
-    exercises.forEach(function (ex, idx) {
-      var sid = ex.section_id != null ? String(ex.section_id) : String(sections.length || 1);
-      if (ex.section_title) sid = String(ex.section_id != null ? ex.section_id : ex.section_title);
-      var cur = map[sid];
-      if (!cur) {
-        cur = {
-          id: sid,
-          title: ex.section_title || ex.block || ("Section " + (sections.length + 1)),
-          format: ex.section_format || "straight",
-          items: [],
-          startIndex: idx
-        };
-        map[sid] = cur;
-        sections.push(cur);
-      }
-      cur.items.push(ex);
-    });
-    if (!sections.length && exercises.length) {
-      sections.push({ id: "1", title: "Main", format: "straight", items: exercises, startIndex: 0 });
-    }
-    return sections;
-  }
+  function sectionsOf(session) { return S.buildSections(session); }
+  function plannedSets(ex) { return S.plannedSets(ex); }
 
   function emptyState(session) {
     return {
       session_id: session && session.id,
       started_at: Date.now(),
-      position: { section: 0, exercise: 0, set: 0, round: 0 },
+      position: { section: 0 },
       results: {},
       rpe: {},
       notes: "",
       session_rpe: null,
       edit_log: [],
       rest_until: null,
+      rest_label: "",
       apply_to_future: true,
-      screen: "overview",
+      screen: "play",
       timer: null,
       active: true
     };
@@ -68,342 +46,335 @@
     ]);
   }
 
-  function plannedSets(ex) {
-    if (Array.isArray(ex.sets) && ex.sets.length) return ex.sets.map(function (s) { return { kg: s.kg || 0, reps: s.reps || 0, hold: s.hold }; });
-    var n = Number(ex.sets) || 3;
-    var kg = ex.load || ex.kg || 0;
-    var reps = ex.reps || 8;
-    var out = [];
-    for (var i = 0; i < n; i++) out.push({ kg: kg, reps: reps });
-    return out;
+  function esc(v) {
+    return global.AppCommon.escapeHtml(v == null ? "" : String(v));
   }
 
-  function resultKey(ex, setIdx) {
-    return (ex.name || "ex") + ":" + setIdx;
+  function stopClocks() {
+    if (ctx.clock) { clearInterval(ctx.clock); ctx.clock = null; }
+    if (ctx.engine) { ctx.engine.pause(); ctx.engine.onTick = null; ctx.engine.onStep = null; ctx.engine = null; }
   }
 
-  function renderOverview() {
-    var session = ctx.session;
-    var bundle = ctx.bundle;
-    var sections = sectionsOf(session);
-    var last = bundle.last_numbers || {};
-    var html = '<header class="m-gym-head"><a href="/m/week" class="m-back">‹</a><div>' +
-      '<div class="m-kicker">GYM MODE · OFFLINE READY</div><h1>' + (session.name || "Strength") + '</h1><div class="m-muted">' + MFormat.prettyDay(session.date || session.planned_date) +
-      '</div></div><button type="button" id="m-gym-edit" class="m-text-btn">Edit</button></header>' +
-      '<p class="m-mono m-muted">' + sections.length + " sections · " + (session.exercises || []).length +
-      " exercises · ≈" + (session.estimated_tss != null ? session.estimated_tss : "—") + " TSS</p><div id=\"m-gym-sections\">";
-    sections.forEach(function (sec, i) {
-      var timed = sec.format === "emom" || sec.format === "interval" || sec.format === "hold";
-      html += '<section class="m-sec" data-format="' + sec.format + '"><div class="m-sec-h"><span>' +
-        (i + 1) + " · " + String(sec.title).toUpperCase() + '</span><span class="m-muted">' +
-        (timed ? "timer · " : "") + sec.format + "</span></div>";
-      if (sec.format === "superset") {
-        html += '<div class="m-super">';
-        sec.items.forEach(function (ex, ei) {
-          html += '<button type="button" class="m-ex-row" data-sec="' + i + '" data-ex="' + (sec.startIndex + ei) + '"><strong>' +
-            (ex.pair_label || "") + " " + (ex.name || "") + "</strong></button>";
-        });
-        html += "</div>";
-      } else {
-        sec.items.forEach(function (ex, ei) {
-          var ln = last[ex.name];
-          html += '<button type="button" class="m-ex-row" data-sec="' + i + '" data-ex="' + (sec.startIndex + ei) + '"><strong>' +
-            (ex.name || "") + "</strong>" +
-            (ln ? '<div class="m-muted">Last: ' + (ln.kg != null ? ln.kg + " kg × " : "") + (ln.reps || "") + "</div>" : "") +
-            "</button>";
-        });
+  function currentSectionIndex(sections) {
+    for (var i = 0; i < sections.length; i++) if (!S.isSectionDone(sections[i], ctx.state.results)) return i;
+    return sections.length;
+  }
+
+  function currentRound(sec) {
+    for (var r = 0; r < (sec.rounds || 1); r++) {
+      for (var p = 0; p < sec.items.length; p++) {
+        if (!ctx.state.results[S.resultKey(sec.items[p].index, r)]) return r;
       }
-      html += "</section>";
-    });
-    html += '</div><button type="button" class="m-primary" id="m-gym-start">Start · ' +
-      ((sections[0] && sections[0].title) || "session") + "</button>";
-    ctx.root.innerHTML = html;
-    function startAt(s, e) {
-      ctx.state.position = { section: s || 0, exercise: e || 0, set: 0, round: 0 };
-      ctx.state.screen = "play";
-      if (navigator.wakeLock && navigator.wakeLock.request) {
-        navigator.wakeLock.request("screen").catch(function () {});
-      }
-      persist().then(paintPlay);
     }
-    document.getElementById("m-gym-start").addEventListener("click", function () { startAt(0, 0); });
-    ctx.root.querySelectorAll("[data-ex]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        startAt(Number(btn.getAttribute("data-sec")), Number(btn.getAttribute("data-ex")));
+    return sec.rounds || 1;
+  }
+
+  function elapsedText() {
+    return S.clock((Date.now() - (ctx.state.started_at || Date.now())) / 1000);
+  }
+
+  /* ── header ─────────────────────────────────────────────────────────────── */
+  function headHtml(sections, cur) {
+    var sec = sections[cur];
+    var title = sec ? sec.title : "Session done";
+    if (sec && (sec.kind === "superset" || sec.kind === "circuit")) {
+      title += " · round " + Math.min(currentRound(sec) + 1, sec.rounds) + " of " + sec.rounds;
+    }
+    var segs = sections.map(function (s, i) {
+      return '<span class="mg-seg' + (i < cur ? " done" : i === cur ? " now" : "") + '"></span>';
+    }).join("");
+    var line = S.stateLine(sections, cur).map(function (x) {
+      var label = esc(x.name) + (x.state === "done" ? " ✓" : "");
+      return x.state === "now" ? "<b>" + label + "</b>" : label;
+    }).join(" · ");
+    return '<div class="mg-head"><div class="mg-kick"><a href="/m/week" class="mg-back" aria-label="Back">‹</a>' +
+      '<span>Gym · ' + esc(ctx.session.name || "Strength") + ' · <span id="mg-elapsed">' + elapsedText() + '</span> elapsed</span>' +
+      '<button type="button" id="mg-edit" class="mg-link">Edit</button></div>' +
+      '<div class="mg-title">' + esc(title) + '</div><div class="mg-segs">' + segs + '</div>' +
+      '<div class="mg-line">' + line + "</div></div>";
+  }
+
+  /* ── section runners ────────────────────────────────────────────────────── */
+  function labelOf(it, pos) { return it.ex.pair_label || String(pos + 1); }
+
+  function setRow(it, label, setIdx, plan, opts) {
+    var key = S.resultKey(it.index, setIdx);
+    var rec = ctx.state.results[key];
+    var reps = rec && rec.done_reps != null ? rec.done_reps : plan.reps;
+    var kg = rec && rec.done_kg != null ? rec.done_kg : plan.kg;
+    var side = plan.side === "each" || it.ex.side === "each" ? " /side" : "";
+    var tick = '<button type="button" class="mg-tick' + (rec ? " on" : "") + '" data-tick="' + it.index + ":" + setIdx +
+      '" aria-label="Tick set">✓</button>';
+    return '<div class="mg-ex' + (opts && opts.now ? " now" : "") + '" data-key="' + key + '"><span class="mg-lab">' + esc(label) + "</span><div>" +
+      '<div class="mg-en">' + esc(it.ex.name) + (opts && opts.setLabel ? ' <span class="mg-sp">' + opts.setLabel + "</span>" : "") + "</div>" +
+      '<div class="mg-fields"><input class="mg-in mg-mono" inputmode="numeric" data-f="reps" value="' + esc(reps) + '"><span class="mg-sp">reps' + side +
+      '</span><input class="mg-in mg-mono" inputmode="decimal" data-f="kg" value="' + esc(kg) + '"><span class="mg-sp">kg</span>' + tick + "</div></div></div>";
+  }
+
+  function straightHtml(sec) {
+    var html = "";
+    sec.items.forEach(function (it, pos) {
+      var sets = plannedSets(it.ex);
+      var next = -1;
+      sets.forEach(function (_, i) { if (next < 0 && !ctx.state.results[S.resultKey(it.index, i)]) next = i; });
+      sets.forEach(function (st, i) {
+        html += '<div class="mg-card' + (i === next ? " now" : "") + '">' +
+          setRow(it, labelOf(it, pos), i, st, { setLabel: "set " + (i + 1) + " of " + sets.length, now: i === next }) + "</div>";
       });
     });
-    document.getElementById("m-gym-edit").addEventListener("click", function () { openSwap(null); });
+    return html;
   }
 
-  function currentExercise() {
-    return ((ctx.session.exercises || [])[ctx.state.position.exercise]) || (ctx.session.exercises || [])[0];
+  function supersetHtml(sec) {
+    var r = Math.min(currentRound(sec), sec.rounds - 1);
+    var firstOpen = -1;
+    sec.items.forEach(function (it, pos) {
+      if (firstOpen < 0 && !ctx.state.results[S.resultKey(it.index, r)]) firstOpen = pos;
+    });
+    return sec.items.map(function (it, pos) {
+      var sets = plannedSets(it.ex);
+      var plan = sets[r] || sets[sets.length - 1] || { kg: 0, reps: 0 };
+      return '<div class="mg-card' + (pos === firstOpen ? " now" : "") + '">' + setRow(it, labelOf(it, pos), r, plan, { now: pos === firstOpen }) + "</div>";
+    }).join("");
   }
 
+  function checklistHtml(sec) {
+    return '<div class="mg-card">' + sec.items.map(function (it, pos) {
+      var sets = plannedSets(it.ex);
+      var done = sets.every(function (_, i) { return ctx.state.results[S.resultKey(it.index, i)]; });
+      var first = sets[0] || {};
+      var chip = sets.length + " × " + (first.reps || (first.time_s ? first.time_s + " s" : 0)) + (first.side === "each" ? " /side" : "");
+      return '<div class="mg-check"><span class="mg-lab">' + (pos + 1) + '</span><span class="mg-en">' + esc(it.ex.name) +
+        '</span><span class="mg-chip">' + chip + '</span><button type="button" class="mg-tick' + (done ? " on" : "") +
+        '" data-check="' + pos + '" aria-label="Tick exercise">✓</button></div>';
+    }).join("") + "</div>";
+  }
+
+  function clockHtml(sec) {
+    var items = sec.items.map(function (it, pos) {
+      return '<div class="mg-check"><span class="mg-lab">' + esc(it.ex.pair_label || pos + 1) + '</span><span class="mg-en">' +
+        esc(it.ex.name) + "</span></div>";
+    }).join("");
+    return '<div class="mg-clock" id="mg-clock"><span class="mg-rlbl" id="mg-clock-lbl"></span><span class="mg-big mg-mono" id="mg-clock-t">0:00</span>' +
+      '<span class="mg-clock-btns"><button type="button" class="mg-btn" id="mg-clock-pause">Pause</button></span></div>' +
+      '<div class="mg-card">' + items + "</div>";
+  }
+
+  function circuitHtml(sec) {
+    var r = Math.min(currentRound(sec), sec.rounds - 1);
+    var rows = sec.items.map(function (it, pos) {
+      return '<div class="mg-check"><span class="mg-lab">' + (pos + 1) + '</span><span class="mg-en">' + esc(it.ex.name) + "</span></div>";
+    }).join("");
+    return '<div class="mg-card"><div class="mg-sp">Round ' + (r + 1) + " of " + sec.rounds + "</div>" + rows +
+      '<button type="button" class="mg-btn mg-btnp" id="mg-round-done">Round done</button></div>';
+  }
+
+  function restHtml() {
+    if (!ctx.state.rest_until || Date.now() >= ctx.state.rest_until) return "";
+    var left = Math.ceil((ctx.state.rest_until - Date.now()) / 1000);
+    return '<div class="mg-rest"><span class="mg-rcol"><span class="mg-rlbl">' + esc(ctx.state.rest_label || "REST") +
+      '</span><span class="mg-big mg-mono" id="mg-rest-t">' + S.clock(left) + '</span></span>' +
+      '<span class="mg-rbtns"><button type="button" class="mg-btn mg-btng" id="mg-rest-plus">+15 s</button>' +
+      '<button type="button" class="mg-btn mg-btng" id="mg-rest-skip">Skip</button></span></div>';
+  }
+
+  function nextHtml(sections, cur) {
+    var sec = sections[cur + 1];
+    if (!sec) return "";
+    var b = S.BADGES[sec.kind] || S.BADGES.straight;
+    var rows = sec.items.map(function (it, pos) {
+      var sets = plannedSets(it.ex);
+      var f = sets[0] || {};
+      var tot = sec.kind === "interval" ? ((it.ex.interval && it.ex.interval.work_seconds) || 40) + " s" :
+        sets.length + " × " + (f.reps || (f.time_s ? f.time_s + " s" : "")) + (f.kg ? " @ " + f.kg + " kg" : "");
+      return '<div class="mg-ex mg-ex--next"><span class="mg-lab">' + esc(it.ex.pair_label || pos + 1) + '</span><div class="mg-en">' +
+        esc(it.ex.name) + '</div><span class="mg-tot">' + tot + "</span></div>";
+    }).join("");
+    var meta = sec.rounds && sec.kind !== "emom" ? sec.rounds + " rounds" : sec.kind === "emom" ? sec.rounds + " min" : "";
+    return '<span class="mg-lbl">Next</span><div class="mg-sec"><div class="mg-sech"><span class="mg-sect"><span class="mg-badge" style="background:' +
+      b.bg + ";color:" + b.fg + '">' + b.text + '</span><span class="mg-sn">' + esc(sec.title) + '</span></span><span class="mg-sp">' +
+      meta + "</span></div>" + rows + "</div>";
+  }
+
+  /* ── paint ──────────────────────────────────────────────────────────────── */
   function paintPlay() {
-    var ex = currentExercise();
-    if (!ex) return renderFinish();
-    var fmt = ex.section_format || "straight";
-    if (fmt === "superset") return paintSuperset();
-    if (fmt === "emom") return paintEmom();
-    if (fmt === "interval") return paintInterval();
-    if (fmt === "hold") return paintHold();
-    return paintStraight();
+    stopClocks();
+    var sections = sectionsOf(ctx.session);
+    var cur = currentSectionIndex(sections);
+    if (cur >= sections.length) return renderFinish();
+    var sec = sections[cur];
+    var body;
+    if (sec.kind === "superset") body = supersetHtml(sec);
+    else if (sec.kind === "warmup" || sec.kind === "cooldown") body = checklistHtml(sec);
+    else if (sec.kind === "interval" || sec.kind === "emom") body = clockHtml(sec);
+    else if (sec.kind === "circuit") body = circuitHtml(sec);
+    else body = straightHtml(sec);
+    ctx.root.innerHTML = '<div class="mg">' + headHtml(sections, cur) + '<div class="mg-body">' + body + restHtml() + nextHtml(sections, cur) + "</div></div>";
+    bindCommon(sections, cur);
+    if (sec.kind === "interval" || sec.kind === "emom") startClock(sec);
+    startRestTick();
   }
 
-  function paintStraight() {
-    var session = ctx.session;
-    var ex = currentExercise();
-    var sets = plannedSets(ex);
-    var idx = ctx.state.position.set || 0;
-    var html = '<header class="m-gym-head"><button type="button" class="m-back" id="m-log-back">‹</button><div class="m-progress">';
-    (session.exercises || []).forEach(function (_, i) {
-      html += '<span class="m-pseg' + (i < ctx.state.position.exercise ? " done" : i === ctx.state.position.exercise ? " on" : "") + '"></span>';
-    });
-    html += '</div><span class="m-mono" id="m-elapsed"></span></header><h1>' + (ex.name || "") + "</h1>";
-    if (ctx.state.rest_until && Date.now() < ctx.state.rest_until) {
-      var left = Math.ceil((ctx.state.rest_until - Date.now()) / 1000);
-      html += '<div class="m-rest"><span class="m-mono m-lg">' + left + 's</span> Rest<button type="button" id="m-skip-rest">Skip</button></div>';
-    }
-    sets.forEach(function (st, i) {
-      var done = ctx.state.results[resultKey(ex, i)];
-      if (done) {
-        html += '<div class="m-set-done"><span class="m-mono">Set ' + (i + 1) + '</span><span class="m-mono">' +
-          (done.kg || 0) + " kg × " + (done.reps || 0) + "</span></div>";
-      } else if (i === idx) {
-        html += '<div class="m-set-card"><div class="m-mono">Set ' + (i + 1) + ' · now</div>' +
-          '<div class="m-stepper"><button type="button" data-kg="-2">−</button><span id="m-kg">' +
-          (st.kg || 0) + '</span><button type="button" data-kg="2">+</button></div>' +
-          '<div class="m-stepper"><button type="button" data-reps="-1">−</button><span id="m-reps">' +
-          (st.reps || 0) + '</span><button type="button" data-reps="1">+</button></div>' +
-          '<button type="button" class="m-primary" id="m-done-set">Done set ' + (i + 1) + "</button></div>";
-      } else {
-        html += '<div class="m-set-todo"><span class="m-mono">Set ' + (i + 1) + "</span><span>" +
-          (st.kg || 0) + " kg × " + (st.reps || 0) + "</span></div>";
-      }
-    });
-    html += '<div class="m-rpe">' + [6, 7, 8, 9, 10].map(function (n) {
-      var on = ctx.state.rpe[ex.name] === n ? " on" : "";
-      return '<button type="button" class="' + on + '" data-rpe="' + n + '">' + n + "</button>";
-    }).join("") + "</div>" +
-      '<div class="m-actions"><button type="button" id="m-swap">Swap</button><button type="button" id="m-add-set">+ Set</button>' +
-      '<button type="button" id="m-skip">Skip</button><button type="button" id="m-note">Note</button></div>' +
-      '<button type="button" class="m-primary" id="m-next-ex">Next</button>';
-    ctx.root.innerHTML = html;
-    tickElapsed();
-    document.getElementById("m-log-back").addEventListener("click", function () {
-      ctx.state.screen = "overview";
-      persist().then(renderOverview);
-    });
-    var skipRest = document.getElementById("m-skip-rest");
-    if (skipRest) skipRest.addEventListener("click", function () { ctx.state.rest_until = null; persist().then(paintStraight); });
-    ctx.root.querySelectorAll("[data-kg]").forEach(function (b) {
+  function bindCommon(sections, cur) {
+    var sec = sections[cur];
+    document.getElementById("mg-edit").addEventListener("click", function () { openSwap(null); });
+    ctx.root.querySelectorAll("[data-tick]").forEach(function (b) {
       b.addEventListener("click", function () {
-        var st = sets[idx];
-        var delta = Number(b.getAttribute("data-kg"));
-        st.kg = Number(st.kg || 0) + delta;
-        for (var j = idx; j < sets.length; j++) sets[j].kg = st.kg;
-        document.getElementById("m-kg").textContent = st.kg;
-        var key = (ex.name || "").toLowerCase();
-        var last = ctx.state.edit_log.filter(function (e) { return e.type === "kg" && e.exercise_key === key; }).pop();
-        if (last) last.kg = st.kg;
-        else ctx.state.edit_log.push({ type: "kg", exercise: ex.name, exercise_key: key, kg: st.kg, kg_delta: delta });
-        persist();
+        var parts = b.getAttribute("data-tick").split(":");
+        var exIndex = Number(parts[0]);
+        var setIdx = Number(parts[1]);
+        var key = S.resultKey(exIndex, setIdx);
+        if (ctx.state.results[key]) {
+          delete ctx.state.results[key];
+          return persist().then(paintPlay);
+        }
+        var row = b.closest(".mg-ex");
+        var vals = {
+          reps: row.querySelector('[data-f="reps"]').value,
+          kg: row.querySelector('[data-f="kg"]').value
+        };
+        S.recordSet(ctx.state.results, exIndex, setIdx, vals);
+        startRestAfter(sec, exIndex, setIdx);
+        persist().then(paintPlay);
       });
     });
-    ctx.root.querySelectorAll("[data-reps]").forEach(function (b) {
+    ctx.root.querySelectorAll("[data-check]").forEach(function (b) {
       b.addEventListener("click", function () {
-        var st = sets[idx];
-        st.reps = (parseInt(st.reps, 10) || 0) + Number(b.getAttribute("data-reps"));
-        document.getElementById("m-reps").textContent = st.reps;
-        persist();
+        var it = sec.items[Number(b.getAttribute("data-check"))];
+        var sets = plannedSets(it.ex);
+        var on = b.classList.contains("on");
+        sets.forEach(function (st, i) {
+          var key = S.resultKey(it.index, i);
+          if (on) delete ctx.state.results[key];
+          else S.recordSet(ctx.state.results, it.index, i, { reps: st.reps, kg: st.kg });
+        });
+        persist().then(paintPlay);
       });
     });
-    var done = document.getElementById("m-done-set");
-    if (done) done.addEventListener("click", function () {
-      var st = sets[idx];
-      ctx.state.results[resultKey(ex, idx)] = { kg: st.kg, reps: st.reps };
-      ctx.state.position.set = idx + 1;
-      ctx.state.rest_until = Date.now() + ((ex.rest_after_seconds || 90) * 1000);
+    var rd = document.getElementById("mg-round-done");
+    if (rd) rd.addEventListener("click", function () {
+      var r = Math.min(currentRound(sec), sec.rounds - 1);
+      sec.items.forEach(function (it) {
+        var st = plannedSets(it.ex)[r] || plannedSets(it.ex)[0] || {};
+        S.recordSet(ctx.state.results, it.index, r, { reps: st.reps, kg: st.kg });
+      });
+      ctx.state.rest_until = Date.now() + (sec.restS || 60) * 1000;
+      ctx.state.rest_label = "REST AFTER ROUND";
       persist().then(paintPlay);
     });
-    ctx.root.querySelectorAll("[data-rpe]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        ctx.state.rpe[ex.name] = Number(b.getAttribute("data-rpe"));
-        persist().then(paintStraight);
-      });
-    });
-    document.getElementById("m-add-set").addEventListener("click", function () {
-      sets.push(Object.assign({}, sets[sets.length - 1] || { kg: 0, reps: 8 }));
-      ex.sets = sets;
-      ctx.state.edit_log.push({ type: "add_set", exercise: ex.name, exercise_key: (ex.name || "").toLowerCase() });
-      persist().then(paintStraight);
-    });
-    document.getElementById("m-skip").addEventListener("click", nextExercise);
-    document.getElementById("m-next-ex").addEventListener("click", nextExercise);
-    document.getElementById("m-swap").addEventListener("click", function () { openSwap(ex); });
-    document.getElementById("m-note").addEventListener("click", function () {
-      var n = prompt("Note", ctx.state.notes || "");
-      if (n != null) { ctx.state.notes = n; persist(); }
-    });
+    var plus = document.getElementById("mg-rest-plus");
+    if (plus) plus.addEventListener("click", function () { ctx.state.rest_until += 15000; persist().then(paintPlay); });
+    var skip = document.getElementById("mg-rest-skip");
+    if (skip) skip.addEventListener("click", function () { ctx.state.rest_until = null; persist().then(paintPlay); });
   }
 
-  function nextExercise() {
-    ctx.state.position.exercise += 1;
-    ctx.state.position.set = 0;
-    ctx.state.rest_until = null;
-    if (ctx.state.position.exercise >= (ctx.session.exercises || []).length) {
-      ctx.state.screen = "finish";
-      persist().then(renderFinish);
-    } else persist().then(paintPlay);
+  /** Rest timer starts on tick: after each straight set, after the last tick of a superset round. */
+  function startRestAfter(sec, exIndex, setIdx) {
+    var secs = Number(sec.restS) || 0;
+    if (!secs) return;
+    if (sec.kind === "superset") {
+      var done = sec.items.every(function (it) { return ctx.state.results[S.resultKey(it.index, setIdx)]; });
+      if (!done) return;
+      if (setIdx >= sec.rounds - 1) return;
+      ctx.state.rest_label = "REST AFTER ROUND";
+    } else if (sec.kind === "straight") {
+      var it = sec.items.filter(function (x) { return x.index === exIndex; })[0];
+      if (it && setIdx >= plannedSets(it.ex).length - 1 && S.isSectionDone(sec, ctx.state.results)) return;
+      ctx.state.rest_label = "REST";
+    } else return;
+    ctx.state.rest_until = Date.now() + secs * 1000;
   }
 
-  function paintSuperset() {
-    var ex = currentExercise();
-    var sections = sectionsOf(ctx.session);
-    var sec = sections[ctx.state.position.section] || sections.filter(function (s) { return s.format === "superset"; })[0];
-    var items = (sec && sec.items) || [ex];
-    var round = ctx.state.position.round || 0;
-    var rounds = ctx.state.position.rounds || 3;
-    var which = ctx.state.position.set % items.length;
-    var html = '<header class="m-gym-head"><button type="button" class="m-back" id="m-log-back">‹</button>' +
-      '<div class="m-kicker">SUPERSET · ROUND ' + (round + 1) + " OF " + rounds + "</div></header>";
-    items.forEach(function (it, i) {
-      var on = i === which;
-      html += '<div class="m-ex-row' + (on ? " on" : "") + '"><strong>' + (it.pair_label || "") + " " + (it.name || "") +
-        "</strong></div>";
-    });
-    html += '<button type="button" class="m-primary" id="m-done-a">Done ' + (items[which] && items[which].pair_label || "A") + "</button>" +
-      '<button type="button" id="m-add-round">+ Round</button>';
-    ctx.root.innerHTML = html;
-    document.getElementById("m-log-back").addEventListener("click", function () {
-      ctx.state.screen = "overview"; persist().then(renderOverview);
-    });
-    document.getElementById("m-done-a").addEventListener("click", function () {
-      var it = items[which];
-      var sets = plannedSets(it);
-      var st = sets[round] || sets[0] || { kg: 0, reps: 0 };
-      ctx.state.results[resultKey(it, round)] = st;
-      ctx.state.position.set += 1;
-      if (ctx.state.position.set % items.length === 0) {
-        ctx.state.position.round += 1;
-        ctx.state.rest_until = Date.now() + 90000;
+  function startRestTick() {
+    if (!ctx.state.rest_until || Date.now() >= ctx.state.rest_until) { ctx.state.rest_until = null; return; }
+    ctx.clock = setInterval(function () {
+      var el = document.getElementById("mg-rest-t");
+      var left = Math.ceil((ctx.state.rest_until - Date.now()) / 1000);
+      if (left <= 0) {
+        ctx.state.rest_until = null;
+        if (global.navigator && navigator.vibrate) navigator.vibrate(60);
+        persist().then(paintPlay);
+        return;
       }
-      if (ctx.state.position.round >= rounds) nextExercise();
-      else persist().then(paintSuperset);
-    });
-    document.getElementById("m-add-round").addEventListener("click", function () {
-      ctx.state.position.rounds = rounds + 1;
-      ctx.state.edit_log.push({ type: "add_round", exercise: (sec && sec.title) || "superset" });
-      persist().then(paintSuperset);
-    });
+      if (el) el.textContent = S.clock(left);
+      var e2 = document.getElementById("mg-elapsed");
+      if (e2) e2.textContent = elapsedText();
+    }, 250);
   }
 
-  function paintEmom() {
-    var items = (ctx.session.exercises || []).filter(function (e) { return e.section_format === "emom"; });
-    if (!items.length) items = [currentExercise()];
-    var minutes = (items[0].emom && items[0].emom.minutes) || 8;
-    var steps = MTimer.emomSteps(items, minutes);
-    var eng = new MTimer.Engine(steps, ctx.state.timer);
-    function paint() {
-      var step = steps[eng.i] || steps[0];
-      var rem = Math.ceil(eng.stepRemaining() / 1000);
-      ctx.root.innerHTML = '<div class="m-timer" data-kind="emom"><div class="m-kicker">MINUTE ' +
-        (eng.i + 1) + " OF " + steps.length + '</div><div class="m-ring m-mono">' + rem +
-        "</div><div>" + ((step.payload && step.payload.name) || "") +
-        '</div><button type="button" class="m-primary" id="m-pause">Pause</button>' +
-        '<button type="button" id="m-end-timer">End</button></div>';
-      document.getElementById("m-pause").addEventListener("click", function () {
-        if (eng.pausedAt) eng.resume(); else eng.pause();
-        ctx.state.timer = eng.toJSON();
-        persist();
-      });
-      document.getElementById("m-end-timer").addEventListener("click", nextExercise);
+  /** Interval (work / rest) and EMOM clocks: sound or vibration at each switch, work steps write done_* when they end. */
+  function startClock(sec) {
+    var first = sec.items[0].ex;
+    var work = (first.interval && first.interval.work_seconds) || 40;
+    var rest = (first.interval && first.interval.rest_seconds) || 20;
+    var steps;
+    if (sec.kind === "interval") {
+      var exs = sec.items.map(function (it) { return it.ex; });
+      steps = MTimer.intervalSteps(exs, sec.rounds, work, rest);
+      steps.forEach(function (st, i) { st.round = Math.floor(i / 2); });
+    } else {
+      steps = MTimer.emomSteps(sec.items.map(function (it) { return it.ex; }), sec.rounds);
+      steps.forEach(function (st, i) { st.round = i; });
     }
-    eng.onTick = function () { ctx.state.timer = eng.toJSON(); paint(); };
-    eng.onStep = function (step, i) {
-      ctx.state.results["emom:" + i] = { minute: i + 1, name: step.payload && step.payload.name };
-      persist();
-    };
-    eng.start();
-    paint();
-  }
-
-  function paintInterval() {
-    var items = (ctx.session.exercises || []).filter(function (e) { return e.section_format === "interval"; });
-    if (!items.length) items = [currentExercise()];
-    var a = items[0];
-    var n = (a.interval && a.interval.intervals) || 6;
-    var work = (a.interval && a.interval.work_seconds) || 40;
-    var rest = (a.interval && a.interval.rest_seconds) || 20;
-    var steps = MTimer.intervalSteps(items, n, work, rest);
-    var eng = new MTimer.Engine(steps, ctx.state.timer);
+    var eng = new MTimer.Engine(steps, ctx.state.timer && ctx.state.timer.section === sec.id ? ctx.state.timer : null);
+    ctx.engine = eng;
+    var logged = {};
+    function logRound(r) {
+      if (logged[r]) return;
+      logged[r] = true;
+      var pos = S.ownerOf(sec, r);
+      var it = sec.items[pos];
+      var k = 0;
+      for (var q = 0; q < r; q++) if (S.ownerOf(sec, q) === pos) k++;
+      var key = S.resultKey(it.index, k);
+      if (ctx.state.results[key]) return;
+      S.recordSet(ctx.state.results, it.index, k, { time_s: sec.kind === "interval" ? work : 60 });
+    }
+    function save() { ctx.state.timer = Object.assign({ section: sec.id }, eng.toJSON()); return persist(); }
     function paint() {
-      var step = steps[eng.i] || steps[0];
-      var rem = Math.ceil(eng.stepRemaining() / 1000);
-      ctx.root.innerHTML = '<div class="m-timer m-timer--' + step.kind + '" data-kind="interval"><div class="m-kicker">' +
-        step.label + " · INTERVAL " + step.n + " OF " + n + '</div><div class="m-ring m-mono">' + rem +
-        "</div><div>" + ((step.payload && step.payload.name) || "") +
-        '</div><button type="button" class="m-primary" id="m-pause">Pause</button></div>';
-      document.getElementById("m-pause").addEventListener("click", function () {
-        eng.pausedAt ? eng.resume() : eng.pause();
-        ctx.state.timer = eng.toJSON();
-        persist();
-      });
+      var step = steps[eng.i] || steps[steps.length - 1];
+      var t = document.getElementById("mg-clock-t");
+      var lbl = document.getElementById("mg-clock-lbl");
+      if (!t) return;
+      t.textContent = S.clock(Math.ceil(eng.stepRemaining() / 1000));
+      var n = sec.kind === "interval" ? "round " + (step.round + 1) + " of " + sec.rounds : "minute " + (step.round + 1) + " of " + sec.rounds;
+      lbl.textContent = (sec.kind === "interval" ? (step.kind === "work" ? "WORK" : "REST") + " · " : "EMOM · ") + n;
+      document.getElementById("mg-clock").className = "mg-clock mg-clock--" + step.kind;
+      var e2 = document.getElementById("mg-elapsed");
+      if (e2) e2.textContent = elapsedText();
     }
     eng.onTick = function (rem, step, i) {
       paint();
-      if (i === steps.length - 1 && rem <= 0) nextExercise();
+      if (i === steps.length - 1 && rem <= 0 && !logged.finished) {
+        logged.finished = true;
+        logRound(step.round);
+        eng.pause();
+        ctx.state.timer = null;
+        persist().then(paintPlay);
+      }
     };
+    eng.onStep = function (step, i) {
+      var prev = steps[i - 1];
+      if (prev && (sec.kind === "emom" || prev.kind === "work")) logRound(prev.round);
+      if (sec.kind === "interval" && step.kind === "work" || sec.kind === "emom") {
+        if (global.navigator && navigator.vibrate) navigator.vibrate(120);
+      }
+      save();
+    };
+    document.getElementById("mg-clock-pause").addEventListener("click", function () {
+      if (eng.pausedAt) { eng.resume(); this.textContent = "Pause"; } else { eng.pause(); this.textContent = "Resume"; }
+      save();
+    });
     eng.start();
     paint();
-  }
-
-  function paintHold() {
-    var ex = currentExercise();
-    var target = (ex.hold && ex.hold.target_seconds) || 45;
-    var started = ctx.state.hold_started || Date.now();
-    ctx.state.hold_started = started;
-    persist();
-    function paint() {
-      var held = Math.round((Date.now() - started) / 1000);
-      ctx.root.innerHTML = '<div class="m-timer" data-kind="hold"><div class="m-kicker">HOLD</div><div class="m-ring m-mono">' +
-        held + 's</div><div>target ' + target + 's</div>' +
-        '<button type="button" class="m-danger" id="m-stop">Stop · save</button></div>';
-      document.getElementById("m-stop").addEventListener("click", function () {
-        ctx.state.results[ex.name] = { held: held, target: target };
-        ctx.state.hold_started = null;
-        persist().then(nextExercise);
-      });
-    }
-    paint();
-    var t = setInterval(paint, 200);
-    ctx._holdTick = t;
-  }
-
-  function loggedExercises() {
-    var exercises = JSON.parse(JSON.stringify(ctx.session.exercises || []));
-    exercises.forEach(function (ex) {
-      var sets = plannedSets(ex);
-      var out = [];
-      sets.forEach(function (st, i) {
-        var r = ctx.state.results[resultKey(ex, i)];
-        out.push(r || st);
-      });
-      if (ctx.state.results[ex.name] && ctx.state.results[ex.name].held) {
-        ex.hold_result = ctx.state.results[ex.name];
-      }
-      ex.sets = out;
-      ex.rpe = ctx.state.rpe[ex.name];
-    });
-    return exercises;
   }
 
   function renderFinish() {
     ctx.state.screen = "finish";
-    var exercises = loggedExercises();
+    var exercises = S.loggedExercises(ctx.session, ctx.state.results);
     var est = (global.MTss && MTss.fromExercises(exercises)) || { tss: ctx.session.estimated_tss };
-    var doneSets = Object.keys(ctx.state.results).length;
-    var planned = (ctx.session.exercises || []).reduce(function (a, e) { return a + plannedSets(e).length; }, 0);
+    var doneSets = Object.keys(ctx.state.results).filter(function (k) { return /^e\d+:\d+$/.test(k); }).length;
+    var planned = exercises.reduce(function (a, e) { return a + e.sets.length; }, 0);
     var mins = Math.round((Date.now() - ctx.state.started_at) / 60000);
     var html = '<div class="m-kicker">SESSION DONE</div><h1>' + (ctx.session.name || "Strength") + "</h1>" +
       '<div class="m-finish-tiles"><div><span>Time</span><b class="m-mono">' + mins +
@@ -438,7 +409,6 @@
         date: ctx.session.date,
         template_key: ctx.session.template_key || ctx.session.pattern_name || ctx.session.name,
         exercises: exercises,
-        results: ctx.state.results,
         session_rpe: ctx.state.session_rpe,
         notes: ctx.state.notes,
         duration_seconds: Math.round((Date.now() - ctx.state.started_at) / 1000),
@@ -481,18 +451,10 @@
         ex.name = choice.to;
       }
       persist().then(function () {
-        if (ctx.state.screen === "overview") renderOverview();
+        if (ctx.state.screen === "finish") renderFinish();
         else paintPlay();
       });
     });
-  }
-
-  function tickElapsed() {
-    var el = document.getElementById("m-elapsed");
-    if (!el || !ctx.state.started_at) return;
-    var s = Math.floor((Date.now() - ctx.state.started_at) / 1000);
-    var m = Math.floor(s / 60);
-    el.textContent = m + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
   }
 
   function mount() {
@@ -512,10 +474,10 @@
       return MStore.getSession().then(function (saved) {
         ctx.state = saved && saved.session_id === ctx.session.id ? saved : emptyState(ctx.session);
         ctx.state.active = true;
+        ctx.state.results = ctx.state.results || {};
         persist().then(function () {
           if (ctx.state.screen === "finish") renderFinish();
-          else if (ctx.state.screen === "play" || (saved && saved.position && saved.active)) paintPlay();
-          else renderOverview();
+          else paintPlay();
         });
       });
     });

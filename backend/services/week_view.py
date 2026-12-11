@@ -58,6 +58,8 @@ def build_week_view(
     *,
     target_tss: Optional[float] = None,
     estimate_tss: Optional[Callable[[Any], Optional[float]]] = None,
+    splits: Optional[dict] = None,
+    logged_sets: Optional[dict] = None,
 ) -> dict[str, Any]:
     """Pure core: no DB access. ``planned_rows`` may include drafts (dropped)."""
     ws, we = week_bounds(week_start)
@@ -74,6 +76,8 @@ def build_week_view(
     wk = [w for w in workouts if ws <= _local_date(w) <= we]
     by_wid = {w.id: w for w in wk}
     matched = {r.matched_workout_id for r in rows if r.matched_workout_id}
+    wsplits = splits or {}
+    wsets = logged_sets or {}
 
     days: list[dict[str, Any]] = []
     done_tss = planned_tss = 0
@@ -121,6 +125,7 @@ def build_week_view(
                     "match": {"planned_id": pid} if pid else None,
                 }
             )
+        cards = _day_cards(planned_items, done_items, by_wid, rows, d, today, wsplits, wsets)
         outstanding = [p for p in planned_items if p["status"] == "planned"]
         if not planned_items and not done_items and d in rest_dates:
             state = "rest"  # done on a rest day => unplanned, label goes away
@@ -142,7 +147,11 @@ def build_week_view(
                 state = "skipped"
             else:
                 state = "rest"
-        days.append({"date": d.isoformat(), "state": state, "planned": planned_items, "done": done_items})
+        days.append({
+            "date": d.isoformat(), "state": state, "planned": planned_items, "done": done_items,
+            "cards": cards["cards"], "ghosts": [], "sections": cards["sections"],
+        })
+    _attach_ghosts(days, rows)
 
     return {
         "week_start": ws.isoformat(),
@@ -157,6 +166,68 @@ def build_week_view(
         "today": today_item(days, today),
         "next": next_session(days, today),
     }
+
+
+def _day_cards(planned_items, done_items, by_wid, rows, d, today, wsplits, wsets) -> dict[str, Any]:
+    """#2098: one card per session on its own date, with state and sections.
+
+    done card -> placed on the workout's date (not the plan's). Missed cards sit
+    on the plan's date. Rest rows never get a card.
+    """
+    from backend.services import plan_vs_done as pvd
+
+    cards: list[dict[str, Any]] = []
+    sections: dict[str, Any] = {}
+    row_by_id = {str(r.id): r for r in rows}
+    for w in done_items:
+        wid = w["workout_id"]
+        pid = (w.get("match") or {}).get("planned_id") or next(
+            (str(r.id) for r in rows if r.matched_workout_id and str(r.matched_workout_id) == str(wid)), None)
+        card = {"kind": "done", "workout_id": wid, "name": w["name"], "state": "unplanned" if not pid else "done",
+                "tss": w["tss"], "planned_id": pid, "percent": None, "instead_of": None, "moved_from": None}
+        if pid:
+            r = row_by_id[pid]
+            wk = by_wid.get(r.matched_workout_id)
+            dsets = wsets.get(str(wid))
+            share = pvd.share_of_plan(r, wk, dsets)
+            st, pct = pvd.state_for_share(share)
+            card["state"] = "done" if st == "unplanned" else st  # matcher already drops <30%
+            card["percent"] = pct
+            if st == "partial" and getattr(r, "count_as_done", False):
+                card["state"], card["percent"] = "done", None  # #2108 Count as done
+            if getattr(r, "match_swapped", False):
+                # A different type on the plan's day replaces it (not missed).
+                card["state"], card["percent"] = "instead_of", None
+                card["instead_of"] = {"planned_id": pid, "name": r.name}
+            if r.planned_date != d:
+                card["moved_from"] = {"planned_id": pid, "date": r.planned_date.isoformat(),
+                                      "label": pvd.day_label(r.planned_date)}
+            if (r.session_type or "").lower() in ("strength", "plyo"):
+                sections[wid] = pvd.strength_section_summaries(r, dsets or [])
+            else:
+                sections[wid] = pvd.run_section_summaries(r, wsplits.get(str(wid)) or [])
+        cards.append(card)
+    for p in planned_items:
+        if p["status"] == "missed":
+            cards.append({"kind": "planned", "planned_id": p["id"], "name": p["name"], "state": "missed",
+                          "workout_id": None, "percent": None, "instead_of": None, "moved_from": None})
+    return {"cards": cards, "sections": sections}
+
+
+def _attach_ghosts(days, rows) -> None:
+    """A plan counted from another day keeps a ghost on its own date: done Wed ->."""
+    from backend.services.plan_vs_done import day_label
+
+    by_date = {d["date"]: d for d in days}
+    for d in days:
+        for c in d["cards"]:
+            mf = c.get("moved_from")
+            if mf and mf["date"] in by_date and mf["date"] != d["date"]:
+                by_date[mf["date"]]["ghosts"].append({
+                    "planned_id": mf["planned_id"], "done_date": d["date"],
+                    "label": f"done {day_label(date.fromisoformat(d['date']))[:3]} →",
+                    "workout_id": c["workout_id"],
+                })
 
 
 def next_session(days: list[dict[str, Any]], today: date) -> Optional[dict[str, Any]]:
@@ -554,14 +625,46 @@ def week_views(
                     phase_label=phase_label,
                 )
             )
-        return _attach_tss_delta_prev(_with_view(out, planned_rows, workouts, today, baseline))
+        return _attach_tss_delta_prev(_with_view(out, planned_rows, workouts, today, baseline, session=session))
     finally:
         if own:
             session.close()
 
 
 
-def _with_view(weeks, planned_rows, workouts, today, baseline=None):
+def _load_detail(session, planned_rows, workouts):
+    """Laps and logged strength sets for workouts matched to a plan (#2098)."""
+    import json
+    if session is None:
+        return {}, {}
+    ids = [r.matched_workout_id for r in planned_rows if getattr(r, "matched_workout_id", None)]
+    if not ids:
+        return {}, {}
+    from backend.models import WorkoutExercise, WorkoutSplit
+    splits: dict[str, list] = {}
+    for sp in session.query(WorkoutSplit).filter(WorkoutSplit.workout_id.in_(ids)).all():
+        splits.setdefault(str(sp.workout_id), []).append(sp)
+    sets: dict[str, list] = {}
+    for ex in (session.query(WorkoutExercise).filter(WorkoutExercise.workout_id.in_(ids))
+               .order_by(WorkoutExercise.display_order).all()):
+        parsed = None
+        if ex.sets_json:
+            try:
+                parsed = json.loads(ex.sets_json)
+            except ValueError:
+                parsed = None
+        if isinstance(parsed, list):
+            for st in parsed:
+                if isinstance(st, dict):
+                    sets.setdefault(str(ex.workout_id), []).append(
+                        {"reps": st.get("reps", st.get("done_reps")), "kg": st.get("kg", st.get("done_kg"))})
+        else:
+            for _ in range(int(ex.sets or 0)):
+                sets.setdefault(str(ex.workout_id), []).append({"reps": ex.reps, "kg": ex.weight_kg})
+    return splits, sets
+
+
+def _with_view(weeks, planned_rows, workouts, today, baseline=None, session=None):
     """Merge the day/total view into each assembled week (done TSS = view's)."""
     from backend.services.training_load import estimate_planned_session_metrics
 
@@ -570,10 +673,12 @@ def _with_view(weeks, planned_rows, workouts, today, baseline=None):
             return None
         return estimate_planned_session_metrics(baseline, r.session_type, r.structure).get("estimated_tss")
 
+    splits, logged_sets = _load_detail(session, planned_rows, workouts)
     for wk in weeks:
         ws = date.fromisoformat(wk["week_start"])
         v = build_week_view(
             planned_rows, workouts, ws, today, target_tss=wk.get("target_tss"), estimate_tss=_est,
+            splits=splits, logged_sets=logged_sets,
         )
         v["totals"]["planned_tss"] = _tss_int(wk.get("planned_tss"))
         wk.update(days=v["days"], totals=v["totals"], today=v["today"], next=v["next"])

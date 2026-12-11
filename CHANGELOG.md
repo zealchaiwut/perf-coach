@@ -1,5 +1,15 @@
 # Changelog
 
+## Sprint 165 — Fitness signal table, strength editor, phone Gym, drawer actions
+
+- #2105: one compact fitness signal table (`frontend/js/lib/fitness-signal-table.js`, `fitness-signal.css`) shared by the run drawer, strength drawer and StrengthSession, replacing the copies in `run-detail-view.js` / `run-detail-v4.css`. Rework to match the SessionDrawer mock: moved-axis background `#e3f6dc`, positive delta `#2d8a3e`, mono delta line, separate footer wording for run and strength, and first-time axes no longer show "new". Tests: `tests/test_session_axis_signal.py`.
+- #2106: strength editor is JSON first with live section cards (`v2-session-editor.js`, `session-editor.css`); small backend support in `main.py` / `revamp_planned_editor.py`. Tests: `tests/test_2106__strength_editor.py`.
+- #2107: phone Gym tab runs a session by sections and writes sets back (`frontend/js/m/gym-session.js`, `m-gym.css`, service-worker cache entries). Tests: `tests/test_2107__phone_gym_sections.py`, `tests/frontend/gym-session-2107.test.mjs`.
+- #2108: drawer actions for partial, moved, missed and instead-of sessions. New endpoints `POST /api/planned-sessions/{id}/partial` (optional `short_reason`: tired/time/pain/weather, "count as done"), `POST /api/planned-sessions/{id}/separate` (unlink a matched workout; the matcher never re-pairs it) and `GET /api/planned-sessions/{id}/drawer`; logic in `backend/services/plan_actions.py`. Tests: `tests/test_2108__drawer_actions.py`.
+- #2109: Sprint G Playwright checks on seeded data (`tests/e2e_sprint_g/`, run against a live server, not part of the in-process suite) with visual rules and mock-vs-page screenshots in `docs/revamp/qa/2026-12-11/sprint-g/`; the 9px run-drawer stat label is raised to the 11px minimum.
+- Migration `66ba92d27445` adds `planned_sessions.short_reason`, `count_as_done` and `excluded_workout_ids` (idempotent).
+- #2111: CI fixes on the sprint branch — `PlannedSession` queries in `main.py` now carry the `status != "draft"` filter (`tests/test_plan_source_drafts.py`), and `frontend/js/m/gym.js` uses the file-level `S` alias instead of the undefined global `MGymSession` (eslint `no-undef`). No behaviour or schema change.
+
 ## Unreleased — Cold Home snapshot
 
 - #2092: `GET /api/home/revamp` reads a durable Home snapshot (`summary_cache` row `derived:home:v1`, keyed by Bangkok day, `backend/services/home_cache.py`) when the in-process cache is cold, instead of running ~75 queries on remote Neon. The compute worker writes it during `precompute_user` (`_warm_v2_derived`); the first live compute after a miss writes it too. Any plan/sync/body-log/race/workout/coach write (`should_invalidate`) and any finished sync (`sync_jobs._drop_home_cache`) deletes the snapshot; it is also ignored once older than 10 min (`SNAPSHOT_MAX_AGE`), which bounds staleness for writes the web process never sees. Measured on UAT Neon from a laptop: snapshot hit ~135 ms (5 calls, 124-143 ms) against 3.4-4.2 s live. The first load after a write still recomputes once (~3.5 s). No schema migrations. Tests: `tests/test_home_snapshot_2092.py`.

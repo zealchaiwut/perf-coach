@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from backend.services.revamp_week_board import draft_allowed
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+SC = (ROOT / "frontend/js/lib/session-card.js").read_text()
 BOARD = (ROOT / "frontend/js/v2-plan-week-board.js").read_text()
 PLAN = (ROOT / "frontend/js/v2-training-plan.js").read_text()
 CSS = (ROOT / "frontend/css/revamp.css").read_text()
@@ -47,15 +48,14 @@ def test_race_card_from_season_in_board():
 
 
 def test_draft_card_ui():
-    assert "v3-draft-tag" in BOARD and ">Draft<" in BOARD
-    assert "data-draft-discard-one" in BOARD and "data-draft-accept" in BOARD
+    assert "sc-chip--draft" in SC and ">Draft<" in SC
+    assert 'data-sc-act="discard"' in SC and 'data-sc-act="keep"' in SC
     assert "Keep all drafts" in BOARD and "Discard drafts" in BOARD
-    assert "dotted" in CSS.split(".v3-draft-card {")[1][:80]
-    assert "@media (hover: none)" in CSS
+    assert "dashed" in (ROOT / "frontend/css/v3.css").read_text().split(".sc--draft{")[1][:80]
 
 
 def test_drag_draft_moves_without_accepting():
-    body = BOARD.split("function moveDraftToDay")[1].split("function bindDnD")[0]
+    body = BOARD.split("function patchMove")[1].split("function cardAct")[0]
     assert "/api/planned-sessions/" in body and "PATCH" in body
     assert "/accept" not in body
 
@@ -66,8 +66,9 @@ def test_editing_draft_turns_planned():
 
 
 def test_target_bar_has_hatched_drafts():
-    assert "rv-plan-load-bar__drafts" in PLAN and "draft_tss" in PLAN
+    # #2100: striped draft segment in the header bar
+    assert "wk-bar-draft" in BOARD and "draft_tss" in BOARD
 
 
 def test_next_week_keeps_drafted_tag():
-    assert "<span class=\"rv-chip\">Drafted</span>" in BOARD
+    assert "Drafted from the phase" in BOARD and "wk-mc--dr" in BOARD  # #2100

@@ -250,22 +250,7 @@ body.m-app--gym .m-primary { min-height: 56px; border-radius: 14px; font-size: 1
   cursor: pointer;
 }
 .m-text-btn { width: 48px; font-size: 13px; font-weight: 700; }
-.m-gym-head { display: flex; align-items: center; gap: 10px; padding: 4px 0 10px; }
 .m-sec { display: flex; flex-direction: column; gap: 6px; }
-.m-sec-h { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; color: #a8b6d6; }
-.m-ex-row {
-  appearance: none;
-  width: 100%;
-  text-align: left;
-  background: rgba(255,255,255,0.07);
-  border: 0;
-  border-radius: 12px;
-  padding: 11px 12px;
-  color: inherit;
-  min-height: var(--touch);
-  cursor: pointer;
-}
-.m-set-card { display: flex; flex-direction: column; gap: 12px; }
 .m-stepper {
   display: flex;
   align-items: center;
@@ -302,13 +287,6 @@ body.m-app--gym .m-primary { min-height: 56px; border-radius: 14px; font-size: 1
   color: inherit;
   cursor: pointer;
 }
-.m-progress { display: flex; gap: 4px; flex: 1; }
-.m-pseg { flex: 1; height: 4px; background: rgba(255,255,255,0.2); border-radius: 99px; }
-.m-pseg.on { background: var(--lime); }
-.m-pseg.done { background: var(--ok); }
-.m-timer { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 0; color: #fff; }
-.m-timer--rest { color: var(--muted-on-ink); }
-.m-ring { font-size: 88px; font-weight: 700; }
 .m-danger {
   appearance: none;
   min-height: 52px;
@@ -334,18 +312,6 @@ body.m-app--gym .m-primary { min-height: 56px; border-radius: 14px; font-size: 1
 .m-stepper--lg { justify-content: center; gap: 14px; }
 .m-stepper--lg button { width: 56px; height: 56px; font-size: 26px; }
 .m-kg-num { appearance: none; border: 0; background: transparent; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 42px; font-weight: 700; min-width: 120px; }
-.m-rest {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: rgba(228,255,82,0.12);
-  border: 1px solid rgba(228,255,82,0.35);
-  border-radius: 12px;
-  padding: 10px 12px;
-  color: #e3ecff;
-}
-.m-set-done { background: rgba(74,222,128,0.12); border-radius: 12px; padding: 10px 12px; display: flex; justify-content: space-between; min-height: 44px; }
-.m-set-todo { background: rgba(255,255,255,0.06); border-radius: 12px; padding: 10px 12px; color: #a8b6d6; display: flex; justify-content: space-between; min-height: 44px; }
 .m-finish-tiles { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
 .m-finish-tiles div { background: rgba(255,255,255,0.07); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
 .m-finish-tiles span { font-size: 11px; color: #a8b6d6; }

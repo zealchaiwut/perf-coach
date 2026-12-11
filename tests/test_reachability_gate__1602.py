@@ -411,6 +411,23 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
+    "/api/exercise-catalog": (
+        "Only caller was the old standalone strength-view.js renderer, deleted "
+        "in #2104 when the page was rebuilt on SessionDrawerView. Endpoint kept "
+        "(catalog SoT); a future editor may re-attach."
+    ),
+    "/api/exercise-catalog/lookup-batch": (
+        "Same as /api/exercise-catalog: sole caller removed with the old "
+        "strength-view.js renderer (#2104)."
+    ),
+    "/api/exercise-catalog/{name}": (
+        "Same as /api/exercise-catalog: sole caller removed with the old "
+        "strength-view.js renderer (#2104)."
+    ),
+    "/api/workouts/{workout_id}/compute-tss": (
+        "Sole caller was the old strength-view.js renderer (#2104); TSS is now "
+        "computed server-side into strength_board tiles."
+    ),
     "/auth/google/callback": (
         "OAuth redirect_uri registered with Google — the identity provider "
         "sends the browser here after consent. The frontend never constructs "
@@ -530,6 +547,13 @@ _PERMANENT_EXEMPT_API: dict[str, str] = {
 _BASELINE_ORPHANS_PAGES: dict[str, str] = {}
 
 _BASELINE_ORPHANS_API: dict[str, str] = {
+    "/api/plan/revamp-suggest/preview": (
+        "#2100: 'Suggest sessions' was replaced by 'Draft the rest of the week' "
+        "(/api/week-draft); the UI caller is gone, endpoint kept for API consumers."
+    ),
+    "/api/plan/revamp-suggest/apply": (
+        "#2100: same as /api/plan/revamp-suggest/preview — Suggest sessions UI removed."
+    ),
     "/api/training-load/current": (
         "#2064: Home now reads form (CTL/ATL/TSB) from the single /api/home/revamp "
         "payload instead of this endpoint; kept for API consumers."

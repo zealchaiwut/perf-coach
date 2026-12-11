@@ -81,20 +81,6 @@
     return 'Skipped \u00b7 ' + (SKIP_LABELS[r] || String(r).replace(/_/g, ' '));
   }
 
-  function sessionCardClass(kind, status) {
-    if (status === 'missed') return 'rv-session--missed';
-    if (status === 'skipped') return 'rv-session--skipped';
-    if (status === 'planned') {
-      if (kind === 'mobility' || kind === 'plyo') return 'rv-month-card--planned-mobility';
-      return 'rv-month-card--planned';
-    }
-    if (kind === 'rest') return 'rv-session--rest';
-    if (kind === 'race') return 'rv-session--race';
-    if (kind === 'quality_run') return 'rv-session--quality';
-    if (kind === 'run') return 'rv-session--run';
-    return 'rv-session--support';
-  }
-
   /* #2090: every source marker is an icon with a tooltip (no bare letters). */
   var SRC_SVG = {
     coach: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1 6l7-3.5L15 6l-7 3.5z M4 8v3c0 1 2 2 4 2s4-1 4-2V8" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
@@ -102,43 +88,6 @@
     strava: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6.5 1L2.5 9h2.6l1.4-2.8L7.9 9h2.6z M10.5 9l-1.3 2.6L8 9H6l3.2 6L12.5 9z" fill="#fc4c02"/></svg>',
     stryd: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M9.5 1L3 9h4l-1 6 7-8.5H9z" fill="#2a6df4"/></svg>'
   };
-  var SOURCE_ICONS = {
-    coach: ['coach', 'Coach plan'], draft: ['coach', 'Coach draft'], mine: ['mine', 'My plan'],
-    user: ['mine', 'My plan'], strava: ['strava', 'Synced from Strava'], stryd: ['stryd', 'Synced from Stryd']
-  };
-  function sourceIconHtml(item) {
-    var key = String(item.source || '').toLowerCase();
-    if (item.status === 'done' && item.workout_source) key = String(item.workout_source).toLowerCase();
-    var ic = SOURCE_ICONS[key];
-    if (!ic) return '';
-    return '<span class="v3-src-icon v3-src-icon--' + esc(ic[0]) + '" title="' + esc(ic[1]) + '" aria-label="' + esc(ic[1]) + '">' + SRC_SVG[ic[0]] + '</span>';
-  }
-
-  /* Card label is the session TYPE, never the source (no SUPPORT / COACH / LOCKED). */
-  function cardTypeLabel(item) {
-    var kind = String(item.kind || '').toLowerCase();
-    if (kind === 'race') return 'Race';
-    if (kind === 'strength' || kind === 'support') return 'Strength';
-    if (kind === 'plyo') return 'Plyo';
-    if (kind === 'mobility') return 'Mobility';
-    if (kind === 'rest') return 'Rest';
-    var hay = ((item.run_subtype || '') + ' ' + (item.name || '')).toLowerCase();
-    if (/interval|repeat|vo2|fartlek/.test(hay)) return 'Intervals';
-    if (/tempo|threshold/.test(hay)) return 'Tempo';
-    if (/long/.test(hay)) return 'Long';
-    if (/easy|recovery|base/.test(hay)) return 'Easy';
-    return kind === 'quality_run' ? 'Tempo' : 'Easy';
-  }
-
-  function whoChipHtml(kind, label) {
-    var cls = 'rv-chip rv-chip--who';
-    if (kind === 'strength' || kind === 'support') cls = 'rv-chip rv-chip--who-support';
-    else if (kind === 'plyo' || kind === 'mobility') cls = 'rv-chip rv-chip--who-support';
-    else if (kind === 'quality_run') cls = 'rv-chip rv-chip--who-quality';
-    else if (kind === 'race') cls = 'rv-chip rv-chip--who-race';
-    else if (kind === 'rest') cls = 'rv-chip rv-chip--outline';
-    return '<span class="' + cls + ' v3-type-label">' + esc(label) + '</span>';
-  }
 
   function listTypeChip(entry) {
     var t = (entry.type || 'run').toLowerCase();
@@ -205,41 +154,19 @@
           if (item.kind === 'race') {
             state.knownRaces.push({ name: item.name, race_date: day.date });
           }
-          var cardCls = 'rv-month-card rv-session ' + sessionCardClass(item.kind, item.status);
-          var isRun = item.kind === 'run' || item.kind === 'quality_run';
-          var isStr = item.kind === 'strength' || item.kind === 'support';
-          var clickable = item.status === 'done' && item.workout_id && (isRun || isStr);
-          if (clickable) cardCls += ' rv-month-card--clickable';
-          var meta = [];
-          if (item.tss != null) meta.push(Math.round(item.tss) + ' TSS');
-          if (item.distance_km != null) meta.push((Math.round(Number(item.distance_km) * 10) / 10) + ' km');
-          if ((item.kind === 'strength' || item.kind === 'support' || item.kind === 'plyo') && item.duration_minutes) {
-            meta.push(Math.round(item.duration_minutes) + ' min');
-          } else if ((item.kind === 'strength' || item.kind === 'support' || item.kind === 'plyo') && item.duration_seconds) {
-            meta.push(Math.round(item.duration_seconds / 60) + ' min');
-          }
-          var who = cardTypeLabel(item);
-          var planned = item.status === 'planned' || (!item.workout_id && item.status !== 'done' && item.status !== 'skipped');
-          if (planned) cardCls += ' v3-month-card--planned';
-          if (item.kind === 'race' && planned) cardCls += ' v3-month-card--race';
-          if (item.status === 'missed') cardCls += ' rv-session--missed v3-month-card--dim';
-          var skipLine = '';
-          var stateBadge = item.status === 'missed' ? '<span class="v3-state-badge">Missed</span>' : '';
-          if (item.status === 'skipped') {
-            cardCls += ' rv-session--skipped v3-month-card--dim';
-            stateBadge = '';
-            skipLine = '';
-          }
-          html.push(
-            '<h3 class="' + cardCls + '" tabindex="' + (clickable ? '0' : '-1') + '" data-workout-id="' + esc(item.workout_id || '') + '" data-session-kind="' + esc(item.kind || '') + '"' +
-            (item.kind === 'race' && item.race_id ? ' data-race-id="' + esc(item.race_id) + '"' : '') + '>' +
-            sourceIconHtml(item) + whoChipHtml(item.kind, who) + stateBadge +
-            '<span class="rv-month-card-title">' + esc(item.name) + '</span>' +
-            skipLine +
-            (item.kind === 'race' && item.priority ? '<span class="v3-prio-badge" title="Race priority ' + esc(item.priority) + '">' + esc(item.priority) + '</span> ' : '') +
-            (meta.length ? '<span class="rv-month-card-meta">' + esc(meta.join(' · ')) + '</span>' : '') +
-            '</h3>'
-          );
+          var stt = item.status === 'skipped' ? 'skipped' : item.status === 'missed' ? 'missed'
+            : item.status === 'done' ? (item.workout_id && !item.planned_id ? 'unplanned' : 'done')
+            : item.kind === 'race' ? 'race' : (item.draft || item.status === 'draft') ? 'draft' : 'planned';
+          var skipped = stt === 'skipped';
+          html.push(window.SessionCard.html({
+            state: stt, kind: item.kind, name: item.name, date: day.date, subtype: item.run_subtype,
+            plannedId: item.planned_id, workoutId: item.workout_id, raceId: item.race_id,
+            source: item.status === 'done' && item.workout_source ? item.workout_source : (item.kind === 'race' ? 'season' : item.source),
+            durationMin: skipped ? null : item.duration_min || (item.duration_minutes) || (item.duration_seconds ? item.duration_seconds / 60 : null),
+            distanceKm: skipped || item.distance_km == null ? null : Number(item.distance_km),
+            tss: skipped || item.tss == null ? null : Number(item.tss), approx: item.status !== 'done' && item.kind !== 'race',
+            skipReason: item.skip_reason, priority: item.priority
+          }));
         });
         html.push('</div>');
       });
@@ -302,22 +229,27 @@
     body.innerHTML = html.join('');
     var skTog = body.querySelector('[data-show-skipped-toggle]');
     if (skTog) skTog.addEventListener('change', function () { state.showSkipped = skTog.checked; loadMonth(); });
-    body.querySelectorAll('[data-workout-id]').forEach(function (el) {
-      var id = el.getAttribute('data-workout-id');
-      if (!id) return;
-      function open() {
-        var kind = el.getAttribute('data-session-kind') || '';
-        if (window.V2StrengthDrawer && window.V2StrengthDrawer.isStrengthType(kind) && window.V2StrengthDrawer.openView) {
-          window.V2StrengthDrawer.openView(id);
-        } else if (window.V2RunDrawer) {
-          window.V2RunDrawer.open(id, state.runIds);
-        }
+    window.SessionCard.bind(body, {
+      runIds: state.runIds,
+      onSaved: function () { loadMonth(); },
+      act: function (name, el) {
+        var pid = el.getAttribute('data-planned-id');
+        var post = function (u, m) {
+          fetch(u, { method: m, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: m === 'POST' ? '{}' : undefined })
+            .then(function () { loadMonth(); });
+        };
+        if (name === 'keep') post('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST');
+        else if (name === 'discard') post('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
+        else if (name === 'skip') post('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST');
+        else window.SessionCard.open(el, { runIds: state.runIds, onSaved: function () { loadMonth(); } });
       }
-      el.addEventListener('click', open);
-      el.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
     });
   }
 
+  document.addEventListener('plan:changed', function () { loadMonth(); });
+  document.addEventListener('plan:log-it', function (ev) {
+    if (ev.detail && ev.detail.plannedId) { ev.preventDefault(); logItLate(ev.detail.plannedId); }
+  });
   function loadMonth() {
     var body = document.getElementById('v2-month-body');
     sectionLoading(body, 'Loading month…');
@@ -933,7 +865,7 @@
         var ws = mondayISO(pre.workout_date || todayISO());
         fetchWeek(ws, { force: true });
         refreshWeekRollup(ws);
-        if (window.V2RunDrawer) window.V2RunDrawer.open(w.id, state.runIds.concat([w.id]));
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ workoutId: w.id, kind: w.workout_type || '', runIds: state.runIds.concat([w.id]) });
       })
       .catch(function () { toast('Could not open late log'); });
   }
@@ -1332,11 +1264,7 @@
         if (e && e.target && e.target.closest && e.target.closest('.rv-list-feel, .rv-tag-menu')) return;
         var id = row.getAttribute('data-run-id');
         var wt = row.getAttribute('data-workout-type') || '';
-        if (window.V2StrengthDrawer && window.V2StrengthDrawer.isStrengthType(wt)) {
-          window.V2StrengthDrawer.openView(id);
-        } else if (window.V2RunDrawer) {
-          window.V2RunDrawer.open(id, state.runIds);
-        }
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ workoutId: id, kind: wt, runIds: state.runIds, onSaved: function () { loadList(true); } });
       }
       row.addEventListener('click', open);
       row.addEventListener('keydown', function (ev) {
@@ -1810,7 +1738,7 @@
   }
 
   function refreshAll() {
-    if (window.V2RunDrawer && window.V2RunDrawer.clearLookups) window.V2RunDrawer.clearLookups();
+    if (window.V2SessionDrawer && window.V2SessionDrawer.clearLookups) window.V2SessionDrawer.clearLookups();
     loadMonth();
     loadChart();
     loadList(true);
