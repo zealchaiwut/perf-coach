@@ -12373,6 +12373,8 @@ def stryd_status(user: User = Depends(resolve_user)):
     _null_response = {
         "connected": False,
         "status": None,
+        "sync_state": "failed",
+        "status_reason": "Not connected",
         "athlete_id": None,
         "stryd_email": None,
         "session_expires_at": None,
@@ -12434,9 +12436,15 @@ def stryd_status(user: User = Depends(resolve_user)):
     )
     status = {"reauth": "reauth_required", "unreachable": "unreachable"}.get(state, "ok")
 
+    sync_state = {"reauth": "needs_signin", "unreachable": "failed"}.get(state, "ok")
     return JSONResponse({
         "connected": True,
         "status": status,
+        "sync_state": sync_state,
+        "status_reason": (
+            "Sign in again" if sync_state == "needs_signin"
+            else "Stryd is unreachable" if sync_state == "failed" else None
+        ),
         "athlete_id": athlete_id,
         "stryd_email": stryd_email,
         "session_expires_at": session_expires_at.isoformat() if session_expires_at else None,
@@ -12626,7 +12634,23 @@ def _scheduled_sync_health_for(user_id):
 @app.get("/api/sync/scheduled-health")
 def sync_scheduled_health(user: User = Depends(resolve_user)):
     """Last scheduled (worker) Strava run for the session user — Settings health line + Home alert."""
-    return JSONResponse(_scheduled_sync_health_for(user.id))
+    payload = _scheduled_sync_health_for(user.id)
+    # #2122: same single Stryd status value the pill, gear and Training read.
+    from backend.services.sync_provider_status import (
+        build_providers as _bp,
+        annotate_provider as _ann,
+    )
+
+    try:
+        with Session(engine) as session:
+            stryd = _ann(_bp(session, user.id)["stryd"])
+        payload["stryd"] = {
+            "sync_state": stryd["sync_state"],
+            "status_reason": stryd["status_reason"],
+        }
+    except Exception:
+        payload["stryd"] = None
+    return JSONResponse(payload)
 
 
 @app.post("/api/strava/sync-if-stale")

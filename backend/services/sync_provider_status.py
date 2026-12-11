@@ -513,8 +513,42 @@ def nav_ui_label(provider: dict[str, Any], state: str, *, now: Optional[datetime
     return clock or "Never"
 
 
+SIGN_IN_AGAIN = "Sign in again"
+
+
+def provider_sync_state(provider: dict[str, Any]) -> str:
+    """Canonical status every surface reads (#2122): ok | syncing | failed | needs_signin.
+
+    Home pill, gear tooltip, Training and the drawer's Source and sync all
+    derive their wording from this one value (plus ``status_reason``).
+    """
+    if provider.get("running"):
+        return "syncing"
+    if provider.get("connected") and provider.get("needs_reauth"):
+        return "needs_signin"
+    err = str(provider.get("last_error") or "")
+    if not provider.get("connected"):
+        return "failed"
+    if err and _TEMP_UNAVAILABLE not in err.lower():
+        return "failed"
+    return "ok"
+
+
+def provider_status_reason(provider: dict[str, Any], state: str) -> Optional[str]:
+    if state == "needs_signin":
+        return SIGN_IN_AGAIN
+    if state == "failed":
+        if not provider.get("connected"):
+            return "Not connected"
+        return str(provider.get("last_error") or "Sync failed").strip().splitlines()[0][:160]
+    return None
+
+
 def annotate_provider(provider: dict[str, Any], *, now: Optional[datetime] = None) -> dict[str, Any]:
     out = dict(provider)
+    sync_state = provider_sync_state(out)
+    out["sync_state"] = sync_state
+    out["status_reason"] = provider_status_reason(out, sync_state)
     state = nav_ui_state(out, now=now)
     out["ui_state"] = state
     out["ui_action"] = nav_ui_action(out, state)
@@ -563,8 +597,10 @@ def overall_label(
             if key == "strava" and (p.get("needs_reauth") or p.get("ui_action") == "reauth"):
                 return "Settings · Strava needs reconnecting"
             if p.get("needs_reauth") or p.get("ui_action") == "reauth":
-                return f"Settings · {name} needs your password"
+                return f"Settings · {name} · {SIGN_IN_AGAIN}"
             return f"Settings · {name} needs attention"
+        if overall == "failed" and p.get("sync_state") == "needs_signin":
+            return f"Settings · {name} · {SIGN_IN_AGAIN}"
         if overall == "failed" and p.get("ui_state") == "failed":
             if not p.get("connected"):
                 return f"Settings · {name} not connected"

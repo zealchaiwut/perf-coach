@@ -57,7 +57,7 @@ def test_stryd_reauth_is_attention():
     assert out["providers"]["stryd"]["ui_state"] == "attention"
     assert out["providers"]["stryd"]["ui_action"] == "reauth"
     assert out["providers"]["stryd"]["ui_label"] == "Sign in again"
-    assert "Stryd needs your password" in out["overall_label"]
+    assert "Sign in again" in out["overall_label"]
 
 
 def test_strava_error_is_failed_retry():

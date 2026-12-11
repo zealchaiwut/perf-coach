@@ -7,7 +7,7 @@
   // or a /api/stryd/status payload ({connected, status}).
   function isReauth(p) {
     if (!p || p.connected === false) return false;
-    return p.needs_reauth === true || p.ui_action === 'reauth' || p.status === 'reauth_required';
+    return p.sync_state === 'needs_signin' || p.needs_reauth === true || p.ui_action === 'reauth' || p.status === 'reauth_required';
   }
 
   function reauthLabel() { return 'Sign in again'; }
