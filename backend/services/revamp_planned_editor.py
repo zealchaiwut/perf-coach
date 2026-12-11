@@ -179,8 +179,20 @@ def planned_editor_context(
         week_start=ws,
         session_id=session_id,
     )
+    from backend.services import session_schema as _ss
+
+    v2 = getattr(row, "session_v2", None) if row is not None else None
+    if not (isinstance(v2, dict) and v2.get("sections")):
+        try:
+            v2 = _ss.convert_legacy(structure, kind=session_type if session_type in _ss.KINDS else "strength")
+        except ValueError:
+            v2 = {"schema_version": _ss.SCHEMA_VERSION, "kind": "strength", "sections": []}
+    est = _ss.validate_and_derive(v2)
     return {
         "mode": "planned",
+        "session_v2": v2,
+        "estimate": {"minutes": est.get("duration_minutes"), "tss": est.get("tss")} if est.get("ok") else None,
+        "target_rpe": (v2 or {}).get("target_rpe"),
         "planned_date": planned_date.isoformat(),
         "week_start": ws.isoformat(),
         "session_id": str(session_id) if session_id else None,
