@@ -896,6 +896,9 @@ A hand-entered planned training session for the Plan tab. Distinct from Projecti
 | matched_workout_id | UUID FK→workouts | SET NULL |
 | created_at | timestamptz | server default now() |
 | updated_at | timestamptz | nullable |
+| short_reason | varchar(20) | nullable — `tired` \| `time` \| `pain` \| `weather` (#2108, partial sessions) |
+| count_as_done | boolean | NOT NULL, default false — partial counts as done (#2108) |
+| excluded_workout_ids | JSONB | nullable — workouts the user unlinked; matcher skips them (#2108) |
 
 Index: `ix_planned_sessions_user_date` on `(user_id, planned_date)`. Migration: `6ce18fda0701_add_planned_sessions`.
 
