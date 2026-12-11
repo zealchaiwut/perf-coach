@@ -371,7 +371,7 @@
 
   function renderFinish() {
     ctx.state.screen = "finish";
-    var exercises = MGymSession.loggedExercises(ctx.session, ctx.state.results);
+    var exercises = S.loggedExercises(ctx.session, ctx.state.results);
     var est = (global.MTss && MTss.fromExercises(exercises)) || { tss: ctx.session.estimated_tss };
     var doneSets = Object.keys(ctx.state.results).filter(function (k) { return /^e\d+:\d+$/.test(k); }).length;
     var planned = exercises.reduce(function (a, e) { return a + e.sets.length; }, 0);
