@@ -142,7 +142,7 @@ def test_negative_duration_does_not_make_negative_tss():
         est = estimate_planned_session_metrics(base, "run", struct)
         assert est["estimated_tss"] is None or est["estimated_tss"] >= 0
     neg = estimate_planned_session_metrics({**base, "run_tss_per_min": -1.0}, "run", {"duration_minutes": 45})
-    assert neg["estimated_tss"] == 0
+    assert neg["estimated_tss"] is not None and neg["estimated_tss"] > 0
 
 
 def test_week_view_tss_never_negative():

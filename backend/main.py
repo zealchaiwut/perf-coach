@@ -8181,6 +8181,27 @@ class PlannedSessionMatchIn(BaseModel):
     workout_id: str
 
 
+def _validate_planned_tss(ptype: Optional[str], structure, session_v2=None) -> None:
+    """#2113: a planned run or strength session never takes a TSS <= 0."""
+    if (ptype or "").lower() not in ("run", "strength"):
+        return
+    for src in (structure, session_v2):
+        if not isinstance(src, dict):
+            continue
+        for key in ("target_tss", "estimated_tss", "tss"):
+            if key not in src or src[key] is None:
+                continue
+            try:
+                val = float(src[key])
+            except (TypeError, ValueError):
+                val = 0.0
+            if val <= 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"field": key, "error": "must be greater than 0 for planned runs and strength"},
+                )
+
+
 def _validate_planned_type(t: str) -> str:
     t = (t or "").strip().lower()
     if t not in _PLANNED_SESSION_TYPES:
@@ -8521,6 +8542,7 @@ def get_planned_sessions(
 def create_planned_session(body: PlannedSessionIn, user: User = Depends(resolve_user)):
     ptype = _validate_planned_type(body.session_type)
     pdate = _validate_planned_date(body.planned_date)
+    _validate_planned_tss(ptype, body.structure, body.session_v2)
     with Session(engine) as session:
         psrc = _validate_plan_source(body.plan_source)
         if psrc == "coach":
@@ -8555,6 +8577,7 @@ def create_planned_sessions_bulk(body: list[PlannedSessionIn], user: User = Depe
         for item in body:
             ptype = _validate_planned_type(item.session_type)
             pdate = _validate_planned_date(item.planned_date)
+            _validate_planned_tss(ptype, item.structure, item.session_v2)
             psrc = _validate_plan_source(item.plan_source, default="support")
             from backend.services.session_sections import build_session_v2
             v2 = build_session_v2(ptype, item.name, item.structure, item.notes)
@@ -8693,6 +8716,11 @@ def patch_planned_session(
             row.planned_date = new_date
         if body.session_type is not None:
             row.session_type = _validate_planned_type(body.session_type)
+        _validate_planned_tss(
+            row.session_type,
+            body.structure if "structure" in body.model_fields_set else None,
+            body.session_v2,
+        )
         if body.name is not None:
             row.name = body.name or None
         if body.session_v2 is not None:

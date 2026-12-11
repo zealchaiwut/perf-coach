@@ -981,8 +981,10 @@
     var raceTss = Math.max(0, Number(roll.race_planned_tss) || 0);
     if (raceTss > 0) {
       // #2085: race week reads "training X + race Y", never a merged planned total.
+      // #2113: training = done (race excluded) + still planned; the race is its own number.
+      var trainDone = Math.max(0, (Number(roll.tss_total) || 0) - (Number(roll.tss_race) || 0));
       var trainPlanned = Math.max(0, Number(roll.planned_tss_training) || 0);
-      sub.push('training ' + Math.round(trainPlanned) + ' + race ' + Math.round(raceTss));
+      sub.push('training ' + Math.round(trainDone + trainPlanned) + ' + race ' + Math.round(raceTss));
     } else if ((isCurrent || ws > thisMon) && planned > 0 && !emptyCurrent) {
       sub.push('planned ' + Math.round(planned));
     }

@@ -153,7 +153,15 @@ def _unified_race_tss(session, race, *, allow_finish_estimate: bool) -> dict[str
         out = compute_race_day_tss(session, race, allow_finish_estimate=allow_finish_estimate)
     if out.get("tss") is not None:
         out = dict(out, tss=max(0, int(round(float(out["tss"])))))
+    if out.get("duration_minutes") is None and out.get("hours"):
+        out = dict(out, duration_minutes=round(float(out["hours"]) * 60.0, 1))  # #2113: finish time
     return out
+
+
+def race_estimate(session, race) -> dict[str, Any]:
+    """#2113: the ONE race estimate (tss + finish minutes) for the header Race tile,
+    race card, next-week strip, Season list and the week draft."""
+    return _unified_race_tss(session, race, allow_finish_estimate=True)
 
 
 def race_week_payload(

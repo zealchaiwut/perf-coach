@@ -138,8 +138,10 @@ def _race_specs_for_week(week_start: date, races: list, session: Optional[Sessio
         if not (week_start <= rd <= we):
             continue
         pri = str(getattr(r, "priority", "C") or "C").upper()
-        est = getattr(r, "status_estimate_sec", None)
-        tss = float((estimate_race_tss(r, est, session=session) or {}).get("tss") or 80)
+        # #2113: same inputs as race_day_tss.race_estimate (C races use the goal, not the Status estimate).
+        est_sec = None if pri == "C" else getattr(r, "status_estimate_sec", None)
+        est = estimate_race_tss(r, est_sec, session=session) or {}
+        tss = float(est.get("tss") or 80)
         rpe = getattr(r, "planned_rpe", None)
         out[rd] = {
             "race": r,
@@ -147,6 +149,7 @@ def _race_specs_for_week(week_start: date, races: list, session: Optional[Sessio
             "tss": tss,
             "name": r.name,
             "rpe": rpe,
+            "minutes": int(round(float(est["hours"]) * 60)) if est.get("hours") else None,
         }
     return out
 
@@ -275,7 +278,7 @@ def draft_week(
                 "race" if pri in ("A", "B") else "run",
                 name,
                 info["tss"],
-                minutes=max(30, int(round(info["tss"]))),
+                minutes=info["minutes"] or 0,  # finish time, never TSS (#2113)
                 subtype="race",
                 notes=notes,
                 race={"priority": pri, "rpe": info["rpe"], "name": name},
