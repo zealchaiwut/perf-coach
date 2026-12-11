@@ -49,3 +49,17 @@ def test_sync_auth_error_marks_auth_failed():
     src = (ROOT / "backend/services/stryd_sync.py").read_text()
     i = src.index("except StrydAuthError as exc:")
     assert "mark_stryd_auth_failed(str(uid))" in src[i:i + 800]
+
+
+def test_no_old_password_wording_anywhere():
+    for rel in ("frontend/js/settings-integrations.js", "frontend/pages/settings.html"):
+        text = (ROOT / rel).read_text().lower()
+        assert "needs your password" not in text
+        assert "needs your password again" not in text
+
+
+def test_scheduled_health_carries_stryd_sync_state():
+    src = (ROOT / "backend/main.py").read_text()
+    i = src.index("def sync_scheduled_health")
+    body = src[i:i + 900]
+    assert "sync_state" in body and "status_reason" in body

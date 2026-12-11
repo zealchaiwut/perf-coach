@@ -12634,7 +12634,23 @@ def _scheduled_sync_health_for(user_id):
 @app.get("/api/sync/scheduled-health")
 def sync_scheduled_health(user: User = Depends(resolve_user)):
     """Last scheduled (worker) Strava run for the session user — Settings health line + Home alert."""
-    return JSONResponse(_scheduled_sync_health_for(user.id))
+    payload = _scheduled_sync_health_for(user.id)
+    # #2122: same single Stryd status value the pill, gear and Training read.
+    from backend.services.sync_provider_status import (
+        build_providers as _bp,
+        annotate_provider as _ann,
+    )
+
+    try:
+        with Session(engine) as session:
+            stryd = _ann(_bp(session, user.id)["stryd"])
+        payload["stryd"] = {
+            "sync_state": stryd["sync_state"],
+            "status_reason": stryd["status_reason"],
+        }
+    except Exception:
+        payload["stryd"] = None
+    return JSONResponse(payload)
 
 
 @app.post("/api/strava/sync-if-stale")
