@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
+from backend.services.session_sections import build_session_v2, mirror_structure
 from backend.models import PlannedSession, WorkoutTemplate
 from backend.services.plan_match_payload import planned_tss_estimate
 from backend.services.plan_rules_engine import (
@@ -335,12 +336,14 @@ def apply_week_suggestions(
 ) -> dict[str, Any]:
     created = 0
     for item in proposed:
+        v2 = build_session_v2(item["session_type"], item.get("name"), item.get("structure"))
         row = PlannedSession(
             user_id=user_id,
             planned_date=date.fromisoformat(item["planned_date"][:10]),
             session_type=item["session_type"],
             name=item.get("name"),
-            structure=item.get("structure"),
+            structure=mirror_structure(v2, item.get("structure")),
+            session_v2=v2,
             plan_source="support",
             status="planned",
             notes="Suggested fill (P3-10)",

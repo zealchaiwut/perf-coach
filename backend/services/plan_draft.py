@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 from sqlalchemy.orm import Session
 
+from backend.services.session_sections import build_session_v2, mirror_structure
 from backend.services.plan_prefs_accessor import get_plan_prefs
 from backend.services.plan_extras import apply_prefs_extras
 from backend.services.plan_skeleton import assemble_week, build_skeleton
@@ -596,12 +597,14 @@ def apply_draft(db: Session, user_id, week_start: date, *, today: date | None = 
         )
         if existing is not None:
             continue
+        v2 = build_session_v2(body["session_type"], body["name"], body["structure"], body["notes"])
         ps = PlannedSession(
             user_id=user_id,
             planned_date=pdate,
             session_type=body["session_type"],
             name=body["name"],
-            structure=body["structure"],
+            structure=mirror_structure(v2, body["structure"]),
+            session_v2=v2,
             notes=body["notes"],
             status="planned",
         )
@@ -723,12 +726,14 @@ def apply_draft_slot(
         merged.update(structure)
         structure = merged
 
+    v2 = build_session_v2(body["session_type"], body["name"], structure or None, body["notes"])
     ps = PlannedSession(
         user_id=user_id,
         planned_date=pdate,
         session_type=body["session_type"],
         name=body["name"],
-        structure=structure or None,
+        structure=mirror_structure(v2, structure or None),
+        session_v2=v2,
         notes=body["notes"],
         status="planned",
     )
