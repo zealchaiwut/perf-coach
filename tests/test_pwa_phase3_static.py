@@ -78,7 +78,7 @@ def test_gym_shell_and_swap():
     gym = (REPO / "frontend" / "js" / "m" / "gym.js").read_text(encoding="utf-8")
     swap = (REPO / "frontend" / "js" / "m" / "gym-swap.js").read_text(encoding="utf-8")
     html = (REPO / "frontend" / "pages" / "m-shell.html").read_text(encoding="utf-8")
-    assert "GYM MODE · OFFLINE READY" in gym
+    assert "Gym · " in gym and "elapsed" in gym  # #2107: header per the StrengthSession board
     assert "SESSION DONE" in gym
     assert "session-active" in gym
     assert "apply_to_future" in gym
