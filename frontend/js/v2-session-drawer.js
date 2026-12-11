@@ -260,16 +260,14 @@
       .then(function (w) { return function () { paintStrength(w); }; });
   }
   function paintStrength(w) {
-    var det = w.strength_detail || {};
-    var nSets = 0;
-    (det.groups || []).forEach(function (g) { (g.exercises || []).forEach(function (c) { nSets += (c.sets || []).length; }); });
+    var board = w.strength_board || { tiles: [], sections: [] };
     var pm = w.plan_match || {};
     var d = {
       workoutId: w.id, typeLabel: 'Strength', source: w.source ? (/strava|stryd/i.test(w.source) ? w.source : 'Logged on phone') : 'Logged',
       name: w.name || 'Strength', date: w.workout_date, startTime: clock(w.start_time),
-      timeMin: w.duration_seconds ? w.duration_seconds / 60 : null, planMin: pm.planned_duration_min || null, sets: nSets || null,
-      tss: w.tss, plannedId: pm.planned_id || null, planName: pm.planned_name || '', plannedBy: pm.source === 'coach' ? 'Coach' : '',
-      sectionsHtml: V.strengthSections(det) + signalHtml(w) + V.strengthDetails(det),
+      tiles: board.tiles || [],
+      plannedId: pm.planned_id || null, planName: pm.planned_name || '', plannedBy: pm.source === 'coach' ? 'Coach' : '',
+      sectionsHtml: V.strengthBoard(board, signalHtml(w)),
     };
     S.variant = 'strength'; S.data = d; S.payload = { workout: w };
     frame('strength', V.body('strength', d));

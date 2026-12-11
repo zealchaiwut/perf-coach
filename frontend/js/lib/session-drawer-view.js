@@ -116,38 +116,33 @@
     return out;
   }
 
-  /* Strength breakdown from strength_detail.groups: each superset is a card, straight sets share one. */
-  function strengthSections(detail) {
-    var groups = (detail && detail.groups) || [];
-    if (!groups.length) return '';
-    var out = '<span class="sd-lbl">Breakdown · plan vs done</span>';
-    var n = 0;
-    groups.forEach(function (g) {
-      var rows = (g.exercises || []).map(function (c, i) {
-        n += 1;
-        return { label: g.superset ? 'AB'.charAt(i) + (i + 1 > 9 ? '' : '') : String(n), name: c.name, sets: [{ text: c.summary || '—', cls: 'ok' }] };
-      });
+  /* #2104 strength breakdown. Board: StrengthSession.dc.html.
+     board: {tiles:[{label,value,sub}], sections:[{badge,badgeStyle,name,meta,rows:[{label,name,chips:[{text,status}]}]}], last3:{title,line}|null} */
+  function strengthTiles(tiles) {
+    return '<div class="sd-tiles sd-tiles5">' + (tiles || []).map(function (t) { return tile(t.label, esc(t.value), t.sub); }).join('') + '</div>';
+  }
+  function strengthSectionList(sections) {
+    if (!sections || !sections.length) return '';
+    var legend = '<span class="sd-legend"><span class="sd-set ok">done</span><span class="sd-set low">under plan</span><span class="sd-set">planned</span></span>';
+    var out = '<div class="sd-sechead"><span class="sd-lbl">Sections</span>' + legend + '</div>';
+    sections.forEach(function (s) {
       out += sectionCard({
-        badge: g.superset ? 'SUPERSET' : 'STRAIGHT SETS', badgeStyle: g.superset ? 'background:#f1eaff;color:#5b21b6' : 'background:#e3f6dc;color:#2d5e10',
-        name: g.superset ? 'Superset' : 'Exercises', rows: rows,
+        badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
+        rows: (s.rows || []).map(function (r) {
+          return { label: r.label, name: r.name, done: true, sets: (r.chips || []).map(function (c) { return { text: c.text, cls: c.status === 'planned' ? '' : c.status }; }) };
+        }),
       });
     });
     return out;
   }
-
-  function accordion(title, innerHtml, open) {
-    return '<details class="sd-acc"' + (open ? ' open' : '') + '><summary><span>' + esc(title) + '</span><span class="sd-sp">▾</span></summary><div class="sd-acc-in">' + innerHtml + '</div></details>';
+  function lastThree(l) {
+    if (!l) return '';
+    return '<div class="sd-card"><span class="sd-lbl">' + esc(l.title) + '</span><span class="sd-mono">' + esc(l.line) + '</span></div>';
   }
-  /* "Volume · 3,410 kg" and "Last 3 times per lift" */
-  function strengthDetails(detail) {
-    detail = detail || {};
-    var vol = detail.volume_kg != null ? num(detail.volume_kg) + ' kg' : '—';
-    var hist = (detail.history || []).length
-      ? '<ul class="sd-hist">' + detail.history.map(function (x) {
-        return '<li><span>' + esc(x.name) + '</span><span class="sd-sp">' + (x.last_loads_kg || []).map(esc).join(' · ') + ' kg</span></li>';
-      }).join('') + '</ul>'
-      : '<p class="sd-sub">No earlier sessions with these lifts.</p>';
-    return accordion('Volume · ' + vol, '<p class="sd-sub">Total load across all sets.</p>') + accordion('Last 3 times per lift', hist);
+  /* Sections, then the fitness signal (HTML from the caller), then the anchor lift history. */
+  function strengthBoard(board, signalHtml) {
+    board = board || {};
+    return strengthSectionList(board.sections) + (signalHtml || '') + lastThree(board.last3);
   }
 
   function planLine(d, variant) {
@@ -183,12 +178,10 @@
           tile('Duration', esc(fmtDur(d.durationSec))) +
           tile('Avg pace', esc(d.paceSec ? fmtPace(d.paceSec) : '—'));
       } else {
-        tiles = tile('Time', d.timeMin != null ? Math.round(d.timeMin) + ' min' : '—', d.planMin ? 'plan ' + Math.round(d.planMin) : '') +
-          tile('Sets', d.sets != null ? String(d.sets) + (d.setsPlanned ? ' / ' + d.setsPlanned : '') : '—', d.setsShort ? d.setsShort + ' short' : '') +
-          tile('TSS', int(d.tss), 'time × RPE');
+        tiles = null;
       }
     }
-    h += '<div class="sd-tiles">' + tiles + '</div>' + planLine(d, variant);
+    h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
     if (variant === 'planned') {
       h += runSections(d.sections);
     } else if (variant === 'strength') {
@@ -211,7 +204,7 @@
   }
 
   global.SessionDrawerView = {
-    header: header, body: body, footer: footer, strengthSections: strengthSections, strengthDetails: strengthDetails,
+    header: header, body: body, footer: footer, strengthBoard: strengthBoard, lastThree: lastThree,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);

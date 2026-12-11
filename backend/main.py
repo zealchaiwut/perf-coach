@@ -7265,6 +7265,27 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
             data["notes_exercise_suggestion"] = (
                 exercises_from_notes(workout.remarks) if not exercises else []
             )
+            try:  # #2104: strength board (tiles, section cards, anchor-lift history)
+                from backend.services import session_schema as _ss
+                from backend.services import strength_sections as _sts
+
+                logged_v2 = workout.session_v2 if isinstance(workout.session_v2, dict) and workout.session_v2.get("sections") else (
+                    _ss.convert_legacy(canon) if canon else None
+                )
+                _ps = (
+                    session.query(PlannedSession)
+                    .filter(PlannedSession.matched_workout_id == wid, PlannedSession.user_id == workout.user_id)
+                    .first()
+                )
+                plan_v2 = _ps.session_v2 if _ps is not None and isinstance(_ps.session_v2, dict) and _ps.session_v2.get("sections") else None
+                data["strength_board"] = (
+                    _sts.build_board(
+                        session, workout, logged_v2, plan_v2,
+                        _ss.derive_duration_minutes(plan_v2) if plan_v2 else None,
+                    ) if logged_v2 else None
+                )
+            except Exception:
+                data["strength_board"] = None
         return JSONResponse(data)
 
 

@@ -32,7 +32,8 @@ PLANNED = dict(typeLabel="Intervals", sourceLabel="Planned · Coach", name="Shar
 RUN = dict(workoutId="w1", typeLabel="RUN", subLabel="INTERVAL", source="Strava", name="Afternoon Run", date="2026-12-10", startTime="14:57",
            distanceKm=7.15, durationSec=3735, paceSec=476, planName="Intervals 6 × 2 min", movedFrom="Wed 9 Dec", plannedId="p1")
 STR = dict(typeLabel="Strength", source="Logged on phone", name="Strength A · lower", date="2026-12-14", startTime="18:40",
-           timeMin=38, planMin=40, sets=27, tss=32.4, planName="Strength A · lower", plannedBy="Coach", plannedId="p2")
+           tiles=[dict(label="Time", value="38 min", sub="plan 40"), dict(label="Sets", value="27 / 28", sub="1 short"),
+                  dict(label="TSS", value="32", sub="from time × RPE")], planName="Strength A · lower", plannedBy="Coach", plannedId="p2")
 
 
 # Acceptance: Sharpener from the Week shows the planned version -----------------
@@ -77,7 +78,7 @@ def test_done_run_version():
 def test_done_strength_version():
     h = call("SessionDrawerView.body('strength', %s)" % json.dumps(STR))
     assert "<i>Time</i>" in h and "38 min" in h and "plan 40" in h
-    assert "<i>Sets</i>" in h and "27" in h
+    assert "<i>Sets</i>" in h and "27 / 28" in h
     assert "<i>TSS</i>" in h and "32" in h and "32.4" not in h
     assert "Counts for" in h and "planned by Coach" in h
 
@@ -101,14 +102,13 @@ def test_number_formats():
 
 
 @pytest.mark.skipif(not NODE, reason="node not installed")
-def test_strength_sections_from_detail():
-    detail = dict(groups=[dict(superset=False, exercises=[dict(name="Back squat", summary="3 × 5 @ 70 kg", sets=[1, 2, 3])]),
-                          dict(superset=True, exercises=[dict(name="Split squat", summary="3 × 8", sets=[1, 2, 3])])],
-                  volume_kg=3410, history=[dict(name="Back squat", last_loads_kg=["70", "67.5"])])
-    h = call("SessionDrawerView.strengthSections(%s)" % json.dumps(detail))
-    assert "Back squat" in h and "SUPERSET" in h
-    d = call("SessionDrawerView.strengthDetails(%s)" % json.dumps(detail))
-    assert "Volume · 3,410 kg" in d and "Last 3 times per lift" in d
+def test_strength_sections_from_board():
+    board = dict(sections=[dict(badge="SUPERSET", badgeStyle="", name="Superset A", meta="3 rounds",
+                                rows=[dict(label="A1", name="Split squat", chips=[dict(text="3 × 8 @ 16 kg", status="ok")])])],
+                 last3=dict(title="Last 3 times · Back squat", line="30 Nov 4×5 @ 67.5"))
+    h = call("SessionDrawerView.strengthBoard(%s)" % json.dumps(board))
+    assert "Split squat" in h and "SUPERSET" in h and "3 rounds" in h
+    assert "Last 3 times · Back squat" in h
 
 
 # Structure: one component, old renderers removed -------------------------------
