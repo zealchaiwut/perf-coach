@@ -26,7 +26,8 @@ def _fn(src: str, name: str) -> str:
 def test_unplanned_only_for_typed_strength():
     chips = _fn(LOG_JS, "badgeChips")
     assert "UNPLANNED · TYPED AT THE GYM" in chips
-    assert "MATCHED COACH PLAN" in chips
+    assert "MATCHED COACH PLAN" not in chips  # #2121: note line instead
+    assert "counts for " in _fn(LOG_JS, "planNoteLine")
     assert "PLANNED, NOT DONE" in chips
     assert "rv-chip--race-flag" in chips
     assert "RACE" in chips

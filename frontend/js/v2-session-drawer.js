@@ -283,7 +283,7 @@
     var against = payload.plan_vs_actual || payload.plan_match || {};
     extra.innerHTML =
       '<section class="rd4-card"><label class="sd-lbl" for="sd-run-notes">Notes</label><textarea class="sd-ta" id="sd-run-notes" rows="2">' + esc(w.remarks || w.notes || '') + '</textarea>' +
-      '<div class="sd-kv"><span>TSS</span><b>' + esc(String(payload.tss != null ? Math.round(payload.tss) : '—')) + '</b></div></section>' +
+      '<div class="sd-kv"><span>TSS</span><b>' + esc(payload.tss != null ? Math.round(payload.tss) + ' TSS' : '—') + '</b></div></section>' +
       '<section class="rd4-card"><span class="sd-lbl">Planned vs Done</span><p>' +
       esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
       '</p></section>';

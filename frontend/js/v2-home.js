@@ -464,7 +464,7 @@
       var extra = (day.items && day.items.length > 1) ? '<span class="rv-subtitle">+' + (day.items.length - 1) + "</span>" : "";
       var note = day.note || primary.notes;
       var noteHtml = note ? '<span class="rv-subtitle rv-week-day-note">' + esc(note) + "</span>" : "";
-      var tss = primary.estimated_tss != null ? String(Math.round(primary.estimated_tss)) : "—";
+      var tss = primary.estimated_tss != null ? Math.round(primary.estimated_tss) + " TSS" : "—";
       var cls = "rv-week-day";
       if (day.is_today) cls += " is-today";
       if (day.is_race_day) cls += " is-race-day";

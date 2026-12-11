@@ -44,7 +44,7 @@ def test_week_headers_read_rollup_not_entry_summary():
     assert "weekBarHtml" in paint
     assert "tss_total" in bar
     assert "headerPlannedTss" in bar
-    assert "target_tss" in bar
+    assert "target_tss" not in bar  # #2121: totals are TSS and km only
     assert "wk.summary" not in paint
     assert "sum.total_tss" not in paint
 

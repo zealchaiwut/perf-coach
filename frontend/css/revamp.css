@@ -4991,17 +4991,6 @@ body.rv-page .rv-log-wkbar-tick {
   border-radius: 1px;
 }
 
-body.rv-page .rv-log-wkbar-ml {
-  font-size: 12px;
-  color: #c9d5ef;
-}
-
-body.rv-page .rv-log-wkbar-ml b {
-  font-family: var(--rv-mono);
-  letter-spacing: -0.04em;
-  color: #fff;
-}
-
 body.rv-page .rv-log-wkbar-plan {
   color: #e4ff52;
   font-weight: 700;
@@ -6581,7 +6570,6 @@ body.rv-page .rv-perf-status-radar-col [data-perf-radar] .perf-radar { max-width
 body.rv-page .rv-perf-status-radar-col .perf-radar-legend { font-size: 12px; margin-top: 8px; padding-top: 8px; }
 
 /* #2082: only the over/under number is coloured in the Log week header label */
-body.rv-page .rv-log-wkbar-under { color: #c2410c; }
 body.rv-page .rv-month-bars-legend { font-size: 0.8rem; color: #5b6b8c; }
 
 /* #2088 strength anchors: editable kg target, factor note, score bar */
@@ -6597,3 +6585,5 @@ body.rv-page .rv-anchor-add input { flex: 1; font-size: 14px; padding: 6px 8px; 
 @media (max-width: 600px) {
   body.rv-page .rv-anchor-row { grid-template-columns: 1fr 1fr; white-space: normal; row-gap: 6px; }
 }
+
+body.rv-page .rv-session-note { font-size: 12px; color: var(--rv-secondary); margin-top: 2px; }
