@@ -145,6 +145,8 @@
     return strengthSectionList(board.sections) + (signalHtml || '') + lastThree(board.last3);
   }
 
+  /* #2108 plan vs done actions. Board: WeekScenarios.dc.html (drawers 1-3, cases 4-5).
+     a = GET /api/planned-sessions/{id}/drawer payload. */
   function planLine(d, variant) {
     if (variant === 'planned') {
       return d.coachNote ? '<div class="sd-plan"><b>Coach note</b> · ' + esc(d.coachNote) + '</div>' : '';
@@ -152,11 +154,52 @@
     if (!d.plannedId) {
       return '<div class="sd-plan">Unplanned · <a href="#" data-sd-act="match">Match another plan…</a></div>';
     }
-    var s = '<b>Counts for</b> ' + esc(d.planName || 'plan');
+    var a = d.action || {};
+    var s = '<b>Counts for</b> ' + esc(d.planName || a.name || 'plan');
+    if (a.moved && a.plan_label) s += ' planned <b>' + esc(fmtDay(a.planned_date)) + '</b>.';
     if (d.plannedBy) s += ' · planned by ' + esc(d.plannedBy);
-    if (d.movedFrom) s += ' · moved from ' + esc(d.movedFrom);
-    s += ' · <a href="#" data-sd-act="unlink">unlink</a> · <a href="#" data-sd-act="match">Match another plan…</a>';
-    return '<div class="sd-plan">' + s + '</div>';
+    if (d.movedFrom && !(a.moved && a.plan_label)) s += ' · moved from ' + esc(d.movedFrom);
+    var reason = a.moved && a.match_reason ? '<br><span class="sd-sub">' + esc(a.match_reason) + '</span>' : '';
+    var links = ' · <a href="#" data-sd-act="unlink">' + (a.moved ? 'Not this plan · unlink' : 'unlink') + '</a> · <a href="#" data-sd-act="match">Match another plan…</a>';
+    return '<div class="sd-plan">' + s + reason + links + '</div>' + partialBlock(a) + insteadBlock(a);
+  }
+
+  /* Partial: plan vs done total, optional Why cut short?, three actions. */
+  function partialBlock(a) {
+    if (a.state !== 'partial' || !a.total) return '';
+    var opts = '<option value="">Why cut short? (optional)</option>' + (a.short_reasons || []).map(function (r) {
+      return '<option value="' + esc(r) + '"' + (a.short_reason === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+    }).join('');
+    return '<div class="sd-plan sd-act-block"><span class="sd-between"><span>Total</span><b class="sd-mono">' + esc(a.total.text) + '</b></span>' +
+      '<select class="sd-btn sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
+      '<span class="sd-row sd-end"><a href="#" class="sd-link" data-sd-act="count-done">Count as done</a>' +
+      '<button type="button" class="sd-btn" data-sd-act="unlink">Unlink</button>' +
+      '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep-partial">Keep as partial</button></span></div>';
+  }
+
+  /* Instead-of: move the planned session, or say it was a separate one. */
+  function insteadBlock(a) {
+    if (a.state !== 'instead_of') return '';
+    return '<div class="sd-plan sd-act-block"><span class="sd-row sd-wrap">' +
+      '<button type="button" class="sd-btn" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
+      '<button type="button" class="sd-btn" data-sd-act="separate">It was a separate session</button></span></div>';
+  }
+
+  /* Missed: three choices, each with its week effect before confirming. a.days = [{date,label,tss}]. */
+  function missedBlock(a) {
+    if (!a || a.state !== 'missed') return '';
+    var fx = a.effects || {};
+    var days = (a.days || []).map(function (x) {
+      return '<option value="' + esc(x.date) + '">' + esc(x.label) + ' · ' + (x.tss > 0 ? int(x.tss) + ' TSS' : 'free') + '</option>';
+    }).join('');
+    var skip = (a.skip_reasons || []).map(function (r) { return '<option value="' + esc(r) + '">' + esc(String(r).replace('_', ' ')) + '</option>'; }).join('');
+    return '<div class="sd-plan sd-rules">' +
+      '<div class="sd-rule"><b>Log it</b><span>I did it but it didn\'t sync. Opens the session form prefilled from the plan.<span class="sd-sub sd-fx"> ' + esc(fx.log || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Move to…</b><span><select class="sd-btn" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Skip…</b><span><select class="sd-btn" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
+      '<span class="sd-row sd-end"><button type="button" class="sd-btn" data-sd-act="skip-plan">Skip…</button>' +
+      '<button type="button" class="sd-btn" data-sd-act="move-day">Move to…</button>' +
+      '<button type="button" class="sd-btn sd-btnp" data-sd-act="log-it">Log it</button></span>';
   }
 
   /* variant: 'planned' | 'run' | 'strength'. */
@@ -183,7 +226,7 @@
     }
     h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
     if (variant === 'planned') {
-      h += runSections(d.sections);
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections);
     } else if (variant === 'strength') {
       h += (d.sectionsHtml || '');
     } else {
@@ -204,7 +247,7 @@
   }
 
   global.SessionDrawerView = {
-    header: header, body: body, footer: footer, strengthBoard: strengthBoard, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
+    header: header, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);

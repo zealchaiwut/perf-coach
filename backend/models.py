@@ -1908,6 +1908,12 @@ class PlannedSession(Base):
     # True when the matched workout is a different run type than planned
     # (e.g. tempo done on a long-run day): the plan is shown as replaced (#2050).
     match_swapped = Column(Boolean, nullable=False, server_default=text("false"))
+    # #2108: tired | time | pain | weather — optional "Why cut short?" on a partial.
+    short_reason = Column(String(20), nullable=True)
+    # #2108: "Count as done" on a partial — the card reads done, TSS still the done TSS.
+    count_as_done = Column(Boolean, nullable=False, server_default=text("false"))
+    # #2108: workout ids the user unlinked; the matcher never pairs them again.
+    excluded_workout_ids = Column(JSONB, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
     updated_at = Column(DateTime(timezone=True), nullable=True)
 
