@@ -440,8 +440,7 @@
     sub.textContent = fmtHeaderDate(today);
     races = races || [];
     if (!races.length) return;
-    var extra = races.length > 1 ? ' · ' + (races[1].name || '') + ' also planned' : '';
-    sub.textContent = fmtHeaderDate(today) + ' · ' + (races[0].name || 'Race') + extra;
+    sub.textContent = fmtHeaderDate(today) + ' · ' + (races[0].name || 'Race');
   }
 
   function init() {

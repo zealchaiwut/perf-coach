@@ -614,6 +614,7 @@ body.rv-page .wk-mc { background: #f7f9fd; border-radius: 8px; padding: 8px; dis
 body.rv-page .wk-mc--dr { border: 1.5px dashed #b7c7ee; background: #fff; }
 body.rv-page .wk-mc--race { background: #f4ffb8; border: 1px solid #c9dd2e; }
 body.rv-page .wk-pri { color: #b45309; }
+body.rv-page .wk-empty--faint { color: #a3adc2; }
 body.rv-page .wk-dash { color: #8792a8; }
 body.rv-page .v3-week-bottom { display: block; }
 @media (max-width: 900px) {

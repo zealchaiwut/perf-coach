@@ -177,7 +177,9 @@
       var tick = target > 0 ? Math.min(100, (target / scale) * 100) : null;
       var phase = phaseLabel(wl.phase);
       var rel = weekRel(data.week_start, today);
-      var sub = [phase, rel].filter(Boolean).join(' · ');
+      var raceBit = race ? (race.item.name || 'Race').replace(/\s+(half\s+)?marathon$/i, function (m, h) { return h ? ' Half' : ''; }) +
+        ' (' + esc(String(race.item.priority || 'C')) + ') ' + String(race.day.label || '').slice(0, 3) : '';
+      var sub = [phase, rel, raceBit].filter(Boolean).join(' · ');
       var nothing = !done && !planned && !drafts;
       var nStr = wl.rules ? wl.rules.strength_sessions : null;
       var strengthOk = nStr == null || nStr >= 2;
@@ -186,7 +188,8 @@
         : '<span class="wk-rule"><b class="wk-ok">✓</b>Hard days 48 h apart</span>' +
           '<span class="wk-rule"><b class="wk-ok">✓</b>Long run share</span>' +
           '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
-          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength sessions') + '</span>';
+          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength sessions') +
+          (strengthOk ? '' : ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>') + '</span>';
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var menu =
         '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
@@ -203,7 +206,7 @@
         '<div class="wk-nav">' +
         '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
         '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
-        '<span class="wk-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + 'Nothing planned yet' : '') + '</span></div>' +
+        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + 'Nothing planned yet' : '') + '</span></div>' +
         '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button></div>' +
         '<div class="wk-tools">' +
         '<label class="wk-k"><input type="checkbox" id="v2-show-skipped"' + (showSk ? ' checked' : '') + '> Show skipped' +
@@ -242,7 +245,8 @@
           return window.SessionCard.html(cardModel(it, true));
         }).join('') +
         (day.ghosts || []).map(window.SessionCard.ghostHtml).join('');
-      if (!body) body = '<div class="wk-empty">' + (past ? 'Nothing done' : (day.rest_placeholder ? 'Rest day' : 'Free day')) + '</div>';
+      /* #2120: past -> Nothing done; today -> empty; future -> Free day (faint). No "Rest day" text. */
+      if (!body) body = '<div class="wk-empty' + (!past && !isToday ? ' wk-empty--faint' : '') + '">' + (past ? 'Nothing done' : (isToday ? '' : 'Free day')) + '</div>';
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
         : '';
@@ -279,7 +283,7 @@
             esc(raceIt.name || 'Race') + (tss ? '<span class="wk-mm">' + tss + '</span>' : '') + '</div>';
         }
         var all = items.concat(dayDrafts);
-        if (!all.length) return '<div class="wk-mc"><b>' + esc(head) + '</b><span class="wk-dash">—</span></div>';
+        if (!all.length) return '<div class="wk-mc"><b>' + esc(head) + '</b></div>';
         var names = all.map(function (it) { return it.name; }).filter(Boolean).join(' · ');
         var sum = all.reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0);
         var approx = dayDrafts.length && !items.length;
@@ -327,6 +331,10 @@
       var nextEnd = ac.addDaysISO ? ac.addDaysISO(data.week_start, 13) : data.week_end;
       function paint(board, wl) {
         if (state.weekStart !== data.week_start) return;
+        /* #2120: viewing next week -> show the week after only when it has sessions. */
+        var viewingNext = weekRel(data.week_start, todayIso()) === 'next week';
+        var has = ((board && board.days) || []).some(function (d) { return (d.items || []).length; }) || ((board && board.drafts) || []).length;
+        if (viewingNext && !has) { nextHost.innerHTML = ''; return; }
         nextHost.innerHTML = nextWeekHtml(nextStart, nextEnd, board, wl);
         var open = nextHost.querySelector('#v2-open-next-week');
         if (open) open.onclick = function () { shiftWeek(7); };
@@ -403,6 +411,8 @@
       var next = q('#v2-week-next');
       if (prev) prev.onclick = function () { shiftWeek(-7); };
       if (next) next.onclick = function () { shiftWeek(7); };
+      var addStr = q('#v2-rule-add-strength');
+      if (addStr) addStr.onclick = function () { openNew(''); };
       var newBtn = q('#v2-week-new');
       if (newBtn) newBtn.onclick = function () { openNew(''); };
       var more = q('#v2-week-more');
