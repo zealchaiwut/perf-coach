@@ -23,10 +23,18 @@ from backend.services.session_schema_migration import migrate
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--planned-only", action="store_true",
+                    help="#2116: only backfill planned sessions incl. drafts (the second migration)")
     ap.add_argument("--report", help="write the JSON report to this path")
     args = ap.parse_args()
     with Session(engine) as s:
-        report = migrate(s, dry_run=args.dry_run)
+        if args.planned_only:
+            from backend.services.session_sections import backfill_planned_sessions
+            report = backfill_planned_sessions(s, dry_run=args.dry_run)
+            if not args.dry_run:
+                s.commit()
+        else:
+            report = migrate(s, dry_run=args.dry_run)
     text = json.dumps(report, indent=2)
     if args.report:
         Path(args.report).write_text(text)

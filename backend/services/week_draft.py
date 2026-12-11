@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.models import PlannedSession, Race, User
 from backend.services.race_tss_estimate import estimate_race_tss
 from backend.services.session_exercises import ensure_blocks
+from backend.services.session_sections import build_session_v2, mirror_structure
 from backend.services.v3_load_plan import (
     monday,
     merge_v3_settings,
@@ -36,11 +37,6 @@ _STRENGTH_A = {
     "target_tss": 30,
     "sections": [
         {
-            "type": "straight",
-            "params": {},
-            "exercises": [{"name": "Warm-up bike", "sets": [{"time": 300}]}],
-        },
-        {
             "type": "superset",
             "params": {"rounds": 3, "rest": 90},
             "exercises": [
@@ -64,11 +60,6 @@ _STRENGTH_LIGHT = {
     "duration_minutes": 30,
     "target_tss": 18,
     "sections": [
-        {
-            "type": "straight",
-            "params": {},
-            "exercises": [{"name": "Warm-up", "sets": [{"time": 180}]}],
-        },
         {
             "type": "superset",
             "params": {"rounds": 2, "rest": 60},
@@ -462,12 +453,15 @@ def persist_draft(
     for spec in specs:
         if spec["planned_date"] in kept_dates:
             continue
+        stype = spec["session_type"] if spec["session_type"] != "race" else "run"
+        v2 = build_session_v2(stype, spec["name"], spec.get("structure"), spec.get("notes"))
         row = PlannedSession(
             user_id=user_id,
             planned_date=spec["planned_date"],
-            session_type=spec["session_type"] if spec["session_type"] != "race" else "run",
+            session_type=stype,
             name=spec["name"],
-            structure=spec.get("structure"),
+            structure=mirror_structure(v2, spec.get("structure")),
+            session_v2=v2,
             notes=spec.get("notes"),
             plan_source="draft",
             status="draft",

@@ -8282,6 +8282,9 @@ def _workout_session_v2(w) -> Optional[dict]:
         return None
 
 
+from backend.services.session_sections import mirror_structure  # noqa: E402
+
+
 def _checked_session_v2(raw: dict) -> dict:
     """#2106: validate an editor session (schema 2); 422 with line numbers on error."""
     from backend.services.session_schema import validate_and_derive
@@ -8523,12 +8526,15 @@ def create_planned_session(body: PlannedSessionIn, user: User = Depends(resolve_
         if psrc == "coach":
             raise HTTPException(status_code=403, detail="Coach source is set by import only.")
         v2 = _checked_session_v2(body.session_v2) if body.session_v2 is not None else None
+        if v2 is None:
+            from backend.services.session_sections import build_session_v2
+            v2 = build_session_v2(ptype, body.name, body.structure, body.notes)
         row = PlannedSession(
             user_id=user.id,
             planned_date=pdate,
             session_type=ptype,
             name=(body.name or None),
-            structure=v2 if v2 is not None else body.structure,
+            structure=(v2 if body.session_v2 is not None else mirror_structure(v2, body.structure)) if v2 is not None else body.structure,
             session_v2=v2,
             notes=(body.notes.strip() if body.notes else None),
             plan_source=psrc,
@@ -8550,12 +8556,15 @@ def create_planned_sessions_bulk(body: list[PlannedSessionIn], user: User = Depe
             ptype = _validate_planned_type(item.session_type)
             pdate = _validate_planned_date(item.planned_date)
             psrc = _validate_plan_source(item.plan_source, default="support")
+            from backend.services.session_sections import build_session_v2
+            v2 = build_session_v2(ptype, item.name, item.structure, item.notes)
             row = PlannedSession(
                 user_id=user.id,
                 planned_date=pdate,
                 session_type=ptype,
                 name=(item.name or None),
-                structure=item.structure,
+                structure=mirror_structure(v2, item.structure) if v2 is not None else item.structure,
+                session_v2=v2,
                 notes=(item.notes.strip() if item.notes else None),
                 plan_source=psrc,
                 status="planned",
@@ -8613,12 +8622,17 @@ def duplicate_planned_session(
         day = _validate_planned_date(body.planned_date) if body and body.planned_date else src.planned_date
         _refuse_race_day(session, user.id, day)
         psrc = (src.plan_source or "user").lower()
+        import copy as _copy
+        from backend.services.session_sections import build_session_v2
+        _dup_v2 = _copy.deepcopy(src.session_v2) if src.session_v2 else build_session_v2(
+            src.session_type, src.name, src.structure, src.notes)
         row = PlannedSession(
             user_id=user.id,
             planned_date=day,
             session_type=src.session_type,
             name=src.name,
-            structure=src.structure,
+            structure=(_dup_v2 and mirror_structure(_dup_v2, src.structure)) or src.structure,
+            session_v2=_dup_v2,
             notes=src.notes,
             plan_source="draft" if psrc == "draft" else ("user" if psrc == "coach" else psrc),
             status="planned",
