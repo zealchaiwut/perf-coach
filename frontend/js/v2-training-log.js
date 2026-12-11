@@ -154,63 +154,31 @@
           if (item.kind === 'race') {
             state.knownRaces.push({ name: item.name, race_date: day.date });
           }
-          var stt = item.status === 'skipped' ? 'skipped' : item.status === 'missed' ? 'missed'
-            : item.status === 'done' ? (item.workout_id && !item.planned_id ? 'unplanned' : 'done')
-            : item.kind === 'race' ? 'race' : (item.draft || item.status === 'draft') ? 'draft' : 'planned';
+          var stt = item.kind === 'race' ? 'race' : (item.draft || item.status === 'draft') ? 'draft' : (item.state || item.status);
           var skipped = stt === 'skipped';
           html.push(window.SessionCard.html({
-            state: stt, kind: item.kind, name: item.name, date: day.date, subtype: item.run_subtype,
+            state: stt, kind: item.kind, subtype: item.run_subtype, typeLabel: item.type_label, name: item.name, date: day.date,
             plannedId: item.planned_id, workoutId: item.workout_id, raceId: item.race_id,
-            source: item.status === 'done' && item.workout_source ? item.workout_source : (item.kind === 'race' ? 'season' : item.source),
-            durationMin: skipped ? null : item.duration_min || (item.duration_minutes) || (item.duration_seconds ? item.duration_seconds / 60 : null),
+            source: item.kind === 'race' ? 'season' : (item.workout_source || item.source), sources: item.sources,
+            durationMin: skipped ? null : item.duration_min,
             distanceKm: skipped || item.distance_km == null ? null : Number(item.distance_km),
             tss: skipped || item.tss == null ? null : Number(item.tss), approx: item.status !== 'done' && item.kind !== 'race',
+            percent: item.percent, movedFrom: item.moved_from ? item.moved_from.label : null,
+            planName: item.instead_of ? item.instead_of.name : (item.status === 'done' && item.plan_name && item.plan_name !== item.name ? item.plan_name : null),
             skipReason: item.skip_reason, priority: item.priority
           }));
         });
+        (day.ghosts || []).forEach(function (g) { html.push(window.SessionCard.ghostHtml(g)); });
         html.push('</div>');
       });
       var r = week.rollup || {};
       var tm = week.target_meta || {};
       var cap = '';
       var capTone = '';
-      var tssTot = Math.max(0, Number(r.tss_total) || 0);
-      var tgtN = tm.target_tss != null ? Math.round(tm.target_tss) : null;
-      var started = tm.started !== false;
-      var showTick = tgtN != null && started;
-      // #2056: every week gets a bar, scaled to the largest week in view.
-      var scale = Math.max(maxTss, showTick ? tgtN : 0, 1);
-      var fillW = Math.min(100, Math.round(100 * tssTot / scale));
-      var runShare = tssTot ? Math.round(100 * (r.tss_run || 0) / tssTot) : 0;
-      var strShare = tssTot ? Math.round(100 * ((r.tss_strength || 0) + (r.tss_support_other || 0)) / tssTot) : 0;
-      var raceShare = tssTot ? Math.max(0, 100 - runShare - strShare) : 0;
-      var over = showTick && tm.delta != null && Number(tm.delta) > 0 && tm.tone !== 'good';
-      var barCls = 'rv-month-target-bar' + (over ? ' rv-month-target-bar--over' : '');
-      var bar = '<div class="' + barCls + '">' +
-        '<span style="width:' + fillW + '%;display:flex">' +
-        (runShare ? '<i style="flex:' + runShare + ';background:#1f3b8a;height:100%"></i>' : '') +
-        (strShare ? '<i style="flex:' + strShare + ';background:#8b6fe0;height:100%"></i>' : '') +
-        (raceShare ? '<i style="flex:' + raceShare + ';background:#d4e400;height:100%"></i>' : '') +
-        '</span>' +
-        (showTick ? '<i class="rv-month-target-tick" style="left:' + Math.min(100, Math.round(100 * tgtN / scale)) + '%" title="target ' + tgtN + '"></i>' : '') +
-        '</div>';
-      if (tgtN != null && !started) {
-        cap = 'Target ' + tgtN;
-      } else if (showTick) {
-        var delta = Math.round(Number(tm.delta) || 0);
-        if (tm.tone === 'good' || Math.abs(delta) <= Math.round(tgtN * 0.05)) { cap = 'on target'; capTone = 'good'; }
-        else if (delta > 0) { cap = '+' + delta + ' over'; capTone = 'warn'; }
-        else { cap = '\u2212' + Math.abs(delta) + ' under'; capTone = 'warn'; }
-      }
       var km = Number(r.distance_km) || 0;
-      var kmPct = Math.min(100, km ? Math.round(100 * km / Math.max(peakKm, 1)) : 0);
-      var kmBar = '<div class="rv-month-km-bar"><span style="width:' + kmPct + '%"></span></div>';
       html.push(
         '<div class="rv-month-week" role="gridcell">' +
-        '<strong class="rv-mono" style="font-size:1.1rem">' + Math.round(r.tss_total || 0) + '</strong>' +
-        '<span class="rv-subtitle" style="margin:0;font-family:var(--rv-mono)">' + (Math.round(km * 10) / 10) + ' km</span>' +
-        '<div class="rv-month-week-bars">' + bar + kmBar + '</div>' +
-        (cap ? '<span class="rv-month-target-cap' + (capTone ? ' rv-month-target-cap--' + capTone : '') + '">' + esc(cap) + '</span>' : '') +
+        '<strong class="rv-mono" style="font-size:1.1rem">' + Math.round(r.tss_total || 0) + ' TSS \u00b7 ' + (Math.round(km * 10) / 10) + ' km</strong>' +
         '</div>'
       );
     });
@@ -223,8 +191,7 @@
       '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span>' +
       '<span class="rv-key v3-src-legend">' + SRC_SVG.coach + 'Coach ' + SRC_SVG.mine + 'Mine ' + SRC_SVG.strava + 'Strava ' + SRC_SVG.stryd + 'Stryd</span>' +
-      '<span class="rv-key rv-month-bars-legend">Bar = TSS \u00b7 thin bar = km \u00b7 tick = target</span>' +
-      '<label class="rv-key rv-key--toggle"><input type="checkbox" data-show-skipped-toggle' + (state.showSkipped ? ' checked' : '') + '> Show skipped</label></div>'
+            '<label class="rv-key rv-key--toggle"><input type="checkbox" data-show-skipped-toggle' + (state.showSkipped ? ' checked' : '') + '> Show skipped</label></div>'
     );
     body.innerHTML = html.join('');
     var skTog = body.querySelector('[data-show-skipped-toggle]');
@@ -587,11 +554,13 @@
         renderFilters();
         paintSubtitle(null);
         drawChart(weeks);
+        state.listReady = true;
         paintList();
       })
       .catch(function (e) {
         clearTimeout(timer);
         if (seq !== state.chartSeq) return;
+        state.listReady = true;
         sectionError(el, e && e.name === 'AbortError' ? 'Chart timed out — try again.' : 'Could not load weekly volume.');
       });
   }
@@ -733,7 +702,7 @@
     if (isRaceLike(entry, roll)) {
       chips.push('<span class="rv-chip rv-chip--race-flag">RACE</span>');
     } else if (entry.plan_match) {
-      chips.push('<span class="rv-chip rv-chip--good">MATCHED COACH PLAN</span>');
+      // note line is appended by planNoteLine() under the metrics
     } else if (
       isStrengthType(entry) &&
       (entry.source || '') === 'manual' &&
@@ -746,6 +715,15 @@
       chips.push('<span class="rv-chip rv-chip--warn">HARD EFFORT · SPEED SIGNAL</span>');
     }
     return chips.join('');
+  }
+
+  function planNoteLine(entry) {
+    var pm = entry.plan_match;
+    if (!pm || entry.row_kind === 'missed_plan' || entry.row_kind === 'skipped_plan') return '';
+    var name = pm.planned_name || pm.name || '';
+    if (!name) return '';
+    var src = String(pm.source || pm.plan_source || 'coach').toLowerCase();
+    return '<div class="rv-session-note">counts for ' + esc(name) + (src === 'coach' ? ' (coach)' : '') + '</div>';
   }
 
   function typeDot(entry) {
@@ -770,9 +748,11 @@
       var sbits = [];
       var mins = fmtMins(entry.duration_seconds);
       if (mins) sbits.push(esc(mins));
-      if (entry.exercise_count) sbits.push(esc(entry.exercise_count + ' exercises'));
-      if (entry.set_count) sbits.push(esc(entry.set_count + ' sets'));
-      if (entry.tss != null) sbits.push(esc(Math.round(entry.tss) + ' TSS'));
+      if (entry.sets_summary) sbits.push(esc(entry.sets_summary));
+      else {
+        if (entry.exercise_count) sbits.push(esc(entry.exercise_count + ' exercises'));
+        if (entry.set_count) sbits.push(esc(entry.set_count + ' sets'));
+      }
       return sbits.join(' · ');
     }
     var rbits = [];
@@ -918,7 +898,7 @@
     } else {
       tssBlock =
         '<span class="rv-session-tss-block"><span class="rv-session-tss">' +
-        (entry.tss != null ? Math.max(0, Math.round(entry.tss)) : '—') +
+        (entry.tss != null ? Math.max(0, Math.round(entry.tss)) + ' <span class="rv-session-tss-unit">TSS</span>' : (str ? '<span class="rv-session-tss-unit">needs RPE</span>' : '—')) +
         '</span></span>';
     }
     return (
@@ -927,6 +907,7 @@
       '<div class="rv-session-main">' +
       '<div class="rv-session-title-row"><strong class="rv-session-title">' + esc(entry.title || 'Session') + '</strong>' + badgeChips(entry, roll) + '</div>' +
       (meta ? '<div class="rv-session-metrics">' + meta + '</div>' : '') +
+      planNoteLine(entry) +
       '</div>' + feel + tssBlock + '</div>'
     );
   }
@@ -951,13 +932,8 @@
     var logged = (entries || []).filter(isLogged);
     var emptyCurrent = isCurrent && !logged.length;
     var tss = Number(roll.tss_total) || 0;
-    var target = roll.target_tss;
-    var hasTarget = target != null && isFinite(Number(target));
-    var tnum = hasTarget ? Number(target) : 0;
-    var over = hasTarget && !emptyCurrent && ws <= today && tss > tnum;
     var tssCls = 'rv-log-wkbar-big';
     if (emptyCurrent) tssCls += ' rv-log-wkbar-big--empty';
-    else if (over) tssCls += ' rv-log-wkbar-big--over';
     var phase = phaseLabel(roll.phase);
     var races = knownRaces(roll).filter(function (r) {
       return r.race_date && r.race_date >= ws && r.race_date <= we;
@@ -980,29 +956,13 @@
     var raceTss = Math.max(0, Number(roll.race_planned_tss) || 0);
     if (raceTss > 0) {
       // #2085: race week reads "training X + race Y", never a merged planned total.
+      // #2113: training = done (race excluded) + still planned; the race is its own number.
+      var trainDone = Math.max(0, (Number(roll.tss_total) || 0) - (Number(roll.tss_race) || 0));
       var trainPlanned = Math.max(0, Number(roll.planned_tss_training) || 0);
-      sub.push('training ' + Math.round(trainPlanned) + ' + race ' + Math.round(raceTss));
+      sub.push('training ' + Math.round(trainDone + trainPlanned) + ' + race ' + Math.round(raceTss));
     } else if ((isCurrent || ws > thisMon) && planned > 0 && !emptyCurrent) {
       sub.push('planned ' + Math.round(planned));
     }
-    var meter = '';
-    var started = ws <= today;
-    // #2082: no bar - plain text label only; only the over/under number is coloured.
-    var label = '';
-    if (hasTarget && !started) {
-      label = 'Target ' + Math.round(tnum);
-    } else if (hasTarget && emptyCurrent) {
-      label = '0 of ' + Math.round(tnum) + ' target \u00b7 <a class="rv-log-wkbar-plan" href="/v2/training/plan">Open in Plan \u203a</a>';
-    } else if (hasTarget) {
-      var diff = Math.round(tss) - Math.round(tnum);
-      label = Math.round(tss) + ' of ' + Math.round(tnum) + ' target';
-      if (diff > 0) label += ' \u00b7 <b class="rv-log-wkbar-over">+' + diff + '</b> over';
-      else if (diff < 0) label += ' \u00b7 <b class="rv-log-wkbar-under">\u2212' + Math.abs(diff) + '</b> under';
-      else label += ' \u00b7 on target';
-    } else if (!emptyCurrent) {
-      label = Math.round(tss) + ' TSS';
-    }
-    meter = label ? '<div class="rv-log-wkbar-meter"><span class="rv-log-wkbar-ml">' + label + '</span></div>' : '';
     var kmHtml = '';
     if (!emptyCurrent && roll.distance_km) {
       kmHtml = '<div class="rv-log-wkbar-stat"><span class="rv-log-wkbar-mid">' +
@@ -1015,7 +975,7 @@
       (sub.length ? '<span class="rv-log-wkbar-sub">' + sub.join(' · ') + '</span>' : '') +
       '</div><div class="rv-log-wkbar-stats">' +
       '<div class="rv-log-wkbar-stat"><span class="' + tssCls + '">' + (emptyCurrent ? 0 : Math.round(tss)) + '</span><span class="rv-log-wkbar-unit">TSS</span></div>' +
-      kmHtml + meter + '</div>';
+      kmHtml + '</div>';
     if (opts.collapsed) {
       return '<button type="button" class="' + cls + ' rv-week-collapsed" aria-expanded="false" data-expand-week="' + esc(ws) + '">' + inner + '</button>';
     }
@@ -1159,6 +1119,10 @@
         html.push('<div class="rv-older-sentinel" data-load-older-month="1" aria-hidden="true"></div>');
       }
     });
+    if (!shown && !state.listReady) {
+      sectionLoading(el, 'Loading sessions…');
+      return;
+    }
     if (!shown) {
       var empty = state.search
         ? 'No sessions match “' + esc(state.search) + '”.'

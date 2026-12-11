@@ -83,8 +83,16 @@
     document.addEventListener('keydown', onKey);
   }
 
+  var discardOk = false;
+
   function close() {
-    if (dirty && !confirm('Discard unsaved changes?')) return;
+    if (dirty && !discardOk) {
+      var fb = document.querySelector('.rv-drawer-foot');
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Discard unsaved changes?', yes: 'Discard', no: 'Keep editing' }, function () { discardOk = true; close(); discardOk = false; });
+        return;
+      }
+    }
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
@@ -273,7 +281,7 @@
       '<footer class="rv-drawer-foot">' +
       '<button type="button" class="rv-btn rv-btn--primary" id="v2-str-save"' + (canSave() ? '' : ' disabled') + '>Save</button>' +
       '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-cancel">Cancel</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-template">Save as template</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-template"' + (state.exercises.length ? '' : ' disabled') + '>Save as template</button>' +
       (w.id ? '<button type="button" class="rv-btn rv-btn--danger" id="v2-str-del">Delete</button>' : '') +
       '</footer>'
     );
@@ -671,16 +679,28 @@
   // ── persistence ────────────────────────────────────────────────────────────
   function saveAsTemplate() {
     readFields();
+    if (!state.exercises.length) return;
     var w = state.workout || {};
-    var name = window.prompt('Template name', w.name || 'My template');
+    var fb = document.querySelector('.rv-drawer-foot');
+    if (!state.templateName) {
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Template name', input: w.name || 'My template', yes: 'Save', no: 'Cancel', danger: false }, function (v) {
+          if (!v) return;
+          state.templateName = v; saveAsTemplate(); state.templateName = null;
+        });
+      }
+      return;
+    }
+    var name = state.templateName;
     if (!name) return;
-    fetch('/api/workout-templates', {
+    var csrf = global.AppCommon && global.AppCommon.fetchWithCsrf ? global.AppCommon.fetchWithCsrf : fetch;
+    csrf('/api/workout-templates', {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name, exercises: toPayload(), session_type: 'strength', tss_estimate: w.tss != null ? w.tss : null }),
     }).then(function (r) { if (!r.ok) throw new Error('fail'); return r.json(); })
       .then(function (data) {
         if (data && data.id) {
-          fetch('/api/workout-templates/' + encodeURIComponent(data.id) + '/touch', { method: 'POST', credentials: 'include' }).catch(function () {});
+          csrf('/api/workout-templates/' + encodeURIComponent(data.id) + '/touch', { method: 'POST', credentials: 'include' }).catch(function () {});
         }
         toast('Template saved');
       }).catch(function () { toast('Could not save template'); });
@@ -741,7 +761,13 @@
 
   function deleteWorkout() {
     if (!state.workout || !state.workout.id) return;
-    if (!confirm('Delete this session?')) return;
+    if (!state.deleteOk) {
+      var fb = document.querySelector('.rv-drawer-foot');
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () { state.deleteOk = true; deleteWorkout(); state.deleteOk = false; });
+      }
+      return;
+    }
     fetch('/api/workouts/' + state.workout.id, { method: 'DELETE', credentials: 'include' }).then(function () {
       dirty = false;
       close();

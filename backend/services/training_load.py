@@ -1600,6 +1600,30 @@ def _planned_duration_minutes(workout_type: str, structure) -> Optional[float]:
     return None
 
 
+# #2113: one intensity-based TSS formula for a planned session; TSS = minutes * IF^2 * 100 / 60.
+_RUN_IF = {"interval": 0.85, "tempo": 0.80, "longrun": 0.75, "easy": 0.70}
+_STRENGTH_TSS_PER_MIN = 0.6
+_PLYO_TSS_PER_MIN = 0.6
+
+
+def run_tss_from_minutes(minutes: float, subtype: Optional[str]) -> float:
+    iff = _RUN_IF.get(subtype or "easy", 0.70)
+    return round(float(minutes) * iff * iff * 100.0 / 60.0, 1)
+
+
+def intensity_tss(workout_type: str, structure, dur_min: Optional[float]) -> Optional[float]:
+    """TSS from type + duration + intensity. Always > 0 for a run/strength/plyo with a duration."""
+    if not dur_min or dur_min <= 0:
+        return None
+    wt = (workout_type or "").lower()
+    if wt == "run":
+        sub = structure.get("run_subtype") if isinstance(structure, dict) else None
+        return max(1.0, run_tss_from_minutes(dur_min, sub))
+    if wt in ("strength", "plyo"):
+        return max(1.0, round(dur_min * _STRENGTH_TSS_PER_MIN, 1))
+    return None
+
+
 def estimate_planned_session_metrics(baseline: dict, workout_type: str, structure) -> dict:
     """Apply an estimate_historical_pace_and_tss() baseline to ONE planned
     session's structure. Returns {"estimated_tss": int|None,
@@ -1635,6 +1659,8 @@ def estimate_planned_session_metrics(baseline: dict, workout_type: str, structur
             pinned_tss = max(0, round(float(structure["target_tss"])))
         except (TypeError, ValueError):
             pinned_tss = None
+        if pinned_tss is not None and pinned_tss <= 0 and wt in ("run", "strength", "plyo"):
+            pinned_tss = None  # #2113: a 0 pin on a run/strength is "unset", never an estimate
 
     dur_min = _planned_duration_minutes(workout_type, structure)
 
@@ -1666,5 +1692,8 @@ def estimate_planned_session_metrics(baseline: dict, workout_type: str, structur
     elif wt in ("strength", "plyo"):
         if baseline.get("strength_tss_per_min"):
             out["estimated_tss"] = max(0, round(dur_min * baseline["strength_tss_per_min"]))
+    if wt in ("run", "strength", "plyo") and not out["estimated_tss"]:
+        fb = intensity_tss(wt, structure, dur_min)  # #2113: never 0 for a timed session
+        out["estimated_tss"] = int(round(fb)) if fb is not None else None
 
     return out

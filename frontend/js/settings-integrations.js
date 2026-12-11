@@ -751,7 +751,7 @@
         document.getElementById('stryd-badge').textContent = 'Sign in again';
         document.getElementById('stryd-badge').className = 'integration-badge integration-badge--reauth';
         document.getElementById('stryd-meta').textContent =
-          (email ? email + ' — ' : '') + 'Stryd needs your password again';
+          (email ? email + ' — ' : '') + 'Sign in again';
         document.getElementById('stryd-form-wrap').innerHTML =
           '<p class="u-muted-13" style="margin:0 0 10px;">Your saved password is still on file, but Stryd rejected the session. Enter your password to refresh it.</p>' +
           '<div class="stryd-form" id="stryd-cred-form">' +

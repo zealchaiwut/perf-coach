@@ -76,12 +76,9 @@ def test_week_bar_markup_covers_under_on_over_empty_no_target():
     assert "#e4ff52" in CSS
     assert "#0b1530" in CSS
     assert "rv-log-wkbar--empty" in bar
-    assert "rv-log-wkbar-big--over" in bar
-    assert "hasTarget" in bar
     assert "rv-log-wkbar-track" not in bar  # #2082: bar removed
     assert "emptyCurrent" in bar
-    assert "Open in Plan" in bar
-    assert "/v2/training/plan" in bar
+    assert "Open in Plan" not in bar  # #2121: no target text
     assert "race_planned_tss" in bar
     assert "race " in bar
     assert "headerPlannedTss" in bar

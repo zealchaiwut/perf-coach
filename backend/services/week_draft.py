@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.models import PlannedSession, Race, User
 from backend.services.race_tss_estimate import estimate_race_tss
 from backend.services.session_exercises import ensure_blocks
+from backend.services.session_sections import build_session_v2, mirror_structure
 from backend.services.v3_load_plan import (
     monday,
     merge_v3_settings,
@@ -36,11 +37,6 @@ _STRENGTH_A = {
     "target_tss": 30,
     "sections": [
         {
-            "type": "straight",
-            "params": {},
-            "exercises": [{"name": "Warm-up bike", "sets": [{"time": 300}]}],
-        },
-        {
             "type": "superset",
             "params": {"rounds": 3, "rest": 90},
             "exercises": [
@@ -64,11 +60,6 @@ _STRENGTH_LIGHT = {
     "duration_minutes": 30,
     "target_tss": 18,
     "sections": [
-        {
-            "type": "straight",
-            "params": {},
-            "exercises": [{"name": "Warm-up", "sets": [{"time": 180}]}],
-        },
         {
             "type": "superset",
             "params": {"rounds": 2, "rest": 60},
@@ -147,8 +138,10 @@ def _race_specs_for_week(week_start: date, races: list, session: Optional[Sessio
         if not (week_start <= rd <= we):
             continue
         pri = str(getattr(r, "priority", "C") or "C").upper()
-        est = getattr(r, "status_estimate_sec", None)
-        tss = float((estimate_race_tss(r, est, session=session) or {}).get("tss") or 80)
+        # #2113: same inputs as race_day_tss.race_estimate (C races use the goal, not the Status estimate).
+        est_sec = None if pri == "C" else getattr(r, "status_estimate_sec", None)
+        est = estimate_race_tss(r, est_sec, session=session) or {}
+        tss = float(est.get("tss") or 80)
         rpe = getattr(r, "planned_rpe", None)
         out[rd] = {
             "race": r,
@@ -156,6 +149,7 @@ def _race_specs_for_week(week_start: date, races: list, session: Optional[Sessio
             "tss": tss,
             "name": r.name,
             "rpe": rpe,
+            "minutes": int(round(float(est["hours"]) * 60)) if est.get("hours") else None,
         }
     return out
 
@@ -284,7 +278,7 @@ def draft_week(
                 "race" if pri in ("A", "B") else "run",
                 name,
                 info["tss"],
-                minutes=max(30, int(round(info["tss"]))),
+                minutes=info["minutes"] or 0,  # finish time, never TSS (#2113)
                 subtype="race",
                 notes=notes,
                 race={"priority": pri, "rpe": info["rpe"], "name": name},
@@ -462,12 +456,15 @@ def persist_draft(
     for spec in specs:
         if spec["planned_date"] in kept_dates:
             continue
+        stype = spec["session_type"] if spec["session_type"] != "race" else "run"
+        v2 = build_session_v2(stype, spec["name"], spec.get("structure"), spec.get("notes"))
         row = PlannedSession(
             user_id=user_id,
             planned_date=spec["planned_date"],
-            session_type=spec["session_type"] if spec["session_type"] != "race" else "run",
+            session_type=stype,
             name=spec["name"],
-            structure=spec.get("structure"),
+            structure=mirror_structure(v2, spec.get("structure")),
+            session_v2=v2,
             notes=spec.get("notes"),
             plan_source="draft",
             status="draft",

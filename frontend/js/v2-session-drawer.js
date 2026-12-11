@@ -52,12 +52,15 @@
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open', 'sd-drawer'); }
     document.removeEventListener('keydown', onKey);
     document.addEventListener('keydown', onKey);
+    document.removeEventListener('dragstart', close, true);
+    document.addEventListener('dragstart', close, true);
   }
   function close() {
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
-    if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
+    if (e.backdrop) { e.backdrop.classList.remove('is-open', 'sd-pass'); e.backdrop.hidden = true; }
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('dragstart', close, true);
     if (S.cardEl) { S.cardEl.classList.remove('sc--open'); S.cardEl = null; }
     if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus();
     S.seq += 1;
@@ -75,6 +78,7 @@
     if (S.cardEl) S.cardEl.classList.add('sc--open');
     S.edits = {};
     show();
+    if (els().backdrop) els().backdrop.classList.remove('sd-pass');
     load(opts);
   }
 
@@ -142,14 +146,21 @@
     var d = {
       typeLabel: label, sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
-      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], editable: !coach, action: action,
+      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], editable: !coach, action: action,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
+    var bd = els().backdrop; if (bd) bd.classList.add('sd-pass');
     frame('planned', V.body('planned', d));
     bindActionFields();
     var b = document.getElementById('sd-body');
     b.querySelectorAll('[data-sd-field]').forEach(function (el) {
       el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
+    });
+    /* #2118 TSS is derived: it follows the duration, never typed. */
+    var dur = b.querySelector('[data-sd-field="duration"]'), tssEl = document.getElementById('sd-tss');
+    if (dur && tssEl) dur.addEventListener('input', function () {
+      var t0 = parseFloat(tssEl.getAttribute('data-sd-tss-base')), d0 = parseFloat(tssEl.getAttribute('data-sd-dur-base')), d1 = parseFloat(dur.value);
+      if (isFinite(t0) && isFinite(d0) && d0 > 0 && isFinite(d1) && d1 >= 0) tssEl.textContent = '~' + Math.round(t0 * d1 / d0);
     });
   }
   function bindActionFields() {
@@ -176,10 +187,9 @@
     if (!row || !Object.keys(ed).length) return Promise.resolve(true);
     var body = {};
     if (ed.day && ed.day !== row.planned_date) body.planned_date = ed.day;
-    if (ed.duration != null || ed.tss != null) {
+    if (ed.duration != null) {
       var st = Object.assign({}, row.structure || {});
       if (ed.duration != null && ed.duration !== '') st.duration_minutes = Number(ed.duration);
-      if (ed.tss != null && ed.tss !== '') st.target_tss = Number(ed.tss);
       body.structure = st;
     }
     if (!Object.keys(body).length) return Promise.resolve(true);
@@ -187,7 +197,9 @@
       if (r.status === 409) {
         return r.json().then(function (j) {
           var det = j && j.detail;
-          if (det && det.needs_confirm && global.confirm(det.message || 'Confirm move?')) {
+          if (det && det.needs_confirm) {
+            var why = det.message || (det.plan_rules && det.plan_rules[0] && det.plan_rules[0].message) || '';
+            if (why) toast(why);
             body.confirm_warnings = true;
             return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r2) { return r2.ok; });
           }
@@ -257,7 +269,7 @@
     if (global.V2SyncStatus && typeof global.V2SyncStatus.lastDetail === 'function') {
       var det = global.V2SyncStatus.lastDetail(); var prov = (det && det.providers) || {};
       if (prov.strava) syncMeta.stravaLatest = { synced_at: prov.strava.last_success_at };
-      if (prov.stryd) { syncMeta.strydLatest = { synced_at: prov.stryd.last_success_at }; syncMeta.strydConnected = prov.stryd.connected !== false; }
+      if (prov.stryd) { syncMeta.strydLatest = { synced_at: prov.stryd.last_success_at }; syncMeta.strydConnected = prov.stryd.connected !== false; syncMeta.strydSyncState = prov.stryd.sync_state || ''; syncMeta.strydStatusReason = prov.stryd.status_reason || ''; }
     }
     if (!global.RunDetailView || !global.RunDetailView.render) { detailHost.innerHTML = '<p class="sd-sub">Run detail module failed to load. Refresh the page.</p>'; return; }
     if (!global.RunDetailView.render(detailHost, payload, prefs, syncMeta)) {
@@ -271,7 +283,7 @@
     var against = payload.plan_vs_actual || payload.plan_match || {};
     extra.innerHTML =
       '<section class="rd4-card"><label class="sd-lbl" for="sd-run-notes">Notes</label><textarea class="sd-ta" id="sd-run-notes" rows="2">' + esc(w.remarks || w.notes || '') + '</textarea>' +
-      '<div class="sd-kv"><span>TSS</span><b>' + esc(String(payload.tss != null ? Math.round(payload.tss) : '—')) + '</b></div></section>' +
+      '<div class="sd-kv"><span>TSS</span><b>' + esc(payload.tss != null ? Math.round(payload.tss) + ' TSS' : '—') + '</b></div></section>' +
       '<section class="rd4-card"><span class="sd-lbl">Planned vs Done</span><p>' +
       esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
       '</p></section>';
@@ -295,10 +307,11 @@
     var board = w.strength_board || { tiles: [], sections: [] };
     var pm = w.plan_match || {};
     var d = {
-      workoutId: w.id, typeLabel: 'Strength', source: w.source ? (/strava|stryd/i.test(w.source) ? w.source : 'Logged on phone') : 'Logged',
+      workoutId: w.id, typeLabel: /^plyo/i.test(w.workout_type || '') ? 'Plyo' : /^mobility/i.test(w.workout_type || '') ? 'Mobility' : 'Strength',
+      source: w.source ? (/strava|stryd/i.test(w.source) ? w.source.charAt(0).toUpperCase() + w.source.slice(1).toLowerCase() : 'Logged on phone') : 'Logged',
       name: w.name || 'Strength', date: w.workout_date, startTime: clock(w.start_time),
       tiles: board.tiles || [],
-      plannedId: pm.planned_id || null, planName: pm.planned_name || '', plannedBy: pm.source === 'coach' ? 'Coach' : '',
+      plannedId: pm.planned_id || null, planName: pm.planned_name || '', plannedBy: pm.source === 'coach' || pm.source === 'support' ? 'Coach' : '',
       sectionsHtml: V.strengthBoard(board, signalHtml(w)),
     };
     S.variant = 'strength'; S.data = d; S.payload = { workout: w };
@@ -422,8 +435,10 @@
         return;
       }
       if (name === 'delete') {
-        if (!global.confirm('Delete this planned session?')) return;
-        send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); }).catch(function () { toast('Could not delete session'); });
+        if (!global.V2InlineConfirm) return;
+        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () {
+          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); }).catch(function () { toast('Could not delete session'); });
+        });
         return;
       }
       if (name === 'edit') {
@@ -438,6 +453,7 @@
       if (S.variant === 'strength' && global.V2StrengthDrawer) { global.V2StrengthDrawer.openEdit(S.data.workoutId); return; }
       editName(); return;
     }
+    if (name === 'log-sets' && S.variant === 'strength' && global.V2SessionEditor && global.V2SessionEditor.openLogged) { var ol = S.ctx || {}; close(); global.V2SessionEditor.openLogged({ workoutId: S.data.workoutId, onSaved: ol.onSaved, focusSection: 0 }); return; }
     if (name === 'unlink' && pid) {
       send('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Unlinked'); changed(); load(S.ctx); }).catch(function () { toast('Could not unlink session'); });
       return;
@@ -445,9 +461,7 @@
     if (name === 'match') { toast('Pick the plan from the Week board, then use Log it.'); return; }
     if (name === 'more') {
       var wid = S.data && S.data.workoutId; if (!wid) return;
-      if (global.confirm('Duplicate this session?')) {
-        send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
-      }
+      send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
     }
   }
 

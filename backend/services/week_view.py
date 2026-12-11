@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from typing import Any, Callable, Optional
 
 import re
+from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
 
@@ -60,13 +61,19 @@ def build_week_view(
     estimate_tss: Optional[Callable[[Any], Optional[float]]] = None,
     splits: Optional[dict] = None,
     logged_sets: Optional[dict] = None,
+    race_cards: Optional[dict] = None,
 ) -> dict[str, Any]:
-    """Pure core: no DB access. ``planned_rows`` may include drafts (dropped)."""
+    """Pure core: no DB access. ``planned_rows`` may include drafts (dropped).
+
+    #2112: the one week builder. Every day carries ``items`` (the ordered cards
+    every surface renders), ``ghosts`` and ``sections``.
+    """
     ws, we = week_bounds(week_start)
     estimate_tss = estimate_tss or (lambda r: None)
     rows = [
         r for r in planned_rows
         if is_accepted(r) and ws <= r.planned_date <= we and (r.session_type or "").lower() != "rest"
+        and not is_race_row(r)  # #2112: a race is never a session card (Season owns it)
     ]
     # Rest rows are a plain label only: never missed, never listed (#2052).
     rest_dates = {
@@ -78,6 +85,7 @@ def build_week_view(
     matched = {r.matched_workout_id for r in rows if r.matched_workout_id}
     wsplits = splits or {}
     wsets = logged_sets or {}
+    race_cards = race_cards or {}
 
     days: list[dict[str, Any]] = []
     done_tss = planned_tss = 0
@@ -126,6 +134,7 @@ def build_week_view(
                 }
             )
         cards = _day_cards(planned_items, done_items, by_wid, rows, d, today, wsplits, wsets)
+        items = _day_items(d, rows, wk, by_wid, cards["cards"], race_cards.get(d.isoformat()), estimate_tss, today)
         outstanding = [p for p in planned_items if p["status"] == "planned"]
         if not planned_items and not done_items and d in rest_dates:
             state = "rest"  # done on a rest day => unplanned, label goes away
@@ -149,7 +158,7 @@ def build_week_view(
                 state = "rest"
         days.append({
             "date": d.isoformat(), "state": state, "planned": planned_items, "done": done_items,
-            "cards": cards["cards"], "ghosts": [], "sections": cards["sections"],
+            "cards": cards["cards"], "items": items, "rest_row": d in rest_dates, "ghosts": [], "sections": cards["sections"],
         })
     _attach_ghosts(days, rows)
 
@@ -298,6 +307,8 @@ def _remaining_planned_row(p: Any, week_start: date, week_end: date) -> bool:
         return False
     if p.session_type == "mobility":
         return False
+    if is_race_row(p):
+        return False  # #2113: a race is never planned training (Season owns its TSS)
     return True
 
 
@@ -332,6 +343,7 @@ def _estimate_planned_tss_remaining(
             )
             .all()
         )
+        rows = [p for p in rows if not is_race_row(p)]
     else:
         rows = [p for p in planned_rows if _remaining_planned_row(p, week_start, week_end)]
     total = 0.0
@@ -400,7 +412,7 @@ def _assemble_week(
             pass
 
     race_planned_tss = sum(int(r["tss"] or 0) for r in race_items if r.get("tss") is not None)
-    planned_tss = round(planned_tss_training + race_planned_tss, 2)
+    planned_tss = round(planned_tss_training, 2)  # #2113: planned training only; race is race_planned_tss
     runs = sum(1 for w in in_week if _tss_bucket(w.workout_type, distance_km=w.distance_km) == "run")
     strength = sum(
         1 for w in in_week if _tss_bucket(w.workout_type, distance_km=w.distance_km) == "strength"
@@ -589,7 +601,7 @@ def week_views(
                 week_end,
                 races=races,
                 workouts=workouts,
-                allow_finish_estimate=False,
+                allow_finish_estimate=True,  # #2113: same estimate as the card and Season
             )
             target_tss_val = None
             phase_label = None
@@ -625,7 +637,7 @@ def week_views(
                     phase_label=phase_label,
                 )
             )
-        return _attach_tss_delta_prev(_with_view(out, planned_rows, workouts, today, baseline, session=session))
+        return _attach_tss_delta_prev(_with_view(out, planned_rows, workouts, today, baseline, session=session, races=races))
     finally:
         if own:
             session.close()
@@ -664,7 +676,7 @@ def _load_detail(session, planned_rows, workouts):
     return splits, sets
 
 
-def _with_view(weeks, planned_rows, workouts, today, baseline=None, session=None):
+def _with_view(weeks, planned_rows, workouts, today, baseline=None, session=None, races=None):
     """Merge the day/total view into each assembled week (done TSS = view's)."""
     from backend.services.training_load import estimate_planned_session_metrics
 
@@ -679,6 +691,7 @@ def _with_view(weeks, planned_rows, workouts, today, baseline=None, session=None
         v = build_week_view(
             planned_rows, workouts, ws, today, target_tss=wk.get("target_tss"), estimate_tss=_est,
             splits=splits, logged_sets=logged_sets,
+            race_cards=race_cards_for(session, None, races or [], ws, ws + timedelta(days=6)) if session is not None else None,
         )
         v["totals"]["planned_tss"] = _tss_int(wk.get("planned_tss"))
         wk.update(days=v["days"], totals=v["totals"], today=v["today"], next=v["next"])
@@ -692,3 +705,280 @@ def week_view(session, user_id, week_start: date, *, today: Optional[date] = Non
     """The one week builder: Mon-Sun Bangkok, accepted plan only (#2051)."""
     ws, _ = week_bounds(week_start)
     return week_views(user_id, ws, ws, session=session, today=today)[0]
+
+
+# --- #2112: the one card builder ------------------------------------------------
+_SUBTYPE_LABEL = {"interval": "Intervals", "tempo": "Tempo", "longrun": "Long", "easy": "Easy", "race": "Race"}
+_SUBTYPE_ALIAS = {"intervals": "interval", "long": "longrun", "long_run": "longrun", "long-run": "longrun",
+                  "threshold": "tempo", "recovery": "easy"}
+_DONE_STATES = frozenset({"done", "partial", "instead_of", "unplanned"})
+
+
+def canon_subtype(v) -> Optional[str]:
+    s = str(v or "").strip().lower()
+    s = _SUBTYPE_ALIAS.get(s, s)
+    return s if s in _SUBTYPE_LABEL else None
+
+
+def infer_run_subtype(w) -> str:
+    """Reviewed run_subtype wins; otherwise infer from the name (never from the plan)."""
+    sub = canon_subtype(getattr(w, "run_subtype", None))
+    if sub:
+        return sub
+    n = (getattr(w, "name", None) or "").lower()
+    if "race" in (getattr(w, "workout_type", None) or "").lower():
+        return "race"
+    if re.search(r"interval|repeat|vo2|fartlek|\d\s*[x×]\s*\d", n):
+        return "interval"
+    if re.search(r"tempo|threshold", n):
+        return "tempo"
+    if "long" in n:
+        return "longrun"
+    return "easy"
+
+
+def type_label(kind: str, subtype: Optional[str]) -> str:
+    kind = (kind or "").lower()
+    if kind == "race":
+        return "Race"
+    if kind in ("strength", "support"):
+        return "Strength"
+    if kind == "plyo":
+        return "Plyo"
+    if kind == "mobility":
+        return "Mobility"
+    return _SUBTYPE_LABEL.get(subtype or "", "Easy")
+
+
+def is_race_row(r) -> bool:
+    struct = r.structure if isinstance(getattr(r, "structure", None), dict) else {}
+    return bool(
+        struct.get("race") or canon_subtype(struct.get("run_subtype")) == "race"
+        or (getattr(r, "session_type", None) or "").lower() == "race"
+    )
+
+
+def _activity_sources(w) -> list[str]:
+    out = []
+    if getattr(w, "strava_activity_pk", None) is not None:
+        out.append("strava")
+    if getattr(w, "stryd_activity_pk", None) is not None:
+        out.append("stryd")
+    if not out:
+        src = (getattr(w, "source", None) or "").lower()
+        if src in ("strava", "stryd"):
+            out.append(src)
+    return out
+
+
+def _skip_label(reason):
+    from backend.services.training_month import skip_label
+
+    return skip_label(reason)
+
+
+def _planned_kind(session_type: Optional[str]) -> str:
+    st = (session_type or "").lower()
+    if st in ("run", "rest"):
+        return st
+    return st if st in ("strength", "mobility", "plyo") else "support"
+
+
+def _workout_kind(w) -> str:
+    from backend.services.plan_match_payload import session_kind_for_workout
+
+    for attr in ("run_subtype", "distance_km"):
+        if not hasattr(w, attr):
+            w = SimpleNamespace(workout_type=getattr(w, "workout_type", None), run_subtype=None, distance_km=None)
+            break
+    k = session_kind_for_workout(w)
+    return "run" if k == "quality_run" else k
+
+
+def _plan_source(r) -> str:
+    ps = (getattr(r, "plan_source", None) or "user").strip().lower()
+    return ps if ps in ("coach", "support", "user", "draft", "mine") else "support"
+
+
+def _race_card(rc: dict) -> dict[str, Any]:
+    return {**rc}
+
+
+def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> list[dict[str, Any]]:
+    """Every card on day ``d``, in render order: done, planned/missed/skipped, race."""
+    from backend.services.plan_vs_done import day_label  # noqa: F401  (label shape lives there)
+
+    iso = d.isoformat()
+    row_by_id = {str(r.id): r for r in rows}
+    items: list[dict[str, Any]] = []
+    card_by_wid = {c["workout_id"]: c for c in cards if c.get("workout_id")}
+    race_day = race_card is not None
+    for w in sorted((w for w in wk if _local_date(w) == d), key=lambda w: str(getattr(w, "start_time", None) or "")):
+        wid = str(w.id)
+        kind = _workout_kind(w)
+        if kind == "race" and race_day:
+            continue  # the Season race card is the only race card
+        c = card_by_wid.get(wid) or {}
+        r = row_by_id.get(c.get("planned_id") or "")
+        sub = infer_run_subtype(w) if kind in ("run", "race") else None
+        if kind == "race":
+            sub = "race"
+        srcs = _activity_sources(w)
+        tss = _tss_int(w.tss) if w.tss is not None else None
+        items.append({
+            "id": wid, "date": iso, "planned_date": iso, "kind": kind, "session_type": w.workout_type,
+            "run_subtype": sub, "type_label": type_label(kind, sub),
+            "name": getattr(w, "name", None) or "Session", "status": "done",
+            "state": c.get("state") or "unplanned", "percent": c.get("percent"),
+            "workout_id": wid, "planned_id": c.get("planned_id"),
+            "unplanned": not c.get("planned_id"), "replaced": c.get("state") == "instead_of",
+            "plan_name": (r.name or (r.session_type or "").replace("_", " ").title()) if r is not None else None,
+            "plan_source": _plan_source(r) if r is not None else "logged",
+            "source": srcs[0] if srcs else "logged", "sources": srcs, "workout_source": srcs[0] if srcs else None,
+            "moved_from": c.get("moved_from"), "instead_of": c.get("instead_of"),
+            "tss": tss, "logged_tss": tss, "estimated_tss": tss,
+            "duration_min": max(1, int(round(w.duration_seconds / 60.0))) if getattr(w, "duration_seconds", None) else None,
+            "distance_km": float(w.distance_km) if w.distance_km is not None else None,
+            "notes": getattr(w, "remarks", None), "skip_reason": None, "skip_label": None,
+        })
+    for r in sorted((r for r in rows if r.planned_date == d and not is_race_row(r)),
+                    key=lambda r: str(getattr(r, "created_at", None) or "")):
+        st = planned_item_status(r, today)
+        if st in ("done", "rest"):
+            continue  # done -> its workout card; rest is a label
+        struct = r.structure if isinstance(getattr(r, "structure", None), dict) else {}
+        kind = _planned_kind(r.session_type)
+        sub = canon_subtype(struct.get("run_subtype")) if kind == "run" else None
+        est = estimate_tss(r)
+        skipped = st == "skipped"
+        reason = getattr(r, "skip_reason", None) if skipped else None
+        dist = struct.get("distance_km")
+        items.append({
+            "id": str(r.id), "date": iso, "planned_date": iso, "kind": kind, "session_type": r.session_type,
+            "run_subtype": sub, "type_label": type_label(kind, sub),
+            "name": r.name or (r.session_type or "").replace("_", " ").title(), "status": st, "state": st,
+            "percent": None, "workout_id": None, "planned_id": str(r.id), "unplanned": False, "replaced": False,
+            "plan_name": None, "plan_source": _plan_source(r), "source": _plan_source(r), "sources": [],
+            "workout_source": None, "moved_from": None, "instead_of": None,
+            "tss": None if skipped else (_tss_int(est) if est is not None else None),
+            "logged_tss": None, "estimated_tss": None if skipped else (_tss_int(est) if est is not None else None),
+            "duration_min": struct.get("duration_minutes"),
+            "distance_km": float(dist) if dist is not None else None,
+            "notes": getattr(r, "notes", None), "skip_reason": reason,
+            "skip_label": _skip_label(reason) if skipped else None,
+        })
+    if race_card is not None:
+        items.append(dict(race_card))
+    return items
+
+
+def race_cards_for(session, user_id, races, ws: date, we: date) -> dict[str, dict[str, Any]]:
+    """Season races in [ws, we] as the one race card per day (priority from Race)."""
+    from backend.services.race_day_tss import race_estimate
+
+    out: dict[str, dict[str, Any]] = {}
+    for r in races:
+        if not (ws <= r.race_date <= we):
+            continue
+        try:
+            est = race_estimate(session, r) or {}
+        except Exception:
+            est = {}
+        tss = est.get("tss")
+        tss = max(0, int(round(float(tss)))) if tss else None
+        dur = est.get("duration_minutes")  # #2113: from the finish time, never from TSS
+        dur = round(float(dur)) if dur else None
+        iso = r.race_date.isoformat()
+        out[iso] = {
+            "id": f"race-{r.id}", "date": iso, "planned_date": iso, "session_type": "run", "kind": "race",
+            "run_subtype": "race", "type_label": "Race", "plan_source": "race", "source": "season",
+            "sources": ["season"], "name": r.name, "status": "planned", "state": "race",
+            "priority": str(getattr(r, "priority", None) or "C").upper(), "estimated_tss": tss, "tss": tss,
+            "logged_tss": None, "distance_km": float(r.distance_km) if r.distance_km is not None else None,
+            "duration_min": dur, "workout_id": None, "planned_id": None, "race_id": str(r.id), "fixed": True,
+            "percent": None, "unplanned": False, "replaced": False, "plan_name": None, "moved_from": None,
+        }
+    return out
+
+
+def _draft_item(session, r, today) -> dict[str, Any]:
+    from backend.services.plan_match_payload import planned_tss_estimate
+
+    struct = r.structure if isinstance(getattr(r, "structure", None), dict) else {}
+    kind = _planned_kind(r.session_type)
+    sub = canon_subtype(struct.get("run_subtype")) if kind == "run" else None
+    iso = r.planned_date.isoformat()
+    est = planned_tss_estimate(session, r)
+    dist = struct.get("distance_km")
+    return {
+        "id": str(r.id), "date": iso, "planned_date": iso, "kind": kind, "session_type": r.session_type,
+        "run_subtype": sub, "type_label": type_label(kind, sub),
+        "name": r.name or (r.session_type or "").replace("_", " ").title(), "status": "draft", "state": "draft",
+        "percent": None, "workout_id": None, "planned_id": str(r.id), "unplanned": False, "replaced": False,
+        "plan_name": None, "plan_source": _plan_source(r), "source": _plan_source(r), "sources": [],
+        "workout_source": None, "moved_from": None, "instead_of": None, "tss": est, "logged_tss": None,
+        "estimated_tss": est, "duration_min": struct.get("duration_minutes"),
+        "distance_km": float(dist) if dist is not None else None, "notes": getattr(r, "notes", None),
+        "skip_reason": None, "skip_label": None,
+    }
+
+
+def week_payload(
+    user_id: uuid.UUID,
+    week_start: date,
+    *,
+    session: Session,
+    today: Optional[date] = None,
+    include_skipped: bool = False,
+) -> dict[str, Any]:
+    """#2112: the Week board / Log / Home / phone payload. Days -> cards from ``week_view``.
+
+    Adds only what is not a card: preferred rest days, the draft strip and counts.
+    """
+    from backend.services.revamp_week_board import draft_allowed, draft_rows_for_week
+    from backend.services.training_prefs import active_dict
+    from backend.services.training_load import estimate_historical_pace_and_tss
+
+    today = today or today_bangkok()
+    ws = normalize_week_start(week_start)
+    we = ws + timedelta(days=6)
+    prefs = active_dict(session, user_id)
+    rest_days = sorted({int(x) for x in (prefs.get("payload") or {}).get("rest_days") or [] if 0 <= int(x) <= 6})
+
+    draft_rows = draft_rows_for_week(session, user_id, ws, we)
+    drafts, dropped = [], False
+    for r in draft_rows:
+        if not draft_allowed(r, today):
+            session.delete(r)  # #2079: past, rest and race drafts are dropped when the week opens
+            dropped = True
+            continue
+        drafts.append(_draft_item(session, r, today))
+    if dropped:
+        session.commit()
+
+    view = week_view(session, user_id, ws, today=today)
+    skipped_count = 0
+    days = []
+    for i, vd in enumerate(view["days"]):
+        items = []
+        for it in vd.get("items") or []:
+            if it["status"] == "skipped":
+                skipped_count += 1  # #2081: hidden unless the Show skipped toggle is on
+                if not include_skipped:
+                    continue
+            items.append(it)
+        d = ws + timedelta(days=i)
+        days.append({
+            "date": vd["date"], "weekday": i, "label": d.strftime("%a"), "state": vd["state"],
+            "is_preferred_rest": i in rest_days, "rest_placeholder": i in rest_days and not items,
+            "items": items, "ghosts": vd.get("ghosts") or [], "sections": vd.get("sections") or {},
+        })
+    live = [it for dd in days for it in dd["items"] if it["kind"] == "strength" and it["status"] in ("done", "planned")]
+    return {
+        "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,
+        "days": days, "drafts": drafts, "skipped_count": skipped_count,
+        "draft_tss": max(0, int(round(sum(float(i.get("estimated_tss") or 0) for i in drafts)))),
+        "rules": {"strength_sessions": len(live)},
+        "view": view,
+        "estimate_baseline": estimate_historical_pace_and_tss(user_id, session) is not None,
+    }

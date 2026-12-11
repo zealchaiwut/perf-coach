@@ -250,7 +250,7 @@ def test_get_plan_endpoints_write_count_zero(client, caplog, path):
     with (
         caplog.at_level(logging.INFO, logger="backend.query_log"),
         patch("backend.main.Session", Sess),
-        patch("backend.services.revamp_week_board.week_board", side_effect=_fire_select(sql_engine, board)),
+        patch("backend.services.revamp_week.week_board", side_effect=_fire_select(sql_engine, board)),
         patch("backend.services.revamp_load_plan.revamp_week_load", side_effect=_fire_select(sql_engine, load)),
         patch("backend.services.revamp_load_plan.generic_week_load", side_effect=_fire_select(sql_engine, load)),
         patch("backend.services.revamp_load_plan.road_to_chart", side_effect=_fire_select(sql_engine, None)),

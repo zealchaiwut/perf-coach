@@ -144,7 +144,9 @@ def _volume(session: Optional[dict]) -> int:
 def build_tiles(logged: dict, plan: Optional[dict], duration_seconds, plan_minutes, rpe, tss) -> list[dict[str, str]]:
     done_sets = _all_sets(logged)
     plan_sets = _all_sets(plan) if plan else None
-    if plan_sets:
+    if not done_sets and plan_sets:
+        total, done_n, short = len(plan_sets), None, 0
+    elif plan_sets:
         short = sum(
             1 for sec_i, sec in enumerate(_secs(logged)) for ex_i, ex in enumerate(sec.get("exercises") or [])
             for k, s in enumerate(ex.get("sets") or []) if _short_set(plan, sec_i, ex_i, k, s)
@@ -162,7 +164,7 @@ def build_tiles(logged: dict, plan: Optional[dict], duration_seconds, plan_minut
         {"label": "Time", "value": ("%d min" % round(duration_seconds / 60)) if duration_seconds else "—",
          "sub": ("plan %d" % round(plan_minutes)) if plan_minutes else ""},
         {"label": "Volume", "value": ("{:,} kg".format(vol)) if vol else "—", "sub": ("plan {:,}".format(pvol)) if pvol else ""},
-        {"label": "Sets", "value": "%d / %d" % (done_n, total) if total else "—",
+        {"label": "Sets", "value": ("— of %d" % total if done_n is None else "%d / %d" % (done_n, total)) if total else "—",
          "sub": ("%d short" % short) if short else ""},
         {"label": "RPE", "value": _g(rpe) if rpe else "—", "sub": ("plan " + _g(plan_rpe)) if plan_rpe else ""},
         {"label": "TSS", "value": str(int(round(tss))) if tss is not None else "—", "sub": "from time × RPE"},
@@ -222,10 +224,26 @@ def fetch_last_three(db, user_id, before_date, workout_id, name: str) -> Optiona
     return format_last_three(name, prior)
 
 
-def build_board(db, workout, logged: dict, plan: Optional[dict], plan_minutes=None) -> dict[str, Any]:
-    anchor = anchor_lift_name(logged)
+def build_board(db, workout, logged: Optional[dict], plan: Optional[dict], plan_minutes=None) -> dict[str, Any]:
+    """Always returns a board. state: logged (sets exist) | planned (plan only) | empty (neither)."""
+    logged = logged if isinstance(logged, dict) else {}
+    has_logged = bool(_all_sets(logged))
+    anchor = anchor_lift_name(logged) if has_logged else None
+    if has_logged:
+        sections, state = build_sections(logged, plan), "logged"
+    elif plan and _secs(plan):
+        import copy
+
+        empty = copy.deepcopy(plan)
+        for sec in _secs(empty):
+            for ex in sec.get("exercises") or []:
+                ex["sets"] = []
+        sections, state = build_sections(empty, plan), "planned"
+    else:
+        sections, state = [], "empty"
     return {
+        "state": state,
         "tiles": build_tiles(logged, plan, workout.duration_seconds, plan_minutes, workout.session_effort, workout.tss),
-        "sections": build_sections(logged, plan),
+        "sections": sections,
         "last3": fetch_last_three(db, workout.user_id, workout.workout_date, workout.id, anchor) if anchor else None,
     }

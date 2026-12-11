@@ -1,5 +1,8 @@
 /* #2106 Strength editor. Board: docs/revamp/mocks/v3/StrengthEditor.dc.html */
-body.rv-page .rv-drawer.se-drawer { width: min(1180px, 100vw); padding: 0; background: #f2f6ff; }
+/* #2117: wide centred sheet (max 1120px) over a scrim; full screen on phones. */
+body.rv-page .rv-drawer.se-drawer { position: fixed; top: 50%; left: 50%; right: auto; height: auto; max-height: calc(100vh - 48px); width: min(1120px, calc(100vw - 48px)); padding: 0; background: #f2f6ff; border-radius: 14px; overflow: auto; transform: translate(-50%, -48%); opacity: 0; transition: opacity .15s ease, transform .15s ease; }
+body.rv-page .rv-drawer.se-drawer.is-open { transform: translate(-50%, -50%); opacity: 1; }
+body.rv-page .rv-drawer-backdrop.is-open { z-index: 65; }
 body.rv-page .se-drawer .rv-drawer-scroll { padding: 0; }
 .se { display: flex; flex-direction: column; min-height: 100%; font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em; }
 .se-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 22px 28px 16px; }
@@ -62,8 +65,17 @@ body.rv-page .se-drawer .rv-drawer-scroll { padding: 0; }
 .se-schema-card pre { font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
 .se-schema-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 @media (max-width: 760px) {
+  body.rv-page .rv-drawer.se-drawer { top: 0; left: 0; width: 100vw; height: 100%; max-height: none; border-radius: 0; transform: none; }
+  body.rv-page .rv-drawer.se-drawer.is-open { transform: none; }
   .se-cols { grid-template-columns: minmax(0, 1fr); padding: 0 16px 16px; }
   .se-right { position: static; }
   .se-head, .se-foot { padding-left: 16px; padding-right: 16px; }
   .se-name { font-size: 22px; }
+}
+
+/* #2124: v3.css sets "#v2-session-editor.rv-drawer { width: min(560px,100%) }"; an ID beats the class rules above,
+   so the sheet opened 560 px wide. Same selector with .se-drawer wins by order and restores the #2117 width. */
+body.rv-page #v2-session-editor.rv-drawer.se-drawer { width: min(1120px, calc(100vw - 48px)); }
+@media (max-width: 640px) {
+  body.rv-page #v2-session-editor.rv-drawer.se-drawer { width: 100vw; }
 }

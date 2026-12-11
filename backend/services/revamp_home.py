@@ -17,7 +17,7 @@ from backend.services.plan_matching import _planned_duration_seconds
 from backend.services.plan_rules_engine import PlanSessionView, effective_plan_source_attr
 from backend.services.revamp_load_plan import chronic_weekly_tss, revamp_week_load
 from backend.services.race_finish_estimate import estimate_race_finish
-from backend.services.revamp_week_board import week_board
+from backend.services.week_view import week_payload as week_board
 from backend.services.sync_provider_status import build_providers, dot_state
 from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
 from backend.services.weekly_rollup import normalize_week_start

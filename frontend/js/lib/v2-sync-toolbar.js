@@ -53,11 +53,15 @@
   }
 
   function failedLabel(key, p) {
-    if (key === 'stryd' && isReauth(p)) return 'Stryd needs reconnecting';
+    if (key === 'stryd' && isReauth(p)) return 'Sign in again';
     return providerName(key) + ' sync failed';
   }
 
   function providerStateOf(p) {
+    // #2122: one canonical status from the backend (sync_state) wins.
+    if (p.sync_state === 'needs_signin') return 'failed';
+    if (p.sync_state === 'syncing') return 'syncing';
+    if (p.sync_state === 'failed') return 'failed';
     var ui = p.ui_state || p.state;
     if (ui === 'attention') return 'stale';
     return ui || 'ok';
@@ -297,7 +301,7 @@
         var timeEl = document.getElementById('v2-sync-time-' + key);
         var btn = document.getElementById('v2-sync-btn-' + key);
         if (timeEl) {
-          timeEl.textContent = key === 'stryd' && isReauth(p) ? 'Needs your password' : rowTime(p);
+          timeEl.textContent = key === 'stryd' && isReauth(p) ? 'Sign in again' : rowTime(p);
         }
         if (btn && key === 'stryd') {
           var reauth = isReauth(p);

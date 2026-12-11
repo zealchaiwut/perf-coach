@@ -82,33 +82,22 @@
   }
 
   /* #2099: board items -> the shared SessionCard model (frontend/js/lib/session-card.js). */
-  function cardModel(item, vcard, isDraft) {
-    var kind = (item.kind || item.session_type || '').toLowerCase();
-    var sub = String(item.run_subtype || '').toLowerCase();
-    var isRace = kind.indexOf('race') >= 0 || sub === 'race';
+  /* #2112: the payload card (backend week_view) maps 1:1 onto SessionCard; nothing is re-derived here. */
+  function cardModel(item, isDraft) {
+    var kind = (item.kind || '').toLowerCase();
     var st = item.status || 'planned';
-    var state = 'planned';
-    if (isDraft) state = 'draft';
-    else if (st === 'skipped') state = 'skipped';
-    else if (st.indexOf('missed') === 0) state = 'missed';
-    else if (st.indexOf('done') === 0) state = (vcard && vcard.state) || (item.unplanned ? 'unplanned' : 'done');
-    else if (isRace) state = 'race';
-    if (state === 'planned' && isRace) state = 'race';
-    var done = st.indexOf('done') === 0;
-    var tss = done ? item.logged_tss : item.estimated_tss;
-    var moved = vcard && vcard.moved_from ? vcard.moved_from.label : null;
-    var planName = null;
-    if (vcard && vcard.instead_of) planName = vcard.instead_of.name;
-    else if (done && item.plan_name && item.plan_name !== item.name) planName = item.plan_name;
+    var state = isDraft ? 'draft' : (kind === 'race' ? 'race' : (item.state || st));
+    var done = st === 'done';
+    var moved = item.moved_from ? item.moved_from.label : null;
+    var planName = item.instead_of ? item.instead_of.name : (done && item.plan_name && item.plan_name !== item.name ? item.plan_name : null);
     return {
-      state: state, kind: kind, subtype: sub, name: item.name, date: item.planned_date,
-      plannedId: item.unplanned ? null : item.id, workoutId: item.workout_id || (item.unplanned ? item.id : null),
-      raceId: isRace ? item.race_id : null,
-      source: done ? (item.workout_source || (item.plan_source === 'logged' ? 'stryd' : item.plan_source)) : (isRace ? 'season' : item.plan_source),
+      state: state, kind: kind, subtype: item.run_subtype, typeLabel: item.type_label, name: item.name, date: item.planned_date,
+      plannedId: item.planned_id, workoutId: item.workout_id, raceId: item.race_id,
+      source: item.source, sources: item.sources, planSource: done ? item.plan_source : null,
       durationMin: state === 'skipped' ? null : item.duration_min,
       distanceKm: state === 'skipped' ? null : item.distance_km,
-      tss: state === 'skipped' ? null : tss, approx: isDraft || (!done && state !== 'race'),
-      percent: vcard ? vcard.percent : null, planName: planName, movedFrom: moved,
+      tss: state === 'skipped' ? null : item.tss, approx: isDraft || (!done && state !== 'race'),
+      percent: item.percent, planName: planName, movedFrom: moved,
       skipReason: item.skip_reason, priority: item.priority,
       draggable: state === 'planned' || state === 'draft' || state === 'missed',
     };
@@ -188,7 +177,9 @@
       var tick = target > 0 ? Math.min(100, (target / scale) * 100) : null;
       var phase = phaseLabel(wl.phase);
       var rel = weekRel(data.week_start, today);
-      var sub = [phase, rel].filter(Boolean).join(' · ');
+      var raceBit = race ? (race.item.name || 'Race').replace(/\s+(half\s+)?marathon$/i, function (m, h) { return h ? ' Half' : ''; }) +
+        ' (' + esc(String(race.item.priority || 'C')) + ') ' + String(race.day.label || '').slice(0, 3) : '';
+      var sub = [phase, rel, raceBit].filter(Boolean).join(' · ');
       var nothing = !done && !planned && !drafts;
       var nStr = wl.rules ? wl.rules.strength_sessions : null;
       var strengthOk = nStr == null || nStr >= 2;
@@ -197,7 +188,8 @@
         : '<span class="wk-rule"><b class="wk-ok">✓</b>Hard days 48 h apart</span>' +
           '<span class="wk-rule"><b class="wk-ok">✓</b>Long run share</span>' +
           '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
-          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength sessions') + '</span>';
+          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength sessions') +
+          (strengthOk ? '' : ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>') + '</span>';
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var menu =
         '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
@@ -214,7 +206,7 @@
         '<div class="wk-nav">' +
         '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
         '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
-        '<span class="wk-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + 'Nothing planned yet' : '') + '</span></div>' +
+        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + 'Nothing planned yet' : '') + '</span></div>' +
         '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button></div>' +
         '<div class="wk-tools">' +
         '<label class="wk-k"><input type="checkbox" id="v2-show-skipped"' + (showSk ? ' checked' : '') + '> Show skipped' +
@@ -245,18 +237,16 @@
     }
 
     function dayColHtml(day, data, today) {
-      var vday = ((data.view && data.view.days) || []).filter(function (vd) { return vd.date === day.date; })[0] || {};
-      var vby = {};
-      (vday.cards || []).forEach(function (c) { if (c.workout_id) vby[c.workout_id] = c; });
       var past = day.date < today;
       var isToday = day.date === today;
       var hasRace = (day.items || []).some(function (it) { return String(it.kind || '').toLowerCase() === 'race'; });
-      var body = (day.items || []).map(function (it) { return window.SessionCard.html(cardModel(it, vby[it.workout_id], false)); }).join('') +
+      var body = (day.items || []).map(function (it) { return window.SessionCard.html(cardModel(it, false)); }).join('') +
         (data.drafts || []).filter(function (it) { return it.planned_date === day.date; }).map(function (it) {
-          return window.SessionCard.html(cardModel(it, null, true));
+          return window.SessionCard.html(cardModel(it, true));
         }).join('') +
-        (vday.ghosts || []).map(window.SessionCard.ghostHtml).join('');
-      if (!body) body = '<div class="wk-empty">' + (past ? 'Nothing done' : (day.rest_placeholder ? 'Rest day' : 'Free day')) + '</div>';
+        (day.ghosts || []).map(window.SessionCard.ghostHtml).join('');
+      /* #2120: past -> Nothing done; today -> empty; future -> Free day (faint). No "Rest day" text. */
+      if (!body) body = '<div class="wk-empty' + (!past && !isToday ? ' wk-empty--faint' : '') + '">' + (past ? 'Nothing done' : (isToday ? '' : 'Free day')) + '</div>';
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
         : '';
@@ -293,7 +283,7 @@
             esc(raceIt.name || 'Race') + (tss ? '<span class="wk-mm">' + tss + '</span>' : '') + '</div>';
         }
         var all = items.concat(dayDrafts);
-        if (!all.length) return '<div class="wk-mc"><b>' + esc(head) + '</b><span class="wk-dash">—</span></div>';
+        if (!all.length) return '<div class="wk-mc"><b>' + esc(head) + '</b></div>';
         var names = all.map(function (it) { return it.name; }).filter(Boolean).join(' · ');
         var sum = all.reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0);
         var approx = dayDrafts.length && !items.length;
@@ -341,6 +331,10 @@
       var nextEnd = ac.addDaysISO ? ac.addDaysISO(data.week_start, 13) : data.week_end;
       function paint(board, wl) {
         if (state.weekStart !== data.week_start) return;
+        /* #2120: viewing next week -> show the week after only when it has sessions. */
+        var viewingNext = weekRel(data.week_start, todayIso()) === 'next week';
+        var has = ((board && board.days) || []).some(function (d) { return (d.items || []).length; }) || ((board && board.drafts) || []).length;
+        if (viewingNext && !has) { nextHost.innerHTML = ''; return; }
         nextHost.innerHTML = nextWeekHtml(nextStart, nextEnd, board, wl);
         var open = nextHost.querySelector('#v2-open-next-week');
         if (open) open.onclick = function () { shiftWeek(7); };
@@ -417,6 +411,8 @@
       var next = q('#v2-week-next');
       if (prev) prev.onclick = function () { shiftWeek(-7); };
       if (next) next.onclick = function () { shiftWeek(7); };
+      var addStr = q('#v2-rule-add-strength');
+      if (addStr) addStr.onclick = function () { openNew(''); };
       var newBtn = q('#v2-week-new');
       if (newBtn) newBtn.onclick = function () { openNew(''); };
       var more = q('#v2-week-more');
@@ -754,12 +750,11 @@
     function applyMove(id, targetDate, fromDate, quiet) {
       var D = window.V2PlanWeekDrag;
       var sess = D.findSession ? D.findSession(state.data || {}, id) : null;
-      function doPatch(confirm) {
+      function doPatch(confirm, reason) {
         patchMove(id, targetDate, confirm, function (res) {
-          if (res.status === 409 && res.body && res.body.detail && res.body.detail.needs_confirm) {
-            var warn = errMsg(res.body, 'Confirm move?');
-            if (window.confirm(warn)) doPatch(true);
-            else refresh();
+          if (res.status === 409 && res.body && res.body.detail && res.body.detail.needs_confirm && !confirm) {
+            // The drop preview already showed the warning; move now and put the reason in the toast.
+            doPatch(true, errMsg(res.body, ''));
             return;
           }
           if (res.status >= 400 || !res.status) {
@@ -770,13 +765,13 @@
           refreshAfterMove(res.body);
           if (quiet) return;
           var name = (sess && sess.name) || 'session';
-          var msg = 'Moved ' + name + ' to ' + D.fmtDay(targetDate);
+          var msg = 'Moved ' + name + ' to ' + D.fmtDay(targetDate) + (reason ? ' — ' + reason : '');
           if (window.V2Toast && fromDate) {
             window.V2Toast.show(msg, { actionLabel: 'Undo', ms: 8000, onAction: function () { applyMove(id, fromDate, targetDate, true); } });
           } else toast(msg);
         });
       }
-      doPatch(false);
+      doPatch(false, '');
     }
 
     function refuseDrop() { toast("Race days can't take another session."); }
@@ -823,6 +818,7 @@
     function bindDnD(host, data) {
       window.V2PlanWeekDrag.bind(host, {
         data: function () { return state.data || data; },
+        weekLoad: function () { return state.lastWl; },
         move: function (id, date, isDraft, from) { applyMove(id, date, from); },
         refuse: refuseDrop,
       });

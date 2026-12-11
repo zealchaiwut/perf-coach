@@ -332,6 +332,10 @@
     return [];
   }
 
+  function tssSub(v) {
+    return String(v || "computed").replace(/[\s·.•]+$/, "") || "computed";
+  }
+
   function buildTssOptions(full, w, strava, stryd) {
     var computedTss = full.computed_tss;
     var tssMethod = full.tss_method || w.tss_method || "computed";
@@ -413,7 +417,7 @@
       active.isEffort
         ? "Relative effort · " + active.id
         : active.id === "computed"
-          ? "TSS · " + (active.sublabel || "computed")
+          ? "TSS · " + tssSub(active.sublabel)
           : "TSS · " + active.id;
     var menu = options
       .map(function (o) {
@@ -462,7 +466,7 @@
       '<div class="rd4-tss-note">Stryd reports <strong>' +
       stryd.value +
       "</strong>; " +
-      esc(active.sublabel || "computed") +
+      esc(tssSub(active.sublabel)) +
       " method computes <strong>" +
       active.value +
       "</strong></div>"
@@ -1060,8 +1064,12 @@
         return r;
       }
       function lapW(i) { var m = distanceLapMeta[i]; return (m && m.split && m.split.distance_km) || 0.01; }
+      var paceVals = distanceLapMeta.map(function (m) { return m.paceSec; }).filter(function (x) { return x > 0; });
+      var paceRange = { min: Math.min.apply(null, paceVals), max: Math.max.apply(null, paceVals) };
       function hpxOf(m) {
-        var h = m.power && maxPow ? 25 + Math.round((m.power / maxPow) * 70) : 20;
+        // No power: height follows pace (faster = taller) so zones read over time, not a flat bar.
+        var h = m.power && maxPow ? 25 + Math.round((m.power / maxPow) * 70)
+          : m.paceSec && paceRange.max > paceRange.min ? 25 + Math.round(((paceRange.max - m.paceSec) / (paceRange.max - paceRange.min)) * 70) : 20;
         return Math.max(5, Math.round((h / 100) * 116));  // track is 120px (see .rd4-prof2-bars)
       }
 
@@ -1362,8 +1370,17 @@
     var strydSyncAt = fmtSyncAt(
       (syncMeta.strydLatest && syncMeta.strydLatest.synced_at) || ""
     );
+    // #2122: shared Stryd sync_state / status_reason (same as pill, gear, Training).
+    var strydState = syncMeta.strydSyncState || "";
+    var strydNeedsSignin = strydState === "needs_signin";
+    var strydReason = strydNeedsSignin
+      ? "Sign in again"
+      : strydState === "failed"
+        ? syncMeta.strydStatusReason || "Sync failed"
+        : "";
     var missingNote = strydMissing
       ? '<p class="rd4-src-missing">No Stryd data on this session' +
+        (strydReason ? " · Stryd: " + esc(strydReason) : "") +
         (strydSyncAt ? " · last Stryd sync " + esc(strydSyncAt) : "") +
         '. <a href="/v2/settings#integrations">Sync from Settings → Integrations</a></p>'
       : "";
@@ -1380,7 +1397,9 @@
           dash(stryd && stryd.tss != null ? Math.round(stryd.tss) : (w.tss != null ? Math.round(w.tss) : null)) +
           "</span>"
         : strydMissing
-          ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">No Stryd on this session</a>'
+          ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">' +
+            (strydNeedsSignin ? "Sign in again" : "No Stryd on this session") +
+            "</a>"
           : "") +
       "</div>" +
       missingNote +
@@ -1468,7 +1487,7 @@
         active.isEffort
           ? "Relative effort · " + active.id
           : active.id === "computed"
-            ? "TSS · " + (active.sublabel || "computed")
+            ? "TSS · " + tssSub(active.sublabel)
             : "TSS · " + active.id;
       if (lblEl) {
         lblEl.innerHTML =

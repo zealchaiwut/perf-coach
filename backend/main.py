@@ -6642,6 +6642,15 @@ def _compute_session_signals(w: Workout) -> dict:
     }
 
 
+def _inferred_subtype(w) -> str | None:
+    """#2123: laps/HR-inferred run type, only while unreviewed and unset."""
+    try:
+        from backend.services.run_type_inference import displayed_run_subtype
+        return None if w.run_subtype else displayed_run_subtype(w)
+    except Exception:
+        return None
+
+
 def _workout_dict(w: Workout, exercises: list, prefs: UserPreferences | None = None) -> dict:
     from backend.services.strength_tss import canonical_from_workout_exercises
 
@@ -6655,6 +6664,7 @@ def _workout_dict(w: Workout, exercises: list, prefs: UserPreferences | None = N
         "workout_date": str(w.workout_date),
         "workout_type": w.workout_type,
         "run_subtype": w.run_subtype,
+        "inferred_run_subtype": _inferred_subtype(w),
         "remarks": w.remarks,
         "tss": int(_tss["tss"]) if _tss.get("tss") is not None else None,
         "tss_source": w.tss_source,
@@ -7253,7 +7263,9 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
         data.update(_workout_signal_scores(session, workout, exercises=exercises))
         from backend.utils.workout_types import is_strength_workout as _is_str
 
-        if _is_str(workout.workout_type):
+        _wt = (workout.workout_type or "").strip().lower()
+        data["plan_match"] = _plan_match_map(session, [wid]).get(str(wid))
+        if _is_str(workout.workout_type) or _wt in ("plyo", "mobility"):
             from backend.services.strength_detail import build_detail, exercises_from_notes
             from backend.services.strength_tss import canonical_from_workout_exercises
 
@@ -7284,10 +7296,29 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
                     _sts.build_board(
                         session, workout, logged_v2, plan_v2,
                         _ss.derive_duration_minutes(plan_v2) if plan_v2 else None,
-                    ) if logged_v2 else None
+                    )
                 )
             except Exception:
+                _logging.getLogger(__name__).exception("strength_board failed for %s", wid)
                 data["strength_board"] = None
+            try:  # #2117: what the strength editor opens with (session JSON, else its plan)
+                from backend.services.strength_editor_prefill import build_editor_prefill as _bep
+
+                _pm = data.get("plan_match") or {}
+                _pv2 = None
+                if _pm.get("planned_id"):
+                    _prow = session.get(PlannedSession, _uuid.UUID(_pm["planned_id"]))
+                    if _prow is not None and _prow.user_id == workout.user_id and isinstance(_prow.session_v2, dict):
+                        _pv2 = _prow.session_v2
+                data["editor_prefill"] = _bep(
+                    _workout_session_v2(workout), _pv2,
+                    duration_seconds=workout.duration_seconds,
+                    session_effort=workout.session_effort,
+                    tss=data.get("tss"),
+                )
+            except Exception:
+                _logging.getLogger(__name__).exception("editor_prefill failed for %s", wid)
+                data["editor_prefill"] = None
         return JSONResponse(data)
 
 
@@ -8181,6 +8212,27 @@ class PlannedSessionMatchIn(BaseModel):
     workout_id: str
 
 
+def _validate_planned_tss(ptype: Optional[str], structure, session_v2=None) -> None:
+    """#2113: a planned run or strength session never takes a TSS <= 0."""
+    if (ptype or "").lower() not in ("run", "strength"):
+        return
+    for src in (structure, session_v2):
+        if not isinstance(src, dict):
+            continue
+        for key in ("target_tss", "estimated_tss", "tss"):
+            if key not in src or src[key] is None:
+                continue
+            try:
+                val = float(src[key])
+            except (TypeError, ValueError):
+                val = 0.0
+            if val <= 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"field": key, "error": "must be greater than 0 for planned runs and strength"},
+                )
+
+
 def _validate_planned_type(t: str) -> str:
     t = (t or "").strip().lower()
     if t not in _PLANNED_SESSION_TYPES:
@@ -8282,6 +8334,9 @@ def _workout_session_v2(w) -> Optional[dict]:
         return None
 
 
+from backend.services.session_sections import mirror_structure  # noqa: E402
+
+
 def _checked_session_v2(raw: dict) -> dict:
     """#2106: validate an editor session (schema 2); 422 with line numbers on error."""
     from backend.services.session_schema import validate_and_derive
@@ -8290,6 +8345,32 @@ def _checked_session_v2(raw: dict) -> dict:
     if not res.get("ok"):
         raise HTTPException(status_code=422, detail={"errors": res["errors"]})
     return raw
+
+
+def _planned_strength_sections(p) -> list:
+    """#2118: section cards (names only, no sets) for a planned strength drawer.
+    Uses session_v2 when present, else converts the legacy structure; never raises."""
+    try:
+        import copy as _c
+        from backend.services import session_schema as _ss
+        from backend.services import strength_sections as _sts
+
+        v2 = p.session_v2 if isinstance(p.session_v2, dict) and p.session_v2.get("sections") else None
+        if v2 is None and p.structure:
+            v2 = _ss.convert_legacy(p.structure, kind="strength")
+        if not v2 or not v2.get("sections"):
+            return []
+        v2 = _c.deepcopy(v2)
+        for sec in v2.get("sections") or []:
+            for ex in (sec or {}).get("exercises") or []:
+                ex["sets"] = []
+        out = _sts.build_sections(v2, None)
+        for sec in out:
+            for r in sec["rows"]:
+                r["chips"] = []
+        return out
+    except Exception:
+        return []
 
 
 def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
@@ -8317,6 +8398,8 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
             d["run_sections"] = _pvd.run_drawer_sections(p, None)
         except Exception:
             d["run_sections"] = []
+    if (p.session_type or "").lower() in ("strength", "plyo", "mobility"):
+        d["strength_sections"] = _planned_strength_sections(p)
     # Exercise-level actual spend (non-skipped) — planned pin stays on structure.
     try:
         from backend.services.session_pins import structure_actual_spend
@@ -8518,17 +8601,21 @@ def get_planned_sessions(
 def create_planned_session(body: PlannedSessionIn, user: User = Depends(resolve_user)):
     ptype = _validate_planned_type(body.session_type)
     pdate = _validate_planned_date(body.planned_date)
+    _validate_planned_tss(ptype, body.structure, body.session_v2)
     with Session(engine) as session:
         psrc = _validate_plan_source(body.plan_source)
         if psrc == "coach":
             raise HTTPException(status_code=403, detail="Coach source is set by import only.")
         v2 = _checked_session_v2(body.session_v2) if body.session_v2 is not None else None
+        if v2 is None:
+            from backend.services.session_sections import build_session_v2
+            v2 = build_session_v2(ptype, body.name, body.structure, body.notes)
         row = PlannedSession(
             user_id=user.id,
             planned_date=pdate,
             session_type=ptype,
             name=(body.name or None),
-            structure=v2 if v2 is not None else body.structure,
+            structure=(v2 if body.session_v2 is not None else mirror_structure(v2, body.structure)) if v2 is not None else body.structure,
             session_v2=v2,
             notes=(body.notes.strip() if body.notes else None),
             plan_source=psrc,
@@ -8549,13 +8636,17 @@ def create_planned_sessions_bulk(body: list[PlannedSessionIn], user: User = Depe
         for item in body:
             ptype = _validate_planned_type(item.session_type)
             pdate = _validate_planned_date(item.planned_date)
+            _validate_planned_tss(ptype, item.structure, item.session_v2)
             psrc = _validate_plan_source(item.plan_source, default="support")
+            from backend.services.session_sections import build_session_v2
+            v2 = build_session_v2(ptype, item.name, item.structure, item.notes)
             row = PlannedSession(
                 user_id=user.id,
                 planned_date=pdate,
                 session_type=ptype,
                 name=(item.name or None),
-                structure=item.structure,
+                structure=mirror_structure(v2, item.structure) if v2 is not None else item.structure,
+                session_v2=v2,
                 notes=(item.notes.strip() if item.notes else None),
                 plan_source=psrc,
                 status="planned",
@@ -8613,15 +8704,21 @@ def duplicate_planned_session(
         day = _validate_planned_date(body.planned_date) if body and body.planned_date else src.planned_date
         _refuse_race_day(session, user.id, day)
         psrc = (src.plan_source or "user").lower()
+        import copy as _copy
+        from backend.services.session_sections import build_session_v2
+        _dup_v2 = _copy.deepcopy(src.session_v2) if src.session_v2 else build_session_v2(
+            src.session_type, src.name, src.structure, src.notes)
         row = PlannedSession(
             user_id=user.id,
             planned_date=day,
             session_type=src.session_type,
             name=src.name,
-            structure=src.structure,
+            structure=(_dup_v2 and mirror_structure(_dup_v2, src.structure)) or src.structure,
+            session_v2=_dup_v2,
             notes=src.notes,
             plan_source="draft" if psrc == "draft" else ("user" if psrc == "coach" else psrc),
-            status="planned",
+            # #2120: a duplicated draft stays a draft (it was landing as a kept, solid session)
+            status="draft" if psrc == "draft" else "planned",
         )
         session.add(row)
         session.commit()
@@ -8679,6 +8776,11 @@ def patch_planned_session(
             row.planned_date = new_date
         if body.session_type is not None:
             row.session_type = _validate_planned_type(body.session_type)
+        _validate_planned_tss(
+            row.session_type,
+            body.structure if "structure" in body.model_fields_set else None,
+            body.session_v2,
+        )
         if body.name is not None:
             row.name = body.name or None
         if body.session_v2 is not None:
@@ -11368,6 +11470,23 @@ def get_training_log(
             ):
                 exercise_counts[row[0]] = int(row[1])
 
+        # #2121: grouped sets summary for strength rows ("3×8 · 4×10").
+        sets_summaries: dict = {}
+        if exercise_counts:
+            groups: dict = {}
+            for ex in (
+                session.query(WorkoutExercise)
+                .filter(WorkoutExercise.workout_id.in_(list(exercise_counts)))
+            ):
+                if ex.sets and ex.reps:
+                    g = groups.setdefault(ex.workout_id, {})
+                    key = f"{int(ex.sets)}×{int(ex.reps)}"
+                    g[key] = g.get(key, 0) + 1
+            for wid_, g in groups.items():
+                sets_summaries[wid_] = " · ".join(
+                    k if n == 1 else f"{k} (×{n})" for k, n in g.items()
+                )
+
         plan_matches = _plan_match_map(session, wids) if wids else {}
 
         if today_snap is not None:
@@ -11404,6 +11523,7 @@ def get_training_log(
                 "speed_signal": w.speed_signal,
                 "speed_signal_basis": w.speed_signal_basis,
                 "exercise_count": exercise_counts.get(w.id, 0),
+                "sets_summary": sets_summaries.get(w.id),
                 "start_time": w.start_time.isoformat() if w.start_time else None,
                 "avg_power": w.avg_power,
             }
@@ -12263,6 +12383,8 @@ def stryd_status(user: User = Depends(resolve_user)):
     _null_response = {
         "connected": False,
         "status": None,
+        "sync_state": "failed",
+        "status_reason": "Not connected",
         "athlete_id": None,
         "stryd_email": None,
         "session_expires_at": None,
@@ -12324,9 +12446,15 @@ def stryd_status(user: User = Depends(resolve_user)):
     )
     status = {"reauth": "reauth_required", "unreachable": "unreachable"}.get(state, "ok")
 
+    sync_state = {"reauth": "needs_signin", "unreachable": "failed"}.get(state, "ok")
     return JSONResponse({
         "connected": True,
         "status": status,
+        "sync_state": sync_state,
+        "status_reason": (
+            "Sign in again" if sync_state == "needs_signin"
+            else "Stryd is unreachable" if sync_state == "failed" else None
+        ),
         "athlete_id": athlete_id,
         "stryd_email": stryd_email,
         "session_expires_at": session_expires_at.isoformat() if session_expires_at else None,
@@ -12516,7 +12644,23 @@ def _scheduled_sync_health_for(user_id):
 @app.get("/api/sync/scheduled-health")
 def sync_scheduled_health(user: User = Depends(resolve_user)):
     """Last scheduled (worker) Strava run for the session user — Settings health line + Home alert."""
-    return JSONResponse(_scheduled_sync_health_for(user.id))
+    payload = _scheduled_sync_health_for(user.id)
+    # #2122: same single Stryd status value the pill, gear and Training read.
+    from backend.services.sync_provider_status import (
+        build_providers as _bp,
+        annotate_provider as _ann,
+    )
+
+    try:
+        with Session(engine) as session:
+            stryd = _ann(_bp(session, user.id)["stryd"])
+        payload["stryd"] = {
+            "sync_state": stryd["sync_state"],
+            "status_reason": stryd["status_reason"],
+        }
+    except Exception:
+        payload["stryd"] = None
+    return JSONResponse(payload)
 
 
 @app.post("/api/strava/sync-if-stale")

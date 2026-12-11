@@ -50,34 +50,6 @@ def _planned_kind(session_type: str) -> str:
     return st if st in ("strength", "mobility", "plyo") else "support"
 
 
-def _workout_item(
-    session: Session,
-    w: Workout,
-    prefs: Optional[UserPreferences],
-    match: Optional[dict],
-) -> dict[str, Any]:
-    tss = session_tss(w, prefs=prefs, session=session).get("tss")
-    kind = session_kind_for_workout(w)
-    if match:
-        source = match.get("source") or "coach"
-    else:
-        source = "unplanned"
-    status = "done"
-    return {
-        "id": str(w.id),
-        "kind": kind,
-        "source": source,
-        "who": who_label(kind=kind, source=source, status=status),
-        "name": w.name or "Session",
-        "tss": round(float(tss), 1) if tss is not None else None,
-        "distance_km": float(w.distance_km) if w.distance_km is not None else None,
-        "duration_min": round(w.duration_seconds / 60, 1) if w.duration_seconds else None,
-        "status": status,
-        "workout_id": str(w.id),
-        "planned_id": None,
-    }
-
-
 SKIP_REASON_LABELS = {
     "sick": "sick",
     "travel": "travel",
@@ -93,29 +65,14 @@ def skip_label(reason: Optional[str]) -> str:
     return "Skipped · " + SKIP_REASON_LABELS.get(reason, str(reason).replace("_", " "))
 
 
-def _planned_item(session: Session, row: PlannedSession, today: date) -> dict[str, Any]:
-    st = planned_item_status(row, today)
-    kind = _planned_kind(row.session_type)
-    from backend.services.plan_match_payload import effective_plan_source_for_row
-
-    src = effective_plan_source_for_row(row)
-    skipped = st == "skipped"
-    reason = getattr(row, "skip_reason", None) if skipped else None
-    return {
-        "id": f"plan:{row.id}",
-        "kind": kind,
-        "source": src,
-        "who": who_label(kind=kind, source=src, status=st),
-        "name": row.name or row.session_type.title(),
-        "tss": None if skipped else planned_tss_estimate(session, row),
-        "distance_km": None,
-        "duration_min": None,
-        "status": st,
-        "skip_reason": reason,
-        "skip_label": skip_label(reason) if skipped else None,
-        "workout_id": str(row.matched_workout_id) if row.matched_workout_id else None,
-        "planned_id": str(row.id),
-    }
+def _month_item(it: dict[str, Any]) -> dict[str, Any]:
+    """#2112: the week_view card unchanged, plus the legacy ``who`` header label."""
+    out = dict(it)
+    kind = it["kind"]
+    src = (it.get("workout_source") or ("unplanned" if it.get("unplanned") else it.get("plan_source"))
+           if it["status"] == "done" else it.get("source"))
+    out["who"] = "Race" if kind == "race" else who_label(kind=kind, source=src or "", status=it["status"])
+    return out
 
 
 def race_month_item(race: dict[str, Any]) -> dict[str, Any]:
@@ -202,55 +159,6 @@ def training_month(
     first, last = month_bounds(month)
     grid_start, grid_end = grid_range(month)
 
-    prefs = session.query(UserPreferences).filter(UserPreferences.user_id == uid).first()
-    workouts = (
-        session.query(Workout)
-        .filter(
-            Workout.user_id == uid,
-            Workout.workout_date >= grid_start,
-            Workout.workout_date <= grid_end,
-        )
-        .all()
-    )
-    by_date: dict[str, list[Workout]] = {}
-    wid_list = []
-    for w in workouts:
-        key = str(w.workout_date)
-        by_date.setdefault(key, []).append(w)
-        wid_list.append(w.id)
-
-    from backend.services.plan_match_payload import plan_match_map
-
-    match_map = plan_match_map(session, wid_list)
-
-    planned_rows = (
-        session.query(PlannedSession)
-        .filter(
-            PlannedSession.status != "draft",
-            PlannedSession.user_id == uid,
-            PlannedSession.planned_date >= grid_start,
-            PlannedSession.planned_date <= grid_end,
-        )
-        .all()
-    )
-    planned_by_date: dict[str, list[PlannedSession]] = {}
-    matched_ids = {w.id for w in workouts}
-    for p in planned_rows:
-        if p.matched_workout_id and p.matched_workout_id in matched_ids:
-            continue
-        st = planned_item_status(p, today)
-        if st == "rest":
-            continue
-        if st == "done":
-            continue
-        key = str(p.planned_date)
-        planned_by_date.setdefault(key, []).append(p)
-
-    # #2090: Season races always show on their day (before and after the race).
-    from backend.services.revamp_week_board import _season_race_items
-
-    race_by_date = _season_race_items(session, uid, grid_start, grid_end)
-
     weeks: list[dict[str, Any]] = []
     matched_count = 0
     missed_count = 0
@@ -258,68 +166,48 @@ def training_month(
     month_km = 0.0
     month_sessions = 0
 
+    # #2112: every card comes from week_view (the one week builder); this only lays weeks on a grid.
     cursor = grid_start
     while cursor <= grid_end:
         week_start = normalize_week_start(cursor)
+        rollup = week_view(session, uid, week_start, today=today)
         week_days: list[dict[str, Any]] = []
         skipped_in_week = 0
-        for offset in range(7):
-            d = week_start + timedelta(days=offset)
-            key = d.isoformat()
+        for vd in rollup.get("days") or []:
+            d = date.fromisoformat(vd["date"])
             items: list[dict[str, Any]] = []
-            for w in by_date.get(key, []):
-                items.append(_workout_item(session, w, prefs, match_map.get(str(w.id))))
-                if match_map.get(str(w.id)):
-                    matched_count += 1
-                tss = session_tss(w, prefs=prefs, session=session).get("tss")
-                if tss:
-                    month_tss += float(tss)
-                if w.distance_km:
-                    month_km += float(w.distance_km)
-                month_sessions += 1
-            for p in planned_by_date.get(key, []):
-                item = _planned_item(session, p, today)
-                if item["status"] == "skipped":
-                    # #2081: hidden unless the Show skipped toggle is on.
-                    skipped_in_week += 1
+            for it in vd.get("items") or []:
+                if it["status"] == "skipped":
+                    skipped_in_week += 1  # #2081: hidden unless the Show skipped toggle is on
                     if not include_skipped:
                         continue
-                items.append(item)
-                if is_missed_planned(p, today):
+                items.append(_month_item(it))
+                if it["status"] == "done":
+                    if it.get("planned_id"):
+                        matched_count += 1
+                    month_tss += float(it.get("tss") or 0)
+                    month_km += float(it.get("distance_km") or 0)
+                    month_sessions += 1
+                elif it["status"] == "missed":
                     missed_count += 1
-            race = race_by_date.get(key)
-            if race and not any(it.get("kind") == "race" for it in items):
-                items.append(race_month_item(race))
-            if not items and any(
-                pr.planned_date == d and (pr.session_type or "").lower() == "rest"
-                for pr in planned_rows
-            ):
+            if not items and vd["state"] == "rest" and vd.get("rest_row"):
                 items.append(
                     {
-                        "id": f"rest:{key}",
-                        "kind": "rest",
-                        "source": "coach",
-                        "name": "Rest",
-                        "tss": None,
-                        "distance_km": None,
-                        "duration_min": None,
-                        "status": "rest",
-                        "workout_id": None,
-                        "planned_id": None,
+                        "id": f"rest:{vd['date']}", "kind": "rest", "source": "coach", "name": "Rest",
+                        "tss": None, "distance_km": None, "duration_min": None, "status": "rest",
+                        "workout_id": None, "planned_id": None,
                     }
                 )
             week_days.append(
                 {
-                    "date": key,
+                    "date": vd["date"],
                     "in_month": first <= d <= last,
                     "is_today": d == today,
                     "items": items,
+                    "ghosts": vd.get("ghosts") or [],
+                    "state": vd["state"],
                 }
             )
-        rollup = week_view(session, uid, week_start, today=today)
-        states = {v["date"]: v["state"] for v in rollup.get("days") or []}
-        for cell in week_days:
-            cell["state"] = states.get(cell["date"])
         weeks.append({
             "week_start": week_start.isoformat(),
             "days": week_days,

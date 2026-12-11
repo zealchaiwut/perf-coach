@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
+from backend.services.session_sections import build_session_v2, mirror_structure
 from backend.models import PlannedSession, Workout
 from backend.services.weekly_rollup import normalize_week_start
 from backend.utils.time import today_bangkok
@@ -296,12 +297,15 @@ def apply_coach_week_import(
         else:
             st = "run"
         planned_date = date.fromisoformat(str(r["planned_date"])[:10])
+        v2 = build_session_v2(st, r.get("name"), r.get("structure"), r.get("notes") or r.get("raw"))
         row = PlannedSession(
             user_id=user_id,
             planned_date=planned_date,
             session_type=st,
             name=r.get("name"),
-            structure=r.get("structure"),
+            structure=mirror_structure(v2, r.get("structure")),
+            session_v2=v2,
+            notes=r.get("notes") or None,
             plan_source="coach",
             import_batch_id=batch_id,
             status="planned",

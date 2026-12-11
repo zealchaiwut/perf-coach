@@ -34,7 +34,7 @@ def test_week_payload_matches_estimate_race_tss():
 
 
 def test_log_header_shows_training_plus_race_not_merged_plan():
-    assert "'training ' + Math.round(trainPlanned) + ' + race '" in LOG_JS
+    assert "'training ' + Math.round(trainDone + trainPlanned) + ' + race '" in LOG_JS
 
 
 def test_footer_shows_planned_longest_with_date_and_so_far():

@@ -1,5 +1,12 @@
 # Changelog
 
+## Sprint 166 — Week/Log/drawer numbers, strength editor, one Stryd status, run type
+
+- #2123: an unknown run type no longer matches a planned session on another day (`plan_matching` type check: both sides untyped still agree, otherwise types must be equal; same-day unknowns still pair). New `backend/services/run_type_inference.py` infers `interval` (alternating fast/slow laps) or `easy` (steady, max lap HR <= 149) from laps/HR for unreviewed runs with no stored `run_subtype`; it is surfaced as `inferred_run_subtype` in the workout dict and never overwrites a stored value. Strength "Save as template" asks for a name inline (`V2InlineConfirm`), is disabled with no exercises, and sends the CSRF token via `AppCommon.fetchWithCsrf`. Tests: `tests/test_2123__plan_matching_unknown_type.py`, `tests/test_2123__run_subtype_inference.py`, `tests/frontend/save-as-template-2123.test.mjs`.
+- #2124: Sprint H QA — seeded Playwright scenarios, fail-on checks and screenshots in `tests/e2e_sprint_h/` (run against a live server, not part of the in-process suite; output in `docs/revamp/qa/2026-12-11/sprint-h/`). Fix: the strength editor no longer opens 560px wide (`session-editor.css`, cache-bust bump on the Plan and Log pages).
+- Also in this sprint (see git history): #2112 one week payload for Week board, Log calendar/list and phone; #2113 week numbers; #2114 drag without browser pop-ups; #2115 strength drawer board; #2116 schema 2 session sections (second backfill migration); #2117 wide strength editor; #2118 week planned drawer; #2119 run drawer sections; #2120 week board details; #2121 Log week totals; #2122 one Stryd sync status (`sync_state`) across pill, gear and Training.
+- No new schema migrations from #2123/#2124.
+
 ## Sprint 165 — Fitness signal table, strength editor, phone Gym, drawer actions
 
 - #2105: one compact fitness signal table (`frontend/js/lib/fitness-signal-table.js`, `fitness-signal.css`) shared by the run drawer, strength drawer and StrengthSession, replacing the copies in `run-detail-view.js` / `run-detail-v4.css`. Rework to match the SessionDrawer mock: moved-axis background `#e3f6dc`, positive delta `#2d8a3e`, mono delta line, separate footer wording for run and strength, and first-time axes no longer show "new". Tests: `tests/test_session_axis_signal.py`.

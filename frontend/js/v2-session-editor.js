@@ -225,12 +225,7 @@
       e.drawer.hidden = false;
       e.drawer.classList.add('is-open');
       e.drawer.classList.add('se-drawer');
-      e.drawer.style.position = 'fixed';
-      e.drawer.style.top = '0';
-      e.drawer.style.right = '0';
-      e.drawer.style.height = '100%';
-      e.drawer.style.zIndex = '70';
-      e.drawer.style.overflow = 'auto';
+      e.drawer.style.zIndex = '70'; // geometry (centred sheet / full screen) lives in session-editor.css
     }
     if (e.closeBtn) e.closeBtn.style.display = 'none'; // the header carries its own ✕
     document.addEventListener('keydown', onKey);
@@ -355,7 +350,7 @@
 
   function moreMenu(st) {
     return '<div class="se-menu" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-more="template">Save as template</button>' +
+      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
       '<button type="button" role="menuitem" data-more="duplicate">Duplicate</button>' +
       '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button>' +
       '<button type="button" role="menuitem" data-more="schema">JSON schema</button>' +
@@ -578,11 +573,16 @@
     if (action === 'format') return doFormat();
     if (action === 'schema') return schemaPanel();
     if (action === 'template') {
+      if (!flatExercises().length) { toast('Add an exercise first'); return; }
       if (!canSave(st)) { toast('Fix the JSON first'); return; }
-      var nm = (($('#v2-se-name') || {}).value || st.name || '').trim();
-      if (!nm) { toast('Name the session first'); return; }
-      return fetchJson('/api/workout-templates', { method: 'POST', body: { name: nm, exercises: flatExercises(), session_type: 'strength' } })
-        .then(function (r) { toast(r.ok ? 'Saved as template' : 'Could not save template'); });
+      if (!global.V2InlineConfirm) return;
+      var nm0 = (($('#v2-se-name') || {}).value || st.name || '').trim() || 'My template';
+      global.V2InlineConfirm.ask(document.querySelector('.se-foot'), { message: 'Template name', input: nm0, yes: 'Save', no: 'Cancel', danger: false }, function (nm) {
+        if (!nm) { toast('Name the template first'); return; }
+        return fetchJson('/api/workout-templates', { method: 'POST', body: { name: nm, exercises: flatExercises(), session_type: 'strength' } })
+          .then(function (r) { toast(r.ok ? 'Saved as template' : 'Could not save template'); });
+      });
+      return;
     }
     if (action === 'duplicate') {
       if (!st.sessionId) { toast('Save the session first'); return; }
@@ -594,12 +594,16 @@
     }
     if (action === 'delete') {
       if (!st.sessionId) { close(); return; }
-      if (!global.confirm('Delete this session?')) return;
       var url = (st.mode === SESSION_EDITOR_MODE_PLANNED ? '/api/planned-sessions/' : '/api/workouts/') + encodeURIComponent(st.sessionId);
-      return fetchJson(url, { method: 'DELETE' }).then(function (r) {
-        if (!r.ok) throw new Error();
-        var cb = st.onSaved; close(); if (cb) cb();
-      }).catch(function () { toast('Could not delete'); });
+      var doDel = function () {
+        return fetchJson(url, { method: 'DELETE' }).then(function (r) {
+          if (!r.ok) throw new Error();
+          var cb = st.onSaved; close(); if (cb) cb();
+        }).catch(function () { toast('Could not delete'); });
+      };
+      if (!global.V2InlineConfirm) return;
+      global.V2InlineConfirm.ask(document.querySelector('.se-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, doDel);
+      return;
     }
   }
 
@@ -739,7 +743,9 @@
     S = st;
     showDrawer();
     render();
-    scheduleValidate(true);
+    // real values on the session line stay until the first edit; then derived values take over
+    if (!(ctx.real_values && st.est)) scheduleValidate(true);
+    if (opts.focusSection != null) jumpTo(opts.focusSection);
   }
 
   function loadingHtml(msg) {
@@ -786,8 +792,10 @@
     fetchJson('/api/workouts/' + encodeURIComponent(opts.workoutId))
       .then(function (r) { if (!r.ok) throw new Error('Could not open editor (' + r.status + ')'); return r.json(); })
       .then(function (w) {
+        var pf = w.editor_prefill || null;
         var ctx = { name: w.name || '', planned_date: w.workout_date || '', week_start: w.workout_date || '', session_type: 'strength', library: [], rules: null };
-        startState(SESSION_EDITOR_MODE_LOGGED, ctx, w.session_v2 || { sections: [] }, { onSaved: opts.onSaved, sessionId: w.id || opts.workoutId });
+        if (pf && pf.minutes != null && pf.tss != null) { ctx.estimate = { minutes: pf.minutes, tss: pf.tss }; ctx.real_values = true; }
+        startState(SESSION_EDITOR_MODE_LOGGED, ctx, (pf && pf.session_v2) || w.session_v2 || { sections: [] }, { onSaved: opts.onSaved, sessionId: w.id || opts.workoutId, focusSection: opts.focusSection });
         // exercise library for + Exercise (planned-editor context carries it)
         fetchJson('/api/plan/revamp-planned-editor/context?planned_date=' + encodeURIComponent(w.workout_date || ''))
           .then(function (r) { return r.ok ? r.json() : null; })
