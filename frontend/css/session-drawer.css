@@ -72,3 +72,6 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
   .sd-body { padding: 16px; }
   .sd-tile b { font-size: 17px; }
 }
+.sd-sub-tight { font-size: 12px; margin-top: -6px; }
+.sd-ex-done { align-items: center; }
+.sd-ex-done .sd-sets { margin: 0; justify-content: flex-end; }

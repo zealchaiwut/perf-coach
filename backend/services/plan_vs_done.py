@@ -201,3 +201,64 @@ def strength_section_summaries(planned, done_sets: list[dict]) -> list[dict[str,
             "under_plan": bool(under),
         })
     return out
+
+
+def _section_label(sec: dict) -> tuple[str, str, str]:
+    """(name, plan target text, kind) for one plan section; no per-rep rows."""
+    p = sec.get("params") or {}
+    name = sec.get("name") or sec.get("title") or str(sec.get("type") or "Section").replace("_", " ").title()
+    kind = str(sec.get("type") or "")
+    if kind == "warmup" and name.lower() == "warmup":
+        name = "Warm-up"
+    elif kind == "cooldown" and name.lower() == "cooldown":
+        name = "Cool-down"
+    rounds, work_s = _num(p.get("rounds")), _num(p.get("work_s"))
+    if rounds and work_s:
+        name = f"{name} · {int(rounds)} × {work_s / 60:g} min"
+    parts = []
+    mins = None if (rounds and work_s) else _num(p.get("minutes"))
+    if mins:
+        parts.append(f"{mins:g} min")
+    km = _num(p.get("distance_km"))
+    if km and not mins:
+        parts.append(f"{km:g} km")
+    pace = p.get("pace_target")
+    if pace:
+        if isinstance(pace, (int, float)):
+            pace = fmt_pace(pace)
+        parts.append(f"@ {str(pace).replace(' /km', '').replace('/km', '')} /km")
+    elif p.get("intensity") or p.get("effort"):
+        parts.append(str(p.get("intensity") or p.get("effort")))
+    return name, ("plan " + " ".join(parts)) if parts else "plan", kind
+
+
+def _fmt_elapsed(sec: float) -> str:
+    """Board format: 16:40 under an hour, h:mm:ss from an hour."""
+    s = int(round(sec))
+    return f"{s // 60}:{s % 60:02d}" if s < 3600 else fmt_hms(s)
+
+
+def run_drawer_sections(planned, splits: list | None) -> list[dict[str, Any]]:
+    """#2103: one card per plan section. With splits (done run) each card also
+    carries the single done summary; without (planned run) it is header-only."""
+    spec = _spec(planned)
+    raw = [s for s in (spec.get("sections") or []) if isinstance(s, dict)]
+    done = run_section_summaries(planned, splits) if splits else []
+    out = []
+    for i, sec in enumerate(raw):
+        name, target, kind = _section_label(sec)
+        card: dict[str, Any] = {"name": name, "target": target, "kind": kind, "done": None}
+        if i < len(done) and done[i]["elapsed_seconds"] > 0:
+            d = done[i]
+            card["done"] = {
+                "elapsed": _fmt_elapsed(d["elapsed_seconds"]), "distance_km": d["distance_km"],
+                "avg_pace": d["avg_pace"], "avg_hr": d["avg_hr"], "under_plan": d["under_plan"],
+            }
+        out.append(card)
+    if not raw:  # legacy blocks structure: names only
+        for i, s in enumerate(planned_sections(planned)):
+            d = done[i] if i < len(done) and done[i]["elapsed_seconds"] > 0 else None
+            out.append({"name": s["name"], "target": f"plan {s['seconds'] / 60:g} min", "kind": "", "done": d and {
+                "elapsed": _fmt_elapsed(d["elapsed_seconds"]), "distance_km": d["distance_km"], "avg_pace": d["avg_pace"],
+                "avg_hr": d["avg_hr"], "under_plan": d["under_plan"]}})
+    return out

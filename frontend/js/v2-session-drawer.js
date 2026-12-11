@@ -113,22 +113,6 @@
     }
     return out;
   }
-  function sectionsFromStructure(st) {
-    var out = [];
-    ((st && st.sections) || []).forEach(function (sec) {
-      var type = (sec.type || 'straight');
-      var p = sec.params || {};
-      var isReps = type === 'interval';
-      var exs = (sec.exercises || []).map(function (x) { return x.name; }).filter(Boolean).join(', ');
-      out.push({
-        badge: isReps ? 'REPS' : type === 'superset' ? 'SUPERSET' : 'RUN',
-        badgeStyle: isReps ? 'background:#fde4e4;color:#8a1c1c' : type === 'superset' ? 'background:#f1eaff;color:#5b21b6' : '',
-        name: sec.title || sec.name || (type.charAt(0).toUpperCase() + type.slice(1)),
-        sub: isReps ? [p.reps && p.work_min ? p.reps + ' × ' + p.work_min + ' min' : '', p.target || p.target_pace || ''].filter(Boolean).join(' · ') : exs,
-      });
-    });
-    return out;
-  }
   function loadPlanned(opts) {
     var date = opts.date || '';
     return fetch('/api/planned-sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date), { credentials: 'same-origin' })
@@ -150,7 +134,7 @@
     var d = {
       typeLabel: label, sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
-      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: sectionsFromStructure(st), editable: !coach,
+      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], editable: !coach,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
     frame('planned', V.body('planned', d));
@@ -199,7 +183,7 @@
     if (hasStrava && !sources.strava) sources.strava = {};
     return {
       workout: w, splits: splits, sources: { strava: sources.strava || null, stryd: sources.stryd || null },
-      unified: full.unified || {}, computed: full.computed || {},
+      unified: full.unified || {}, run_sections: full.run_sections || [], computed: full.computed || {},
       field_coverage: full.field_coverage || { strava: hasStrava, stryd: hasStryd, has_splits: splits.length > 0 },
       detected_profile: full.detected_profile || {}, computed_tss: full.computed_tss != null ? full.computed_tss : null,
       tss_method: full.tss_method || w.tss_method || 'none', tss: full.tss != null ? full.tss : w.tss, tss_partial: !!full.tss_partial,
@@ -227,6 +211,7 @@
       source: payload.sources.strava ? 'Strava' : payload.sources.stryd ? 'Stryd' : (w.source || ''),
       name: w.name || 'Run', date: w.workout_date, startTime: clock(w.start_time), distanceKm: w.distance_km, durationSec: w.duration_seconds,
       paceSec: w.duration_seconds && w.distance_km ? w.duration_seconds / w.distance_km : null,
+      sections: payload.run_sections || [],
       plannedId: pm.planned_id || null, planName: pm.planned_name || '', movedFrom: pm.moved_from ? V.fmtDay(pm.moved_from) : '',
     };
     S.variant = 'run'; S.data = d; S.payload = payload;
@@ -251,17 +236,13 @@
   function appendRunExtras(host, payload, w) {
     var extra = document.createElement('div');
     extra.className = 'sd-extra';
-    var splits = payload.splits || [];
-    var reps = splits.filter(function (s) { return s.is_rep || s.kind === 'rep' || (s.label && /rep|interval/i.test(s.label)); });
     var against = payload.plan_vs_actual || payload.plan_match || {};
     extra.innerHTML =
       '<section class="rd4-card"><label class="sd-lbl" for="sd-run-notes">Notes</label><textarea class="sd-ta" id="sd-run-notes" rows="2">' + esc(w.remarks || w.notes || '') + '</textarea>' +
       '<div class="sd-kv"><span>TSS</span><b>' + esc(String(payload.tss != null ? Math.round(payload.tss) : '—')) + '</b></div></section>' +
       '<section class="rd4-card"><span class="sd-lbl">Planned vs Done</span><p>' +
       esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
-      (reps.length ? '<table class="sd-tbl"><thead><tr><th>Rep</th><th>Pace</th><th>Time</th></tr></thead><tbody>' + reps.map(function (s, i) {
-        return '<tr><td>' + (i + 1) + '</td><td>' + esc(String(s.pace || s.pace_label || '—')) + '</td><td>' + esc(String(s.time || s.moving_time || '—')) + '</td></tr>';
-      }).join('') + '</tbody></table>' : '') + '</section>';
+      '</p></section>';
     host.appendChild(extra);
     var notes = document.getElementById('sd-run-notes');
     if (notes && w.id) notes.addEventListener('change', function () { json('/api/workouts/' + encodeURIComponent(w.id), 'PATCH', { remarks: notes.value }); });
