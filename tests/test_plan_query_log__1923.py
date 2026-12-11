@@ -138,7 +138,7 @@ def test_plan_endpoints_emit_query_and_write_count(client, caplog, path, expecte
         caplog.at_level(logging.INFO, logger="backend.query_log"),
         patch("backend.main.Session", Sess),
         patch("backend.routers.performance_axes.Session", Sess),
-        patch("backend.services.revamp_week_board.week_board", side_effect=_fire_select(sql_engine, board)),
+        patch("backend.services.revamp_week.week_board", side_effect=_fire_select(sql_engine, board)),
         patch("backend.services.revamp_load_plan.revamp_week_load", side_effect=_fire_select(sql_engine, load)),
         patch("backend.services.revamp_load_plan.generic_week_load", side_effect=_fire_select(sql_engine, load)),
         patch("backend.services.revamp_load_plan.road_to_chart", side_effect=_fire_select(sql_engine, None)),

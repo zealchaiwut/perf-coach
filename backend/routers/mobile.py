@@ -89,7 +89,7 @@ def mobile_sync(body: _SyncIn, request: Request, user: User = Depends(resolve_us
 @router.get("/api/mobile/today-link")
 def mobile_today_link(user: User = Depends(resolve_user)):
     from backend.services.revamp_home import build_today_hero
-    from backend.services.revamp_week_board import week_board
+    from backend.services.week_view import week_payload as week_board
     from backend.services.weekly_rollup import normalize_week_start
 
     today = today_bangkok()

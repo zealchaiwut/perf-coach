@@ -47,13 +47,14 @@ class _S:
 
 
 def _board(monkeypatch, include_skipped):
+    from backend.services import training_load, training_prefs, week_view as wv
+
     rows = [_row("planned", "Easy run"), _row("skipped", "Long run 20 km")]
-    monkeypatch.setattr(rwb, "active_dict", lambda *a, **k: {"payload": {}})
-    monkeypatch.setattr(rwb, "_season_race_items", lambda *a, **k: {})
-    monkeypatch.setattr(rwb, "estimate_historical_pace_and_tss", lambda *a, **k: None)
-    monkeypatch.setattr(rwb, "_week_view", lambda *a, **k: {})
-    monkeypatch.setattr(rwb, "_planned_board_item", lambda s, r, t, w: {"id": str(r.id), "name": r.name, "status": r.status, "kind": "run"})
-    return rwb.week_board(uuid.uuid4(), WS, session=_S(rows), today=date(2026, 12, 9), include_skipped=include_skipped)
+    monkeypatch.setattr(training_prefs, "active_dict", lambda *a, **k: {"payload": {}})
+    monkeypatch.setattr(training_load, "estimate_historical_pace_and_tss", lambda *a, **k: None)
+    monkeypatch.setattr(rwb, "draft_rows_for_week", lambda *a, **k: [])
+    monkeypatch.setattr(wv, "week_view", lambda s, u, ws, today=None: wv.build_week_view(rows, [], ws, today))
+    return wv.week_payload(uuid.uuid4(), WS, session=_S(rows), today=date(2026, 12, 9), include_skipped=include_skipped)
 
 
 def _names(b):

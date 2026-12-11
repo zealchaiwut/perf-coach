@@ -45,16 +45,20 @@
     return p.join(' · ');
   }
   function sourceHtml(c) {
-    var key = String(c.source || '').toLowerCase();
-    var s = SRC[key];
-    if (!s) return '';
-    var tick = DONE[c.state] && (key === 'strava' || key === 'stryd') ? '✓ ' : '';
-    return '<span class="sc-src" title="' + esc(s[1]) + '" aria-label="' + esc(s[1]) + '">' + tick + esc(s[0]) + '</span>';
+    /* #2112: done cards show the activity's own source(s); a plan source only appears in the note line. */
+    var keys = (c.sources && c.sources.length) ? c.sources : [c.source];
+    return keys.map(function (k) {
+      var key = String(k || '').toLowerCase();
+      var s = SRC[key];
+      if (!s) return '';
+      var tick = DONE[c.state] && (key === 'strava' || key === 'stryd') ? '✓ ' : '';
+      return '<span class="sc-src" title="' + esc(s[1]) + '" aria-label="' + esc(s[1]) + '">' + tick + esc(s[0]) + '</span>';
+    }).join('');
   }
   function noteHtml(c) {
     var parts = [];
     if (c.planName && c.state !== 'instead_of') {
-      parts.push('counts for ' + c.planName + (c.movedFrom ? ' · moved from ' + c.movedFrom : ''));
+      parts.push('counts for ' + c.planName + (c.planSource === 'coach' ? ' (coach)' : '') + (c.movedFrom ? ' · moved from ' + c.movedFrom : ''));
     } else if (c.planName && c.state === 'instead_of') {
       parts.push('instead of ' + c.planName);
     } else if (c.movedFrom) {

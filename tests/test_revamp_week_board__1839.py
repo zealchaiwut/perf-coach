@@ -8,7 +8,8 @@ import pytest
 from sqlalchemy.orm import Session
 
 from backend.models import PlannedSession, User
-from backend.services.revamp_week_board import effective_plan_source, week_board
+from backend.services.revamp_week_board import effective_plan_source
+from backend.services.week_view import week_payload as week_board
 
 
 def test_effective_plan_source_prefers_column():

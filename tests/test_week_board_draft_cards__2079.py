@@ -44,7 +44,8 @@ def test_empty_days_show_no_rest_text():
 
 
 def test_race_card_from_season_in_board():
-    assert "_season_race_items" in SVC and '"kind": "race"' in SVC
+    wv = (ROOT / "backend/services/week_view.py").read_text(encoding="utf-8")
+    assert "race_cards_for" in wv and '"kind": "race"' in wv
 
 
 def test_draft_card_ui():

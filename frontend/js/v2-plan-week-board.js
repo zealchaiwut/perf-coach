@@ -82,33 +82,22 @@
   }
 
   /* #2099: board items -> the shared SessionCard model (frontend/js/lib/session-card.js). */
-  function cardModel(item, vcard, isDraft) {
-    var kind = (item.kind || item.session_type || '').toLowerCase();
-    var sub = String(item.run_subtype || '').toLowerCase();
-    var isRace = kind.indexOf('race') >= 0 || sub === 'race';
+  /* #2112: the payload card (backend week_view) maps 1:1 onto SessionCard; nothing is re-derived here. */
+  function cardModel(item, isDraft) {
+    var kind = (item.kind || '').toLowerCase();
     var st = item.status || 'planned';
-    var state = 'planned';
-    if (isDraft) state = 'draft';
-    else if (st === 'skipped') state = 'skipped';
-    else if (st.indexOf('missed') === 0) state = 'missed';
-    else if (st.indexOf('done') === 0) state = (vcard && vcard.state) || (item.unplanned ? 'unplanned' : 'done');
-    else if (isRace) state = 'race';
-    if (state === 'planned' && isRace) state = 'race';
-    var done = st.indexOf('done') === 0;
-    var tss = done ? item.logged_tss : item.estimated_tss;
-    var moved = vcard && vcard.moved_from ? vcard.moved_from.label : null;
-    var planName = null;
-    if (vcard && vcard.instead_of) planName = vcard.instead_of.name;
-    else if (done && item.plan_name && item.plan_name !== item.name) planName = item.plan_name;
+    var state = isDraft ? 'draft' : (kind === 'race' ? 'race' : (item.state || st));
+    var done = st === 'done';
+    var moved = item.moved_from ? item.moved_from.label : null;
+    var planName = item.instead_of ? item.instead_of.name : (done && item.plan_name && item.plan_name !== item.name ? item.plan_name : null);
     return {
-      state: state, kind: kind, subtype: sub, name: item.name, date: item.planned_date,
-      plannedId: item.unplanned ? null : item.id, workoutId: item.workout_id || (item.unplanned ? item.id : null),
-      raceId: isRace ? item.race_id : null,
-      source: done ? (item.workout_source || (item.plan_source === 'logged' ? 'stryd' : item.plan_source)) : (isRace ? 'season' : item.plan_source),
+      state: state, kind: kind, subtype: item.run_subtype, typeLabel: item.type_label, name: item.name, date: item.planned_date,
+      plannedId: item.planned_id, workoutId: item.workout_id, raceId: item.race_id,
+      source: item.source, sources: item.sources, planSource: done ? item.plan_source : null,
       durationMin: state === 'skipped' ? null : item.duration_min,
       distanceKm: state === 'skipped' ? null : item.distance_km,
-      tss: state === 'skipped' ? null : tss, approx: isDraft || (!done && state !== 'race'),
-      percent: vcard ? vcard.percent : null, planName: planName, movedFrom: moved,
+      tss: state === 'skipped' ? null : item.tss, approx: isDraft || (!done && state !== 'race'),
+      percent: item.percent, planName: planName, movedFrom: moved,
       skipReason: item.skip_reason, priority: item.priority,
       draggable: state === 'planned' || state === 'draft' || state === 'missed',
     };
@@ -245,17 +234,14 @@
     }
 
     function dayColHtml(day, data, today) {
-      var vday = ((data.view && data.view.days) || []).filter(function (vd) { return vd.date === day.date; })[0] || {};
-      var vby = {};
-      (vday.cards || []).forEach(function (c) { if (c.workout_id) vby[c.workout_id] = c; });
       var past = day.date < today;
       var isToday = day.date === today;
       var hasRace = (day.items || []).some(function (it) { return String(it.kind || '').toLowerCase() === 'race'; });
-      var body = (day.items || []).map(function (it) { return window.SessionCard.html(cardModel(it, vby[it.workout_id], false)); }).join('') +
+      var body = (day.items || []).map(function (it) { return window.SessionCard.html(cardModel(it, false)); }).join('') +
         (data.drafts || []).filter(function (it) { return it.planned_date === day.date; }).map(function (it) {
-          return window.SessionCard.html(cardModel(it, null, true));
+          return window.SessionCard.html(cardModel(it, true));
         }).join('') +
-        (vday.ghosts || []).map(window.SessionCard.ghostHtml).join('');
+        (day.ghosts || []).map(window.SessionCard.ghostHtml).join('');
       if (!body) body = '<div class="wk-empty">' + (past ? 'Nothing done' : (day.rest_placeholder ? 'Rest day' : 'Free day')) + '</div>';
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'

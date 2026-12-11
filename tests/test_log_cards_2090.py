@@ -18,8 +18,9 @@ def test_adda_half_card_shape():
 
 
 def test_month_grid_pulls_season_races_for_every_day():
-    assert "_season_race_items(session, uid, grid_start, grid_end)" in SVC
-    assert "race_by_date.get(key)" in SVC
+    # #2112: the month grid reads every week (races included) from week_view.
+    assert "week_view(session, uid, week_start, today=today)" in SVC
+    assert "vd.get(\"items\")" in SVC
 
 
 def test_no_single_letter_markers_without_tooltip():

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from backend import models as m
 from backend.services import plan_matching as pm
 from backend.services.plan_match_apply import apply_planned_session_to_workout
-from backend.services.revamp_week_board import _planned_board_item
+from backend.services.week_view import build_week_view
 
 
 class _P:
@@ -107,11 +107,16 @@ def test_apply_skips_strava_tss_and_exercises():
     assert added == []
 
 
-def test_board_item_uses_logged_duration_when_matched(monkeypatch):
+def test_board_item_uses_logged_duration_when_matched():
     row = _P(planned_date=date(2026, 12, 1), status="done_auto", matched_workout_id="w1")
+    row.id = "p1"
     workout = _W(id="w1", workout_date=date(2026, 12, 1), duration_seconds=5044, tss=None)
-    monkeypatch.setattr("backend.services.revamp_week_board.planned_tss_estimate", lambda *a, **k: 30)
-    item = _planned_board_item(SimpleNamespace(), row, date(2026, 12, 1), workout)
+    for k, v in dict(name="Run", workout_type="run", run_subtype=None, start_time=None, distance_km=None,
+                     strava_activity_pk=None, stryd_activity_pk=None, source=None, remarks=None, zone2_minutes=None).items():
+        if not hasattr(workout, k):
+            setattr(workout, k, v)
+    v = build_week_view([row], [workout], date(2026, 12, 1), date(2026, 12, 1))
+    item = next(i for d in v["days"] for i in d["items"] if i["workout_id"] == "w1")
     assert item["duration_min"] == 84
     assert item["logged_tss"] is None
     assert item["status"] == "done"

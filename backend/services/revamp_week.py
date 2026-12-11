@@ -16,7 +16,7 @@ from backend.services.revamp_load_plan import (
     road_to_chart,
 )
 from backend.services.revamp_plan_settings import plan_context
-from backend.services.revamp_week_board import week_board
+from backend.services.week_view import week_payload as week_board
 from backend.services.weekly_rollup import normalize_week_start
 from backend.utils.time import today_bangkok
 
