@@ -7291,6 +7291,24 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
             except Exception:
                 _logging.getLogger(__name__).exception("strength_board failed for %s", wid)
                 data["strength_board"] = None
+            try:  # #2117: what the strength editor opens with (session JSON, else its plan)
+                from backend.services.strength_editor_prefill import build_editor_prefill as _bep
+
+                _pm = data.get("plan_match") or {}
+                _pv2 = None
+                if _pm.get("planned_id"):
+                    _prow = session.get(PlannedSession, _uuid.UUID(_pm["planned_id"]))
+                    if _prow is not None and _prow.user_id == workout.user_id and isinstance(_prow.session_v2, dict):
+                        _pv2 = _prow.session_v2
+                data["editor_prefill"] = _bep(
+                    _workout_session_v2(workout), _pv2,
+                    duration_seconds=workout.duration_seconds,
+                    session_effort=workout.session_effort,
+                    tss=data.get("tss"),
+                )
+            except Exception:
+                _logging.getLogger(__name__).exception("editor_prefill failed for %s", wid)
+                data["editor_prefill"] = None
         return JSONResponse(data)
 
 

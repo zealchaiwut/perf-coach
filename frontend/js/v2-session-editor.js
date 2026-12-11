@@ -225,12 +225,7 @@
       e.drawer.hidden = false;
       e.drawer.classList.add('is-open');
       e.drawer.classList.add('se-drawer');
-      e.drawer.style.position = 'fixed';
-      e.drawer.style.top = '0';
-      e.drawer.style.right = '0';
-      e.drawer.style.height = '100%';
-      e.drawer.style.zIndex = '70';
-      e.drawer.style.overflow = 'auto';
+      e.drawer.style.zIndex = '70'; // geometry (centred sheet / full screen) lives in session-editor.css
     }
     if (e.closeBtn) e.closeBtn.style.display = 'none'; // the header carries its own ✕
     document.addEventListener('keydown', onKey);
@@ -743,7 +738,9 @@
     S = st;
     showDrawer();
     render();
-    scheduleValidate(true);
+    // real values on the session line stay until the first edit; then derived values take over
+    if (!(ctx.real_values && st.est)) scheduleValidate(true);
+    if (opts.focusSection != null) jumpTo(opts.focusSection);
   }
 
   function loadingHtml(msg) {
@@ -790,8 +787,10 @@
     fetchJson('/api/workouts/' + encodeURIComponent(opts.workoutId))
       .then(function (r) { if (!r.ok) throw new Error('Could not open editor (' + r.status + ')'); return r.json(); })
       .then(function (w) {
+        var pf = w.editor_prefill || null;
         var ctx = { name: w.name || '', planned_date: w.workout_date || '', week_start: w.workout_date || '', session_type: 'strength', library: [], rules: null };
-        startState(SESSION_EDITOR_MODE_LOGGED, ctx, w.session_v2 || { sections: [] }, { onSaved: opts.onSaved, sessionId: w.id || opts.workoutId });
+        if (pf && pf.minutes != null && pf.tss != null) { ctx.estimate = { minutes: pf.minutes, tss: pf.tss }; ctx.real_values = true; }
+        startState(SESSION_EDITOR_MODE_LOGGED, ctx, (pf && pf.session_v2) || w.session_v2 || { sections: [] }, { onSaved: opts.onSaved, sessionId: w.id || opts.workoutId, focusSection: opts.focusSection });
         // exercise library for + Exercise (planned-editor context carries it)
         fetchJson('/api/plan/revamp-planned-editor/context?planned_date=' + encodeURIComponent(w.workout_date || ''))
           .then(function (r) { return r.ok ? r.json() : null; })
