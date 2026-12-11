@@ -301,141 +301,69 @@ def test_scores_match_performance_radar_display():
         )
 
 
-def test_js_seven_rows_tooltip_click_and_outside(tmp_path):
-    payload = {
-        "workout_type": "run",
-        "axis_signal_summary": {"moved": 1, "total": 7},
-        "axis_signal": [
-            {"axis": "endurance", "label": "Endurance", "score": 47, "status": "not_counted", "delta": None,
-             "reason": "Endurance uses steady runs; this one had 3 × 6 min at tempo."},
-            {"axis": "speed", "label": "Speed", "score": 52, "status": "raised", "delta": 3.5,
-             "reason": "6 min at 4:58 /km is a new Speed anchor and raised the score by 3.5."},
-            {"axis": "economy", "label": "Economy", "score": 42, "status": "not_counted", "delta": None,
-             "reason": "Economy uses easy runs with Stryd form data."},
-            {"axis": "strength", "label": "Strength", "score": 25, "status": "not_this_kind", "delta": None,
-             "reason": "Strength moves with logged lifts and anchor tests."},
-            {"axis": "mobility", "label": "Mobility", "score": None, "status": "not_measured", "delta": None,
-             "reason": "Mobility comes from tests, not sessions."},
-            {"axis": "power_to_weight", "label": "Power/wt", "score": 91, "status": "not_counted", "delta": None,
-             "reason": "Uses CP and the weight trend."},
-            {"axis": "durability", "label": "Durability", "score": None, "status": "not_counted", "delta": None,
-             "reason": "Needs an easy run of 90 min or more."},
-        ],
-    }
+def _run_table_js(body: str, payload: dict) -> str:
     script = r"""
-const fs = require('fs');
-const vm = require('vm');
+const fs = require('fs'); const vm = require('vm');
 const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
-const sandbox = {
-  window: null,
-  console,
-  document: {
-    addEventListener(type, fn) { sandbox._docListeners[type] = sandbox._docListeners[type] || []; sandbox._docListeners[type].push(fn); },
-    querySelector() { return null; },
-  },
-  AppCommon: {
-    escapeHtml(s) {
-      return String(s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    },
-  },
-};
-sandbox._docListeners = {};
-sandbox.window = sandbox;
-vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), sandbox);
-const html = sandbox.RunDetailView.renderFitnessSignal(payload);
-if ((html.match(/role="listitem"/g) || []).length !== 7) throw new Error('need 7 rows');
-if (html.indexOf('rd4-signal-note') !== -1) throw new Error('caption note leaked');
-if (html.indexOf('No signal recorded') !== -1) throw new Error('empty-state leaked');
-if (html.indexOf('rd4-new-badge') !== -1) throw new Error('NEW badge');
-if (html.indexOf('role="button"') !== -1) throw new Error('section must not be a button');
-if (html.indexOf('3 × 6 min at tempo') === -1) throw new Error('reason missing from tooltip html');
-// Reason must live in the bubble, not in the axis/score cells.
-const ax = html.match(/rd4-signal-ax">[^<]+/g).join(' ');
-if (ax.indexOf('tempo') !== -1) throw new Error('reason visible in axis name');
-
-function el(cls, extra) {
-  extra = extra || {};
-  const node = {
-    className: cls,
-    parent: extra.parent || null,
-    children: extra.children || [],
-    _attrs: Object.assign({'aria-expanded': 'false'}, extra.attrs || {}),
-    listeners: {},
-    textContent: extra.text || '',
-    classList: {
-      add(c) { if ((' '+node.className+' ').indexOf(' '+c+' ') < 0) node.className += ' '+c; },
-      remove(c) { node.className = node.className.split(/\s+/).filter(x => x && x !== c).join(' '); },
-      contains(c) { return (' '+node.className+' ').indexOf(' '+c+' ') >= 0; },
-    },
-    setAttribute(k, v) { node._attrs[k] = v; },
-    getAttribute(k) { return node._attrs[k]; },
-    addEventListener(type, fn) { (node.listeners[type] = node.listeners[type] || []).push(fn); },
-    querySelector(sel) {
-      const want = sel.replace('.', '');
-      if ((' '+this.className+' ').indexOf(' '+want+' ') >= 0) return this;
-      for (const c of this.children) {
-        const hit = c.querySelector(sel);
-        if (hit) return hit;
-      }
-      return null;
-    },
-    querySelectorAll(sel) {
-      const tokens = sel.replace(/^\./, '').split('.').filter(Boolean);
-      const out = [];
-      const walk = (n) => {
-        const parts = n.className.split(/\s+/);
-        if (tokens.every(t => parts.indexOf(t) >= 0)) out.push(n);
-        n.children.forEach(walk);
-      };
-      walk(this);
-      return out;
-    },
-    closest(sel) {
-      const want = sel.replace('.', '');
-      let n = this;
-      while (n) {
-        if ((' '+n.className+' ').indexOf(' '+want+' ') >= 0) return n;
-        n = n.parent;
-      }
-      return null;
-    },
-    contains(other) {
-      if (other === this) return true;
-      return this.children.some(c => c.contains(other));
-    },
-  };
-  node.children.forEach(c => { c.parent = node; });
-  return node;
-}
-
-const bub = el('rd4-signal-bub', { text: '6 min at 4:58 /km is a new Speed anchor and raised the score by 3.5.' });
-const btn = el('rd4-signal-i');
-const row = el('rd4-signal-row', { children: [btn, bub] });
-btn.parent = row; bub.parent = row;
-const card = el('rd4-signal', { children: [row] });
-row.parent = card;
-const root = { querySelector(sel) { return sel.indexOf('rd4-signal') >= 0 ? card : null; } };
-sandbox.document.addEventListener = function (type, fn) {
-  sandbox._docListeners[type] = sandbox._docListeners[type] || [];
-  sandbox._docListeners[type].push(fn);
-};
-sandbox.RunDetailView.wireFitnessSignal(root);
-const clickEvt = { target: btn, preventDefault() {}, stopPropagation() {} };
-(card.listeners.click || []).forEach(fn => fn(clickEvt));
-if (!bub.classList.contains('is-open')) throw new Error('click i should open bubble');
-(sandbox._docListeners.click || []).forEach(fn => fn({ target: { closest() { return null; } } }));
-if (bub.classList.contains('is-open')) throw new Error('outside click should close');
-console.log('ok');
-"""
+const sb = { console, AppCommon: { escapeHtml: s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') }, document: { addEventListener(){}, removeEventListener(){} } };
+sb.window = sb; vm.createContext(sb);
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), sb);
+const html = sb.FitnessSignalTable.render(payload);
+""" + body
     proc = subprocess.run(
-        ["node", "-e", script, str(REPO / "frontend" / "js" / "lib" / "run-detail-view.js")],
-        input=json.dumps(payload),
-        capture_output=True,
-        text=True,
-        check=False,
+        ["node", "-e", script, str(REPO / "frontend" / "js" / "lib" / "fitness-signal-table.js")],
+        input=json.dumps(payload), capture_output=True, text=True, check=False,
     )
     assert proc.returncode == 0, proc.stderr + proc.stdout
-    assert "ok" in proc.stdout
+    return proc.stdout
+
+
+_PAYLOAD = {
+    "workout_type": "run",
+    "axis_signal_summary": {"moved": 1, "total": 7},
+    "axis_signal": [
+        {"axis": "endurance", "label": "Endurance", "score": 54, "status": "not_counted", "delta": None, "reason": "easy aerobic volume"},
+        {"axis": "speed", "label": "Speed", "score": 52, "status": "raised", "delta": 2.2, "reason": "Back squat e1RM 82 kg, an anchor lift"},
+        {"axis": "economy", "label": "Economy", "score": 28, "status": "counted", "delta": 0, "reason": "counted"},
+        {"axis": "strength", "label": "Strength", "score": 23, "status": "not_this_kind", "delta": None, "reason": "runs never count"},
+        {"axis": "mobility", "label": "Mobility", "score": None, "status": "not_measured", "delta": None, "reason": "not measured"},
+        {"axis": "power_to_weight", "label": "Power/wt", "score": 91, "status": "not_counted", "delta": None, "reason": "no power data"},
+        {"axis": "durability", "label": "Durability", "score": None, "status": "not_counted", "delta": None, "reason": "needs 90 min"},
+    ],
+}
+
+
+def test_table_headings_title_and_delta_glyphs():
+    out = _run_table_js(r"""
+const heads = (html.match(/class="fst-h"[^>]*>[A-Za-z]+/g) || []).map(x => x.split('>').pop());
+if (heads.join(',') !== 'End,Spd,Eco,Str,Mob,Pow,Dur') throw new Error('heads ' + heads);
+if (html.indexOf('Fitness signal \u00b7 moved 1 of 7') < 0 && html.indexOf('Fitness signal · moved 1 of 7') < 0) throw new Error('title');
+if (html.indexOf('Performance \u203a') < 0 && html.indexOf('Performance ›') < 0) throw new Error('link');
+if (html.indexOf('>+2<') < 0) throw new Error('+2 missing');
+if ((html.match(/fst-c is-moved/g) || []).length !== 1) throw new Error('moved tint');
+if (html.indexOf('>·<') < 0 || html.indexOf('>—<') < 0) throw new Error('glyphs');
+console.log('ok');
+""", _PAYLOAD)
+    assert "ok" in out
+
+
+def test_every_score_has_reason_tooltip():
+    out = _run_table_js(r"""
+const cells = html.match(/class="fst-c[^"]*"[^>]*title="[^"]+"/g) || [];
+if (cells.length !== 7) throw new Error('cells ' + cells.length);
+if (html.indexOf('Back squat e1RM 82 kg, an anchor lift') < 0) throw new Error('reason');
+console.log('ok');
+""", _PAYLOAD)
+    assert "ok" in out
+
+
+def test_old_seven_row_renderer_removed():
+    src = (REPO / "frontend" / "js" / "lib" / "run-detail-view.js").read_text()
+    assert "rd4-signal" not in src
+    assert "renderFitnessSignal" not in src
+    css = (REPO / "frontend" / "css" / "run-detail-v4.css").read_text()
+    assert "rd4-signal" not in css
+    css = (REPO / "frontend" / "css" / "fitness-signal.css").read_text()
+    assert "repeat(7" in css
+    import re
+    assert not [m for m in re.findall(r"font-size:\s*(\d+)px", css) if int(m) < 11]
