@@ -31,6 +31,7 @@ from backend.services.stryd import (
     StrydUnavailable,
     cached_token_usable,
     clear_stryd_auth_failed,
+    mark_stryd_auth_failed,
     refresh_stryd_session_if_needed,
 )
 from backend.utils.log import get_logger
@@ -585,6 +586,13 @@ def sync_stryd_activities(
 
     except StrydAuthError as exc:
         err = "Stryd authentication failed — reconnect in Settings."
+        # #2122 root cause: a rejected session during a (scheduled) sync only wrote
+        # a failed SyncJob; auth_failed_at stayed unset, so the Settings gear and
+        # Training kept saying "ok"/"last synced" while the Home pill said failed.
+        try:
+            mark_stryd_auth_failed(str(uid))
+        except Exception:
+            logger.warning("could not mark stryd auth failed", exc_info=True)
         with Session(engine) as session:
             jr = session.get(SyncJob, job_db_id)
             if jr is not None:

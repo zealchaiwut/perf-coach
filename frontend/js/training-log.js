@@ -5794,7 +5794,7 @@
         if (strydTimeEl) strydTimeEl.textContent = "Not connected";
       } else if ((window.StrydState ? window.StrydState.isReauth(strydSt) : strydSt.status === "reauth_required")) {
         if (strydBtn) strydBtn.disabled = true;
-        if (strydTimeEl) strydTimeEl.textContent = "Stryd needs your password again";
+        if (strydTimeEl) strydTimeEl.textContent = "Sign in again";
       } else if (strydSt.status === "unreachable" && strydTimeEl) {
         strydTimeEl.textContent = "Connected (Stryd unreachable)";
       }

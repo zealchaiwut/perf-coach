@@ -211,7 +211,7 @@ def test_log_page_loads_status_module_and_pill_markup():
     assert "Log a strength session" in TOOLBAR_JS
     assert "Syncing…" in TOOLBAR_JS
     assert "Sync now" in TOOLBAR_JS
-    assert "Stryd needs reconnecting" in TOOLBAR_JS
+    assert "Sign in again" in TOOLBAR_JS
     assert "last synced " in TOOLBAR_JS
     assert "/v2/settings#integrations" in TOOLBAR_JS
     assert "onRefresh" in TOOLBAR_JS
