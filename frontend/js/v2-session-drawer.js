@@ -52,12 +52,15 @@
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open', 'sd-drawer'); }
     document.removeEventListener('keydown', onKey);
     document.addEventListener('keydown', onKey);
+    document.removeEventListener('dragstart', close, true);
+    document.addEventListener('dragstart', close, true);
   }
   function close() {
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
-    if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
+    if (e.backdrop) { e.backdrop.classList.remove('is-open', 'sd-pass'); e.backdrop.hidden = true; }
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('dragstart', close, true);
     if (S.cardEl) { S.cardEl.classList.remove('sc--open'); S.cardEl = null; }
     if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus();
     S.seq += 1;
@@ -75,6 +78,7 @@
     if (S.cardEl) S.cardEl.classList.add('sc--open');
     S.edits = {};
     show();
+    if (els().backdrop) els().backdrop.classList.remove('sd-pass');
     load(opts);
   }
 
@@ -142,14 +146,21 @@
     var d = {
       typeLabel: label, sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
-      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], editable: !coach, action: action,
+      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], editable: !coach, action: action,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
+    var bd = els().backdrop; if (bd) bd.classList.add('sd-pass');
     frame('planned', V.body('planned', d));
     bindActionFields();
     var b = document.getElementById('sd-body');
     b.querySelectorAll('[data-sd-field]').forEach(function (el) {
       el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
+    });
+    /* #2118 TSS is derived: it follows the duration, never typed. */
+    var dur = b.querySelector('[data-sd-field="duration"]'), tssEl = document.getElementById('sd-tss');
+    if (dur && tssEl) dur.addEventListener('input', function () {
+      var t0 = parseFloat(tssEl.getAttribute('data-sd-tss-base')), d0 = parseFloat(tssEl.getAttribute('data-sd-dur-base')), d1 = parseFloat(dur.value);
+      if (isFinite(t0) && isFinite(d0) && d0 > 0 && isFinite(d1) && d1 >= 0) tssEl.textContent = '~' + Math.round(t0 * d1 / d0);
     });
   }
   function bindActionFields() {
@@ -176,10 +187,9 @@
     if (!row || !Object.keys(ed).length) return Promise.resolve(true);
     var body = {};
     if (ed.day && ed.day !== row.planned_date) body.planned_date = ed.day;
-    if (ed.duration != null || ed.tss != null) {
+    if (ed.duration != null) {
       var st = Object.assign({}, row.structure || {});
       if (ed.duration != null && ed.duration !== '') st.duration_minutes = Number(ed.duration);
-      if (ed.tss != null && ed.tss !== '') st.target_tss = Number(ed.tss);
       body.structure = st;
     }
     if (!Object.keys(body).length) return Promise.resolve(true);

@@ -8337,6 +8337,32 @@ def _checked_session_v2(raw: dict) -> dict:
     return raw
 
 
+def _planned_strength_sections(p) -> list:
+    """#2118: section cards (names only, no sets) for a planned strength drawer.
+    Uses session_v2 when present, else converts the legacy structure; never raises."""
+    try:
+        import copy as _c
+        from backend.services import session_schema as _ss
+        from backend.services import strength_sections as _sts
+
+        v2 = p.session_v2 if isinstance(p.session_v2, dict) and p.session_v2.get("sections") else None
+        if v2 is None and p.structure:
+            v2 = _ss.convert_legacy(p.structure, kind="strength")
+        if not v2 or not v2.get("sections"):
+            return []
+        v2 = _c.deepcopy(v2)
+        for sec in v2.get("sections") or []:
+            for ex in (sec or {}).get("exercises") or []:
+                ex["sets"] = []
+        out = _sts.build_sections(v2, None)
+        for sec in out:
+            for r in sec["rows"]:
+                r["chips"] = []
+        return out
+    except Exception:
+        return []
+
+
 def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
     d = {
         "id": str(p.id),
@@ -8362,6 +8388,8 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
             d["run_sections"] = _pvd.run_drawer_sections(p, None)
         except Exception:
             d["run_sections"] = []
+    if (p.session_type or "").lower() in ("strength", "plyo", "mobility"):
+        d["strength_sections"] = _planned_strength_sections(p)
     # Exercise-level actual spend (non-skipped) — planned pin stays on structure.
     try:
         from backend.services.session_pins import structure_actual_spend

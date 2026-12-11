@@ -1,5 +1,5 @@
 /* #2102 One session drawer. Mock: docs/revamp/mocks/v3/SessionDrawer.dc.html (.dr, .drt, .drb, .drf). */
-body.rv-page .sd-drawer { padding: 0; width: min(720px, 100vw); display: flex; flex-direction: column; background: #f2f6ff; }
+body.rv-page .sd-drawer { padding: 0; width: min(520px, 100vw); display: flex; flex-direction: column; background: #f2f6ff; }
 body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; max-height: 100%; overflow: hidden; padding: 0; }
 .sd { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em; }
 .sd-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 24px; background: #fff; border-bottom: 1px solid #e3e8f2; flex-shrink: 0; }
@@ -94,3 +94,7 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-rule { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; font-size: 13px; padding: 8px 0; border-bottom: 1px solid #eef1f7; align-items: start; }
 .sd-rule:last-child { border-bottom: 0; }
 .sd-fx { font-size: 12px; }
+
+/* #2118 Week planned drawer: board stays visible and draggable on the left. */
+body.rv-page .rv-drawer-backdrop.sd-pass { background: transparent; pointer-events: none; }
+.sd-tss { font-weight: 700; }

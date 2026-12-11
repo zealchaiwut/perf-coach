@@ -43,7 +43,7 @@ def test_planned_version():
     assert "Wed 16 Dec" in h and "Planned · Coach" in h and "Sharpener 4 × 400 m" in h
     for lbl in ("Day", "Duration", "TSS"):
         assert "<i>%s</i>" % lbl in h
-    assert "Wed 16 ▾" in h and 'value="40"> min' in h and '~<input' in h and 'value="32"' in h
+    assert "Wed 16 ▾" in h and 'value="40"> min' in h and '~32</span> TSS' in h and 'data-sd-field="tss"' not in h
     assert "Coach note" in h and "Keep it crisp." in h
     assert "Sections · plan vs done" in h and "Warm-up" in h
     assert "Fitness signal" not in h
@@ -56,7 +56,7 @@ def test_planned_version():
 @pytest.mark.skipif(not NODE, reason="node not installed")
 def test_planned_editable_in_place_and_coach_readonly():
     h = call("SessionDrawerView.body('planned', %s)" % json.dumps(PLANNED))
-    assert 'data-sd-field="duration"' in h and 'data-sd-field="tss"' in h and 'data-sd-field="day"' in h
+    assert 'data-sd-field="duration"' in h and 'data-sd-field="tss"' not in h and 'data-sd-field="day"' in h
     ro = call("SessionDrawerView.body('planned', %s)" % json.dumps(dict(PLANNED, editable=False)))
     assert 'data-sd-field="duration"' not in ro
 
