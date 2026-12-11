@@ -204,7 +204,7 @@
   }
 
   global.SessionDrawerView = {
-    header: header, body: body, footer: footer, strengthBoard: strengthBoard, lastThree: lastThree,
+    header: header, body: body, footer: footer, strengthBoard: strengthBoard, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);
