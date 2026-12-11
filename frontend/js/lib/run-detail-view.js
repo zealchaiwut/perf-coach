@@ -1370,8 +1370,17 @@
     var strydSyncAt = fmtSyncAt(
       (syncMeta.strydLatest && syncMeta.strydLatest.synced_at) || ""
     );
+    // #2122: shared Stryd sync_state / status_reason (same as pill, gear, Training).
+    var strydState = syncMeta.strydSyncState || "";
+    var strydNeedsSignin = strydState === "needs_signin";
+    var strydReason = strydNeedsSignin
+      ? "Sign in again"
+      : strydState === "failed"
+        ? syncMeta.strydStatusReason || "Sync failed"
+        : "";
     var missingNote = strydMissing
       ? '<p class="rd4-src-missing">No Stryd data on this session' +
+        (strydReason ? " · Stryd: " + esc(strydReason) : "") +
         (strydSyncAt ? " · last Stryd sync " + esc(strydSyncAt) : "") +
         '. <a href="/v2/settings#integrations">Sync from Settings → Integrations</a></p>'
       : "";
@@ -1388,7 +1397,9 @@
           dash(stryd && stryd.tss != null ? Math.round(stryd.tss) : (w.tss != null ? Math.round(w.tss) : null)) +
           "</span>"
         : strydMissing
-          ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">No Stryd on this session</a>'
+          ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">' +
+            (strydNeedsSignin ? "Sign in again" : "No Stryd on this session") +
+            "</a>"
           : "") +
       "</div>" +
       missingNote +

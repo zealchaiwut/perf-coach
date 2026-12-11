@@ -63,3 +63,11 @@ def test_scheduled_health_carries_stryd_sync_state():
     i = src.index("def sync_scheduled_health")
     body = src[i:i + 900]
     assert "sync_state" in body and "status_reason" in body
+
+
+def test_drawer_source_section_reads_shared_sync_state():
+    rd = (ROOT / "frontend/js/lib/run-detail-view.js").read_text()
+    assert "syncMeta.strydSyncState" in rd and "needs_signin" in rd
+    assert "Sign in again" in rd and "syncMeta.strydStatusReason" in rd
+    sd = (ROOT / "frontend/js/v2-session-drawer.js").read_text()
+    assert "prov.stryd.sync_state" in sd and "prov.stryd.status_reason" in sd

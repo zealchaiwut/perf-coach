@@ -269,7 +269,7 @@
     if (global.V2SyncStatus && typeof global.V2SyncStatus.lastDetail === 'function') {
       var det = global.V2SyncStatus.lastDetail(); var prov = (det && det.providers) || {};
       if (prov.strava) syncMeta.stravaLatest = { synced_at: prov.strava.last_success_at };
-      if (prov.stryd) { syncMeta.strydLatest = { synced_at: prov.stryd.last_success_at }; syncMeta.strydConnected = prov.stryd.connected !== false; }
+      if (prov.stryd) { syncMeta.strydLatest = { synced_at: prov.stryd.last_success_at }; syncMeta.strydConnected = prov.stryd.connected !== false; syncMeta.strydSyncState = prov.stryd.sync_state || ''; syncMeta.strydStatusReason = prov.stryd.status_reason || ''; }
     }
     if (!global.RunDetailView || !global.RunDetailView.render) { detailHost.innerHTML = '<p class="sd-sub">Run detail module failed to load. Refresh the page.</p>'; return; }
     if (!global.RunDetailView.render(detailHost, payload, prefs, syncMeta)) {
