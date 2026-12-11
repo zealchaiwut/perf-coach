@@ -307,6 +307,8 @@ def _remaining_planned_row(p: Any, week_start: date, week_end: date) -> bool:
         return False
     if p.session_type == "mobility":
         return False
+    if is_race_row(p):
+        return False  # #2113: a race is never planned training (Season owns its TSS)
     return True
 
 
@@ -341,6 +343,7 @@ def _estimate_planned_tss_remaining(
             )
             .all()
         )
+        rows = [p for p in rows if not is_race_row(p)]
     else:
         rows = [p for p in planned_rows if _remaining_planned_row(p, week_start, week_end)]
     total = 0.0
@@ -409,7 +412,7 @@ def _assemble_week(
             pass
 
     race_planned_tss = sum(int(r["tss"] or 0) for r in race_items if r.get("tss") is not None)
-    planned_tss = round(planned_tss_training + race_planned_tss, 2)
+    planned_tss = round(planned_tss_training, 2)  # #2113: planned training only; race is race_planned_tss
     runs = sum(1 for w in in_week if _tss_bucket(w.workout_type, distance_km=w.distance_km) == "run")
     strength = sum(
         1 for w in in_week if _tss_bucket(w.workout_type, distance_km=w.distance_km) == "strength"
@@ -598,7 +601,7 @@ def week_views(
                 week_end,
                 races=races,
                 workouts=workouts,
-                allow_finish_estimate=False,
+                allow_finish_estimate=True,  # #2113: same estimate as the card and Season
             )
             target_tss_val = None
             phase_label = None
@@ -871,17 +874,20 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
 
 def race_cards_for(session, user_id, races, ws: date, we: date) -> dict[str, dict[str, Any]]:
     """Season races in [ws, we] as the one race card per day (priority from Race)."""
-    from backend.services.race_tss_estimate import estimate_race_tss
+    from backend.services.race_day_tss import race_estimate
 
     out: dict[str, dict[str, Any]] = {}
     for r in races:
         if not (ws <= r.race_date <= we):
             continue
         try:
-            tss = (estimate_race_tss(r, getattr(r, "status_estimate_sec", None), session=session) or {}).get("tss")
+            est = race_estimate(session, r) or {}
         except Exception:
-            tss = None
+            est = {}
+        tss = est.get("tss")
         tss = max(0, int(round(float(tss)))) if tss else None
+        dur = est.get("duration_minutes")  # #2113: from the finish time, never from TSS
+        dur = round(float(dur)) if dur else None
         iso = r.race_date.isoformat()
         out[iso] = {
             "id": f"race-{r.id}", "date": iso, "planned_date": iso, "session_type": "run", "kind": "race",
@@ -889,7 +895,7 @@ def race_cards_for(session, user_id, races, ws: date, we: date) -> dict[str, dic
             "sources": ["season"], "name": r.name, "status": "planned", "state": "race",
             "priority": str(getattr(r, "priority", None) or "C").upper(), "estimated_tss": tss, "tss": tss,
             "logged_tss": None, "distance_km": float(r.distance_km) if r.distance_km is not None else None,
-            "duration_min": None, "workout_id": None, "planned_id": None, "race_id": str(r.id), "fixed": True,
+            "duration_min": dur, "workout_id": None, "planned_id": None, "race_id": str(r.id), "fixed": True,
             "percent": None, "unplanned": False, "replaced": False, "plan_name": None, "moved_from": None,
         }
     return out
