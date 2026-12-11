@@ -604,6 +604,8 @@ def test_training_week_daily_load_7_entries_with_workouts(as_user):
     w.duration_seconds = 1800
     w.workout_type = "run"
     w.start_time = None
+    w.name = "Easy run"
+    w.run_subtype = None
 
     mock_session = MagicMock()
     q = MagicMock()
