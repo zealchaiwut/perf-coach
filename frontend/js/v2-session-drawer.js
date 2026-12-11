@@ -287,7 +287,7 @@
       }).catch(function () {});
   }
   function signalHtml(w) {
-    return global.FitnessSignalTable ? global.FitnessSignalTable.render(w) : '';
+    return global.FitnessSignalTable ? global.FitnessSignalTable.render(w, { kind: 'strength' }) : '';
   }
 
   // ── chrome + actions ───────────────────────────────────────────────────────

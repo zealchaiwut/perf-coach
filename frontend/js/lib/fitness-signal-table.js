@@ -7,13 +7,16 @@
   var FULL = { endurance: 'Endurance', speed: 'Speed', economy: 'Economy', strength: 'Strength', mobility: 'Mobility', power_to_weight: 'Power/wt', durability: 'Durability' };
   var MOVED = { raised: 1, lowered: 1, first: 1 };
 
+  var FOOT_RUN = "Top: axis · bottom: score today and what this run added (· counted, no change; — didn't count). Hover for why.";
+  var FOOT_STRENGTH = "Hover or tap a score for why it moved or didn't.";
+
   function esc(s) { return global.AppCommon.escapeHtml(String(s)); }
 
   function deltaCell(row) {
     var st = row.status || 'not_counted';
     if (st === 'raised' || st === 'lowered' || st === 'first') {
       var n = Math.round(Number(row.delta) || 0);
-      if (st === 'first' && !n) return { cls: 'up', text: 'new' };
+      if (st === 'first' && !n) return { cls: 'flat', text: '·' };
       if (n > 0) return { cls: 'up', text: '+' + n };
       if (n < 0) return { cls: 'down', text: '−' + Math.abs(n) };
       return { cls: 'flat', text: '·' };
@@ -22,7 +25,7 @@
     return { cls: 'none', text: '—' };
   }
 
-  function render(w) {
+  function render(w, opts) {
     var rows = (w && w.axis_signal) || [];
     if (!rows.length) return '';
     var summary = (w && w.axis_signal_summary) || {};
@@ -43,7 +46,7 @@
       '<div class="fst-head"><span class="fst-lbl">Fitness signal · moved ' + moved + ' of 7</span>' +
       '<a class="fst-go" href="/v2/performance">Performance ›</a></div>' +
       '<div class="fst-grid" role="table">' + heads + cells + '</div>' +
-      '<span class="fst-foot">Top: axis · bottom: score today and what this session added (· counted, no change; — didn’t count). Hover or tap for why.</span>' +
+      '<span class="fst-foot">' + esc(opts && opts.kind === 'strength' ? FOOT_STRENGTH : FOOT_RUN) + '</span>' +
       '</section>';
   }
 

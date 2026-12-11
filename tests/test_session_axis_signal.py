@@ -367,3 +367,35 @@ def test_old_seven_row_renderer_removed():
     assert "repeat(7" in css
     import re
     assert not [m for m in re.findall(r"font-size:\s*(\d+)px", css) if int(m) < 11]
+
+
+def test_mock_colours_and_mono_delta_font():
+    css = (REPO / "frontend" / "css" / "fitness-signal.css").read_text()
+    assert ".fst-c.is-moved { background: #e3f6dc; }" in css
+    assert "#dff5d6" not in css
+    assert ".fst-d--up { color: #2d8a3e;" in css
+    assert "#2d5e10" not in css
+    delta = [l for l in css.splitlines() if l.startswith(".fst-d {")][0]
+    assert "ui-monospace" in delta
+
+
+def test_footer_wording_per_context():
+    out = _run_table_js(r"""
+const run = sb.FitnessSignalTable.render(payload);
+const str = sb.FitnessSignalTable.render(payload, { kind: 'strength' });
+if (run.indexOf("what this run added (· counted, no change; — didn&#39;t count). Hover for why.") < 0 && run.indexOf("what this run added (· counted, no change; — didn't count). Hover for why.") < 0) throw new Error('run foot');
+if (str.indexOf("Hover or tap a score for why it moved or didn't.") < 0 && str.indexOf("Hover or tap a score for why it moved or didn&#39;t.") < 0) throw new Error('str foot');
+if (str.indexOf('this run added') >= 0) throw new Error('strength has run text');
+console.log('ok');
+""", _PAYLOAD)
+    assert "ok" in out
+
+
+def test_first_time_axis_has_no_new_word():
+    p = json.loads(json.dumps(_PAYLOAD))
+    p["axis_signal"][0].update(status="first", delta=None, reason="first")
+    out = _run_table_js(r"""
+if (/>new</.test(html)) throw new Error('new shown');
+console.log('ok');
+""", p)
+    assert "ok" in out
