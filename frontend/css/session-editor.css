@@ -72,3 +72,10 @@ body.rv-page .se-drawer .rv-drawer-scroll { padding: 0; }
   .se-head, .se-foot { padding-left: 16px; padding-right: 16px; }
   .se-name { font-size: 22px; }
 }
+
+/* #2124: v3.css sets "#v2-session-editor.rv-drawer { width: min(560px,100%) }"; an ID beats the class rules above,
+   so the sheet opened 560 px wide. Same selector with .se-drawer wins by order and restores the #2117 width. */
+body.rv-page #v2-session-editor.rv-drawer.se-drawer { width: min(1120px, calc(100vw - 48px)); }
+@media (max-width: 640px) {
+  body.rv-page #v2-session-editor.rv-drawer.se-drawer { width: 100vw; }
+}
