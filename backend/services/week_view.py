@@ -193,6 +193,8 @@ def _day_cards(planned_items, done_items, by_wid, rows, d, today, wsplits, wsets
             st, pct = pvd.state_for_share(share)
             card["state"] = "done" if st == "unplanned" else st  # matcher already drops <30%
             card["percent"] = pct
+            if st == "partial" and getattr(r, "count_as_done", False):
+                card["state"], card["percent"] = "done", None  # #2108 Count as done
             if getattr(r, "match_swapped", False):
                 # A different type on the plan's day replaces it (not missed).
                 card["state"], card["percent"] = "instead_of", None

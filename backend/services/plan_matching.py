@@ -327,6 +327,8 @@ def reconcile_user(session: _Session, user_id, *, since: _date | None = None) ->
             for w in workouts:
                 if w.id in used or _workout_kind(w) != kind:
                     continue
+                if str(w.id) in (getattr(p, "excluded_workout_ids", None) or []):
+                    continue  # #2108: the user said "not this plan"
                 delta = abs((w.workout_date - p.planned_date).days)
                 ratio = _duration_ratio(psecs, w)
                 if kind == "run":

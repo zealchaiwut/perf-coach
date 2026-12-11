@@ -113,18 +113,26 @@
     }
     return out;
   }
+  /* #2108: moved / partial / missed / instead-of payload for a plan; never blocks the drawer. */
+  function fetchAction(pid) {
+    if (!pid) return Promise.resolve(null);
+    return fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/drawer', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
   function loadPlanned(opts) {
     var date = opts.date || '';
     return fetch('/api/planned-sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date), { credentials: 'same-origin' })
       .then(function (r) { if (!r.ok) throw new Error('planned'); return r.json(); })
-      .then(function (data) {
+      .then(function (data) { return fetchAction(opts.plannedId).then(function (a) { return [data, a]; }); })
+      .then(function (pair) {
+        var data = pair[0], action = pair[1];
         var row = null;
         (data.days || []).forEach(function (d) { (d.planned || []).forEach(function (s) { if (String(s.id) === String(opts.plannedId)) row = s; }); });
         if (!row) throw new Error('missing');
-        return function () { paintPlanned(row, opts); };
+        return function () { paintPlanned(row, opts, action); };
       });
   }
-  function paintPlanned(row, opts) {
+  function paintPlanned(row, opts, action) {
     var st = row.structure || {};
     var coach = (row.plan_source || '').toLowerCase() === 'coach';
     var SC = global.SessionCard;
@@ -134,14 +142,34 @@
     var d = {
       typeLabel: label, sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
-      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], editable: !coach,
+      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], editable: !coach, action: action,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
     frame('planned', V.body('planned', d));
+    bindActionFields();
     var b = document.getElementById('sd-body');
     b.querySelectorAll('[data-sd-field]').forEach(function (el) {
       el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
     });
+  }
+  function bindActionFields() {
+    var b = document.getElementById('sd-body'); if (!b) return;
+    b.querySelectorAll('[data-sd-field="short_reason"],[data-sd-field="move_day"],[data-sd-field="skip_reason"]').forEach(function (el) {
+      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
+    });
+  }
+  function fieldVal(name) { var el = document.querySelector('#sd-body [data-sd-field="' + name + '"]'); return el ? el.value : (S.edits[name] || ''); }
+  /* After any plan action the Week and Log refresh without a reload. */
+  function changed() {
+    saved();
+    try { document.dispatchEvent(new CustomEvent('plan:changed')); } catch (e) { /* ignore */ }
+  }
+  function planAction(url, body, okMsg, failMsg, keepOpen) {
+    return json(url, 'POST', body || {}).then(function (r) {
+      if (!r.ok) throw new Error();
+      toast(okMsg); changed();
+      if (keepOpen) load(S.ctx); else close();
+    }).catch(function () { toast(failMsg); });
   }
   function saveEdits() {
     var row = S.planned; var ed = S.edits;
@@ -200,9 +228,12 @@
     return Promise.all([
       fetch('/api/workouts/' + encodeURIComponent(id) + '/full?streams=none', { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('full'); return r.json(); }),
       fetchPrefs(), fetchShoes(),
-    ]).then(function (res) { return function () { paintRun(normalizeRun(res[0]), res[1]); }; });
+    ]).then(function (res) {
+      var pm = (res[0].plan_match || {}).planned_id;
+      return fetchAction(pm).then(function (a) { return function () { paintRun(normalizeRun(res[0]), res[1], a); }; });
+    });
   }
-  function paintRun(payload, prefs) {
+  function paintRun(payload, prefs, action) {
     var w = payload.workout || {};
     var pm = payload.plan_match || {};
     var sub = (w.run_subtype || '').toLowerCase();
@@ -212,10 +243,11 @@
       name: w.name || 'Run', date: w.workout_date, startTime: clock(w.start_time), distanceKm: w.distance_km, durationSec: w.duration_seconds,
       paceSec: w.duration_seconds && w.distance_km ? w.duration_seconds / w.distance_km : null,
       sections: payload.run_sections || [],
-      plannedId: pm.planned_id || null, planName: pm.planned_name || '', movedFrom: pm.moved_from ? V.fmtDay(pm.moved_from) : '',
+      plannedId: pm.planned_id || null, action: action, planName: pm.planned_name || '', movedFrom: pm.moved_from ? V.fmtDay(pm.moved_from) : '',
     };
     S.variant = 'run'; S.data = d; S.payload = payload;
     frame('run', V.body('run', d));
+    bindActionFields();
     mountTags(w, true);
     var host = document.getElementById('sd-run-sections');
     var detailHost = document.createElement('div');
@@ -358,6 +390,31 @@
   function saved() { if (S.ctx.onSaved) S.ctx.onSaved(); }
   function act(name, el) {
     var pid = S.planned ? S.planned.id : (S.data && S.data.plannedId);
+    if (pid && S.data && S.data.action) {
+      var A = S.data.action;
+      if (name === 'keep-partial') { planAction('/api/planned-sessions/' + encodeURIComponent(pid) + '/partial', { action: 'keep', short_reason: fieldVal('short_reason') || null }, 'Kept as partial', 'Could not save', true); return; }
+      if (name === 'count-done') { planAction('/api/planned-sessions/' + encodeURIComponent(pid) + '/partial', { action: 'count_as_done', short_reason: fieldVal('short_reason') || null }, 'Counted as done', 'Could not save', true); return; }
+      if (name === 'separate') { planAction('/api/planned-sessions/' + encodeURIComponent(pid) + '/separate', {}, 'Marked as a separate session', 'Could not save', false); return; }
+      if (name === 'skip-plan') { planAction('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', { reason: fieldVal('skip_reason') || 'other' }, 'Skipped', 'Could not skip session', false); return; }
+      if (name === 'move-day' || name === 'move-plan') {
+        var day = name === 'move-day' ? fieldVal('move_day') : '';
+        if (!day) { var o2 = S.ctx; close(); if (global.V2SessionEditor && global.V2SessionEditor.openPlanned) global.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: A.planned_date, weekStart: o2.weekStart, onSaved: changed }); return; }
+        json('/api/planned-sessions/' + encodeURIComponent(pid), 'PATCH', { planned_date: day, confirm_warnings: true }).then(function (r) {
+          if (!r.ok) throw new Error(); toast('Moved to ' + V.fmtDay(day)); changed(); close();
+        }).catch(function () { toast('Could not move session'); });
+        return;
+      }
+      if (name === 'log-it') {
+        var o = S.ctx; close();
+        if (global.V2SessionEditor && global.V2SessionEditor.openLogged && A.workout_id) { global.V2SessionEditor.openLogged({ workoutId: A.workout_id, onSaved: changed }); return; }
+        // The Log page owns "Log it late" (prefill + match on save); elsewhere open the plan in the editor.
+        var ev = new CustomEvent('plan:log-it', { cancelable: true, detail: { plannedId: pid, date: A.planned_date } });
+        if (document.dispatchEvent(ev) && global.V2SessionEditor && global.V2SessionEditor.openPlanned) {
+          global.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: A.planned_date, weekStart: o.weekStart, onSaved: changed });
+        }
+        return;
+      }
+    }
     if (S.variant === 'planned') {
       if (name === 'done') { saveEdits().then(function (ok) { if (ok) { close(); saved(); } }); return; }
       if (name === 'skip') {
@@ -382,7 +439,7 @@
       editName(); return;
     }
     if (name === 'unlink' && pid) {
-      send('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Unlinked'); load(S.ctx); saved(); }).catch(function () { toast('Could not unlink session'); });
+      send('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Unlinked'); changed(); load(S.ctx); }).catch(function () { toast('Could not unlink session'); });
       return;
     }
     if (name === 'match') { toast('Pick the plan from the Week board, then use Log it.'); return; }

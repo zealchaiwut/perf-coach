@@ -85,3 +85,12 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 @media (max-width: 640px) {
   .sd-tiles5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+/* #2108 plan vs done actions */
+.sd-act-block { display: flex; flex-direction: column; gap: 10px; }
+.sd-between { display: flex; justify-content: space-between; font-size: 13px; }
+.sd-wide { width: 100%; text-align: left; }
+.sd-end { justify-content: flex-end; flex-wrap: wrap; }
+.sd-rules { padding: 4px 12px; }
+.sd-rule { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; font-size: 13px; padding: 8px 0; border-bottom: 1px solid #eef1f7; align-items: start; }
+.sd-rule:last-child { border-bottom: 0; }
+.sd-fx { font-size: 12px; }

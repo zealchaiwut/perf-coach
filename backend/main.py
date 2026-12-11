@@ -8305,6 +8305,8 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "matched_workout_id": str(p.matched_workout_id) if p.matched_workout_id else None,
         "match_swapped": bool(getattr(p, "match_swapped", False)),
         "skip_reason": getattr(p, "skip_reason", None),
+        "short_reason": getattr(p, "short_reason", None),
+        "count_as_done": bool(getattr(p, "count_as_done", False)),
         "actual": _workout_actual_summary(matched) if matched is not None else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
@@ -8746,12 +8748,106 @@ def match_planned_session(ps_id: str, body: PlannedSessionMatchIn, user: User = 
 def unmatch_planned_session(ps_id: str, user: User = Depends(resolve_user)):
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
+        # #2108: "Not this plan · unlink" — the matcher must not re-pair them.
+        if row.matched_workout_id is not None:
+            row.excluded_workout_ids = sorted(set(row.excluded_workout_ids or []) | {str(row.matched_workout_id)})
         row.matched_workout_id = None
         row.status = "planned"
+        row.short_reason = None
+        row.count_as_done = False
         row.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(row)
         return JSONResponse(_planned_session_dict(row))
+
+
+# ── Drawer actions for partial / moved / missed / instead-of (#2108) ─────────
+class PlannedPartialIn(BaseModel):
+    action: str  # keep | count_as_done
+    short_reason: Optional[str] = None
+
+
+@app.post("/api/planned-sessions/{ps_id}/partial")
+def resolve_partial_session(ps_id: str, body: PlannedPartialIn, user: User = Depends(resolve_user)):
+    """Keep as partial (default) or Count as done; optional Why cut short?"""
+    from backend.services.plan_actions import SHORT_REASONS
+    if body.action not in ("keep", "count_as_done"):
+        raise HTTPException(status_code=422, detail="action must be keep or count_as_done")
+    if body.short_reason not in (None, "") and body.short_reason not in SHORT_REASONS:
+        raise HTTPException(status_code=422, detail="short_reason must be one of: " + ", ".join(SHORT_REASONS))
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        if row.matched_workout_id is None:
+            raise HTTPException(status_code=409, detail="Session is not linked to a workout")
+        row.count_as_done = body.action == "count_as_done"
+        row.short_reason = body.short_reason or None
+        row.updated_at = _datetime.now(_timezone.utc)
+        session.commit()
+        session.refresh(row)
+        return JSONResponse(_planned_session_dict(row))
+
+
+@app.post("/api/planned-sessions/{ps_id}/separate")
+def mark_separate_session(ps_id: str, user: User = Depends(resolve_user)):
+    """Instead-of: "It was a separate session" — unlink, plan goes back to open."""
+    return unmatch_planned_session(ps_id, user)
+
+
+@app.get("/api/planned-sessions/{ps_id}/drawer")
+def planned_session_drawer(ps_id: str, user: User = Depends(resolve_user)):
+    """What the drawer shows for a moved / partial / missed / instead-of session."""
+    from backend.services import plan_actions as _pa
+    from backend.services import plan_vs_done as _pvd
+    from backend.services.plan_match_payload import is_missed_planned, planned_tss_estimate
+    from backend.services.week_view import week_bounds
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        today = _today_bkk()
+        out: dict = {"planned_id": str(row.id), "name": row.name, "planned_date": row.planned_date.isoformat(),
+                     "plan_label": _pvd.day_label(row.planned_date), "state": "planned", "short_reasons": list(_pa.SHORT_REASONS),
+                     "skip_reasons": list(_pa.SKIP_REASONS), "short_reason": row.short_reason}
+        ptss = planned_tss_estimate(session, row)
+        w = session.get(Workout, row.matched_workout_id) if row.matched_workout_id else None
+        if w is not None:
+            share = _pvd.share_of_plan(row, w)
+            st, pct = _pvd.state_for_share(share)
+            if getattr(row, "match_swapped", False):
+                out["state"] = "instead_of"
+            elif st == "partial" and not row.count_as_done:
+                out["state"] = "partial"
+            else:
+                out["state"] = "done"
+            out["percent"] = pct
+            out["moved"] = w.workout_date != row.planned_date
+            out["match_reason"] = _pa.match_reason(row, w)
+            out["total"] = _pa.partial_total(row, w, ptss, w.tss)
+            out["workout_id"] = str(w.id)
+            out["workout_date"] = w.workout_date.isoformat()
+        elif row.status == "skipped":
+            out["state"] = "skipped"
+        elif is_missed_planned(row, today) or row.status in ("missed", "missed_auto", "missed_manual"):
+            # Never missed before the Bangkok day ends: is_missed_planned requires planned_date < today.
+            out["state"] = "missed" if row.planned_date < today else "planned"
+        if out["state"] == "missed":
+            ws, we = week_bounds(row.planned_date)
+            rows = session.query(PlannedSession).filter(
+                PlannedSession.user_id == user.id, PlannedSession.planned_date >= ws,
+                PlannedSession.planned_date <= we + _timedelta(days=7), PlannedSession.status == "planned").all()
+            plan_by_day: dict = {}
+            for r in rows:
+                plan_by_day[r.planned_date] = plan_by_day.get(r.planned_date, 0) + (planned_tss_estimate(session, r) or 0)
+            done_by_day: dict = {}
+            done_total = 0
+            for wk in session.query(Workout).filter(Workout.user_id == user.id, Workout.workout_date >= ws,
+                                                    Workout.workout_date <= we + _timedelta(days=7)).all():
+                done_by_day[wk.workout_date] = done_by_day.get(wk.workout_date, 0) + float(wk.tss or 0)
+                if wk.workout_date <= we:
+                    done_total += int(round(float(wk.tss or 0)))
+            pt = int(round(ptss or 0))
+            out["planned_tss"] = pt
+            out["days"] = _pa.day_loads(ws, plan_by_day, done_by_day)
+            out["effects"] = {c: _pa.missed_effect(done_total, None, pt, c) for c in ("log", "move", "skip")}
+        return JSONResponse(out)
 
 
 @app.post("/api/planned-sessions/{ps_id}/miss")

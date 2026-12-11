@@ -247,6 +247,9 @@
   }
 
   document.addEventListener('plan:changed', function () { loadMonth(); });
+  document.addEventListener('plan:log-it', function (ev) {
+    if (ev.detail && ev.detail.plannedId) { ev.preventDefault(); logItLate(ev.detail.plannedId); }
+  });
   function loadMonth() {
     var body = document.getElementById('v2-month-body');
     sectionLoading(body, 'Loading month…');
