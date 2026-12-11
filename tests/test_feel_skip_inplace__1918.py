@@ -4,7 +4,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 LOG_JS = (REPO / "frontend" / "js" / "v2-training-log.js").read_text(encoding="utf-8")
 FEEL_JS = (REPO / "frontend" / "js" / "lib" / "v2-feel-buttons.js").read_text(encoding="utf-8")
-DRAWER = (REPO / "frontend" / "js" / "v2-run-drawer.js").read_text(encoding="utf-8")
+DRAWER = (REPO / "frontend" / "js" / "v2-session-drawer.js").read_text(encoding="utf-8")
 
 
 def _fn(src: str, name: str) -> str:
@@ -86,7 +86,7 @@ def test_drawer_prefs_and_shoes_cached_once():
     assert "if (shoesCache) return Promise.resolve(shoesCache)" in DRAWER
     assert "function clearLookups" in DRAWER
     assert "clearLookups: clearLookups" in DRAWER
-    load = _fn(DRAWER, "loadCurrent")
+    load = _fn(DRAWER, "loadRun")
     assert "fetchPrefs()" in load
     assert "fetchShoes()" in load
     assert load.count("fetch('/api/user-preferences'") == 0

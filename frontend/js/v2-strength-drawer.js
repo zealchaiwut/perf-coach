@@ -17,7 +17,7 @@
     jsonError: null,
     dry: null,
     versions: [],
-    viewOnly: true,
+    viewOnly: false,
     plannedId: null,
     library: [],
     suggestion: [],
@@ -216,93 +216,6 @@
   function paintPreview() {
     var host = document.getElementById('v2-str-preview');
     if (host) host.innerHTML = previewHtml();
-  }
-
-  // ── detail (view) ──────────────────────────────────────────────────────────
-  function tile(label, value, unit) {
-    return '<div class="v3-str-tile"><span class="v3-str-tile-l">' + esc(label) + '</span>' +
-      '<strong>' + esc(String(value)) + '</strong>' + (unit ? '<span class="v3-str-tile-u">' + esc(unit) + '</span>' : '') + '</div>';
-  }
-
-  function deltaChip(v) {
-    if (v == null) return '<span class="v3-str-delta v3-str-delta--none">first time</span>';
-    if (Math.abs(v) < 0.05) return '<span class="v3-str-delta v3-str-delta--flat">same</span>';
-    return '<span class="v3-str-delta v3-str-delta--' + (v > 0 ? 'up' : 'down') + '">' +
-      (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + ' kg</span>';
-  }
-
-  function exerciseRow(c) {
-    return '<li class="v3-str-ex"><span class="v3-str-ex-name">' + esc(c.name) + '</span>' +
-      '<span class="v3-str-ex-sets">' + esc(c.summary) + '</span>' +
-      '<span class="v3-str-ex-e1">' + (c.best_e1rm_kg != null ? 'e1RM ' + esc(String(Math.round(c.best_e1rm_kg))) + ' kg' : '—') + '</span>' +
-      deltaChip(c.best_e1rm_kg != null ? c.change_vs_last_kg : null) + '</li>';
-  }
-
-  function renderGroups(detail) {
-    var groups = (detail && detail.groups) || [];
-    if (!groups.length) return '';
-    return '<section class="v3-str-card"><h3>Exercises</h3>' + groups.map(function (g) {
-      var rows = g.exercises.map(exerciseRow).join('');
-      return g.superset
-        ? '<div class="v3-str-superset"><span class="v3-str-superset-tag">Superset</span><ul>' + rows + '</ul></div>'
-        : '<ul>' + rows + '</ul>';
-    }).join('') + '</section>';
-  }
-
-  function renderSignal(detail) {
-    var sig = detail && detail.signal;
-    if (!sig) return '';
-    var row = sig.strength || {};
-    var status = sig.counted ? 'Counted' : 'Didn’t count';
-    var score = row.score != null ? row.score : '—';
-    return '<section class="v3-str-card"><h3>Fitness signal</h3>' +
-      '<div class="v3-str-signal"><span class="v3-str-signal-ax">Strength</span>' +
-      '<span class="v3-str-signal-st v3-str-signal-st--' + (sig.counted ? 'on' : 'off') + '">' + esc(status) + '</span>' +
-      '<span class="v3-str-signal-sc">' + esc(String(score)) + '</span></div>' +
-      '<p class="v3-str-why">' + esc(sig.reason || '') + '</p>' +
-      '<p class="v3-str-notaff">' + esc(sig.not_affected_line || '') + '</p></section>';
-  }
-
-  function renderHistory(detail) {
-    var h = (detail && detail.history) || [];
-    var versions = state.versions || [];
-    var lifts = h.length
-      ? '<ul class="v3-str-hist">' + h.map(function (x) {
-        return '<li><span>' + esc(x.name) + '</span><span>' + x.last_loads_kg.map(function (k) { return esc(String(k)); }).join(' · ') + ' kg</span></li>';
-      }).join('') + '</ul>'
-      : '<p class="v3-str-muted">No earlier sessions with these lifts.</p>';
-    var vers = versions.length
-      ? '<details class="v3-str-vers"><summary>Edits to this session</summary><ul>' + versions.map(function (v) {
-        return '<li>' + esc(fmtDate(String(v.saved_at || '').slice(0, 10))) + ' — ' + esc(v.summary_line || '') + ' (TSS ' + esc(String(Math.round(v.tss || 0))) + ')</li>';
-      }).join('') + '</ul></details>' : '';
-    return '<section class="v3-str-card"><h3>History</h3><p class="v3-str-sub">Last 3 loads per lift</p>' + lifts + vers + '</section>';
-  }
-
-  function renderView() {
-    var w = state.workout;
-    if (!w) return skeleton();
-    var d = state.detail || {};
-    var hasEx = (d.groups || []).length > 0;
-    var backfill = !hasEx && state.suggestion.length
-      ? '<section class="v3-str-card v3-str-backfill"><p>This session’s notes name ' + esc(state.suggestion.join(', ')) + '.</p>' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-backfill">Turn notes into exercises</button></section>'
-      : '';
-    return (
-      '<header class="rv-drawer-head"><div><h2 id="v2-drawer-title">' + esc(w.name) + '</h2>' +
-      '<p class="v3-str-sub">' + esc(fmtDate(w.workout_date)) + '</p></div>' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-close">Close</button></header>' +
-      '<div class="v3-str-tiles">' +
-      tile('TSS', w.tss != null ? Math.round(w.tss) : '—') +
-      tile('Duration', w.duration_seconds ? Math.round(w.duration_seconds / 60) : '—', 'min') +
-      tile('RPE', w.session_effort != null ? w.session_effort : '—') +
-      tile('Volume', d.volume_kg != null ? Math.round(d.volume_kg).toLocaleString('en-US') : '—', 'kg') +
-      '</div>' +
-      (w.recompute_pending ? '<p class="rv-hint rv-hint--pending">Fitness replay pending…</p>' : '') +
-      renderGroups(d) + backfill +
-      (w.remarks ? '<section class="v3-str-card"><h3>Notes</h3><p class="rv-notes">' + esc(w.remarks) + '</p></section>' : '') +
-      renderSignal(d) + renderHistory(d) +
-      '<footer class="rv-drawer-foot"><button type="button" class="rv-btn rv-btn--primary" id="v2-str-edit">Edit</button></footer>'
-    );
   }
 
   // ── editor ─────────────────────────────────────────────────────────────────
@@ -570,36 +483,189 @@
   function render() {
     var e = els();
     if (!e.body) return;
-    if (state.viewOnly) {
-      e.body.innerHTML = renderView();
-      var c = e.body.querySelector('#v2-str-close');
-      if (c) c.onclick = close;
-      var editBtn = e.body.querySelector('#v2-str-edit');
-      if (editBtn) editBtn.onclick = function () { enterEdit(); };
-      var bf = e.body.querySelector('#v2-str-backfill');
-      if (bf) bf.onclick = applyBackfill;
-      return;
-    }
     e.body.innerHTML = renderEdit();
     bindEdit();
+    scheduleDry();
   }
 
-  function enterEdit() {
-    var w = state.workout || {};
-    var d = state.detail || {};
-    state.viewOnly = false;
-    dirty = false;
-    var flat = [];
-    (d.groups || []).forEach(function (g) {
-      g.exercises.forEach(function (c) {
-        flat.push({ name: c.name, section_id: c.section_id, section_format: c.section_format, pair_label: c.pair_label, sets: c.sets });
+  function bindEdit() {
+    var e = els();
+    var b = e.body;
+    b.querySelector('#v2-str-close').onclick = close;
+    b.querySelector('#v2-str-cancel').onclick = close;
+    ['#v2-str-name', '#v2-str-date', '#v2-str-dur', '#v2-str-rpe', '#v2-str-notes'].forEach(function (sel) {
+      var el = b.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('input', function () { readFields(); markDirty(); scheduleDry(); });
+      el.addEventListener('change', function () {
+        readFields(); markDirty(); scheduleDry();
+        if (sel === '#v2-str-date') el.value = fmtDate((state.workout || {}).workout_date);
       });
     });
-    state.exercises = toModel(flat);
-    syncJson();
-    render();
-    scheduleDry();
-    if (w.id) { /* detail already loaded; nothing further to fetch */ }
+    b.querySelectorAll('.v3-str-set input').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        var row = inp.closest('.v3-str-set');
+        state.exercises[+row.getAttribute('data-ei')].sets[+row.getAttribute('data-si')][inp.getAttribute('data-f')] = inp.value;
+        syncJson(); markDirty(); scheduleDry();
+      });
+    });
+    function act(attr, fn) {
+      b.querySelectorAll('[' + attr + ']').forEach(function (btn) {
+        btn.onclick = function () { fn(parseInt(btn.getAttribute(attr), 10), btn); markDirty(); rerenderEdit(); markDirty(); };
+      });
+    }
+    act('data-add-set', function (ei) { state.exercises[ei].sets.push({ reps: '', kg: '', rest: '' }); });
+    act('data-dup-set', function (ei) {
+      var s = state.exercises[ei].sets; if (s.length) s.push(Object.assign({}, s[s.length - 1]));
+    });
+    act('data-rm-set', function () {});
+    b.querySelectorAll('[data-rm-set]').forEach(function (btn) {
+      btn.onclick = function () {
+        var row = btn.closest('.v3-str-set');
+        state.exercises[+row.getAttribute('data-ei')].sets.splice(+row.getAttribute('data-si'), 1);
+        rerenderEdit(); markDirty();
+      };
+    });
+    act('data-rm-ex', function (ei) { state.exercises.splice(ei, 1); renumberSections(); });
+    act('data-group', function (ei) { groupWithPrevious(ei); });
+
+    // Drag to reorder / group: dropping a card onto another joins its superset.
+    var dragFrom = null;
+    b.querySelectorAll('.v3-str-excard').forEach(function (card) {
+      card.addEventListener('dragstart', function (ev) {
+        dragFrom = +card.getAttribute('data-ei');
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(dragFrom)); }
+      });
+      card.addEventListener('dragover', function (ev) { ev.preventDefault(); });
+      card.addEventListener('drop', function (ev) {
+        ev.preventDefault();
+        var to = +card.getAttribute('data-ei');
+        if (dragFrom == null || dragFrom === to) return;
+        var moved = state.exercises.splice(dragFrom, 1)[0];
+        state.exercises.splice(to, 0, moved);
+        dragFrom = null;
+        renumberSections();
+        rerenderEdit(); markDirty();
+      });
+    });
+
+    // Library picker with search.
+    var q = b.querySelector('#v2-str-lib-q');
+    var list = b.querySelector('#v2-str-lib-list');
+    var searchTimer = null;
+    function addExercise(name) {
+      state.exercises.push({ name: name, section_id: null, section_format: null, sets: [{ reps: '', kg: '', rest: '' }] });
+      rerenderEdit(); markDirty();
+    }
+    function paintLib(rows, term) {
+      var items = rows.map(function (r) {
+        return '<li role="option" data-name="' + esc(r.name) + '">' + esc(r.name) + '</li>';
+      });
+      if (term && !rows.some(function (r) { return r.name.toLowerCase() === term.toLowerCase(); })) {
+        items.push('<li role="option" data-name="' + esc(term) + '" class="v3-str-lib-custom">Add “' + esc(term) + '”</li>');
+      }
+      list.innerHTML = items.join('');
+      list.hidden = !items.length;
+      q.setAttribute('aria-expanded', items.length ? 'true' : 'false');
+      list.querySelectorAll('li').forEach(function (li) {
+        li.onmousedown = function (ev) { ev.preventDefault(); addExercise(li.getAttribute('data-name')); };
+      });
+    }
+    if (q) {
+      q.addEventListener('input', function () {
+        var term = q.value.trim();
+        if (searchTimer) clearTimeout(searchTimer);
+        if (!term) { list.hidden = true; return; }
+        searchTimer = setTimeout(function () {
+          fetch('/api/exercises/library-search?q=' + encodeURIComponent(term), { credentials: 'include' })
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (rows) { paintLib(rows, term); })
+            .catch(function () { paintLib([], term); });
+        }, 150);
+      });
+      q.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && q.value.trim()) {
+          ev.preventDefault();
+          var first = list.querySelector('li');
+          addExercise(first ? first.getAttribute('data-name') : q.value.trim());
+        }
+      });
+    }
+
+    // Advanced JSON toggle.
+    var adv = b.querySelector('#v2-str-adv');
+    if (adv) adv.addEventListener('toggle', function () {
+      if (adv.open === state.advanced) return;
+      state.advanced = adv.open;
+      rerenderEdit();
+    });
+    var ta = b.querySelector('#v2-str-json');
+    if (ta) ta.addEventListener('input', function () {
+      state.jsonText = ta.value;
+      try {
+        var parsed = JSON.parse(ta.value);
+        if (!Array.isArray(parsed)) throw new Error('Root must be a list of exercises.');
+        state.exercises = toModel(parsed);
+        state.jsonError = null;
+        validateAdvanced(ta.value);
+        scheduleDry();
+      } catch (err) {
+        state.jsonError = 'That isn’t valid exercise JSON yet.';
+      }
+      markDirty();
+      var save = document.getElementById('v2-str-save');
+      if (save) save.disabled = !canSave();
+    });
+
+    var bf = b.querySelector('#v2-str-backfill');
+    if (bf) bf.onclick = applyBackfill;
+    var save = b.querySelector('#v2-str-save');
+    if (save) save.onclick = saveWorkout;
+    var tmpl = b.querySelector('#v2-str-template');
+    if (tmpl) tmpl.onclick = saveAsTemplate;
+    var del = b.querySelector('#v2-str-del');
+    if (del) del.onclick = deleteWorkout;
+  }
+
+  // Server-side check of hand-edited JSON (limits, set shapes) — Advanced only.
+  var validateTimer = null;
+  function validateAdvanced(text) {
+    if (validateTimer) clearTimeout(validateTimer);
+    validateTimer = setTimeout(function () {
+      fetch('/api/sessions/validate-exercises', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ text: text }),
+      }).then(function (r) { return r.json(); }).then(function (p) {
+        if (!state.advanced || state.jsonText !== text) return;
+        state.jsonError = p.valid ? null : ((p.errors && p.errors[0] && p.errors[0].message) || 'Invalid exercises');
+        var save = document.getElementById('v2-str-save');
+        if (save) save.disabled = !canSave();
+        var host = document.getElementById('v2-str-adv');
+        var old = host && host.querySelector('[role=alert]');
+        if (old) old.remove();
+        if (state.jsonError && host) host.insertAdjacentHTML('beforeend', '<p class="rv-section-state" role="alert">' + esc(state.jsonError) + '</p>');
+      }).catch(function () {});
+    }, 400);
+  }
+
+  function applyBackfill() {
+    if (!state.suggestion.length) return;
+    state.exercises = state.suggestion.map(function (n) {
+      return { name: n, section_id: null, section_format: null, sets: [{ reps: '', kg: '', rest: '' }] };
+    });
+    if (state.viewOnly) { state.viewOnly = false; }
+    dirty = true;
+    state.suggestion = [];
+    showDrawer();
+    rerenderEdit();
+    markDirty();
+  }
+
+  function render() {
+    var e = els();
+    if (!e.body) return;
+    e.body.innerHTML = renderEdit();
+    bindEdit();
   }
 
   // ── persistence ────────────────────────────────────────────────────────────
@@ -658,7 +724,7 @@
           toast('Saved');
           close();
           if (global.V2TrainingLogReload) global.V2TrainingLogReload();
-          openView(nw.id);
+          showSaved(nw.id);
         }).catch(function () { toast('Save failed'); if (saveBtn) saveBtn.disabled = false; });
     }
     return fetch('/api/workouts/' + w.id, {
@@ -669,7 +735,7 @@
         dirty = false;
         toast('Saved');
         if (global.V2TrainingLogReload) global.V2TrainingLogReload();
-        openView(nw.id);
+        showSaved(nw.id);
       }).catch(function () { toast('Save failed'); if (saveBtn) saveBtn.disabled = false; });
   }
 
@@ -690,35 +756,9 @@
     });
   }
 
-  function loadVersions(id) {
-    return fetch('/api/workouts/' + id + '/session-versions', { credentials: 'include' })
-      .then(function (r) { return r.ok ? r.json() : { versions: [] }; })
-      .then(function (p) { state.versions = p.versions || []; })
-      .catch(function () { state.versions = []; });
-  }
-
-  function openView(id) {
-    state.viewOnly = true;
-    state.workout = null;
-    state.detail = null;
-    state.versions = [];
-    state.suggestion = [];
-    dirty = false;
-    showDrawer();
-    render(); // skeleton immediately
-    loadWorkout(id).then(function (w) {
-      state.workout = w;
-      state.detail = w.strength_detail || null;
-      state.suggestion = w.notes_exercise_suggestion || [];
-      render();
-      return loadVersions(id).then(function () { if (state.viewOnly && state.workout && state.workout.id === id) render(); });
-    }).catch(function () {
-      var e = els();
-      if (e.body) e.body.innerHTML = '<p class="rv-section-state" role="alert">Could not load this session.</p>' +
-        '<button type="button" class="rv-btn" id="v2-str-close">Close</button>';
-      var c = e.body && e.body.querySelector('#v2-str-close');
-      if (c) c.onclick = close;
-    });
+  // After a save, hand back to the one session drawer (#2102).
+  function showSaved(id) {
+    if (global.V2SessionDrawer) global.V2SessionDrawer.open({ workoutId: id, kind: 'strength' });
   }
 
   function openEdit(idOrNull, defaults) {
@@ -757,7 +797,6 @@
   }
 
   global.V2StrengthDrawer = {
-    openView: openView,
     openEdit: openEdit,
     close: close,
     MODE_KEY: MODE_KEY,

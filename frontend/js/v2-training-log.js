@@ -862,7 +862,7 @@
         var ws = mondayISO(pre.workout_date || todayISO());
         fetchWeek(ws, { force: true });
         refreshWeekRollup(ws);
-        if (window.V2RunDrawer) window.V2RunDrawer.open(w.id, state.runIds.concat([w.id]));
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ workoutId: w.id, kind: w.workout_type || '', runIds: state.runIds.concat([w.id]) });
       })
       .catch(function () { toast('Could not open late log'); });
   }
@@ -1261,11 +1261,7 @@
         if (e && e.target && e.target.closest && e.target.closest('.rv-list-feel, .rv-tag-menu')) return;
         var id = row.getAttribute('data-run-id');
         var wt = row.getAttribute('data-workout-type') || '';
-        if (window.V2StrengthDrawer && window.V2StrengthDrawer.isStrengthType(wt)) {
-          window.V2StrengthDrawer.openView(id);
-        } else if (window.V2RunDrawer) {
-          window.V2RunDrawer.open(id, state.runIds);
-        }
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ workoutId: id, kind: wt, runIds: state.runIds, onSaved: function () { loadList(true); } });
       }
       row.addEventListener('click', open);
       row.addEventListener('keydown', function (ev) {
@@ -1739,7 +1735,7 @@
   }
 
   function refreshAll() {
-    if (window.V2RunDrawer && window.V2RunDrawer.clearLookups) window.V2RunDrawer.clearLookups();
+    if (window.V2SessionDrawer && window.V2SessionDrawer.clearLookups) window.V2SessionDrawer.clearLookups();
     loadMonth();
     loadChart();
     loadList(true);

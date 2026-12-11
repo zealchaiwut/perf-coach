@@ -72,7 +72,7 @@ def test_all_surfaces_use_shared_card_and_bind_click():
     for src in (BOARD, LOG, PHONE):
         assert "SessionCard.html" in src and "SessionCard.bind" in src
     assert "V2SessionEditor.openPlanned" in CARD  # planned/draft/coach cards open the drawer
-    assert "V2RunDrawer" in CARD and "V2StrengthDrawer" in CARD
+    assert "V2SessionDrawer" in CARD  # #2102: one drawer for done runs, strength and planned
 
 
 def test_old_renderers_deleted():

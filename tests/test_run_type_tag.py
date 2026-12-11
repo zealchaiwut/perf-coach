@@ -12,7 +12,7 @@ from backend.services.week_view import _assemble_week
 REPO = Path(__file__).resolve().parents[1]
 FEEL_JS = (REPO / "frontend" / "js" / "lib" / "v2-feel-buttons.js").read_text(encoding="utf-8")
 RD4_JS = (REPO / "frontend" / "js" / "lib" / "run-detail-view.js").read_text(encoding="utf-8")
-DRAWER_JS = (REPO / "frontend" / "js" / "v2-run-drawer.js").read_text(encoding="utf-8")
+DRAWER_JS = (REPO / "frontend" / "js" / "v2-session-drawer.js").read_text(encoding="utf-8")
 
 
 def test_canonical_subtype_accepts_race_and_aliases():
@@ -89,7 +89,7 @@ def test_race_week_payload_includes_type_and_skips_nothing_for_checkpoint():
 
 def test_drawer_wires_type_chips_next_to_feel():
     assert "id=\"rd4-runtype\"" in RD4_JS
-    assert "V2RunTypeButtons" in DRAWER_JS
+    assert "V2SessionTags" in DRAWER_JS and "runSubtype: w.run_subtype" in DRAWER_JS
     assert "Marked as race" in FEEL_JS
     assert "Intervals" in FEEL_JS
     assert "key: 'race'" in FEEL_JS
