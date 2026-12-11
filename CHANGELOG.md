@@ -8,6 +8,7 @@
 - #2108: drawer actions for partial, moved, missed and instead-of sessions. New endpoints `POST /api/planned-sessions/{id}/partial` (optional `short_reason`: tired/time/pain/weather, "count as done"), `POST /api/planned-sessions/{id}/separate` (unlink a matched workout; the matcher never re-pairs it) and `GET /api/planned-sessions/{id}/drawer`; logic in `backend/services/plan_actions.py`. Tests: `tests/test_2108__drawer_actions.py`.
 - #2109: Sprint G Playwright checks on seeded data (`tests/e2e_sprint_g/`, run against a live server, not part of the in-process suite) with visual rules and mock-vs-page screenshots in `docs/revamp/qa/2026-12-11/sprint-g/`; the 9px run-drawer stat label is raised to the 11px minimum.
 - Migration `66ba92d27445` adds `planned_sessions.short_reason`, `count_as_done` and `excluded_workout_ids` (idempotent).
+- #2111: CI fixes on the sprint branch — `PlannedSession` queries in `main.py` now carry the `status != "draft"` filter (`tests/test_plan_source_drafts.py`), and `frontend/js/m/gym.js` uses the file-level `S` alias instead of the undefined global `MGymSession` (eslint `no-undef`). No behaviour or schema change.
 
 ## Unreleased — Cold Home snapshot
 
