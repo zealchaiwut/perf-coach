@@ -238,9 +238,32 @@ def _fmt_elapsed(sec: float) -> str:
     return f"{s // 60}:{s % 60:02d}" if s < 3600 else fmt_hms(s)
 
 
+def _with_sections(planned):
+    """#2119: a plan with no section JSON gets sections built from its title
+    (warm-up / main / cool-down) so the drawer never drops the block."""
+    if planned is None:
+        return planned
+    v2 = getattr(planned, "session_v2", None)
+    if isinstance(v2, dict) and v2.get("sections"):
+        return planned
+    st = getattr(planned, "structure", None)
+    if isinstance(st, dict) and st.get("sections"):
+        return planned
+    try:
+        from types import SimpleNamespace
+        from backend.services.session_sections import build_session_v2
+        built = build_session_v2("run", getattr(planned, "name", None), st, getattr(planned, "notes", None))
+    except Exception:
+        return planned
+    if not built:
+        return planned
+    return SimpleNamespace(session_v2=built, structure=st, name=getattr(planned, "name", None))
+
+
 def run_drawer_sections(planned, splits: list | None) -> list[dict[str, Any]]:
     """#2103: one card per plan section. With splits (done run) each card also
     carries the single done summary; without (planned run) it is header-only."""
+    planned = _with_sections(planned)
     spec = _spec(planned)
     raw = [s for s in (spec.get("sections") or []) if isinstance(s, dict)]
     done = run_section_summaries(planned, splits) if splits else []

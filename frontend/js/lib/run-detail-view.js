@@ -332,6 +332,10 @@
     return [];
   }
 
+  function tssSub(v) {
+    return String(v || "computed").replace(/[\s·.•]+$/, "") || "computed";
+  }
+
   function buildTssOptions(full, w, strava, stryd) {
     var computedTss = full.computed_tss;
     var tssMethod = full.tss_method || w.tss_method || "computed";
@@ -413,7 +417,7 @@
       active.isEffort
         ? "Relative effort · " + active.id
         : active.id === "computed"
-          ? "TSS · " + (active.sublabel || "computed")
+          ? "TSS · " + tssSub(active.sublabel)
           : "TSS · " + active.id;
     var menu = options
       .map(function (o) {
@@ -462,7 +466,7 @@
       '<div class="rd4-tss-note">Stryd reports <strong>' +
       stryd.value +
       "</strong>; " +
-      esc(active.sublabel || "computed") +
+      esc(tssSub(active.sublabel)) +
       " method computes <strong>" +
       active.value +
       "</strong></div>"
@@ -1060,8 +1064,12 @@
         return r;
       }
       function lapW(i) { var m = distanceLapMeta[i]; return (m && m.split && m.split.distance_km) || 0.01; }
+      var paceVals = distanceLapMeta.map(function (m) { return m.paceSec; }).filter(function (x) { return x > 0; });
+      var paceRange = { min: Math.min.apply(null, paceVals), max: Math.max.apply(null, paceVals) };
       function hpxOf(m) {
-        var h = m.power && maxPow ? 25 + Math.round((m.power / maxPow) * 70) : 20;
+        // No power: height follows pace (faster = taller) so zones read over time, not a flat bar.
+        var h = m.power && maxPow ? 25 + Math.round((m.power / maxPow) * 70)
+          : m.paceSec && paceRange.max > paceRange.min ? 25 + Math.round(((paceRange.max - m.paceSec) / (paceRange.max - paceRange.min)) * 70) : 20;
         return Math.max(5, Math.round((h / 100) * 116));  // track is 120px (see .rd4-prof2-bars)
       }
 
@@ -1468,7 +1476,7 @@
         active.isEffort
           ? "Relative effort · " + active.id
           : active.id === "computed"
-            ? "TSS · " + (active.sublabel || "computed")
+            ? "TSS · " + tssSub(active.sublabel)
             : "TSS · " + active.id;
       if (lblEl) {
         lblEl.innerHTML =

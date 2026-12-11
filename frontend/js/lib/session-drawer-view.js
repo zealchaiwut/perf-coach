@@ -64,8 +64,9 @@
     if (variant === 'planned') {
       chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned');
     } else {
-      chips = chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') +
-        (d.subLabel ? chip(d.subLabel, 'background:#fde4e4;color:#8a1c1c') : '') + (d.source ? chip(d.source) : '');
+      /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
+      chips = variant === 'run' ? (d.source ? chip(d.source) : '')
+        : chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') + (d.source ? chip(d.source) : '');
     }
     var edit = variant !== 'planned' && d.workoutId
       ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
