@@ -7276,7 +7276,7 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
                 )
                 _ps = (
                     session.query(PlannedSession)
-                    .filter(PlannedSession.matched_workout_id == wid, PlannedSession.user_id == workout.user_id)
+                    .filter(PlannedSession.status != "draft", PlannedSession.matched_workout_id == wid, PlannedSession.user_id == workout.user_id)
                     .first()
                 )
                 plan_v2 = _ps.session_v2 if _ps is not None and isinstance(_ps.session_v2, dict) and _ps.session_v2.get("sections") else None
@@ -7548,7 +7548,7 @@ def get_workout_full(
             from backend.services import plan_vs_done as _pvd
             _ps = (
                 session.query(PlannedSession)
-                .filter(PlannedSession.matched_workout_id == wid, PlannedSession.user_id == workout.user_id)
+                .filter(PlannedSession.status != "draft", PlannedSession.matched_workout_id == wid, PlannedSession.user_id == workout.user_id)
                 .first()
             )
             response_body["run_sections"] = _pvd.run_drawer_sections(_ps, split_rows) if _ps is not None else []
@@ -8831,7 +8831,7 @@ def planned_session_drawer(ps_id: str, user: User = Depends(resolve_user)):
         if out["state"] == "missed":
             ws, we = week_bounds(row.planned_date)
             rows = session.query(PlannedSession).filter(
-                PlannedSession.user_id == user.id, PlannedSession.planned_date >= ws,
+                PlannedSession.status != "draft", PlannedSession.user_id == user.id, PlannedSession.planned_date >= ws,
                 PlannedSession.planned_date <= we + _timedelta(days=7), PlannedSession.status == "planned").all()
             plan_by_day: dict = {}
             for r in rows:
