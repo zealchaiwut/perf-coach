@@ -6091,6 +6091,7 @@ class WorkoutPatch(BaseModel):
     exercises_json: Optional[list] = None
     session_effort: Optional[int] = None
     strength_tss_method: Optional[str] = None
+    session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
 
 
 class WorkoutDuplicateIn(BaseModel):
@@ -6701,6 +6702,7 @@ def _workout_dict(w: Workout, exercises: list, prefs: UserPreferences | None = N
         "created_at": w.created_at.isoformat() if w.created_at else None,
         "exercises": [_exercise_dict(e) for e in exercises],
         "exercises_json": getattr(w, "exercises_json", None),
+        "session_v2": _workout_session_v2(w),
         "recompute_pending": w.recompute_pending.isoformat() if getattr(w, "recompute_pending", None) else None,
         **_best_values_dict(w),
         **_compute_session_signals(w),
@@ -7979,6 +7981,8 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
                     avg_hr=ex.avg_hr,
                     sets_json=ex.sets_json,
                 ))
+        if body.session_v2 is not None:
+            workout.session_v2 = _checked_session_v2(body.session_v2)
         if body.exercises_json is not None:
             from backend.services.session_strength_save import validate_and_apply_json
 
@@ -8150,6 +8154,7 @@ class PlannedSessionIn(BaseModel):
     structure: Optional[dict] = None
     notes: Optional[str] = None
     plan_source: Optional[str] = None
+    session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
 
 
 class PlannedSessionPatch(BaseModel):
@@ -8159,6 +8164,7 @@ class PlannedSessionPatch(BaseModel):
     structure: Optional[dict] = None
     notes: Optional[str] = None
     confirm_warnings: Optional[bool] = False
+    session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
 
 
 class PlanRuleEvaluateIn(BaseModel):
@@ -8258,6 +8264,32 @@ def _workout_actual_summary(w) -> dict:
         "exercises": exercises,
         "needs_rpe": needs_rpe,
     }
+
+
+def _workout_session_v2(w) -> Optional[dict]:
+    """#2106: the logged session as schema 2 (stored copy, else converted from exercises_json)."""
+    v2 = getattr(w, "session_v2", None)
+    if isinstance(v2, dict) and v2.get("sections"):
+        return v2
+    canon = getattr(w, "exercises_json", None)
+    if not canon:
+        return None
+    try:
+        from backend.services.session_schema import convert_legacy
+
+        return convert_legacy(canon, kind="strength")
+    except Exception:
+        return None
+
+
+def _checked_session_v2(raw: dict) -> dict:
+    """#2106: validate an editor session (schema 2); 422 with line numbers on error."""
+    from backend.services.session_schema import validate_and_derive
+
+    res = validate_and_derive(raw)
+    if not res.get("ok"):
+        raise HTTPException(status_code=422, detail={"errors": res["errors"]})
+    return raw
 
 
 def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
@@ -8488,12 +8520,14 @@ def create_planned_session(body: PlannedSessionIn, user: User = Depends(resolve_
         psrc = _validate_plan_source(body.plan_source)
         if psrc == "coach":
             raise HTTPException(status_code=403, detail="Coach source is set by import only.")
+        v2 = _checked_session_v2(body.session_v2) if body.session_v2 is not None else None
         row = PlannedSession(
             user_id=user.id,
             planned_date=pdate,
             session_type=ptype,
             name=(body.name or None),
-            structure=body.structure,
+            structure=v2 if v2 is not None else body.structure,
+            session_v2=v2,
             notes=(body.notes.strip() if body.notes else None),
             plan_source=psrc,
             status="planned",
@@ -8645,7 +8679,12 @@ def patch_planned_session(
             row.session_type = _validate_planned_type(body.session_type)
         if body.name is not None:
             row.name = body.name or None
-        if "structure" in body.model_fields_set:
+        if body.session_v2 is not None:
+            # #2106: one JSON, every reader. structure mirrors it for the week board and phone.
+            v2 = _checked_session_v2(body.session_v2)
+            row.session_v2 = v2
+            row.structure = v2
+        elif "structure" in body.model_fields_set:
             row.structure = body.structure
         if body.notes is not None:
             row.notes = body.notes.strip() or None
