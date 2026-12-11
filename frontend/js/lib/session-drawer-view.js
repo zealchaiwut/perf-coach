@@ -216,6 +216,15 @@
       '<button type="button" class="sd-btn sd-btnp" data-sd-act="log-it">Log it</button></span>';
   }
 
+  /* #2118 planned strength: section cards, exercise names only. */
+  function strengthPlanned(sections) {
+    if (!sections || !sections.length) return '';
+    return '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
+      return sectionCard({ badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
+        rows: (s.rows || []).map(function (r) { return { label: r.label, name: r.name }; }) });
+    }).join('');
+  }
+
   /* variant: 'planned' | 'run' | 'strength'. */
   function body(variant, d) {
     d = d || {};
@@ -226,8 +235,7 @@
       tiles = tile('Day', dayTile(d)) +
         tile('Duration', ed ? '<input class="sd-in" type="number" min="0" inputmode="numeric" data-sd-field="duration" aria-label="Duration in minutes" value="' + esc(d.durationMin != null ? Math.round(d.durationMin) : '') + '"> min'
           : (d.durationMin != null ? Math.round(d.durationMin) + ' min' : '—')) +
-        tile('TSS', ed ? '~<input class="sd-in" type="number" min="0" inputmode="numeric" data-sd-field="tss" aria-label="TSS" value="' + esc(d.tss != null ? Math.round(d.tss) : '') + '">'
-          : '~' + int(d.tss));
+        tile('TSS', '<span class="sd-tss" id="sd-tss" data-sd-tss-base="' + esc(d.tss != null ? d.tss : '') + '" data-sd-dur-base="' + esc(d.durationMin != null ? d.durationMin : '') + '">~' + int(d.tss) + '</span> TSS');
     } else {
       h += '<div class="sd-pills" id="sd-pills"></div>';
       if (variant === 'run') {
@@ -240,7 +248,7 @@
     }
     h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
     if (variant === 'planned') {
-      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections);
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections);
     } else if (variant === 'strength') {
       h += (d.sectionsHtml || '');
     } else {
