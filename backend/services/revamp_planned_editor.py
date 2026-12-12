@@ -40,10 +40,11 @@ def _session_tss_estimate(session_type: str, structure: Optional[dict]) -> float
     return float(structure.get("estimated_tss") or 0)
 
 
-def _day_planned_tss(session: Session, user_id: uuid.UUID, planned_date: date, *, exclude_id: Optional[uuid.UUID] = None) -> float:
+def _day_planned_tss(session: Session, user_id: uuid.UUID, planned_date: date, *, exclude_id: Optional[uuid.UUID] = None, baseline: Any = None) -> float:
     from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
 
-    baseline = estimate_historical_pace_and_tss(user_id, session)
+    if baseline is None:
+        baseline = estimate_historical_pace_and_tss(user_id, session)
     rows = (
         session.query(PlannedSession)
         .filter(
@@ -68,62 +69,51 @@ def _library_delta_tss(ex: dict) -> float:
     return round(sets * weight * 2.5, 1)
 
 
-def library_for_planned_editor(
-    session: Session,
-    user_id: uuid.UUID,
-    *,
-    planned_date: date,
-    session_type: str,
-    draft_structure: Optional[dict],
-    week_start: Optional[date] = None,
-    session_id: Optional[uuid.UUID] = None,
-) -> list[dict[str, Any]]:
-    today = today_bangkok()
-    ws = normalize_week_start(week_start or planned_date)
-    meta = week_target_and_phase(user_id, ws, session=session, today=today) or {}
-    race_week = (meta.get("phase") or "") == "race_week"
-    pool = _load_exercise_pool(session)
-    out: list[dict[str, Any]] = []
-    for ex in pool:
+_LIB_CACHE: dict[str, Any] = {"rows": None, "etag": None}
+
+
+def invalidate_exercise_library() -> None:
+    """Drop the in-memory library cache (call when the exercise pool is edited)."""
+    _LIB_CACHE["rows"] = None
+    _LIB_CACHE["etag"] = None
+
+
+def exercise_library(session: Session) -> tuple[list[dict[str, Any]], str]:
+    """Light pool listing, no rule evaluation. Cached in memory; returns (rows, etag)."""
+    if _LIB_CACHE["rows"] is not None:
+        return _LIB_CACHE["rows"], _LIB_CACHE["etag"]
+    import hashlib
+    import json
+
+    rows: list[dict[str, Any]] = []
+    for ex in _load_exercise_pool(session):
         groups = ex.get("groups") or []
         if isinstance(groups, str):
             groups = [groups]
-        safe = any(g in RACE_WEEK_SAFE_GROUPS for g in groups)
-        delta = _library_delta_tss(ex)
-        structure = dict(draft_structure or {})
-        exercises = list(structure.get("exercises") or [])
-        exercises.append(
-            {
-                "name": ex.get("name"),
-                "sets": ex.get("default_sets") or 3,
-                "reps": ex.get("default_reps") or "10",
-            }
-        )
-        structure["exercises"] = exercises
-        change = {
-            "action": "create" if session_id is None else "edit",
-            "session_id": str(session_id) if session_id else None,
-            "planned_date": planned_date.isoformat(),
-            "session_type": session_type,
-            "structure": structure,
-            "source": "support",
-            "estimated_tss": _session_tss_estimate(session_type, structure) + delta,
-        }
-        hits = evaluate(user_id, change, session)
-        blocked = any(h.get("level") == "block" for h in hits)
-        block_reason = next((h.get("message") for h in hits if h.get("level") == "block"), None)
-        out.append(
+        rows.append(
             {
                 "name": ex.get("name"),
                 "groups": groups,
-                "race_week_safe": safe,
-                "week_delta_tss": delta,
-                "blocked": blocked,
-                "block_reason": block_reason,
+                "focus_tags": ex.get("focus_tags") or [],
+                "default_sets": ex.get("default_sets"),
+                "default_reps": ex.get("default_reps"),
+                "default_load": ex.get("default_load"),
+                "tss_weight": float(ex.get("tss_weight") or 1.0),
+                "race_week_safe": any(g in RACE_WEEK_SAFE_GROUPS for g in groups),
+                "week_delta_tss": _library_delta_tss(ex),
             }
         )
-    out.sort(key=lambda r: (0 if race_week and r["race_week_safe"] else 1, r["name"] or ""))
-    return out
+    rows.sort(key=lambda r: r["name"] or "")
+    etag = '"' + hashlib.sha1(json.dumps(rows, sort_keys=True, default=str).encode()).hexdigest()[:16] + '"'
+    _LIB_CACHE["rows"], _LIB_CACHE["etag"] = rows, etag
+    return rows, etag
+
+
+def library_for_planned_editor(session: Session, *, race_week: bool = False) -> list[dict[str, Any]]:
+    rows = list(exercise_library(session)[0])
+    if race_week:
+        rows.sort(key=lambda r: (0 if r["race_week_safe"] else 1, r["name"] or ""))
+    return rows
 
 
 def planned_editor_context(
@@ -151,9 +141,20 @@ def planned_editor_context(
     name = (draft or {}).get("name") or (row.name if row else "New session")
     source = (row.plan_source if row else "support") or "support"
     sess_tss = _session_tss_estimate(session_type, structure)
-    day_tss = _day_planned_tss(session, user_id, planned_date, exclude_id=session_id)
-    meta = week_target_and_phase(user_id, ws, session=session, today=today) or {}
-    wl = revamp_week_load(user_id, ws, session=session, today=today) or {}
+    # Computed once per request, then handed to everything below.
+    from backend.services import revamp_plan_settings as _rps
+    from backend.services.training_load import estimate_historical_pace_and_tss
+
+    pctx = _rps.plan_context(session, user_id, today=today)
+    chronic = pctx["chronic_baseline"] if pctx else None
+    raw_meta = week_target_and_phase(
+        user_id, ws, session=session, chronic_baseline=chronic,
+        settings=pctx["settings"] if pctx else None, today=today, ctx=pctx,
+    )
+    meta = raw_meta or {}
+    baseline = estimate_historical_pace_and_tss(user_id, session)
+    day_tss = _day_planned_tss(session, user_id, planned_date, exclude_id=session_id, baseline=baseline)
+    wl = (revamp_week_load(user_id, ws, session=session, today=today, ctx=pctx, meta=raw_meta) if raw_meta else {}) or {}
     week_planned = float(wl.get("planned_tss") or wl.get("planned_tss_training") or 0)
     week_target = wl.get("target_tss") or meta.get("target_tss")
     headroom = None
@@ -169,16 +170,8 @@ def planned_editor_context(
         "source": source,
         "estimated_tss": sess_tss,
     }
-    rules = evaluate(user_id, change, session)
-    library = library_for_planned_editor(
-        session,
-        user_id,
-        planned_date=planned_date,
-        session_type=session_type,
-        draft_structure=structure,
-        week_start=ws,
-        session_id=session_id,
-    )
+    rules = evaluate(user_id, change, session, meta=meta, chronic=chronic, baseline=baseline)
+    library = library_for_planned_editor(session, race_week=(meta.get("phase") or "") == "race_week")
     from backend.services import session_schema as _ss
 
     v2 = getattr(row, "session_v2", None) if row is not None else None

@@ -422,10 +422,44 @@
           setSchemaErrors(S, res.ok ? null : res.errors);
           S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss } : S.est;
           refresh();
+          if (res.ok && !S.addedOnly) scheduleRules(S);
+          S.addedOnly = false;
         })
         .catch(function () { /* offline: keep the last verdict; save re-validates server side */ });
     };
     if (immediate) run(); else vTimer = setTimeout(run, 250);
+  }
+
+  // ── rule evaluation: once on open (background), then 400 ms after valid changes ──
+  var rTimer = null, rSeq = 0;
+  function rulePayload(st, exercises) {
+    var c = st.ctx || {};
+    if (!c.planned_date) return null;
+    var structure = { exercises: exercises };
+    if (st.est && st.est.tss != null) structure.target_tss = st.est.tss;
+    return { action: c.session_id ? 'edit' : 'create', session_id: c.session_id || null, planned_date: c.planned_date,
+      session_type: c.session_type || 'strength', structure: structure, source: c.plan_source || 'support',
+      estimated_tss: st.est && st.est.tss != null ? st.est.tss : null };
+  }
+  function runRules(st, exercises, added) {
+    var body = rulePayload(st, exercises);
+    if (!body) return;
+    var seq = ++rSeq;
+    fetchJson('/api/plan/rule-evaluate', { method: 'POST', body: body })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        if (!res || S !== st || seq !== rSeq) return;
+        var keep = added ? (((st.ctx.rules && st.ctx.rules.results) || [])) : [];
+        st.ctx.rules = { level: res.level, results: added ? keep.concat(res.results || []) : (res.results || []) };
+      }).catch(function () { /* hints are optional */ });
+  }
+  function scheduleRules(st) {
+    clearTimeout(rTimer);
+    if (!st || st.syntax || st.schema) return;
+    rTimer = setTimeout(function () {
+      if (S !== st || st.syntax || st.schema) return;
+      runRules(st, flatExercises(), false);
+    }, 400);
   }
 
   function setText(text, opts) {
@@ -512,7 +546,7 @@
   }
 
   function libraryNames() {
-    var names = ((S.ctx && S.ctx.library) || []).filter(function (x) { return !x.blocked; }).map(function (x) { return x.name; });
+    var names = ((S.ctx && S.ctx.library) || []).map(function (x) { return x.name; });
     return names;
   }
 
@@ -530,6 +564,8 @@
 
   function insertExercise(name) {
     var si = sectionAtCursor();
+    // only the picked exercise is evaluated (no full re-run of the session)
+    if (S && S.ctx) { S.addedOnly = true; clearTimeout(rTimer); runRules(S, [{ name: name, sets: 3, reps: '8' }], true); }
     mutate(function (obj) {
       if (si < 0 || si >= obj.sections.length) si = obj.sections.length - 1;
       obj.sections[si].exercises.push({ name: name, sets: [{ reps: 8 }, { reps: 8 }, { reps: 8 }] });
@@ -764,11 +800,37 @@
   function openPlanned(opts) {
     prevFocus = document.activeElement;
     var e0 = els();
-    if (e0.body) e0.body.innerHTML = loadingHtml();
+    if (e0.body && !opts.row) e0.body.innerHTML = loadingHtml();
     showDrawer();
     var planned = opts.plannedDate || opts.weekStart || '';
     var q = '?planned_date=' + encodeURIComponent(planned) + '&week_start=' + encodeURIComponent(opts.weekStart || planned);
     if (opts.sessionId) q += '&session_id=' + encodeURIComponent(opts.sessionId);
+    var row = opts.row || null;
+    if (row && (row.session_v2 || row.structure)) {
+      // render first from data the drawer already has; context fills in rule hints afterwards
+      var est0 = row.estimated_tss != null ? { minutes: row.estimated_duration_min != null ? row.estimated_duration_min : null, tss: row.estimated_tss } : null;
+      var ctx0 = { name: row.name || '', planned_date: planned, week_start: opts.weekStart || planned, session_type: row.session_type || 'strength',
+        session_id: opts.sessionId || row.id || null, estimate: est0 && est0.minutes != null ? est0 : null, library: [], rules: null };
+      startState(SESSION_EDITOR_MODE_PLANNED, ctx0, row.session_v2 || row.structure, { onSaved: opts.onSaved, sessionId: ctx0.session_id });
+      var mine = S;
+      fetchJson('/api/exercises/library').then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (lib) { if (lib && S === mine) mine.ctx.library = lib; }).catch(function () {});
+      fetchJson('/api/plan/revamp-planned-editor/context' + q)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (c) {
+          if (!c || S !== mine) return;
+          mine.ctx.rules = c.rules; mine.ctx.tiles = c.tiles; mine.ctx.race_week = c.race_week;
+          if (!(mine.ctx.library && mine.ctx.library.length)) mine.ctx.library = c.library || [];
+          if (mine.est == null && c.estimate) mine.est = c.estimate;
+          var w = warnings(mine), lbl = document.getElementById('se-day-lbl');
+          if (w.length && lbl && lbl.parentNode && !lbl.parentNode.querySelector('.se-dot')) {
+            var dot = document.createElement('span'); dot.className = 'se-dot';
+            dot.title = w.map(function (r) { return r.message || r.rule_id; }).join(' · ');
+            lbl.parentNode.insertBefore(dot, lbl);
+          }
+        }).catch(function () { /* hints are optional */ });
+      return;
+    }
     fetchJson('/api/plan/revamp-planned-editor/context' + q)
       .then(function (r) { if (!r.ok) throw new Error('Could not open editor (' + r.status + ')'); return r.json(); })
       .then(function (ctx) {

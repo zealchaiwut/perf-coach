@@ -409,8 +409,20 @@ def _load_exercise_groups(session: Session) -> dict[str, set[str]]:
     return out
 
 
-def evaluate(user_id: uuid.UUID, change: dict[str, Any], session: Session) -> list[dict[str, str]]:
-    """Load user context and evaluate a single planning change."""
+def evaluate(
+    user_id: uuid.UUID,
+    change: dict[str, Any],
+    session: Session,
+    *,
+    meta: Optional[dict[str, Any]] = None,
+    chronic: Optional[float] = None,
+    baseline: Any = None,
+) -> list[dict[str, str]]:
+    """Load user context and evaluate a single planning change.
+
+    ``meta`` (week target/phase), ``chronic`` and ``baseline`` may be passed by a caller
+    that already computed them for this request so they are not recomputed.
+    """
     from backend.models import PlannedSession, Race
 
     today = today_bangkok()
@@ -451,7 +463,8 @@ def evaluate(user_id: uuid.UUID, change: dict[str, Any], session: Session) -> li
         estimate_planned_session_metrics,
     )
 
-    baseline = estimate_historical_pace_and_tss(user_id, session)
+    if baseline is None:
+        baseline = estimate_historical_pace_and_tss(user_id, session)
     views: list[PlanSessionView] = []
     for p in rows:
         est = estimate_planned_session_metrics(baseline, p.session_type, p.structure)
@@ -466,10 +479,12 @@ def evaluate(user_id: uuid.UUID, change: dict[str, Any], session: Session) -> li
             )
         )
 
-    chronic = chronic_weekly_tss(session, user_id, today)
+    if chronic is None:
+        chronic = chronic_weekly_tss(session, user_id, today)
     ceiling = round(ACWR_CEILING_MULT * chronic, 1)
     ws = normalize_week_start(target_date)
-    meta = week_target_and_phase(user_id, ws, session=session, chronic_baseline=chronic, today=today) or {}
+    if meta is None:
+        meta = week_target_and_phase(user_id, ws, session=session, chronic_baseline=chronic, today=today) or {}
     target_tss = meta.get("target_tss")
     phase = meta.get("phase")
 

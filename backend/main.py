@@ -21545,6 +21545,20 @@ def post_session_dry_run(body: SessionDryRunBody, user: User = Depends(resolve_u
     return JSONResponse(payload)
 
 
+@app.get("/api/exercises/library")
+def get_exercises_library(request: Request, user: User = Depends(resolve_user)):
+    """Full light pool listing (new endpoint; library-search stays for typeahead). ETag + memory cache."""
+    _ = user
+    from backend.services.revamp_planned_editor import exercise_library
+
+    with Session(engine) as session:
+        rows, etag = exercise_library(session)
+    hdr = {"ETag": etag, "Cache-Control": "private, max-age=0, must-revalidate"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=hdr)
+    return JSONResponse(rows, headers=hdr)
+
+
 @app.get("/api/exercises/library-search")
 def get_exercises_library_search(q: str = "", user: User = Depends(resolve_user)):
     _ = user
