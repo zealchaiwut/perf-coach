@@ -68,62 +68,51 @@ def _library_delta_tss(ex: dict) -> float:
     return round(sets * weight * 2.5, 1)
 
 
-def library_for_planned_editor(
-    session: Session,
-    user_id: uuid.UUID,
-    *,
-    planned_date: date,
-    session_type: str,
-    draft_structure: Optional[dict],
-    week_start: Optional[date] = None,
-    session_id: Optional[uuid.UUID] = None,
-) -> list[dict[str, Any]]:
-    today = today_bangkok()
-    ws = normalize_week_start(week_start or planned_date)
-    meta = week_target_and_phase(user_id, ws, session=session, today=today) or {}
-    race_week = (meta.get("phase") or "") == "race_week"
-    pool = _load_exercise_pool(session)
-    out: list[dict[str, Any]] = []
-    for ex in pool:
+_LIB_CACHE: dict[str, Any] = {"rows": None, "etag": None}
+
+
+def invalidate_exercise_library() -> None:
+    """Drop the in-memory library cache (call when the exercise pool is edited)."""
+    _LIB_CACHE["rows"] = None
+    _LIB_CACHE["etag"] = None
+
+
+def exercise_library(session: Session) -> tuple[list[dict[str, Any]], str]:
+    """Light pool listing, no rule evaluation. Cached in memory; returns (rows, etag)."""
+    if _LIB_CACHE["rows"] is not None:
+        return _LIB_CACHE["rows"], _LIB_CACHE["etag"]
+    import hashlib
+    import json
+
+    rows: list[dict[str, Any]] = []
+    for ex in _load_exercise_pool(session):
         groups = ex.get("groups") or []
         if isinstance(groups, str):
             groups = [groups]
-        safe = any(g in RACE_WEEK_SAFE_GROUPS for g in groups)
-        delta = _library_delta_tss(ex)
-        structure = dict(draft_structure or {})
-        exercises = list(structure.get("exercises") or [])
-        exercises.append(
-            {
-                "name": ex.get("name"),
-                "sets": ex.get("default_sets") or 3,
-                "reps": ex.get("default_reps") or "10",
-            }
-        )
-        structure["exercises"] = exercises
-        change = {
-            "action": "create" if session_id is None else "edit",
-            "session_id": str(session_id) if session_id else None,
-            "planned_date": planned_date.isoformat(),
-            "session_type": session_type,
-            "structure": structure,
-            "source": "support",
-            "estimated_tss": _session_tss_estimate(session_type, structure) + delta,
-        }
-        hits = evaluate(user_id, change, session)
-        blocked = any(h.get("level") == "block" for h in hits)
-        block_reason = next((h.get("message") for h in hits if h.get("level") == "block"), None)
-        out.append(
+        rows.append(
             {
                 "name": ex.get("name"),
                 "groups": groups,
-                "race_week_safe": safe,
-                "week_delta_tss": delta,
-                "blocked": blocked,
-                "block_reason": block_reason,
+                "focus_tags": ex.get("focus_tags") or [],
+                "default_sets": ex.get("default_sets"),
+                "default_reps": ex.get("default_reps"),
+                "default_load": ex.get("default_load"),
+                "tss_weight": float(ex.get("tss_weight") or 1.0),
+                "race_week_safe": any(g in RACE_WEEK_SAFE_GROUPS for g in groups),
+                "week_delta_tss": _library_delta_tss(ex),
             }
         )
-    out.sort(key=lambda r: (0 if race_week and r["race_week_safe"] else 1, r["name"] or ""))
-    return out
+    rows.sort(key=lambda r: r["name"] or "")
+    etag = '"' + hashlib.sha1(json.dumps(rows, sort_keys=True, default=str).encode()).hexdigest()[:16] + '"'
+    _LIB_CACHE["rows"], _LIB_CACHE["etag"] = rows, etag
+    return rows, etag
+
+
+def library_for_planned_editor(session: Session, *, race_week: bool = False) -> list[dict[str, Any]]:
+    rows = list(exercise_library(session)[0])
+    if race_week:
+        rows.sort(key=lambda r: (0 if r["race_week_safe"] else 1, r["name"] or ""))
+    return rows
 
 
 def planned_editor_context(
@@ -170,15 +159,7 @@ def planned_editor_context(
         "estimated_tss": sess_tss,
     }
     rules = evaluate(user_id, change, session)
-    library = library_for_planned_editor(
-        session,
-        user_id,
-        planned_date=planned_date,
-        session_type=session_type,
-        draft_structure=structure,
-        week_start=ws,
-        session_id=session_id,
-    )
+    library = library_for_planned_editor(session, race_week=(meta.get("phase") or "") == "race_week")
     from backend.services import session_schema as _ss
 
     v2 = getattr(row, "session_v2", None) if row is not None else None
