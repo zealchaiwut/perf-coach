@@ -1,6 +1,7 @@
 """Planned-session editor context (revamp P3-8)."""
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, timedelta
 from typing import Any, Optional
@@ -116,6 +117,19 @@ def library_for_planned_editor(session: Session, *, race_week: bool = False) -> 
     return rows
 
 
+_FOCUS_RE = re.compile(r"\b(lower|upper|full|core)\b")
+
+
+def pattern_focus_of(structure: Optional[dict], row_subtype: Any = None) -> str:
+    """Session focus (lower/upper/full/core) from the plan pattern stamped on the structure."""
+    st = structure or {}
+    for v in (st.get("pattern_subtype"), st.get("subtype"), st.get("pattern_name"), row_subtype):
+        m = _FOCUS_RE.search(str(v or "").lower().replace("_", " "))
+        if m:
+            return m.group(1)
+    return ""
+
+
 def planned_editor_context(
     session: Session,
     user_id: uuid.UUID,
@@ -203,4 +217,5 @@ def planned_editor_context(
         "rules": {"level": summarize(rules), "results": rules},
         "library": library,
         "race_week": (meta.get("phase") or "") == "race_week",
+        "pattern_focus": pattern_focus_of(structure),
     }

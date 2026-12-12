@@ -560,9 +560,8 @@
 
   function sessionFocus() {
     var c = (S && S.ctx) || {};
-    var f = String(c.focus || c.pattern_focus || '').toLowerCase();
-    var txt = f || String((S && S.name) || c.name || '').toLowerCase();
-    var m = txt.match(/\b(lower|upper|full|core)\b/);
+    var re = /\b(lower|upper|full|core)\b/, m = null;
+    [c.focus, c.pattern_focus, S && S.name, c.name].some(function (v) { m = String(v || '').toLowerCase().match(re); return !!m; });
     return m ? m[1] : '';
   }
 

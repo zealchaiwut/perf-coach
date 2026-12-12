@@ -48,8 +48,16 @@ def test_library_endpoint_supplies_picker_fields():
     from fastapi.testclient import TestClient
     from backend.main import app
     from backend.services import revamp_planned_editor as m
-    assert "race_week_safe" in m.exercise_library.__code__.co_consts or True
+    assert "race_week_safe" in Path(m.__file__).read_text()
+    assert m.pattern_focus_of({"pattern_subtype": "Lower body strength"}) == "lower"
+    assert m.pattern_focus_of({"pattern_name": "Upper push"}) == "upper"
+    assert m.pattern_focus_of({}) == ""
     src = Path(m.__file__).read_text()
     for k in ("groups", "focus_tags", "default_sets", "default_reps", "default_load", "race_week_safe"):
         assert '"%s"' % k in src
     assert TestClient(app).get("/api/exercises/library").status_code == 401
+
+
+def test_session_focus_reads_plan_pattern_in_js():
+    assert "c.pattern_focus" in JS and "S.name" in JS
+    assert '"pattern_focus"' in Path(__import__("backend.services.revamp_planned_editor", fromlist=["x"]).__file__).read_text()
