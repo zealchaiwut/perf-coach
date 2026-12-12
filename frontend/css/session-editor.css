@@ -2,7 +2,6 @@
 /* #2117: wide centred sheet (max 1120px) over a scrim; full screen on phones. */
 body.rv-page .rv-drawer.se-drawer { position: fixed; top: 50%; left: 50%; right: auto; height: auto; max-height: calc(100vh - 48px); width: min(1120px, calc(100vw - 48px)); padding: 0; background: #f2f6ff; border-radius: 14px; overflow: auto; transform: translate(-50%, -48%); opacity: 0; transition: opacity .15s ease, transform .15s ease; }
 body.rv-page .rv-drawer.se-drawer.is-open { transform: translate(-50%, -50%); opacity: 1; }
-body.rv-page .rv-drawer-backdrop.is-open { z-index: 65; }
 body.rv-page .se-drawer .rv-drawer-scroll { padding: 0; }
 .se { display: flex; flex-direction: column; min-height: 100%; font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em; }
 .se-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 22px 28px 16px; }
@@ -23,7 +22,7 @@ body.rv-page .se-drawer .rv-drawer-scroll { padding: 0; }
 .se-seg button { appearance: none; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 700; color: #3c4a6b; padding: 6px 14px; border-radius: 8px; cursor: pointer; }
 .se-seg button.on { background: #0b1530; color: #fff; }
 .se-pop { position: relative; display: inline-block; }
-.se-menu { position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; min-width: 190px; background: #fff; border: 1px solid #c9d2e3; border-radius: 10px; box-shadow: 0 8px 24px rgba(13, 30, 67, .18); padding: 4px; display: flex; flex-direction: column; }
+.se-menu { position: absolute; z-index: var(--z-menu, 80); top: calc(100% + 4px); right: 0; min-width: 190px; background: #fff; border: 1px solid #c9d2e3; border-radius: 10px; box-shadow: 0 8px 24px rgba(13, 30, 67, .18); padding: 4px; display: flex; flex-direction: column; }
 .se-menu[hidden] { display: none; }
 .se-foot .se-menu { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
 .se-menu button { appearance: none; border: 0; background: transparent; font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; padding: 8px 10px; border-radius: 7px; cursor: pointer; color: #0b1530; }

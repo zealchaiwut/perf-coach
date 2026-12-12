@@ -4,6 +4,11 @@
 
 /* Revamp design tokens — only apply under body.rv-page (old pages untouched). */
 body.rv-page {
+  /* #2127 one z-index scale: scrim 60 < drawer/sheet 70 < menus/pickers 80 < toasts 90 */
+  --z-scrim: 60;
+  --z-sheet: 70;
+  --z-menu: 80;
+  --z-toast: 90;
   --rv-ink: #0b1530;
   --rv-card: #ffffff;
   --rv-panel: #e3eaf8;
@@ -882,7 +887,7 @@ body.rv-page .rv-tag-err {
 
 .rv-tag-menu {
   position: fixed;
-  z-index: 400;
+  z-index: var(--z-menu);
   width: 170px;
   max-height: min(360px, calc(100vh - 16px));
   overflow: auto;
@@ -965,6 +970,7 @@ body.rv-page .rv-drawer-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(11, 21, 48, 0.45);
+  z-index: var(--z-scrim);
   display: none;
 }
 
@@ -980,6 +986,7 @@ body.rv-page .rv-drawer {
   height: 100%;
   background: var(--rv-card);
   box-shadow: var(--rv-shadow);
+  z-index: var(--z-sheet);
   transform: translateX(100%);
   transition: transform 0.2s ease;
   padding: 20px;
@@ -1002,6 +1009,7 @@ body.rv-page .rv-toast {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  z-index: var(--z-toast);
 }
 
 body.rv-page .rv-toast.is-visible {
@@ -1183,7 +1191,7 @@ body.rv-page .rv-sync-spinner {
 
 body.rv-page .rv-sync-pop {
   position: fixed;
-  z-index: 90;
+  z-index: var(--z-menu);
   width: 264px;
   min-width: 250px;
   max-width: 280px;
@@ -1312,7 +1320,7 @@ body.rv-page .rv-sync-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.45);
-  z-index: 1000;
+  z-index: var(--z-scrim);
 }
 
 body.rv-page .rv-sync-panel {
@@ -1323,7 +1331,7 @@ body.rv-page .rv-sync-panel {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.13), 0 2px 8px rgba(0, 0, 0, 0.06);
   min-width: 224px;
   padding: 6px;
-  z-index: 1001;
+  z-index: var(--z-sheet);
 }
 
 body.rv-page .rv-sync-row {
@@ -1861,7 +1869,7 @@ body.rv-page .rv-popover-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.35);
-  z-index: 40;
+  z-index: var(--z-scrim);
 }
 
 body.rv-page .rv-popover {
@@ -1869,7 +1877,7 @@ body.rv-page .rv-popover {
   left: 50%;
   top: 20%;
   transform: translateX(-50%);
-  z-index: 41;
+  z-index: var(--z-menu);
   background: var(--rv-card);
   border: 1px solid var(--rv-border);
   border-radius: 14px;
@@ -2682,7 +2690,7 @@ body.rv-page .rv-modal-backdrop {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  z-index: 80;
+  z-index: var(--z-sheet);
 }
 body.rv-page .rv-modal-backdrop[hidden] { display: none !important; }
 body.rv-page .rv-modal { max-width: 560px; width: 100%; max-height: 90vh; overflow: auto; }
@@ -4080,7 +4088,7 @@ body.rv-page .rv-confirm-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(11, 21, 48, 0.45);
-  z-index: 80;
+  z-index: var(--z-sheet);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5826,7 +5834,7 @@ body.rv-page .rv-settings-label {
 body.rv-page .rv-race-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-sheet);
   background: rgba(11, 21, 48, 0.55);
   display: flex;
   align-items: flex-start;
@@ -6551,7 +6559,7 @@ body.rv-page .v3-str-set-n { color: #8a94ad; font-size: 12px; padding-bottom: 8p
 body.rv-page .v3-str-x { background: none; border: 0; font-size: 18px; color: #8a94ad; cursor: pointer; }
 body.rv-page .v3-str-setbtns { display: flex; gap: 8px; margin-top: 6px; }
 body.rv-page .v3-str-picker { position: relative; margin-top: 8px; }
-body.rv-page .v3-str-lib { position: absolute; left: 0; right: 0; z-index: 5; background: #fff; border: 1px solid rgba(13,30,67,.15); border-radius: 10px; max-height: 220px; overflow: auto; box-shadow: 0 6px 18px rgba(13,30,67,.12); }
+body.rv-page .v3-str-lib { position: absolute; left: 0; right: 0; z-index: var(--z-menu); background: #fff; border: 1px solid rgba(13,30,67,.15); border-radius: 10px; max-height: 220px; overflow: auto; box-shadow: 0 6px 18px rgba(13,30,67,.12); }
 body.rv-page .v3-str-lib li { padding: 8px 12px; cursor: pointer; } body.rv-page .v3-str-lib li:hover { background: #eaf0fb; }
 body.rv-page .v3-str-skel-bar, body.rv-page .v3-str-skel-tiles i { display: block; height: 16px; border-radius: 8px; background: linear-gradient(90deg,#e8edf7,#f4f7fc,#e8edf7); margin: 12px 0; }
 body.rv-page .v3-str-skel-tiles { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; } body.rv-page .v3-str-skel-tiles i { height: 56px; }
