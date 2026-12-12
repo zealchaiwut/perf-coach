@@ -14,6 +14,7 @@ body.rv-page .se-drawer .rv-drawer-scroll { padding: 0; }
 .se-est { font-size: 13.5px; font-weight: 700; padding: 8px 12px; border-radius: 999px; background: #0b1530; color: #fff; white-space: nowrap; }
 .se-x { font-size: 16px; }
 .se-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; padding: 0 28px 20px; align-items: start; flex: 1 1 auto; }
+.se-left { position: relative; }
 .se-left, .se-right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .se-right { position: sticky; top: 0; }
 .se-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -29,6 +30,14 @@ body.rv-page .se-drawer .rv-drawer-scroll { padding: 0; }
 .se-menu button:hover, .se-menu button:focus-visible { background: #eef1f7; }
 .se-menu .is-danger { color: #8a1c1c; }
 .se-lib { width: 280px; padding: 8px; gap: 6px; }
+#se-pk-list { display: flex; flex-direction: column; max-height: 280px; overflow: auto; }
+.se-picker { width: 300px; right: auto; padding: 8px; gap: 6px; }
+.se-pk-h { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5a6585; padding: 6px 10px 2px; }
+.se-menu button.se-pk-item { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.se-menu button.se-pk-item.is-on { background: #eef1f7; }
+.se-pk-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.se-pk-d { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; color: #5a6585; white-space: nowrap; }
+.se-pk-note { margin-left: 6px; font-size: 11px; font-weight: 600; color: #8a5a00; background: #fff3d6; border-radius: 4px; padding: 1px 5px; }
 #se-lib-list { display: flex; flex-direction: column; max-height: 240px; overflow: auto; }
 .se-in { height: 38px; box-sizing: border-box; border: 1px solid #c9d2e3; border-radius: 9px; padding: 0 10px; font: inherit; font-size: 14px; color: #0b1530; background: #fff; min-width: 0; }
 .se-json { position: relative; display: flex; background: #0f172a; border-radius: 12px; overflow: hidden; min-height: 420px; }

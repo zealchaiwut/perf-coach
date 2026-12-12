@@ -375,7 +375,8 @@
       '<span class="se-bar-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-add-sec" aria-haspopup="menu">+ Section ▾</button>' +
       '<div class="se-menu" id="se-sec-menu" role="menu" hidden>' + SNIPPETS.map(function (s) { return '<button type="button" role="menuitem" data-snip="' + s.key + '">' + esc(s.label) + '</button>'; }).join('') + '</div></span>' +
       '<span class="se-pop"><button type="button" class="sd-btn" id="se-add-ex">+ Exercise</button>' +
-      '<div class="se-menu se-lib" id="se-lib" hidden><input class="se-in" id="se-lib-q" placeholder="Search exercises" aria-label="Search exercises"><div id="se-lib-list"></div></div></span></span></div>' +
+      '</span></span></div>' +
+      '<div class="se-menu se-lib se-picker" id="se-picker" role="dialog" aria-label="Exercise picker" hidden><input class="se-in" id="se-pk-q" placeholder="Search exercises" aria-label="Search exercises" role="combobox" aria-expanded="true" aria-controls="se-pk-list" autocomplete="off"><div id="se-pk-list" role="listbox"></div></div>' +
       '<div class="se-json" id="se-json-wrap"' + (st.tab === 'json' ? '' : ' hidden') + '><div class="se-hl" id="se-hl" hidden></div><pre class="se-gutter" id="se-gutter" aria-hidden="true">' + gutterHtml(st.text) + '</pre>' +
       '<textarea id="v2-se-json" class="se-ta" spellcheck="false" aria-label="Session JSON">' + esc(st.text) + '</textarea></div>' +
       '<div class="se-form" id="se-form"' + (st.tab === 'form' ? '' : ' hidden') + '>' + (st.tab === 'form' ? formHtml(st) : '') + '</div></div>' +
@@ -545,32 +546,163 @@
     return out;
   }
 
-  function libraryNames() {
-    var names = ((S.ctx && S.ctx.library) || []).map(function (x) { return x.name; });
-    return names;
+  // ── exercise picker (shared by JSON tab, Form tab and name autocomplete) ─────
+  var SUGGEST_GROUPS = {
+    warmup: ['warmup'],
+    straight: ['heavy_compound', 'standalone', 'accessories'],
+    superset: ['superset', 'accessories'],
+    interval: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    emom: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    circuit: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    cooldown: ['cooldown', 'stretch'],
+  };
+  var P = null; // { si, q, items, idx, auto, input }
+
+  function sessionFocus() {
+    var c = (S && S.ctx) || {};
+    var f = String(c.focus || c.pattern_focus || '').toLowerCase();
+    var txt = f || String((S && S.name) || c.name || '').toLowerCase();
+    var m = txt.match(/\b(lower|upper|full|core)\b/);
+    return m ? m[1] : '';
   }
 
-  function fillLib(q) {
-    var list = $('#se-lib-list');
-    if (!list) return;
+  function sectionOf(si) {
+    var secs = (S && S.lastValid && S.lastValid.sections) || [];
+    return secs[si] || null;
+  }
+
+  function defaultsText(x) {
+    var sets = x.default_sets || 3, reps = x.default_reps != null ? String(x.default_reps) : '8';
+    var load = x.default_load ? String(x.default_load) : '';
+    var tm = reps.match(/^(\d+)\s*s(ec)?$/i);
+    var t = tm ? sets + ' × ' + tm[1] + ' s' : sets + ' × ' + reps;
+    if (load && /\d/.test(load)) t += ' @ ' + load.replace(/\s*kg$/i, '') + ' kg';
+    return t;
+  }
+
+  function pickerItems(si, q) {
     q = (q || '').trim().toLowerCase();
-    var names = libraryNames().filter(function (n) { return !q || String(n).toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
-    var html = names.map(function (n) { return '<button type="button" role="menuitem" data-lib="' + esc(n) + '">' + esc(n) + '</button>'; }).join('');
-    if (q && !names.some(function (n) { return String(n).toLowerCase() === q; })) {
-      html += '<button type="button" role="menuitem" data-lib="' + esc($('#se-lib-q').value.trim()) + '">Add “' + esc($('#se-lib-q').value.trim()) + '”</button>';
-    }
-    list.innerHTML = html || '<p class="se-note">Type an exercise name.</p>';
+    var lib = (S && S.ctx && S.ctx.library) || [];
+    var sec = sectionOf(si), type = sec ? sec.type : 'straight';
+    var want = SUGGEST_GROUPS[type] || [];
+    var have = {};
+    ((sec && sec.exercises) || []).forEach(function (e) { have[String(e.name || '').toLowerCase()] = 1; });
+    var focus = sessionFocus();
+    var match = function (x) { return !q || String(x.name || '').toLowerCase().indexOf(q) >= 0; };
+    var sugg = lib.filter(function (x) {
+      return match(x) && !have[String(x.name || '').toLowerCase()] && (x.groups || []).some(function (g) { return want.indexOf(g) >= 0; });
+    });
+    var fr = function (x) { return focus && (x.focus_tags || []).indexOf(focus) >= 0 ? 0 : 1; };
+    sugg.sort(function (a, b) { return fr(a) - fr(b) || String(a.name).localeCompare(String(b.name)); });
+    var inS = {}; sugg.forEach(function (x) { inS[x.name] = 1; });
+    var rest = lib.filter(function (x) { return match(x) && !inS[x.name]; });
+    return { sugg: sugg, rest: rest, type: type, name: sec ? (sec.name || '') : '' };
   }
 
-  function insertExercise(name) {
-    var si = sectionAtCursor();
+  function pickerItemHtml(x, i, raceWeek) {
+    var note = raceWeek && x.race_week_safe === false ? '<span class="se-pk-note">race week</span>' : '';
+    return '<button type="button" role="option" class="se-pk-item" id="se-pk-' + i + '" data-pk="' + i + '" aria-selected="false">' +
+      '<span class="se-pk-n">' + esc(x.name) + note + '</span><span class="se-pk-d">' + esc(defaultsText(x)) + '</span></button>';
+  }
+
+  function pickerRender() {
+    var list = $('#se-pk-list'); if (!list || !P) return;
+    var g = pickerItems(P.si, P.q), rw = !!(S.ctx && S.ctx.race_week);
+    var html = '', items = [];
+    var add = function (arr, title) {
+      if (!arr.length) return;
+      html += '<div class="se-pk-h" role="presentation">' + esc(title) + '</div>';
+      arr.forEach(function (x) { html += pickerItemHtml(x, items.length, rw); items.push(x); });
+    };
+    add(g.sugg, 'Suggested for ' + (g.name || BADGE[g.type] && BADGE[g.type][0].toLowerCase() || 'this section'));
+    add(g.rest, 'All exercises');
+    var q = (P.q || '').trim();
+    if (q && !items.concat([]).some(function (x) { return String(x.name).toLowerCase() === q.toLowerCase(); })) {
+      html += '<button type="button" role="option" class="se-pk-item se-pk-add" id="se-pk-' + items.length + '" data-pk="' + items.length + '" aria-selected="false"><span class="se-pk-n">Add “' + esc(q) + '”</span></button>';
+      items.push({ name: q, custom: true });
+    }
+    P.items = items;
+    if (P.idx >= items.length) P.idx = items.length - 1;
+    if (P.idx < 0) P.idx = 0;
+    list.innerHTML = html || '<p class="se-note">Type an exercise name.</p>';
+    pickerMark();
+  }
+
+  function pickerMark() {
+    var list = $('#se-pk-list'); if (!list) return;
+    Array.prototype.forEach.call(list.querySelectorAll('[data-pk]'), function (b) {
+      var on = +b.getAttribute('data-pk') === P.idx;
+      b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on));
+      if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
+    });
+    var q = $('#se-pk-q'); if (q && P.items && P.items.length) q.setAttribute('aria-activedescendant', 'se-pk-' + P.idx);
+  }
+
+  function pickerClose() {
+    var pk = $('#se-picker'); if (pk) pk.hidden = true;
+    P = null;
+  }
+
+  function pickerOpen(si, anchor, opts) {
+    var pk = $('#se-picker'); if (!pk) return;
+    opts = opts || {};
+    closeMenus(pk);
+    P = { si: si, q: opts.q || '', items: [], idx: 0, auto: !!opts.auto, input: opts.input || null };
+    var qi = $('#se-pk-q');
+    qi.hidden = P.auto; qi.value = P.q;
+    var host = pk.offsetParent && pk.offsetParent.getBoundingClientRect ? pk.offsetParent : els().body;
+    var hr = host.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+    pk.style.left = Math.max(8, Math.min(ar.left - hr.left, hr.width - 308)) + 'px';
+    pk.style.top = (ar.bottom - hr.top + 4) + 'px';
+    pk.hidden = false;
+    pickerRender();
+    if (!P.auto) qi.focus();
+  }
+
+  function pickerChoose(i) {
+    if (!P || !P.items[i]) return;
+    var x = P.items[i], si = P.si, input = P.input, auto = P.auto;
+    pickerClose();
+    if (auto && input) {
+      var p = (input.getAttribute('data-f-ex') || '').split(':');
+      mutate(function (o) { o.sections[+p[0]].exercises[+p[1]].name = x.name; });
+      return;
+    }
+    insertExercise(x, si);
+  }
+
+  function pickerKey(ev) {
+    if (!P) return;
+    var n = (P.items || []).length;
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); if (n) { P.idx = (P.idx + 1) % n; pickerMark(); } }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (n) { P.idx = (P.idx - 1 + n) % n; pickerMark(); } }
+    else if (ev.key === 'Enter') { if (n) { ev.preventDefault(); pickerChoose(P.idx); } }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); var a = P.input; pickerClose(); if (a) a.focus(); }
+  }
+
+  /** Pool defaults → set objects (reps / time_s / kg). */
+  function setsFromDefaults(x) {
+    var n = Math.max(1, parseInt(x.default_sets, 10) || 3);
+    var reps = x.default_reps != null ? String(x.default_reps) : '8';
+    var set = {}, tm = reps.match(/^(\d+)\s*s(ec)?$/i);
+    if (tm) set.time_s = +tm[1]; else set.reps = parseInt(reps, 10) || 8;
+    var lm = String(x.default_load || '').match(/(\d+(?:\.\d+)?)\s*kg/i);
+    if (lm) set.kg = +lm[1];
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(clone(set));
+    return out;
+  }
+
+  function insertExercise(x, si) {
+    if (typeof x === 'string') x = { name: x, custom: true };
+    if (si == null) si = sectionAtCursor();
+    var ex = { name: x.name, sets: x.custom ? [{ reps: 8 }, { reps: 8 }, { reps: 8 }] : setsFromDefaults(x) };
     // only the picked exercise is evaluated (no full re-run of the session)
-    if (S && S.ctx) { S.addedOnly = true; clearTimeout(rTimer); runRules(S, [{ name: name, sets: 3, reps: '8' }], true); }
+    if (S && S.ctx) { S.addedOnly = true; clearTimeout(rTimer); runRules(S, [{ name: x.name, sets: ex.sets.length, reps: String(ex.sets[0].reps || ex.sets[0].time_s || 8) }], true); }
     mutate(function (obj) {
       if (si < 0 || si >= obj.sections.length) si = obj.sections.length - 1;
-      obj.sections[si].exercises.push({ name: name, sets: [{ reps: 8 }, { reps: 8 }, { reps: 8 }] });
+      obj.sections[si].exercises.push(ex);
     });
-    var lib = $('#se-lib'); if (lib) lib.hidden = true;
   }
 
   function insertSnippet(key) {
@@ -718,15 +850,15 @@
       $('#se-sec-menu').hidden = true; insertSnippet(b.getAttribute('data-snip'));
     };
     $('#se-add-ex').onclick = function () {
-      var m = $('#se-lib'); closeMenus(m); m.hidden = !m.hidden;
-      if (!m.hidden) { fillLib(''); $('#se-lib-q').value = ''; $('#se-lib-q').focus(); }
+      var m = $('#se-picker');
+      if (!m.hidden) { pickerClose(); return; }
+      pickerOpen(sectionAtCursor(), this);
     };
-    $('#se-lib-q').oninput = function () { fillLib(this.value); };
-    $('#se-lib-q').onkeydown = function (ev) {
-      if (ev.key === 'Enter' && this.value.trim()) { ev.preventDefault(); insertExercise(this.value.trim()); }
-    };
-    $('#se-lib-list').onclick = function (ev) {
-      var b = ev.target.closest('[data-lib]'); if (b && b.getAttribute('data-lib')) insertExercise(b.getAttribute('data-lib'));
+    $('#se-pk-q').oninput = function () { if (P) { P.q = this.value; P.idx = 0; pickerRender(); } };
+    $('#se-pk-q').onkeydown = pickerKey;
+    $('#se-pk-list').onmousedown = function (ev) { ev.preventDefault(); };
+    $('#se-pk-list').onclick = function (ev) {
+      var b = ev.target.closest('[data-pk]'); if (b) pickerChoose(+b.getAttribute('data-pk'));
     };
     $('#se-more').onclick = function () { var m = e.body.querySelector('.se-foot .se-menu'); closeMenus(m); m.hidden = !m.hidden; };
     e.body.querySelector('.se-foot .se-menu').onclick = function (ev) {
@@ -763,7 +895,16 @@
       var b = ev.target.closest('button'); if (!b) return;
       var rm = b.getAttribute('data-f-rm'), add = b.getAttribute('data-f-add');
       if (rm) { var q = rm.split(':'); mutate(function (o) { o.sections[+q[0]].exercises.splice(+q[1], 1); }); }
-      if (add != null) mutate(function (o) { o.sections[+add].exercises.push({ name: 'New exercise', sets: [{ reps: 8 }] }); });
+      if (add != null) pickerOpen(+add, b);
+    };
+    form.oninput = function (ev) {
+      var t = ev.target, v = t.getAttribute && t.getAttribute('data-f-ex');
+      if (v == null) return;
+      if (!t.value.trim()) { pickerClose(); return; }
+      pickerOpen(+v.split(':')[0], t, { q: t.value, auto: true, input: t });
+    };
+    form.onkeydown = function (ev) {
+      if (P && P.auto && ev.target.getAttribute && ev.target.getAttribute('data-f-ex') != null) pickerKey(ev);
     };
   }
 
