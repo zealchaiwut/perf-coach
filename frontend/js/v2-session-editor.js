@@ -285,6 +285,41 @@
     return '~' + Math.round(st.est.minutes || 0) + ' min · ~' + Math.round(st.est.tss || 0) + ' TSS';
   }
 
+  function fmtRange(ws) {
+    var p = String(ws || '').split('-');
+    if (p.length !== 3) return '';
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var a = Date.UTC(+p[0], +p[1] - 1, +p[2]), b = new Date(a + 6 * 86400000);
+    var m = months[b.getUTCMonth()], ma = months[+p[1] - 1];
+    return parseInt(p[2], 10) + (ma !== m ? ' ' + ma : '') + '-' + b.getUTCDate() + ' ' + m;
+  }
+
+  /** Estimate block: one row per section, total, method, week effect. Greyed when the JSON is invalid. */
+  function estimateBlockHtml(st) {
+    var est = st.est;
+    if (!est || !est.sections) return '';
+    var stale = !!(st.syntax || st.schema);
+    var rows = (est.sections || []).map(function (x) {
+      var mid = x.rounds ? x.rounds + ' rounds · ' : '';
+      return '<div class="se-estrow"><span>' + esc(x.name) + '</span><span class="se-estv">' + mid + Math.round(x.minutes || 0) + ' min · ' + Math.round(x.tss || 0) + ' TSS</span></div>';
+    }).join('');
+    var week = '';
+    var t = st.ctx && st.ctx.tiles;
+    if (t && t.week_planned != null) {
+      var before = Math.round(t.week_planned);
+      var base = t.week_planned - (st.ctx.session_id && t.session_tss != null ? t.session_tss : 0);
+      var after = Math.round(base + (est.tss || 0));
+      var lo = Math.min(before, after), hi = Math.max(before, after);
+      var tgt = t.week_target != null ? Math.round(t.week_target) : null;
+      var over = tgt != null && hi > tgt;
+      week = '<div class="se-estweek' + (over ? ' is-over' : '') + '">Week ' + esc(fmtRange(st.ctx.week_start)) + ' · ' +
+        (lo === hi ? lo : lo + ' to ' + hi) + ' TSS' + (tgt != null ? ' of ' + tgt + ' target' : '') + '</div>';
+    }
+    return '<span class="sd-lbl">Estimate</span>' + rows +
+      '<div class="se-estrow se-esttot"><span>Total</span><span class="se-estv">~' + Math.round(est.minutes || 0) + ' min · ~' + Math.round(est.tss || 0) + ' TSS</span></div>' +
+      '<div class="se-estmeth">' + esc(est.method || 'Time × RPE factor, plus per-exercise weight where set in admin.') + '</div>' + week;
+  }
+
   function warnings(st) {
     var rules = (st.ctx && st.ctx.rules && st.ctx.rules.results) || [];
     return rules.filter(function (r) { return r.level === 'block' || r.level === 'warn'; });
@@ -381,6 +416,7 @@
       '<textarea id="v2-se-json" class="se-ta" spellcheck="false" aria-label="Session JSON">' + esc(st.text) + '</textarea></div>' +
       '<div class="se-form" id="se-form"' + (st.tab === 'form' ? '' : ' hidden') + '>' + (st.tab === 'form' ? formHtml(st) : '') + '</div></div>' +
       '<div class="se-right"><span class="sd-lbl">Sections · click to jump to the JSON</span><div id="se-cards" class="se-cards">' + renderBlocks(st) + '</div>' +
+      '<div class="se-estblock' + ((st.syntax || st.schema) ? ' is-stale' : '') + '" id="se-estblock">' + estimateBlockHtml(st) + '</div>' +
       '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + '</div>' +
       (phoneHref ? '<a class="se-prev" href="' + esc(phoneHref) + '" target="_blank" rel="noopener">Preview as the phone runs it ›</a>'
         : '<span class="se-prev is-off" title="Save the session first">Preview as the phone runs it ›</span>') +
@@ -399,6 +435,8 @@
     var stat = $('#se-status'); if (stat) stat.innerHTML = statusHtml(st);
     var save = $('#v2-se-save'); if (save) save.disabled = !canSave(st);
     var est = $('#se-est'); if (est) est.textContent = estimateText(st);
+    var eb = $('#se-estblock');
+    if (eb) { eb.innerHTML = estimateBlockHtml(st); eb.classList.toggle('is-stale', !!(st.syntax || st.schema)); }
     var g = $('#se-gutter'); if (g) g.textContent = gutterHtml(st.text);
     var rpe = $('#v2-se-rpe');
     if (rpe && st.lastValid) {
@@ -421,7 +459,7 @@
         .then(function (res) {
           if (!S || seq !== vSeq || S.text !== text) return;
           setSchemaErrors(S, res.ok ? null : res.errors);
-          S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss } : S.est;
+          S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss, sections: res.sections || [], method: res.method } : S.est;
           refresh();
           if (res.ok && !S.addedOnly) scheduleRules(S);
           S.addedOnly = false;
@@ -920,7 +958,7 @@
     showDrawer();
     render();
     // real values on the session line stay until the first edit; then derived values take over
-    if (!(ctx.real_values && st.est)) scheduleValidate(true);
+    scheduleValidate(true);
     if (opts.focusSection != null) jumpTo(opts.focusSection);
   }
 
