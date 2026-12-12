@@ -422,10 +422,44 @@
           setSchemaErrors(S, res.ok ? null : res.errors);
           S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss } : S.est;
           refresh();
+          if (res.ok && !S.addedOnly) scheduleRules(S);
+          S.addedOnly = false;
         })
         .catch(function () { /* offline: keep the last verdict; save re-validates server side */ });
     };
     if (immediate) run(); else vTimer = setTimeout(run, 250);
+  }
+
+  // ── rule evaluation: once on open (background), then 400 ms after valid changes ──
+  var rTimer = null, rSeq = 0;
+  function rulePayload(st, exercises) {
+    var c = st.ctx || {};
+    if (!c.planned_date) return null;
+    var structure = { exercises: exercises };
+    if (st.est && st.est.tss != null) structure.target_tss = st.est.tss;
+    return { action: c.session_id ? 'edit' : 'create', session_id: c.session_id || null, planned_date: c.planned_date,
+      session_type: c.session_type || 'strength', structure: structure, source: c.plan_source || 'support',
+      estimated_tss: st.est && st.est.tss != null ? st.est.tss : null };
+  }
+  function runRules(st, exercises, added) {
+    var body = rulePayload(st, exercises);
+    if (!body) return;
+    var seq = ++rSeq;
+    fetchJson('/api/plan/rule-evaluate', { method: 'POST', body: body })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        if (!res || S !== st || seq !== rSeq) return;
+        var keep = added ? (((st.ctx.rules && st.ctx.rules.results) || [])) : [];
+        st.ctx.rules = { level: res.level, results: added ? keep.concat(res.results || []) : (res.results || []) };
+      }).catch(function () { /* hints are optional */ });
+  }
+  function scheduleRules(st) {
+    clearTimeout(rTimer);
+    if (!st || st.syntax || st.schema) return;
+    rTimer = setTimeout(function () {
+      if (S !== st || st.syntax || st.schema) return;
+      runRules(st, flatExercises(), false);
+    }, 400);
   }
 
   function setText(text, opts) {
@@ -530,6 +564,8 @@
 
   function insertExercise(name) {
     var si = sectionAtCursor();
+    // only the picked exercise is evaluated (no full re-run of the session)
+    if (S && S.ctx) { S.addedOnly = true; clearTimeout(rTimer); runRules(S, [{ name: name, sets: 3, reps: '8' }], true); }
     mutate(function (obj) {
       if (si < 0 || si >= obj.sections.length) si = obj.sections.length - 1;
       obj.sections[si].exercises.push({ name: name, sets: [{ reps: 8 }, { reps: 8 }, { reps: 8 }] });

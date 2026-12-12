@@ -40,10 +40,11 @@ def _session_tss_estimate(session_type: str, structure: Optional[dict]) -> float
     return float(structure.get("estimated_tss") or 0)
 
 
-def _day_planned_tss(session: Session, user_id: uuid.UUID, planned_date: date, *, exclude_id: Optional[uuid.UUID] = None) -> float:
+def _day_planned_tss(session: Session, user_id: uuid.UUID, planned_date: date, *, exclude_id: Optional[uuid.UUID] = None, baseline: Any = None) -> float:
     from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
 
-    baseline = estimate_historical_pace_and_tss(user_id, session)
+    if baseline is None:
+        baseline = estimate_historical_pace_and_tss(user_id, session)
     rows = (
         session.query(PlannedSession)
         .filter(
@@ -140,9 +141,20 @@ def planned_editor_context(
     name = (draft or {}).get("name") or (row.name if row else "New session")
     source = (row.plan_source if row else "support") or "support"
     sess_tss = _session_tss_estimate(session_type, structure)
-    day_tss = _day_planned_tss(session, user_id, planned_date, exclude_id=session_id)
-    meta = week_target_and_phase(user_id, ws, session=session, today=today) or {}
-    wl = revamp_week_load(user_id, ws, session=session, today=today) or {}
+    # Computed once per request, then handed to everything below.
+    from backend.services import revamp_plan_settings as _rps
+    from backend.services.training_load import estimate_historical_pace_and_tss
+
+    pctx = _rps.plan_context(session, user_id, today=today)
+    chronic = pctx["chronic_baseline"] if pctx else None
+    raw_meta = week_target_and_phase(
+        user_id, ws, session=session, chronic_baseline=chronic,
+        settings=pctx["settings"] if pctx else None, today=today, ctx=pctx,
+    )
+    meta = raw_meta or {}
+    baseline = estimate_historical_pace_and_tss(user_id, session)
+    day_tss = _day_planned_tss(session, user_id, planned_date, exclude_id=session_id, baseline=baseline)
+    wl = (revamp_week_load(user_id, ws, session=session, today=today, ctx=pctx, meta=raw_meta) if raw_meta else {}) or {}
     week_planned = float(wl.get("planned_tss") or wl.get("planned_tss_training") or 0)
     week_target = wl.get("target_tss") or meta.get("target_tss")
     headroom = None
@@ -158,7 +170,7 @@ def planned_editor_context(
         "source": source,
         "estimated_tss": sess_tss,
     }
-    rules = evaluate(user_id, change, session)
+    rules = evaluate(user_id, change, session, meta=meta, chronic=chronic, baseline=baseline)
     library = library_for_planned_editor(session, race_week=(meta.get("phase") or "") == "race_week")
     from backend.services import session_schema as _ss
 
