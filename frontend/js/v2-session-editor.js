@@ -225,7 +225,7 @@
       e.drawer.hidden = false;
       e.drawer.classList.add('is-open');
       e.drawer.classList.add('se-drawer');
-      e.drawer.style.zIndex = '70'; // geometry (centred sheet / full screen) lives in session-editor.css
+      // z-index comes from the shared scale (--z-sheet); geometry lives in session-editor.css
     }
     if (e.closeBtn) e.closeBtn.style.display = 'none'; // the header carries its own ✕
     document.addEventListener('keydown', onKey);
