@@ -20403,23 +20403,34 @@ def post_plan_revamp_suggest_apply(
 
 
 @app.get("/api/home/revamp")
-def get_home_revamp(v: Optional[int] = Query(default=None), user: User = Depends(resolve_user)):
+def get_home_revamp(request: Request, v: Optional[int] = Query(default=None), user: User = Depends(resolve_user)):
     """Revamp Home: today hero, race-week panel, alerts (P5-1). ``?v=4`` -> #2137 sectioned payload."""
     from backend.services import home_cache
     from backend.services.revamp_home import build_home_v4, home_payload
 
     today = _today_bkk()
     if v == 4:
-        with Session(engine) as db:
-            from fastapi.encoders import jsonable_encoder
+        import hashlib
 
-            return JSONResponse(jsonable_encoder(build_home_v4(db, user.id, today)), headers={"Cache-Control": "no-store"})
+        from fastapi.encoders import jsonable_encoder
+
+        def _compute_v4():
+            with Session(engine) as db:
+                return jsonable_encoder(build_home_v4(db, user.id, today))
+
+        data = home_cache.get_or_snapshot(user.id, today.isoformat(), _compute_v4, key=home_cache.SNAPSHOT_KEY)
+        body = _json.dumps(data, separators=(",", ":"), default=str).encode()
+        etag = '"' + hashlib.sha1(body).hexdigest() + '"'
+        hdrs = {"ETag": etag, "Cache-Control": "private, no-cache"}
+        if etag in [t.strip() for t in (request.headers.get("if-none-match") or "").split(",")]:
+            return Response(status_code=304, headers=hdrs)
+        return Response(content=body, media_type="application/json", headers=hdrs)
 
     def _compute():
         with Session(engine) as db:
             return home_payload(db, user.id, today=today)
 
-    return JSONResponse(home_cache.get_or_snapshot(user.id, today.isoformat(), _compute))
+    return JSONResponse(home_cache.get_or_snapshot(user.id, today.isoformat(), _compute, key=home_cache.LEGACY_SNAPSHOT_KEY))
 
 
 @app.middleware("http")
