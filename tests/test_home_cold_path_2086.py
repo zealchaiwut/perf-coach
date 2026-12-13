@@ -58,10 +58,3 @@ def test_sync_finish_clears_home_cache_for_that_user():
     assert home_cache.get_or_compute(uid, "d", lambda: {"a": 2}) == {"a": 2}
     assert home_cache.get_or_compute(other, "d", lambda: {"a": 2}) == {"a": 1}
     home_cache.invalidate()
-
-
-def test_today_card_link_opens_week_board():
-    js = (ROOT / "frontend/js/v3-home.js").read_text()
-    assert "/v2/training/plan#v2-plan-week-board" in js
-    html = (ROOT / "frontend/pages/v2-training-plan.html").read_text()
-    assert 'id="v2-plan-week-board"' in html

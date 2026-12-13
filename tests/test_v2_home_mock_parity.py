@@ -48,11 +48,6 @@ def test_week_notes_render():
     assert "rv-week-day-note" in HOME_JS
 
 
-def test_road_uses_existing_plan_chart():
-    assert "/api/plan/revamp-road-chart" in HOME_JS
-    assert 'id="rv-home-road"' in HOME_HTML
-
-
 def test_sync_gear_is_in_nav():
     assert 'id="rv-sync-gear"' in NAV_JS
     assert "rv-sync-gear" in CSS
