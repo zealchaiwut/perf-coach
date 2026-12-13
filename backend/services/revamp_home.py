@@ -935,7 +935,7 @@ from contextlib import contextmanager as _contextmanager
 _v4_log = _logging.getLogger("perf_coach.home_v4")
 HOME_V4_SECTIONS = (
     "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
-    "signal", "load_balance", "trends", "anchors", "results",
+    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results",
 )
 HOME_V4_TREND_WEEKS = 8
 
@@ -1178,6 +1178,35 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
     }
 
 
+def _v4_acwr_trend(uid: uuid.UUID, today: date, trend_fn) -> list[dict[str, Any]]:
+    """8 weekly ACWR points: acwr.acwr_week_end_trend over one stored daily-load query."""
+    from backend.services.training_load import daily_tss_series
+
+    ws0 = normalize_week_start(today) - timedelta(days=7 * (HOME_V4_TREND_WEEKS - 1))
+    ends = [min(ws0 + timedelta(days=7 * i + 6), today) for i in range(HOME_V4_TREND_WEEKS)]
+    series = daily_tss_series(str(uid), ends[0] - timedelta(days=34), today)
+    return trend_fn(series, ends)
+
+
+def _v4_run_mix(session: Session, uid: uuid.UUID, board: dict[str, Any], today: date) -> dict[str, Any]:
+    """Done runs in the last 14 days by the run_subtype week_view already assigns."""
+    ws = normalize_week_start(today)
+    prev = week_view(session, uid, ws - timedelta(days=7), today=today)
+    first = today - timedelta(days=13)
+    counts: dict[str, int] = {}
+    days = list((board.get("view") or {}).get("days") or []) + list(prev.get("days") or [])
+    for d in days:
+        if not (first.isoformat() <= d["date"] <= today.isoformat()):
+            continue
+        for it in d.get("items") or []:
+            if it.get("status") == "done" and it.get("kind") in ("run", "race") and it.get("run_subtype"):
+                counts[it["run_subtype"]] = counts.get(it["run_subtype"], 0) + 1
+    easy = counts.get("easy", 0)
+    quality = counts.get("interval", 0) + counts.get("tempo", 0)
+    return {"from": first.isoformat(), "to": today.isoformat(), "easy": easy, "quality": quality,
+            "other": sum(counts.values()) - easy - quality, "by_subtype": counts}
+
+
 def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
     """One dict, one key per Home v4 section (``HOME_V4_SECTIONS``)."""
     from backend.services.request_memo import memo_scope
@@ -1190,7 +1219,8 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
     from backend.models import User
     from backend.routers.performance_axes import get_weekly_check_in  # noqa: F401  (owner reference)
     from backend.services import axis_strength, radar_payload, session_axis_signal as sas
-    from backend.services.acwr import compute_acwr
+    from backend.services.acwr import acwr_week_end_trend, compute_acwr
+    from backend.services.radar_cache import get_radar_payload
     from backend.services.body_log_store import _weight_rows, body_log_day_payload
     from backend.services.body_log_weight_card import weight_card_payload
     from backend.services.long_run_ladder import long_run_ladder_payload
@@ -1276,7 +1306,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
     ), {"groups": []})
 
     def _signal():
-        radar = radar_payload.build_radar(session, uid, today)
+        radar = get_radar_payload(session, uid, today)  # the precomputed v2 radar when warm
         latest = (
             session.query(Workout)
             .filter(Workout.user_id == uid, Workout.workout_date >= ws, Workout.workout_date <= today)
@@ -1296,6 +1326,8 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         "load_balance", uid,
         lambda: compute_acwr([v for _, v in daily_tss_series(str(uid), today - timedelta(days=27), today)]), {},
     )
+    out["load_balance_trend"] = _safe("load_balance_trend", uid, lambda: _v4_acwr_trend(uid, today, acwr_week_end_trend), [])
+    out["run_mix"] = _safe("run_mix", uid, lambda: _v4_run_mix(session, uid, board, today), {})
     out["trends"] = _safe("trends", uid, lambda: {
         "range": trends_payload(session, uid, range_key="8w", today=today),
         "long_run_ladder": long_run_ladder_payload(session, uid, today=today),
