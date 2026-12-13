@@ -1079,6 +1079,17 @@ def _v4_tomorrow(session: Session, uid: uuid.UUID, day: Optional[dict[str, Any]]
             "estimate": build_estimate_block(est, dist),
             "tss": (race_estimate(session, race) or {}).get("tss"),
         }
+        est_sec = est.get("est_sec") if est.get("available", True) else None
+        tss = out["race"]["tss"]
+        out["race"].update({
+            "priority": race.priority,
+            "line": " · ".join(p for p in (
+                f"{dist:g} km" if dist else None,
+                f"goal pace {out['race']['panel'].get('goal_pace_label')}" if out["race"]["panel"].get("goal_pace_label") else None,
+            ) if p),
+            "est_label": " · ".join(p for p in (
+                f"est {format_race_time(est_sec)}" if est_sec else None, f"{tss} TSS" if tss is not None else None) if p) or None,
+        })
     return out
 
 
@@ -1094,7 +1105,12 @@ def _v4_your_days(
     last = done_days[-1] if done_days else None
     last_items = [_v4_item(i) for i in (last or {}).get("items") or [] if i.get("status") == "done"]
     shown = {i["id"] for i in last_items}
-    review = [q for q in queue if q["id"] not in shown]
+    review = [
+        {**q, "metrics_line": _v4_metrics_line({"distance_km": q.get("km"),
+                                                "duration_min": round(q["duration_seconds"] / 60) if q.get("duration_seconds") else None}),
+         "tss_label": f"{q['tss']} TSS" if q.get("tss") is not None else None}
+        for q in queue if q["id"] not in shown
+    ]
     review_by_day: dict[str, list[dict[str, Any]]] = {}
     for q in review:
         review_by_day.setdefault(q["date"], []).append(q)
