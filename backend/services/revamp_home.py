@@ -1400,9 +1400,14 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
     def _checkin():
         row, meta = get_or_create_checkin(session, uid, today)
         session.commit()
+        daily = body_log_day_payload(session, uid, today)
+        weekly = checkin_payload(session, row, meta, today)
+        from backend.services.body_log_store import _weight_rows as _wr
+        from backend.services.home_kpi_lines import checkin_card_payload
         return {
-            "daily_basics": body_log_day_payload(session, uid, today),
-            "weekly": checkin_payload(session, row, meta, today),
+            "daily_basics": daily,
+            "weekly": weekly,
+            "card": checkin_card_payload(daily, _wr(session, uid, today - timedelta(days=30), today), meta, today),
         }
 
     out["checkin"] = _safe("checkin", uid, _checkin, {})

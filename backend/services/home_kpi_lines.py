@@ -114,3 +114,30 @@ def week_strip_payload(board: dict[str, Any], today: Any) -> dict[str, Any]:
         "days": out_days, "key": [{"id": k, "label": l} for k, l in WEEK_STRIP_KEY],
         "sessions": [s for d in out_days for s in d["sessions"]],
     }
+
+
+# ---------------------------------------------------------------------------
+# Daily check-in card (#2152): board 16f Home E. Formatting of the owners' values; no new maths.
+CHECKIN_TREND_DAYS = 14
+
+
+def checkin_card_payload(daily: dict[str, Any], weight_rows: Any, weekly: dict[str, Any], today) -> dict[str, Any]:
+    """Card fields from body_log_day_payload + the weight rows + the weekly check-in meta."""
+    from datetime import timedelta
+
+    start = today - timedelta(days=CHECKIN_TREND_DAYS - 1)
+    by_day: dict[Any, float] = {}
+    for d, w in sorted(weight_rows or []):
+        if start <= d <= today:
+            by_day[d] = float(w)
+    rate = ((daily or {}).get("stats") or {}).get("weekly_rate_kg")
+    steps = (daily or {}).get("steps")
+    return {
+        "trend14": [{"date": d.isoformat(), "value": v} for d, v in sorted(by_day.items())],
+        "weekly_change": f"{signed(rate, 1)} kg" if rate is not None else None,
+        "steps_label": f"{int(steps):,}" if steps is not None else None,
+        "steps_source": (daily or {}).get("steps_source"),
+        "weekly_due": bool((weekly or {}).get("available")) and not (weekly or {}).get("completed"),
+        "weekly_href": "/v2/performance/check-in",
+        "weekly_endpoint": "/api/weekly-check-in",
+    }

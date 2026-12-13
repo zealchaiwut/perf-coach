@@ -86,6 +86,7 @@
     $("h4-date").textContent = hd.line || "";
     $("h4-chips").innerHTML = chips(d.chips);
     $("h4-kpis").innerHTML = kpiCards(d.kpis || {});
+    window.HomeV4Checkin.render(d.checkin);
     window.HomeV4Days.render(d.your_days);
     window.HomeV4Race.render(d.next_race);
     window.HomeV4Week.render(d.week_strip);
@@ -111,6 +112,7 @@
     window.HomeV4Motion.spotlight($("h4-grid"));
     window.HomeV4Race.init($("next-race"));
     window.HomeV4Week.init($("week"));
+    window.HomeV4Checkin.init($("checkin"), function () { load(true); });
     window.HomeV4Days.init($("your-days"), function () { load(); });
     load();
   });

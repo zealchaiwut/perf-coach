@@ -123,3 +123,13 @@ a.h4-kpi:focus-visible{outline:2px solid #e4ff52;outline-offset:2px}
   .h4-wd{flex-direction:row;align-items:center;flex-wrap:wrap;min-height:0;padding:8px 10px;gap:6px}
   .h4-wdh{width:64px}
 }
+/* Daily check-in (#2152) */
+#checkin{gap:14px}
+.h4-ckg{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;align-items:start}
+.h4-fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#33405e}
+.h4-ckr{display:flex;flex-direction:column;gap:12px}.h4-ckw{display:flex;gap:8px;align-items:center}
+.h4-opt{font-size:11px;font-weight:700;color:#7a8499;background:#eef2fb;border-radius:5px;padding:1px 6px;letter-spacing:.04em}
+.h4-ckd{color:#0f766e}.h4-ckst{font-size:15px;font-weight:700}.h4-ckst .h4-sm{font-family:'Inter Tight',sans-serif;font-weight:500}
+.h4-ckwk{margin-top:auto;border-top:1px solid #eef2fb;padding-top:10px}.h4-sub{font-size:13px;color:#56627f;line-height:1.5}
+.h4-btn--navy{background:#0b1530;color:#fff;border-color:#0b1530;text-decoration:none;display:inline-flex;align-items:center}
+@media (max-width:640px){.h4-ckg{grid-template-columns:1fr}}
