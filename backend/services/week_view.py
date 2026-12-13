@@ -298,17 +298,20 @@ def _tss_bucket(workout_type: Optional[str], *, distance_km) -> str:
         return "run"
     return "support"
 
-def _remaining_planned_row(p: Any, week_start: date, week_end: date) -> bool:
+def _remaining_planned_row(p: Any, week_start: date, week_end: date, today: Optional[date] = None) -> bool:
+    """#2133: True only for a row the board shows as a planned card from today on."""
     if p.planned_date < week_start or p.planned_date > week_end:
         return False
+    if not is_accepted(p):
+        return False  # drafts live in the draft strip, not in Still ahead
     if getattr(p, "matched_workout_id", None) is not None:
         return False
-    if (p.status or "") in ("missed", "skipped"):
-        return False
-    if p.session_type == "mobility":
+    if p.session_type in ("mobility", "rest"):
         return False
     if is_race_row(p):
         return False  # #2113: a race is never planned training (Season owns its TSS)
+    if today is not None and planned_item_status(p, today) != "planned":
+        return False  # done / missed / skipped / past-dated rows have no planned card
     return True
 
 
@@ -345,7 +348,7 @@ def _estimate_planned_tss_remaining(
         )
         rows = [p for p in rows if not is_race_row(p)]
     else:
-        rows = [p for p in planned_rows if _remaining_planned_row(p, week_start, week_end)]
+        rows = [p for p in planned_rows if _remaining_planned_row(p, week_start, week_end, today)]
     total = 0.0
     for p in rows:
         if p.planned_date < today:

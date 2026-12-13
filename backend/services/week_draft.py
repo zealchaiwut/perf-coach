@@ -139,8 +139,12 @@ def _race_specs_for_week(week_start: date, races: list, session: Optional[Sessio
             continue
         pri = str(getattr(r, "priority", "C") or "C").upper()
         # #2113: same inputs as race_day_tss.race_estimate (C races use the goal, not the Status estimate).
-        est_sec = None if pri == "C" else getattr(r, "status_estimate_sec", None)
-        est = estimate_race_tss(r, est_sec, session=session) or {}
+        from backend.services.race_day_tss import race_estimate
+
+        try:  # #2133: the one race estimate
+            est = race_estimate(session, r) or {}
+        except Exception:
+            est = {}
         tss = float(est.get("tss") or 80)
         rpe = getattr(r, "planned_rpe", None)
         out[rd] = {

@@ -955,13 +955,16 @@
       var sc = roll.session_count != null ? Number(roll.session_count) : logged.length;
       if (sc) sub.push(sc + (sc === 1 ? ' session' : ' sessions'));
     }
-    var raceTss = Math.max(0, Number(roll.race_planned_tss) || 0);
-    if (raceTss > 0) {
-      // #2085: race week reads "training X + race Y", never a merged planned total.
-      // #2113: training = done (race excluded) + still planned; the race is its own number.
-      var trainDone = Math.max(0, (Number(roll.tss_total) || 0) - (Number(roll.tss_race) || 0));
-      var trainPlanned = Math.max(0, Number(roll.planned_tss_training) || 0);
-      sub.push('training ' + Math.round(trainDone + trainPlanned) + ' + race ' + Math.round(raceTss));
+    // #2133: done training only; the race is shown separately and only while it is still ahead.
+    var trainDone = Math.max(0, (Number(roll.tss_total) || 0) - (Number(roll.tss_race) || 0));
+    var raceAhead = 0;
+    (roll.race_items || []).forEach(function (r) {
+      if (r.tss == null || r.tss_source === 'logged' || !r.race_date || r.race_date < today) return;
+      raceAhead += Number(r.tss) || 0;
+    });
+    if (!(roll.race_items || []).length && we >= today) raceAhead = Math.max(0, Number(roll.race_planned_tss) || 0);
+    if (raceAhead > 0) {
+      sub.push('done ' + Math.round(trainDone) + ' \u00b7 race ahead ' + Math.round(raceAhead));
     } else if ((isCurrent || ws > thisMon) && planned > 0 && !emptyCurrent) {
       sub.push('planned ' + Math.round(planned));
     }
