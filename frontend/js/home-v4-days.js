@@ -25,13 +25,14 @@
   }
   function today(g) {
     var c = g.checkin || {}, it = (g.items || [])[0], view = g.view || {};
+    if (window.HomeV4Checkin) window.HomeV4Checkin.set(c);
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : it.name;
     var f = g.freshness != null ? " · " + esc(g.freshness) : "";
     return node(" h4-tl--cur", g.label, "today",
       '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
-      '<input class="h4-inp" id="h4-d-weight" inputmode="decimal" aria-label="Weight kg" placeholder="' + esc(c.weight_kg == null ? "kg" : c.weight_kg + " kg") +
+      '<input class="h4-inp" id="h4-d-weight" data-ck-weight inputmode="decimal" aria-label="Weight kg" placeholder="' + esc(c.weight_kg == null ? "kg" : c.weight_kg + " kg") +
       '" value="' + esc(c.weight_kg == null ? "" : c.weight_kg) + '">' +
-      '<span class="h4-seg"><button type="button" id="h4-d-lunch" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span>' +
+      '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span>' +
       '<span class="h4-seg" role="group" aria-label="Feet numbness 0 to 3">' + [0, 1, 2, 3].map(function (n) {
         return '<button type="button" data-feet="' + n + '" class="' + (c.feet === n ? "on" : "") + '" aria-pressed="' + (c.feet === n ? "true" : "false") + '">' + n + "</button>";
       }).join("") + "</span></div>");
@@ -64,14 +65,6 @@
     mount();
   }
   function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
-  function patchBody(body, key, btn) {
-    var url = "/api/body-log?date=" + encodeURIComponent(window.AppCommon.todayISO());
-    var prev = host.innerHTML;
-    (window.AppCommon.fetchWithCsrf || fetch)(url, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function (r) { if (!r.ok) throw new Error(); if (onChanged) onChanged(); })
-      .catch(function () { toast("Could not save check-in"); });
-    return prev;
-  }
   function mount() {
     var tags = window.V2SessionTags;
     if (tags) host.querySelectorAll("[data-feel-id]").forEach(function (h) {
@@ -92,21 +85,7 @@
     host.querySelectorAll("[data-raceplan]").forEach(function (b) {
       b.addEventListener("click", function () { window.location.href = "/v2/performance/season-road"; });
     });
-    var w = host.querySelector("#h4-d-weight");
-    if (w) w.addEventListener("change", function () { var v = parseFloat(w.value); if (!isNaN(v)) patchBody({ weight_kg: v }); });
-    var l = host.querySelector("#h4-d-lunch");
-    if (l) l.addEventListener("click", function () {
-      var on = !l.classList.contains("on");
-      l.classList.toggle("on", on); l.setAttribute("aria-pressed", on ? "true" : "false");
-      patchBody({ lunch_rule: on });
-    });
-    host.querySelectorAll("[data-feet]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        host.querySelectorAll("[data-feet]").forEach(function (x) { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); });
-        b.classList.add("on"); b.setAttribute("aria-pressed", "true");
-        patchBody({ feet: parseInt(b.getAttribute("data-feet"), 10) });
-      });
-    });
+    if (window.HomeV4Checkin) window.HomeV4Checkin.sync();
   }
   window.HomeV4Days = {
     init: function (el, refresh) { host = el; onChanged = refresh; },
