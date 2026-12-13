@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from backend.services.revamp_home import format_race_time
+from backend.services.revamp_home import format_race_time, _MONTHS
 
 def signed(n: Optional[float], digits: int = 0) -> Optional[str]:
     """+5 / −3 / 0 with a true minus sign (the board's number format)."""
@@ -59,3 +59,58 @@ def kpi_lines(k: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+
+
+# ---------------------------------------------------------------------------
+# This week strip (#2151): board 16f/16g. Formatting of the Week board's own items; no new maths.
+_QUALITY = frozenset({"interval", "tempo"})
+_PLYO_STRENGTH = frozenset({"strength", "plyo", "mobility", "support"})
+WEEK_STRIP_KEY = [("easy", "easy"), ("quality", "quality"), ("strength", "strength"), ("race", "race")]
+
+
+def strip_color_key(item: dict[str, Any]) -> str:
+    """Colour key of a session row: race / quality / strength / easy (the board's four dots)."""
+    kind = (item.get("kind") or "").lower()
+    if kind == "race":
+        return "race"
+    if kind in _PLYO_STRENGTH:
+        return "strength"
+    if (item.get("run_subtype") or "").lower() in _QUALITY:
+        return "quality"
+    return "easy"
+
+
+def week_strip_payload(board: dict[str, Any], today: Any) -> dict[str, Any]:
+    from datetime import date as _date
+
+    days = board.get("days") or []
+    if not days:
+        return {"sessions": [], "days": []}
+    tot, view = board.get("totals") or {}, board.get("view") or {}
+    first, last = _date.fromisoformat(days[0]["date"]), _date.fromisoformat(days[-1]["date"])
+    rng = f"{first.day} – {last.day} {_MONTHS[last.month - 1]}" if first.month == last.month else \
+        f"{first.day} {_MONTHS[first.month - 1]} – {last.day} {_MONTHS[last.month - 1]}"
+    target = tot.get("target_tss") or tot.get("planned_tss")
+    done = tot.get("done_tss")
+    apart = view.get("race_planned_tss")
+    out_days = []
+    for d in days:
+        dd = _date.fromisoformat(d["date"])
+        sessions = []
+        for it in d.get("items") or []:
+            tss = it.get("estimated_tss") if it.get("tss") is None else it.get("tss")
+            sessions.append({
+                "id": it.get("id"), "date": d["date"], "kind": it.get("kind"), "name": it.get("name"), "tss": tss,
+                "state": it.get("status"), "color": strip_color_key(it), "workout_id": it.get("workout_id"),
+                "planned_id": it.get("planned_id"), "race_id": it.get("race_id"),
+                "label": (it.get("name") or "Session") + (f" · {it['priority']}" if it.get("kind") == "race" and it.get("priority") else ""),
+            })
+        out_days.append({"date": d["date"], "dow": dd.strftime("%a"), "day": dd.day, "today": dd == today,
+                         "future_empty": dd > today, "sessions": sessions})
+    return {
+        "week_start": board.get("week_start"), "range_label": rng,
+        "done_tss": done, "target_tss": target, "km": tot.get("km"), "race_apart": apart or None,
+        "pct": min(100, round(100 * done / target)) if done is not None and target else 0,
+        "days": out_days, "key": [{"id": k, "label": l} for k, l in WEEK_STRIP_KEY],
+        "sessions": [s for d in out_days for s in d["sessions"]],
+    }

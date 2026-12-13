@@ -1327,7 +1327,7 @@ def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str
 
 def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
     from backend.models import User
-    from backend.services.home_kpi_lines import kpi_lines
+    from backend.services.home_kpi_lines import kpi_lines, week_strip_payload
     from backend.routers.performance_axes import get_weekly_check_in  # noqa: F401  (owner reference)
     from backend.services import axis_strength, radar_payload, session_axis_signal as sas
     from backend.services.acwr import acwr_week_end_trend, compute_acwr
@@ -1395,14 +1395,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
     if out["kpis"]:
         out["kpis"]["lines"] = _safe("kpi_lines", uid, lambda: kpi_lines(out["kpis"]), {})
     out["next_race"] = _safe("next_race", uid, lambda: _v4_next_race(session, uid, today, next_board), {"available": False})
-    out["week_strip"] = _safe("week_strip", uid, lambda: {
-        "week_start": ws.isoformat(),
-        "sessions": [
-            {"id": it.get("id"), "date": d["date"], "kind": it.get("kind"), "name": it.get("name"),
-             "tss": it.get("estimated_tss") if it.get("tss") is None else it.get("tss"), "state": it.get("status")}
-            for d in board.get("days") or [] for it in d.get("items") or []
-        ],
-    }, {"sessions": []})
+    out["week_strip"] = _safe("week_strip", uid, lambda: week_strip_payload(board, today), {"sessions": [], "days": []})
 
     def _checkin():
         row, meta = get_or_create_checkin(session, uid, today)

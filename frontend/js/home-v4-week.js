@@ -1,0 +1,48 @@
+/* Home v4 This week strip (#2151): renders payload week_strip as given. No calculation here. */
+(function () {
+  "use strict";
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
+  var DOT = { easy: "#2d8a3e", quality: "#dc2626", strength: "#7c3aed", race: "#0b1530" };
+  var host = null;
+
+  function weekHref(date) { return "/v2/training/plan?week=" + encodeURIComponent(date); }
+  function session(s) {
+    var race = s.color === "race";
+    return '<button type="button" class="h4-wi' + (race ? " h4-wi--race" : "") + '" data-wk-session="' + esc(s.id) + '"' +
+      (s.workout_id ? ' data-wid="' + esc(s.workout_id) + '"' : "") + (s.planned_id ? ' data-pid="' + esc(s.planned_id) + '"' : "") +
+      ' data-date="' + esc(s.date) + '"><i style="background:' + (DOT[s.color] || DOT.easy) + '"></i><span class="h4-win">' + esc(s.label) +
+      '</span><b class="h4-mono">' + (s.tss == null ? "–" : esc(s.tss)) + "</b></button>";
+  }
+  function day(d) {
+    var body = d.sessions.length ? d.sessions.map(session).join("") :
+      '<span class="h4-dash">' + (d.today ? "today" : "—") + "</span>";
+    return '<div class="h4-wd' + (d.today ? " h4-wd--today" : "") + '"><button type="button" class="h4-wdh" data-wk-day="' + esc(d.date) +
+      '" aria-label="Open week board on ' + esc(d.dow + " " + d.day) + '">' + esc(d.dow) + " <b>" + esc(d.day) + "</b></button>" + body + "</div>";
+  }
+  function render(w) {
+    if (!host) return;
+    if (!w || !w.days || !w.days.length) return;
+    var meta = '<b class="h4-mono">' + esc(w.done_tss == null ? "–" : w.done_tss) + '</b> <span class="h4-sm">/ ' + esc(w.target_tss == null ? "–" : w.target_tss) +
+      " TSS</span>" + (w.km != null ? ' · <b class="h4-mono">' + esc(w.km.toFixed(1)) + '</b> <span class="h4-sm">km</span>' : "") +
+      (w.race_apart ? ' · <span class="h4-sm">race ' + esc(w.race_apart) + " apart</span>" : "");
+    host.innerHTML = '<div class="h4-hrow h4-wkh"><span class="h4-wkt"><span class="h4-lbl">This week · ' + esc(w.range_label) + '</span><span class="h4-wkm">' + meta +
+      '</span></span><a class="h4-open" href="' + weekHref(w.week_start) + '">Open week ›</a></div>' +
+      '<div class="h4-pbar h4-wkbar h4-bar"><i style="--w:' + esc(w.pct || 0) + '%"></i></div>' +
+      '<div class="h4-wk">' + w.days.map(day).join("") + "</div>" +
+      '<div class="h4-sm h4-wkkey">' + (w.key || []).map(function (k) { return '<span><i class="h4-lg" style="background:' + (DOT[k.id] || DOT.easy) + '"></i>' + esc(k.label) + "</span>"; }).join("") + "</div>";
+    host.classList.remove("h4-slot");
+  }
+  function init(el) {
+    host = el;
+    el.addEventListener("click", function (e) {
+      var s = e.target.closest("[data-wk-session]"), d = e.target.closest("[data-wk-day]");
+      if (s) {
+        var wid = s.getAttribute("data-wid"), pid = s.getAttribute("data-pid");
+        if ((wid || pid) && window.V2SessionDrawer) {
+          window.V2SessionDrawer.open(wid ? { workoutId: wid } : { plannedId: pid, date: s.getAttribute("data-date") });
+        } else { location.href = weekHref(s.getAttribute("data-date")); }
+      } else if (d) { location.href = weekHref(d.getAttribute("data-wk-day")); }
+    });
+  }
+  window.HomeV4Week = { init: init, render: render };
+})();
