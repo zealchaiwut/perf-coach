@@ -27,11 +27,12 @@ def test_fri_intervals_matches_fri_plan(monkeypatch):
     assert _by(plans)["sat-easy"].status == "missed_auto"
 
 
-def test_sun_tempo_replaces_long_run_swapped(monkeypatch):
+def test_sun_tempo_does_not_count_for_long_run(monkeypatch):
+    # #2133 supersedes the old swap: a tempo never satisfies a long run.
     plans, works = week_30_nov()
     run(plans, works, TODAY, monkeypatch)
     sun = _by(plans)["sun-long"]
-    assert sun.matched_workout_id == "sun-tempo" and sun.match_swapped is True
+    assert sun.matched_workout_id is None
 
 
 def test_tue_strength_not_stolen_from_mon_when_mon_open(monkeypatch):

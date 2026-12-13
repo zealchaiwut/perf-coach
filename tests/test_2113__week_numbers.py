@@ -126,4 +126,4 @@ def test_post_endpoint_422_anonymous_or_validated():
 def test_log_header_training_includes_done():
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "frontend/js/v2-training-log.js").read_text()
-    assert "roll.tss_race" in js and "trainDone + trainPlanned" in js
+    assert "roll.tss_race" in js and "trainDone" in js and "trainDone + trainPlanned" not in js  # #2133

@@ -6,13 +6,11 @@ from tests._plan_match_fixtures import P, W, run
 TODAY = date(2026, 12, 20)
 
 
-def test_tempo_on_long_run_day_is_swapped(monkeypatch):
+def test_tempo_on_long_run_day_is_not_matched(monkeypatch):  # #2133 supersedes the swap
     p = [P("long", date(2026, 12, 6), "Long run 20 km", "longrun", 120)]
     w = [W("t", date(2026, 12, 6), "Tempo 6 × 6 mins", run_subtype="tempo", seconds=3600)]
-    res = run(p, w, TODAY, monkeypatch)
-    assert p[0].status == "done_auto" and p[0].matched_workout_id == "t"
-    assert p[0].match_swapped is True
-    assert res["changes"][0]["swapped"] is True
+    run(p, w, TODAY, monkeypatch)
+    assert p[0].matched_workout_id is None and p[0].match_swapped is False
 
 
 def test_same_type_match_not_swapped(monkeypatch):
