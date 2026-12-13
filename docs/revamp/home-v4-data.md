@@ -29,3 +29,15 @@ a failing section degrades to an empty value instead of a 500.
 | trends | long_run_ladder | `long_run_ladder.long_run_ladder_payload` | Home ladder |
 | anchors | all | `axis_strength.get_anchors_view` | Status anchors |
 | results | list | `race_list.build_race_list()["completed"]` | Season completed races |
+
+## Caching and delivery (#2141)
+
+- `?v=4` reads the `summary_cache` snapshot `derived:home:v2` (Bangkok-day keyed); the old shape uses `derived:home:v1`. The worker's `precompute_user` writes both (`home_v4` in its warmed list).
+- The response carries a strong `ETag` (sha1 of the body); a matching `If-None-Match` gets 304.
+- `home_cache.should_invalidate` deletes both snapshots on writes to plan, week-draft, planned-sessions, weight entries/targets, daily metrics, weekly check-in, anchor lifts and strength sessions, and on a finished sync. Snapshots older than 10 min are ignored.
+
+## Notes (#2139, #2140)
+
+- `next_race.start_time` is always `null`: the `races` table has no start-time column.
+- `next_race.goal_gap_sec` / `goal_gap_pace_seconds_per_km` come from `race_list.upcoming_row` (positive = faster than goal), shared with Season.
+- `load_balance.trend`: `acwr.acwr_week_end_trend` over 8 week ends. `anchors.history` / `change_kg`: `axis_strength.anchor_weekly_history` for the first anchor.

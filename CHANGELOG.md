@@ -1,5 +1,13 @@
 # Changelog
 
+## Sprint 168 — Home v4 data: next race, sections, speed
+
+- #2139: Home v4 `next_race` card selects from the Season race functions (`race_list.upcoming_row`, `build_races_list`, `race_plan_panel`; no new model): next A/B race with estimate, goal, goal gap (`goal_gap_sec` and `goal_gap_pace_seconds_per_km`, now also on the Season race row so both pages show one number), goal splits, same-distance last race, race-week phase/target TSS/sessions and the season line. `start_time` is always `null` because the `races` table has no start-time column (none added). `race_plan_panel` reads `goal_time_seconds` with `getattr` so callers passing race-like objects without it keep working (`tests/test_home_next_race_2139.py`). The 12 Dec figures on dev data are checked by the operator in UAT.
+- #2140: Home `signal`, `load_balance` trend (`acwr.acwr_week_end_trend`, 8 week-end points from `compute_acwr`), run mix (done runs in the last 14 days by `run_subtype`) and anchors history (`axis_strength.anchor_weekly_history`, 6 weeks of best e1RM plus `change_kg` in `get_anchors_view`). Tests: `tests/test_home_sections_2140.py`.
+- #2141: Home v4 speed. `GET /api/home/revamp?v=4` is served from the durable snapshot `derived:home:v2` (the old shape keeps `derived:home:v1`, `home_cache.LEGACY_SNAPSHOT_KEY`), returns an `ETag` and answers `If-None-Match` with 304 (`Cache-Control: private, no-cache`). The compute worker warms the v4 snapshot in `precompute_user` (`home_v4`). Invalidation now also covers `/api/planned-sessions`, `/api/week-draft`, `/api/weight-entries`, `/api/weight-targets`, `/api/daily-metrics`, `/api/weekly-check-in`, `/api/performance/anchor-lifts` and `/api/strength-sessions`, and clears both snapshot keys. Tests: `tests/test_2141__home_cache_invalidation.py`, `test_2141__home_etag_payload.py`, `test_2141__home_query_budget.py`.
+- Also in this sprint: #2137 Home v4 assembler (`revamp_home.build_home_v4`, `?v=4`), #2138 `your_days`. Field-to-owner map: `docs/revamp/home-v4-data.md`.
+- No schema migrations.
+
 ## Sprint 167 — Sprint H fixes: clickable drawers, fast editor, Log rows, week board UX
 
 - #2127: one z-index scale so drawers sit above the scrim and are clickable.
