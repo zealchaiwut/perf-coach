@@ -1,4 +1,5 @@
 /* Home v4 motion helpers (#2148): spotlight, ticker fallback. Plain JS, no libs. */
+/* global CSS, performance */
 (function () {
   "use strict";
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
