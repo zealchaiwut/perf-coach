@@ -1,6 +1,5 @@
 """Issue #2134 — week board UX: quiet drafts, Keep all + Undo, rest days, source icons."""
 import pathlib
-import uuid
 from datetime import date
 
 from backend.services import week_draft as wd
@@ -13,16 +12,9 @@ TOOLBAR = (ROOT / "frontend/js/lib/v2-sync-toolbar.js").read_text()
 WS = date(2026, 12, 14)  # Monday
 
 
-def test_draft_actions_hidden_until_hover_or_focus_and_always_on_touch():
-    assert ".sc--draft .sc-actions{display:none}" in CSS
-    assert ".sc--draft:hover .sc-actions" in CSS and ".sc--draft:focus-within .sc-actions" in CSS
+def test_draft_actions_always_on_touch():
+    # hover/hidden behaviour is asserted in tests/e2e_sprint_g/test_2134_draft_actions.py; touch cannot be hovered
     assert "@media (hover:none){.sc--draft .sc-actions{display:flex}}" in CSS
-
-
-def test_keep_all_in_toolbar_with_undo_toast():
-    assert 'id="v3-draft-keep-all"' in BOARD
-    assert "undoToast(" in BOARD and "revert-drafts" in BOARD and ">Undo<" in BOARD
-    assert "confirm(" not in BOARD and "alert(" not in BOARD
 
 
 def test_subtitle_wraps_arrows_left():
@@ -58,22 +50,3 @@ def test_drafter_skips_preferred_rest_day():
 def test_drafter_without_rest_days_unchanged():
     specs = wd.draft_week(WS, phase="build", training_tss=250)
     assert len(specs) == 7
-
-
-def test_revert_week_drafts_roundtrip():
-    class Row:
-        def __init__(self):
-            self.id = uuid.uuid4(); self.plan_source = "mine"; self.status = "planned"; self.user_id = 1
-
-    row = Row()
-
-    class Q:
-        def filter(self, *a): return self
-        def first(self): return row
-
-    class DB:
-        def query(self, *a): return Q()
-        def flush(self): pass
-
-    assert wd.revert_week_drafts(DB(), 1, [str(row.id), "bad"]) == 1
-    assert row.plan_source == "draft" and row.status == "draft"

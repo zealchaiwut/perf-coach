@@ -346,10 +346,10 @@ def draft_week(
         )
 
     strength_left = mix["strength"]
-    for i in sorted(range(7), key=lambda d: d in rest_set):
+    for i in range(7):
         if strength_left <= 0:
             break
-        if i in used_days:
+        if i in used_days or i in rest_set:  # strength is never "hard enough" to claim a rest day
             continue
         if _role_for_day(roles, i) != "strength":
             continue
@@ -366,7 +366,6 @@ def draft_week(
                 tss,
                 minutes=int(tmpl["duration_minutes"]),
                 structure=tmpl,
-                notes=_rest_note(i, None),
             )
         )
     if mix["plyo"]:
