@@ -80,6 +80,18 @@
     var hello = h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening");
     return name ? hello + ", " + name : hello;
   }
+  // Section name in payload.errors -> the card that shows it (#2165).
+  var SECTION_HOST = { kpis: "h4-kpis", checkin: "checkin", your_days: "your-days", next_race: "next-race", week_strip: "week",
+    signal: "signal", load_balance: "load", trends: "trend", anchors: "anchors", results: "results" };
+  function sectionErrors(d) {
+    (d.errors || []).forEach(function (name) {
+      var host = SECTION_HOST[name] && $(SECTION_HOST[name]);
+      if (!host) return;
+      host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
+        '<button type="button" data-h4-section-retry="' + esc(name) + '">Retry</button></p>';
+      host.querySelector("[data-h4-section-retry]").addEventListener("click", function () { load(true); });
+    });
+  }
   function render(d) {
     var hd = d.header || {};
     $("h4-greet").textContent = greeting(hd.display_name);
@@ -91,6 +103,7 @@
     window.HomeV4Race.render(d.next_race);
     window.HomeV4Week.render(d.week_strip);
     window.HomeV4Lower.render(d.lower_cards);
+    sectionErrors(d);
     $("h4-root").setAttribute("aria-busy", "false");
     window.HomeV4Motion.tickerFallback($("h4-kpis"));
   }

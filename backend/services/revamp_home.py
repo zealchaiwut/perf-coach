@@ -225,6 +225,31 @@ def _today_day(board: dict[str, Any], today: date) -> Optional[dict[str, Any]]:
     return None
 
 
+def _uuid_or_none(raw: Any) -> Optional[uuid.UUID]:
+    """Parse a planned-session id; race items (``race-<uuid>``) and junk give None."""
+    try:
+        return uuid.UUID(str(raw)) if raw else None
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
+def _race_hero(primary: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Hero for a race day: the race card as given, never looked up as a planned session."""
+    rid = primary.get("race_id") or str(primary.get("id") or "").removeprefix("race-")
+    return {
+        "state": "race",
+        "session": {
+            "id": primary.get("id"), "name": primary.get("name"), "kind": "race", "status": primary.get("status") or "planned",
+            "race_id": rid, "date": primary.get("date"), "distance_km": primary.get("distance_km"),
+            "duration_min": primary.get("duration_min"), "tss": primary.get("tss"),
+            "tiles": {}, "support_blocks": [], "mark_done_allowed": False,
+        },
+        "plan_link": "/v2/training/plan",
+        "race_link": f"/v2/performance?tab=season&race={rid}" if rid else "/v2/performance?tab=season",
+        "extra_items_count": max(0, len(items) - 1),
+    }
+
+
 def build_today_hero(
     session: Session,
     user_id: uuid.UUID,
@@ -250,6 +275,8 @@ def build_today_hero(
         }
 
     primary = items[0]
+    if (primary.get("kind") or "").lower() == "race" or _uuid_or_none(primary.get("id")) is None:
+        return _race_hero(primary, items)
     # load full row for structure / mark-done
     ps_id = primary.get("id")
     row = session.get(PlannedSession, uuid.UUID(ps_id)) if ps_id else None
@@ -265,7 +292,8 @@ def build_today_hero(
         ex_kind = (extra.get("kind") or "").lower()
         ex_status = extra.get("status") or "planned"
         ex_id = extra.get("id")
-        ex_row = session.get(PlannedSession, uuid.UUID(ex_id)) if ex_id else None
+        ex_uid = _uuid_or_none(ex_id)
+        ex_row = session.get(PlannedSession, ex_uid) if ex_uid else None
         can_done = bool(ex_row) and not (ex_kind.startswith("run")) and ex_src in ("support", "user", "mine") and ex_status == "planned"
         support_blocks.append(
             {
@@ -615,13 +643,14 @@ def build_today_view(
 # docs/revamp/home-v4-data.md is the section -> owner -> screen map.
 # ---------------------------------------------------------------------------
 import logging as _logging
+import contextvars as _cv
 import time as _time
 from contextlib import contextmanager as _contextmanager
 
 _v4_log = _logging.getLogger("perf_coach.home_v4")
 HOME_V4_SECTIONS = (
     "header", "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
-    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards",
+    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards", "errors",
 )
 HOME_V4_TREND_WEEKS = 8
 
@@ -641,13 +670,22 @@ def _timed(section: str, user_id: uuid.UUID):
                      (_time.perf_counter() - t0) * 1000, queries)
 
 
+_v4_errors: "_cv.ContextVar[Optional[list[str]]]" = _cv.ContextVar("home_v4_errors", default=None)
+
+
 def _safe(section: str, user_id: uuid.UUID, fn, default):
-    """A failing section degrades to ``default``; Home never 500s on one card."""
+    """A failing section degrades to ``default``; Home never 500s on one card.
+
+    The section name is recorded so the payload can list it in ``errors``.
+    """
     with _timed(section, user_id):
         try:
             return fn()
         except Exception:
             _v4_log.warning("home_v4 section=%s failed", section, exc_info=True)
+            failed = _v4_errors.get()
+            if failed is not None:
+                failed.append(section)
             return default
 
 
@@ -1007,8 +1045,14 @@ def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str
     """One dict, one key per Home v4 section (``HOME_V4_SECTIONS``)."""
     from backend.services.request_memo import memo_scope
 
-    with memo_scope(session):
-        return _build_home_v4(session, user_id, today)
+    failed: list[str] = []
+    token = _v4_errors.set(failed)
+    try:
+        with memo_scope(session):
+            out = _build_home_v4(session, user_id, today)
+    finally:
+        _v4_errors.reset(token)
+    return out
 
 
 def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
@@ -1152,4 +1196,5 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         }
 
     out["lower_cards"] = _safe("lower_cards", uid, _lower_cards, {})
+    out["errors"] = list(dict.fromkeys(_v4_errors.get() or []))
     return {k: out[k] for k in HOME_V4_SECTIONS}

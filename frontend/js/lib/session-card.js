@@ -136,7 +136,7 @@
     var kind = el.getAttribute('data-session-kind') || '';
     var race = el.getAttribute('data-race-id');
     if (ctx.open) { ctx.open({ workoutId: wid, plannedId: pid, kind: kind, raceId: race, date: el.getAttribute('data-date') }); return; }
-    if (race && !wid) { global.location.href = '/v2/season?race=' + encodeURIComponent(race); return; }
+    if (race && !wid) { global.location.href = '/v2/performance?tab=season&race=' + encodeURIComponent(race); return; }
     if ((wid || pid) && global.V2SessionDrawer) {
       global.V2SessionDrawer.open({ workoutId: wid, plannedId: pid, kind: kind, date: el.getAttribute('data-date'), runIds: ctx.runIds || [],
         weekStart: ctx.weekStart, onSaved: ctx.onSaved, card: el });

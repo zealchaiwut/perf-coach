@@ -62,6 +62,8 @@ class _JsonFormatter(logging.Formatter):
         for key, val in record.__dict__.items():
             if key not in _STANDARD_LOG_ATTRS and not key.startswith("_") and key not in data:
                 data[key] = val
+        if record.exc_info:
+            data["exc_info"] = self.formatException(record.exc_info)
         return json.dumps(data)
 
 
