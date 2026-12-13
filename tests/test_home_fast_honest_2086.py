@@ -59,12 +59,3 @@ def test_undrafted_days_show_dash_not_rest():
     assert _tomorrow_line(None, board, today) == "–"
     board = {"days": [{"date": "2026-12-10", "items": [], "rest_placeholder": True}]}
     assert _tomorrow_line(None, board, today) == "Rest"
-
-
-def test_frontend_copy_and_font():
-    js = (ROOT / "frontend/js/v3-home.js").read_text()
-    assert "Nothing planned yet · " in js and "Open the week" in js
-    assert '|| "Rest"' not in js
-    css = (ROOT / "frontend/css/v3.css").read_text()
-    line = [l for l in css.splitlines() if ".v3-steps" in l][0]
-    assert "font-family: inherit" in line

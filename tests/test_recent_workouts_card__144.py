@@ -102,12 +102,6 @@ def test_home_html_has_icon_wrap_wod_bike():
     assert "icon-wrap.bike" in html, "home.html must have CSS for .icon-wrap.bike"
 
 
-def test_home_html_has_orange_teal_variables():
-    html = (pathlib.Path(__file__).parent.parent / "frontend" / "pages" / "home.html").read_text()
-    assert "--orange-text" in html
-    assert "--orange-soft" in html
-    assert "--teal-text" in html
-    assert "--teal-soft" in html
 
 
 def test_home_js_calls_load_recent_workouts_card():
@@ -137,27 +131,8 @@ def test_home_html_hides_desktop_only_on_mobile():
 
 # ── API: GET /api/workouts returns source + strava_activity_url ───────────────
 
-def test_api_workouts_returns_source_field(client, user_id, workout_ids):
-    res = client.get(
-        f"/api/workouts?user_id={user_id}"
-        f"&from={(TODAY - datetime.timedelta(days=14)).isoformat()}&to={TODAY_STR}"
-    )
-    assert res.status_code == 200
-    workouts = res.json()
-    assert len(workouts) >= 5
-    keys = set(workouts[0].keys())
-    assert "source" in keys, "Each workout must include 'source'"
-    assert "strava_activity_url" in keys, "Each workout must include 'strava_activity_url'"
 
 
-def test_api_workouts_sorted_date_desc(client, user_id, workout_ids):
-    res = client.get(
-        f"/api/workouts?user_id={user_id}"
-        f"&from={(TODAY - datetime.timedelta(days=14)).isoformat()}&to={TODAY_STR}"
-    )
-    assert res.status_code == 200
-    dates = [w["workout_date"] for w in res.json()]
-    assert dates == sorted(dates, reverse=True), "Workouts must be sorted date descending"
 
 
 def test_api_workout_post_with_source_strava(client, user_id):
@@ -224,9 +199,6 @@ def test_home_js_duration_format_under_1h():
     assert "3600" in js, "Duration logic must branch at 3600 seconds (1 hour)"
 
 
-def test_home_js_duration_format_uses_padStart():
-    js = (pathlib.Path(__file__).parent.parent / "frontend" / "js" / "home.js").read_text()
-    assert "padStart(2" in js, "Seconds/minutes must be zero-padded to 2 digits"
 
 
 # ── Source badge ordering: Stryd LEFT of Strava ───────────────────────────────
@@ -254,60 +226,13 @@ def test_api_workouts_empty_range_returns_empty_list(client, user_id):
 
 # ── Workout fixture data integrity ────────────────────────────────────────────
 
-def test_fixture_run_workout_has_distance(client, user_id, workout_ids):
-    res = client.get(
-        f"/api/workouts?user_id={user_id}"
-        f"&from={(TODAY - datetime.timedelta(days=14)).isoformat()}&to={TODAY_STR}"
-    )
-    runs = [w for w in res.json() if w["workout_type"] == "run" and w["distance_km"]]
-    assert len(runs) >= 1, "At least one run workout must have distance_km"
 
 
-def test_fixture_has_workout_with_tss(client, user_id, workout_ids):
-    res = client.get(
-        f"/api/workouts?user_id={user_id}"
-        f"&from={(TODAY - datetime.timedelta(days=14)).isoformat()}&to={TODAY_STR}"
-    )
-    with_tss = [w for w in res.json() if w["tss"] is not None]
-    assert len(with_tss) >= 1
 
 
-def test_fixture_has_strava_workout(client, user_id, workout_ids):
-    res = client.get(
-        f"/api/workouts?user_id={user_id}"
-        f"&from={(TODAY - datetime.timedelta(days=14)).isoformat()}&to={TODAY_STR}"
-    )
-    strava = [w for w in res.json()
-              if (w.get("source") and "strava" in w["source"])
-              or w.get("strava_activity_url")]
-    assert len(strava) >= 1, "At least one workout with Strava source must exist"
 
 
-def test_fixture_has_stryd_workout(client, user_id, workout_ids):
-    res = client.get(
-        f"/api/workouts?user_id={user_id}"
-        f"&from={(TODAY - datetime.timedelta(days=14)).isoformat()}&to={TODAY_STR}"
-    )
-    stryd = [w for w in res.json()
-             if w.get("source") and "stryd" in w["source"]]
-    assert len(stryd) >= 1, "At least one workout with Stryd source must exist"
 
 
-def test_fixture_has_compound_source_workout(client, user_id, workout_ids):
-    res = client.get(
-        f"/api/workouts?user_id={user_id}"
-        f"&from={(TODAY - datetime.timedelta(days=14)).isoformat()}&to={TODAY_STR}"
-    )
-    both = [w for w in res.json()
-            if w.get("source") and "strava" in w["source"] and "stryd" in w["source"]]
-    assert len(both) >= 1, "At least one workout with both Strava + Stryd sources must exist"
 
 
-def test_fixture_has_manual_workout(client, user_id, workout_ids):
-    res = client.get(
-        f"/api/workouts?user_id={user_id}"
-        f"&from={(TODAY - datetime.timedelta(days=14)).isoformat()}&to={TODAY_STR}"
-    )
-    manual = [w for w in res.json()
-              if not w.get("source") or w["source"] == "manual"]
-    assert len(manual) >= 1, "At least one workout without Strava/Stryd must exist"

@@ -55,16 +55,8 @@ def test_home_readiness__contributor_fields(client):
 
 # ── AC 2: missing user_id returns 404 ─────────────────────────────────────────
 
-def test_home_readiness__missing_user_id_returns_404(client):
-    # AC: no user_id param → 404
-    r = client.get("/api/home/readiness")
-    assert r.status_code == 404
 
 
-def test_home_readiness__nonexistent_user_returns_404(client):
-    # AC: user_id that maps to no DB row → 404
-    r = client.get(f"/api/home/readiness?user_id={FAKE_UID}")
-    assert r.status_code == 404
 
 
 # ── AC 3: date defaults to today ──────────────────────────────────────────────

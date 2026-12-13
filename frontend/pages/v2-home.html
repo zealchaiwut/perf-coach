@@ -9,52 +9,44 @@
   <title>Home – perf-coach</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/revamp.css?v=20261130c">
-  <link rel="stylesheet" href="/css/v3.css?v=20261209a">
+  <link rel="stylesheet" href="/css/session-drawer.css?v=20261211c">
+  <link rel="stylesheet" href="/css/home-v4.css?v=20261213c">
+  <link rel="stylesheet" href="/css/home-v4-lower.css?v=20261213a">
+  <link rel="stylesheet" href="/css/home-v4-motion.css?v=20261213b">
 </head>
 <body class="rv-page">
-  <div class="rv-shell rv-shell--wide">
-    <header class="rv-shell-head rv-shell-head--home rv-home-top">
-      <div class="rv-shell-head-text">
-        <h1 class="rv-title rv-title--invert" id="rv-home-greet">Welcome</h1>
-        <p class="rv-subtitle rv-subtitle--invert" id="rv-home-date">&nbsp;</p>
-      </div>
-      <div class="rv-home-top-actions">
-        <span class="rv-home-race-pill rv-mono" id="rv-home-race-pill" hidden></span>
-        <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
-      </div>
+  <main class="h4" id="h4-root" aria-busy="true">
+    <div class="h4-dots" aria-hidden="true"></div>
+    <header class="h4-top">
+      <div class="h4-hd"><h1 id="h4-greet">Welcome</h1><p id="h4-date">&nbsp;</p></div>
+      <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
     </header>
-
-    <div id="rv-home-alerts" class="rv-home-alerts" hidden></div>
-
-    <div class="v3-home">
-      <div class="v3-home-r1">
-        <section class="rv-card v3-today" id="rv-home-today">
-          <div class="v3-skel" aria-hidden="true"><i></i><i></i><i></i></div>
-        </section>
-        <section class="rv-card" id="rv-home-form" aria-label="Form">
-          <div class="v3-skel" aria-hidden="true"><i></i><i></i><i></i></div>
-        </section>
-      </div>
-      <div class="v3-home-r2">
-        <section class="rv-card" id="rv-home-week" aria-labelledby="rv-week-h">
-          <div class="v3-skel" aria-hidden="true"><i></i><i></i><i></i></div>
-        </section>
-        <section class="rv-card" id="rv-home-next-race"></section>
-      </div>
-      <div class="v3-home-r3">
-        <section class="rv-card" id="rv-home-basics" aria-label="Daily basics"></section>
-        <section class="rv-card" id="rv-home-focus" aria-label="Focus"></section>
-      </div>
+    <div class="h4-chips" id="h4-chips" aria-label="Needs attention"></div>
+    <div class="h4-grid" id="h4-grid">
+      <div class="h4-grid" id="h4-kpis" style="grid-column:1/-1"><div class="h4-card h4-kpi h4-c2"><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></div><div class="h4-card h4-kpi h4-c2"><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></div><div class="h4-card h4-kpi h4-c2"><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></div><div class="h4-card h4-kpi h4-c2"><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></div><div class="h4-card h4-kpi h4-c2"><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></div><div class="h4-card h4-kpi h4-c2"><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></div></div>
+      <section class="h4-card h4-in h4-slot h4-r3a" id="your-days" data-h4-days style="--i:6" aria-label="Your days"><span class="h4-lbl">Your days</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
+      <section class="h4-card h4-in h4-slot h4-r3b" id="next-race" style="--i:7" aria-label="Next goal race"><span class="h4-lbl">Next goal race</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
+      <section class="h4-card h4-in h4-slot h4-slot--week h4-r4" id="week" style="--i:8" aria-label="This week"><span class="h4-lbl">This week</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
+      <section class="h4-card h4-in h4-slot h4-r5a" id="checkin" style="--i:9" aria-label="Daily check-in"><span class="h4-lbl">Daily check-in</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
+      <section class="h4-card h4-in h4-slot h4-r5b" id="signal" style="--i:10" aria-label="Fitness signal"><span class="h4-lbl">Fitness signal</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
+      <section class="h4-card h4-in h4-slot h4-r5c" id="load" style="--i:11" aria-label="Load balance"><span class="h4-lbl">Load balance</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
+      <section class="h4-card h4-in h4-slot h4-r6a" id="trend" style="--i:12" aria-label="Last 8 weeks"><span class="h4-lbl">Last 8 weeks</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
+      <section class="h4-card h4-in h4-slot h4-r6b" id="anchors" style="--i:13" aria-label="Strength anchors"><span class="h4-lbl">Strength anchors</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
+      <section class="h4-card h4-in h4-slot h4-r6c" id="results" style="--i:14" aria-label="Season results"><span class="h4-lbl">Season results</span><div class="h4-skel" aria-hidden="true"><i></i><i></i><i></i></div></section>
     </div>
-
-    <section class="rv-card" id="rv-home-ladder" hidden></section>
-    <section class="rv-card" id="rv-home-weight" hidden></section>
-    <section class="rv-card" id="rv-home-recent" hidden></section>
-    <section class="rv-card" id="rv-home-status" hidden></section>
-    <section class="rv-card rv-road-osaka" id="rv-home-road" hidden></section>
-  </div>
+  </main>
+  <div id="v2-session-editor-backdrop" class="rv-drawer-backdrop" hidden></div>
+  <aside id="v2-session-editor" class="rv-drawer rv-drawer--wide" role="dialog" aria-modal="true" aria-labelledby="v2-session-editor-title" hidden>
+    <button type="button" class="rv-btn rv-btn--secondary" id="v2-session-editor-close" aria-label="Close">✕</button>
+    <div class="rv-drawer-scroll" id="v2-session-editor-body"></div>
+  </aside>
+  <div id="v2-drawer-backdrop" class="rv-drawer-backdrop" hidden></div>
+  <aside id="v2-drawer" class="rv-drawer rv-drawer--wide" role="dialog" aria-modal="true" aria-labelledby="v2-drawer-title" hidden>
+    <div class="rv-drawer-scroll" id="v2-drawer-body"></div>
+  </aside>
+  <div id="v2-toast" class="rv-toast" role="status" aria-live="polite"></div>
   <script src="/js/lib/app-common.js"></script>
   <script src="/js/lib/stryd-state.js?v=20261209a"></script>
   <script src="/js/v2-sync-status.js?v=20261124f"></script>
@@ -62,6 +54,23 @@
   <script src="/js/lib/copy-for-claude.js"></script>
   <script src="/js/revamp-ui.js"></script>
   <script src="/js/v2-nav.js?v=20261124g"></script>
-  <script src="/js/v3-home.js?v=20261207a"></script>
+  <script src="/js/lib/inline-confirm.js?v=20261211a"></script>
+  <script src="/js/lib/v2-feel-buttons.js?v=20261124b"></script>
+  <script src="/js/lib/fitness-signal-table.js?v=20261211a"></script>
+  <script src="/js/lib/run-detail-view.js?v=20261211b"></script>
+  <script src="/js/lib/run-screenshot.js?v=20261126a"></script>
+  <script src="/js/v2-strength-drawer.js?v=20261211a"></script>
+  <script src="/js/lib/session-card.js?v=20261211a"></script>
+  <script src="/js/lib/session-drawer-view.js?v=20261211c"></script>
+  <script src="/js/v2-session-drawer.js?v=20261211e"></script>
+  <script src="/js/v2-session-editor.js?v=20261213b"></script>
+  <script src="/js/v2-toast.js?v=20261211a"></script>
+  <script src="/js/home-v4-days.js?v=20261213c"></script>
+  <script src="/js/home-v4-race.js?v=20261213a"></script>
+  <script src="/js/home-v4-week.js?v=20261213a"></script>
+  <script src="/js/home-v4-checkin.js?v=20261213a"></script>
+  <script src="/js/home-v4-lower.js?v=20261213a"></script>
+  <script src="/js/home-v4-motion.js?v=20261213b"></script>
+  <script src="/js/home-v4.js?v=20261213d"></script>
 </body>
 </html>

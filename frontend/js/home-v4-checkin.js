@@ -1,0 +1,104 @@
+/* Home v4 Daily check-in (#2152): one state object shared with the inline check-in in Your days.
+   Renders payload checkin as given; saves each field alone via PATCH /api/body-log. No calculation here. */
+(function () {
+  "use strict";
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
+  var state = { weight_kg: null, lunch_rule: null, feet: null, steps: null };
+  var host = null, onChanged = null, timer = 0, pending = null;
+
+  function set(daily) {
+    daily = daily || {};
+    ["weight_kg", "lunch_rule", "feet", "steps"].forEach(function (k) { if (daily[k] !== undefined) state[k] = daily[k]; });
+  }
+  function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
+  function points(vals) { // series -> SVG coordinates only
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), span = hi - lo || 1;
+    return vals.map(function (v, i) {
+      return [(vals.length > 1 ? 260 * i / (vals.length - 1) : 260).toFixed(1), (5 + 30 * (1 - (v - lo) / span)).toFixed(1)];
+    });
+  }
+  function spark(trend) {
+    var vals = (trend || []).map(function (t) { return t.value; }).filter(function (v) { return v != null; });
+    if (vals.length < 2) return '<svg width="100%" height="40" viewBox="0 0 260 40" aria-hidden="true"></svg>';
+    var p = points(vals), line = p.map(function (q) { return q.join(","); }).join(" "), last = p[p.length - 1], c = "#0f766e";
+    return '<svg width="100%" height="40" viewBox="0 0 260 40" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,40 ' + line +
+      ' 260,40" fill="' + c + '" opacity="0.08"/><polyline class="h4-draw" points="' + line + '" fill="none" stroke="' + c +
+      '" stroke-width="2.2" vector-effect="non-scaling-stroke"/><circle cx="' + last[0] + '" cy="' + last[1] + '" r="3.5" fill="' + c + '"/></svg>';
+  }
+  function seg(attr, cur, opts) {
+    return '<div class="h4-seg" role="group">' + opts.map(function (o) {
+      var on = cur === o[0];
+      return '<button type="button" ' + attr + '="' + o[1] + '" class="' + (on ? "on" : "") + '" aria-pressed="' + (on ? "true" : "false") + '">' + o[2] + "</button>";
+    }).join("") + "</div>";
+  }
+  var OPT = ' <span class="h4-opt">OPTIONAL</span>';
+
+  function render(d) {
+    if (!host) return;
+    d = d || {};
+    if (!d.daily_basics) return;
+    set(d.daily_basics);
+    var c = d.card || {}, wk = d.weekly || {}, typing = document.activeElement && document.activeElement.hasAttribute("data-ck-weight");
+    if (typing) { sync(); return; }
+    host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Daily check-in</span><span class="h4-sm">all optional · under 10 s</span></div>' +
+      '<div class="h4-ckg"><div class="h4-fld"><span>Morning weight' + OPT + '</span><div class="h4-ckw"><input class="h4-inp" data-ck-weight inputmode="decimal" aria-label="Morning weight kg" placeholder="' +
+      esc(state.weight_kg == null ? "68.3" : state.weight_kg) + '" value="' + esc(state.weight_kg == null ? "" : state.weight_kg) + '"><span class="h4-sm">kg</span></div>' +
+      spark(c.trend14) + '<span class="h4-sm">' + (c.weekly_change ? '<b class="h4-ckd">' + esc(c.weekly_change) + "</b> this week · 14-day trend" : "14-day trend") + "</span></div>" +
+      '<div class="h4-ckr"><div class="h4-fld"><span>Lunch rule' + OPT + "</span>" + seg("data-ck-lunch", state.lunch_rule, [[true, "yes", "Yes"], [false, "no", "No"]]) + "</div>" +
+      '<div class="h4-fld"><span>Feet numbness' + OPT + "</span>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div>" +
+      '<div class="h4-fld"><span>Steps</span><span class="h4-mono h4-ckst">' + esc(c.steps_label == null ? "–" : c.steps_label) +
+      ' <span class="h4-sm">' + (c.steps_label == null ? "no watch data yet" : "from the watch") + "</span></span></div></div></div>" +
+      (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="h4-btn h4-btn--navy" data-ck-weekly href="' +
+        esc(c.weekly_href) + '">Do check-in</a></div>' : "");
+    host.classList.remove("h4-slot");
+  }
+  /* Push the single state into every field on the page (this card and Your days). */
+  function sync() {
+    document.querySelectorAll("[data-ck-weight]").forEach(function (i) {
+      if (document.activeElement !== i) i.value = state.weight_kg == null ? "" : state.weight_kg;
+    });
+    document.querySelectorAll("[data-ck-lunch]").forEach(function (b) {
+      var v = b.getAttribute("data-ck-lunch"), on = v === "toggle" ? state.lunch_rule === true : (v === "yes") === state.lunch_rule && state.lunch_rule != null;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    document.querySelectorAll("[data-feet]").forEach(function (b) {
+      var on = state.feet === parseInt(b.getAttribute("data-feet"), 10);
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function save(body) {
+    set(body); sync();
+    return (window.AppCommon.fetchWithCsrf || fetch)("/api/body-log?date=" + encodeURIComponent(window.AppCommon.todayISO()), {
+      method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    }).then(function (r) { if (!r.ok) throw new Error(); if (onChanged) onChanged(); })
+      .catch(function () { toast("Could not save check-in"); });
+  }
+  function flushWeight(input) {
+    clearTimeout(timer); timer = 0;
+    var v = parseFloat(input.value);
+    if (isNaN(v) || v === state.weight_kg) return;
+    save({ weight_kg: v });
+  }
+  function init(el, refresh) {
+    host = el; onChanged = refresh;
+    var root = document.getElementById("h4-grid") || document;
+    root.addEventListener("input", function (e) {
+      var w = e.target.closest && e.target.closest("[data-ck-weight]");
+      if (!w) return;
+      clearTimeout(timer);
+      timer = setTimeout(function () { flushWeight(w); }, 600);
+    });
+    root.addEventListener("change", function (e) {
+      var w = e.target.closest && e.target.closest("[data-ck-weight]");
+      if (w) flushWeight(w);
+    });
+    root.addEventListener("click", function (e) {
+      var l = e.target.closest("[data-ck-lunch]"), f = e.target.closest("[data-feet]");
+      if (l) {
+        var v = l.getAttribute("data-ck-lunch");
+        save({ lunch_rule: v === "toggle" ? !state.lunch_rule : v === "yes" });
+      } else if (f) { save({ feet: parseInt(f.getAttribute("data-feet"), 10) }); }
+    });
+  }
+  window.HomeV4Checkin = { init: init, render: render, state: state, set: set, sync: sync };
+})();

@@ -13,7 +13,7 @@ from backend.models import User
 UID = uuid.uuid4()
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
-HOME_JS = (ROOT / "frontend" / "js" / "v2-home.js").read_text(encoding="utf-8")
+HOME_JS = ""  # #2155: legacy Home file removed
 LEGACY_PLAN = (ROOT / "frontend" / "js" / "training-plan.js").read_text(encoding="utf-8")
 
 REMOVED = (
@@ -43,8 +43,3 @@ def test_handlers_deleted_from_main():
     assert '@app.get("/api/plan/week-bundle")' in MAIN
 
 
-def test_kept_callers():
-    assert "/api/plan/revamp-road-chart" in HOME_JS
-    assert "/api/plan/week-bundle" in LEGACY_PLAN
-    assert "def week_payload" in (ROOT / "backend" / "services" / "week_view.py").read_text(encoding="utf-8")  # #2112
-    assert "def revamp_week_load" in (ROOT / "backend" / "services" / "revamp_load_plan.py").read_text(encoding="utf-8")

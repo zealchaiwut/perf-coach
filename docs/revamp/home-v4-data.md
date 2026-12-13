@@ -1,7 +1,7 @@
 # Home v4 data map (#2137, J-1)
 
-`GET /api/home/revamp?v=4` -> `revamp_home.build_home_v4(session, user_id, today)`.
-Without `?v=4` the old shape is returned until sprint K-8. The assembler only selects and maps;
+`GET /api/home/revamp` -> `revamp_home.build_home_v4(session, user_id, today)`.
+v4 is the only shape (K-8, #2155); `?v=4` is ignored. The assembler only selects and maps;
 every number comes from the owning function. Each section logs `home_v4 section=<name> ms=<n>`;
 a failing section degrades to an empty value instead of a 500.
 
@@ -32,7 +32,7 @@ a failing section degrades to an empty value instead of a 500.
 
 ## Caching and delivery (#2141)
 
-- `?v=4` reads the `summary_cache` snapshot `derived:home:v2` (Bangkok-day keyed); the old shape uses `derived:home:v1`. The worker's `precompute_user` writes both (`home_v4` in its warmed list).
+- The endpoint reads the `summary_cache` snapshot `derived:home:v2` (Bangkok-day keyed). `derived:home:v1` is retired (only dropped by `snapshot_drop`). The worker's `precompute_user` writes `home_v4`.
 - The response carries a strong `ETag` (sha1 of the body); a matching `If-None-Match` gets 304.
 - `home_cache.should_invalidate` deletes both snapshots on writes to plan, week-draft, planned-sessions, weight entries/targets, daily metrics, weekly check-in, anchor lifts and strength sessions, and on a finished sync. Snapshots older than 10 min are ignored.
 
@@ -41,3 +41,9 @@ a failing section degrades to an empty value instead of a 500.
 - `next_race.start_time` is always `null`: the `races` table has no start-time column.
 - `next_race.goal_gap_sec` / `goal_gap_pace_seconds_per_km` come from `race_list.upcoming_row` (positive = faster than goal), shared with Season.
 - `load_balance.trend`: `acwr.acwr_week_end_trend` over 8 week ends. `anchors.history` / `change_kg`: `axis_strength.anchor_weekly_history` for the first anchor.
+
+## Shell (#2148, K-1)
+
+- New section `header` (`revamp_home._v4_header`): `display_name`, `line` ("Saturday 12 Dec · Build · Adda Half (C) tomorrow"), `phase`.
+- `kpis.lines` (`home_kpi_lines.kpi_lines`): sub lines and bar fills for the six number cards, formatted from the owners' values (signed numbers use a true minus). The page only draws them.
+- Page: `v2-home.html` + `home-v4.js` / `home-v4-motion.js` + `home-v4.css` / `home-v4-motion.css`. The v3 Home body and `v3-home.js` are removed.

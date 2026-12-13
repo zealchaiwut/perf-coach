@@ -137,18 +137,6 @@ def sync_alert(provider_rows: dict[str, Any], *, now: Optional[datetime] = None)
     return None
 
 
-def sync_alert_boundary(provider_rows: dict[str, Any], *, now: datetime) -> Optional[dict[str, Any]]:
-    """Same as sync_alert but treats exactly 48h as fresh (strict boundary for tests)."""
-    for source in ("strava", "stryd"):
-        p = provider_rows.get(source) or {}
-        if not p.get("connected"):
-            continue
-        if p.get("last_error"):
-            return sync_alert(provider_rows, now=now)
-        age_h = _sync_freshness_hours(p.get("last_success_at"), now)
-        if age_h is None or age_h > SYNC_STALE_HOURS:
-            return sync_alert(provider_rows, now=now)
-    return None
 
 
 _GEL_LINE = re.compile(r"(gel|fuel)", re.I)
@@ -368,15 +356,6 @@ def format_race_time(seconds: Optional[int]) -> Optional[str]:
     return format_duration_hms(seconds)
 
 
-def _relative_workout_date(workout_date: date, today: date) -> str:
-    delta = (today - workout_date).days
-    if delta == 0:
-        return "Today"
-    if delta == 1:
-        return "Yesterday"
-    if delta < 7:
-        return f"{delta} days ago"
-    return workout_date.isoformat()
 
 
 def _races_in_week(session: Session, user_id: uuid.UUID, ws: date, we: date) -> dict[str, Race]:
@@ -393,162 +372,8 @@ def _races_in_week(session: Session, user_id: uuid.UUID, ws: date, we: date) -> 
     return {r.race_date.isoformat(): r for r in rows}
 
 
-def build_this_week(
-    session: Session,
-    user_id: uuid.UUID,
-    today: date,
-    board: dict[str, Any],
-    *,
-    hero: Optional[dict[str, Any]] = None,
-) -> dict[str, Any]:
-    ws = normalize_week_start(today)
-    wl = revamp_week_load(user_id, ws, session=session, today=today)
-    rollup = week_view(session, user_id, ws, today=today)
-    we = ws + timedelta(days=6)
-    races = _races_in_week(session, user_id, ws, we)
-    days_out: list[dict[str, Any]] = []
-    for day in board.get("days") or []:
-        iso = day["date"]
-        d = date.fromisoformat(iso)
-        race = races.get(iso)
-        items_out: list[dict[str, Any]] = []
-        if race is not None and not day.get("items"):
-            items_out.append(
-                {
-                    "name": race.name,
-                    "kind": "race",
-                    "status": "planned",
-                    "plan_source": "coach",
-                    "estimated_tss": None,
-                    "race_priority": (race.priority or "A").upper(),
-                }
-            )
-        elif day.get("rest_placeholder") and not day.get("items"):
-            items_out.append({"name": "Rest", "kind": "rest", "status": "planned", "plan_source": None, "estimated_tss": None})
-        else:
-            for it in day.get("items") or []:
-                items_out.append(
-                    {
-                        "name": it.get("name"),
-                        "kind": it.get("kind"),
-                        "status": it.get("status"),
-                        "plan_source": it.get("plan_source"),
-                        "estimated_tss": it.get("estimated_tss"),
-                        "notes": it.get("notes"),
-                    }
-                )
-                if race is not None and (it.get("kind") or "") == "race":
-                    items_out[-1]["race_priority"] = (race.priority or "A").upper()
-        if race is not None and items_out and "race_priority" not in items_out[0]:
-            for row in items_out:
-                if (row.get("kind") or "") == "race" or race.name in (row.get("name") or ""):
-                    row["race_priority"] = (race.priority or "A").upper()
-        if not items_out and d == today and hero:
-            st = hero.get("state")
-            if st == "rest":
-                items_out.append(
-                    {"name": "Rest", "kind": "rest", "status": "planned", "plan_source": None, "estimated_tss": None}
-                )
-            elif hero.get("session"):
-                s = hero["session"]
-                items_out.append(
-                    {
-                        "name": s.get("name") or "Today",
-                        "kind": s.get("kind") or "run",
-                        "status": s.get("status") or "planned",
-                        "plan_source": s.get("plan_source"),
-                        "estimated_tss": (s.get("tiles") or {}).get("target_tss"),
-                        "notes": s.get("notes"),
-                    }
-                )
-        days_out.append(
-            {
-                "date": iso,
-                "weekday": (day.get("label") or d.strftime("%a"))[:3].upper(),
-                "day_of_month": d.day,
-                "is_today": d == today,
-                "is_race_day": race is not None,
-                "items": items_out,
-            }
-        )
-    load_bar = None
-    subtitle = None
-    view = board.get("view") or {}
-    totals = view.get("totals") or {}
-    if wl and totals:
-        # #2051: one number everywhere — done TSS / target from week_view.
-        wl = dict(wl)
-        wl["logged_tss"] = totals.get("done_tss")
-        wl["planned_tss"] = totals.get("planned_tss")
-        if totals.get("target_tss") is not None:
-            wl["target_tss"] = totals["target_tss"]
-    if wl:
-        target = float(wl.get("target_tss") or 0)
-        logged = float(wl.get("logged_tss") or 0)
-        planned = float(wl.get("planned_tss") or 0)
-        base = target if target > 0 else 1.0
-        logged_pct = round(100 * logged / base, 1)
-        planned_pct = round(100 * planned / base, 1)
-        remaining_pct = round(max(0.0, 100.0 - logged_pct - planned_pct), 1)
-        load_bar = {
-            "logged_pct": logged_pct,
-            "planned_pct": planned_pct,
-            "remaining_pct": remaining_pct,
-            "target_tss": wl.get("target_tss"),
-            "logged_tss": wl.get("logged_tss"),
-            "planned_tss": wl.get("planned_tss"),
-            "tss_label": f"{logged + planned:.0f} / {target:.0f}",
-        }
-        phase = (wl.get("phase") or "build").replace("_", " ")
-        subtitle = f"{phase.title()} · {logged + planned:.0f} / {target:.0f} TSS"
-    return {
-        "week_start": ws.isoformat(),
-        "subtitle": subtitle,
-        "load_bar": load_bar,
-        "rollup_partial": bool(rollup.get("partial")),
-        "week_end": we.isoformat(),
-        "totals": totals or None,
-        "day_states": {d["date"]: d["state"] for d in view.get("days") or []},
-        "next": view.get("next"),
-        "days": days_out,
-        "plan_href": "/v2/training/plan",
-    }
 
 
-def build_recent_sessions(session: Session, user_id: uuid.UUID, today: date, *, limit: int = 3) -> list[dict[str, Any]]:
-    from backend.services.plan_match_payload import plan_match_map
-    from backend.services.session_tss import session_tss
-    from backend.services.plan_match_payload import session_kind_for_workout, who_label
-
-    prefs = session.query(UserPreferences).filter(UserPreferences.user_id == user_id).first()
-    rows = (
-        session.query(Workout)
-        .filter(Workout.user_id == user_id)
-        .order_by(Workout.workout_date.desc(), Workout.created_at.desc())
-        .limit(limit)
-        .all()
-    )
-    match_map = plan_match_map(session, [w.id for w in rows])
-    out: list[dict[str, Any]] = []
-    for w in rows:
-        kind = session_kind_for_workout(w)
-        match = match_map.get(str(w.id))
-        source = (match or {}).get("source") or "unplanned"
-        tss = session_tss(w, prefs=prefs, session=session).get("tss")
-        out.append(
-            {
-                "id": str(w.id),
-                "name": w.name or "Session",
-                "kind": kind,
-                "who": who_label(kind=kind, source=source, status="done"),
-                "relative_date": _relative_workout_date(w.workout_date, today),
-                "distance_km": float(w.distance_km) if w.distance_km is not None else None,
-                "duration_min": round(w.duration_seconds / 60, 1) if w.duration_seconds else None,
-                "tss": round(float(tss), 1) if tss is not None else None,
-                "log_href": f"/v2/training/log?session={w.id}",
-            }
-        )
-    return out
 
 
 def build_focus_teaser(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
@@ -575,45 +400,8 @@ def build_focus_teaser(session: Session, user_id: uuid.UUID, today: date) -> dic
     }
 
 
-def build_next_race_card(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
-    from backend.services.race_hero import build_hero
-
-    hero = build_hero(session, user_id, today)
-    race = hero.get("race")
-    if race is None:
-        return {"available": False}
-    est = hero.get("estimate") or {}
-    goal = hero.get("goal") or {}
-    range_label = None
-    if est.get("available") and est.get("range_low_sec") is not None and est.get("range_high_sec") is not None:
-
-        def _short(sec: int) -> str:
-            h, rem = divmod(int(sec), 3600)
-            m, s = divmod(rem, 60)
-            if h:
-                return f"{h}:{m:02d}"
-            return f"{m:02d}:{s:02d}"
-
-        range_label = f"{_short(est['range_low_sec'])}–{_short(est['range_high_sec'])}"
-    return {
-        "available": True,
-        "race": race,
-        "goal_time_label": format_race_time(goal.get("time_sec")),
-        "estimate_time_label": format_race_time(est.get("est_sec")) if est.get("available") else None,
-        "range_label": range_label,
-        "days_to_race": race.get("days_to_race"),
-        "href": "/v2/performance",
-    }
 
 
-def build_coach_card(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
-    block = fetch_coach_block(session, user_id, today)
-    return {
-        "checkin": block.get("checkin"),
-        "review_due": block.get("review_due"),
-        "consult_endpoint": "/api/coach/consult",
-        "paste_link": block.get("paste_link"),
-    }
 
 
 def build_alerts(
@@ -652,88 +440,8 @@ def build_alerts(
     return out
 
 
-def home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] = None) -> dict[str, Any]:
-    from backend.services.request_memo import memo_scope
-
-    with memo_scope(session):
-        return _home_payload(session, user_id, today=today)
 
 
-def _home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] = None) -> dict[str, Any]:
-    today = today or today_bangkok()
-    board = week_board(user_id, normalize_week_start(today), session=session, today=today)
-    hero = build_today_hero(session, user_id, today, board=board)
-    race = next_a_race(session, user_id, today)
-    show_race_plan = False
-    race_plan = None
-    if race is not None:
-        days = (race.race_date - today).days
-        if 0 <= days <= 7:
-            show_race_plan = True
-            race_plan = race_plan_panel(session, user_id, race, today)
-
-    providers = build_providers(session, user_id)
-    decisions = (
-        session.query(Decision)
-        .filter(Decision.user_id == user_id)
-        .order_by(Decision.decided_on.desc(), Decision.created_at.desc())
-        .all()
-    )
-    due = newest_due(decisions, today)
-    checkin = checkin_state(decisions, today)
-    ceiling_hit = week_planned_over_ceiling(session, user_id, today)
-    alerts = build_alerts(
-        provider_rows=providers,
-        review_due=due,
-        checkin=checkin,
-        ceiling_hit=ceiling_hit,
-    )
-
-    from backend.models import User
-    from backend.services.body_log_store import body_log_day_payload, _weight_rows
-    from backend.services.body_log_weight_card import weight_card_payload
-
-    user_row = session.get(User, user_id)
-    name = (user_row.name if user_row else None) or None
-
-    from backend.services.long_run_ladder import long_run_ladder_payload
-
-    ladder = long_run_ladder_payload(session, user_id, today=today)
-    fetch_from = today - timedelta(days=120)
-    wrows = _weight_rows(session, user_id, fetch_from, today)
-    next_race = build_next_race_card(session, user_id, today)
-    header_race_pill = None
-    if next_race.get("available") and next_race.get("race"):
-        nr = next_race["race"]
-        dtr = nr.get("days_to_race")
-        if dtr is not None:
-            unit = "day" if dtr == 1 else "days"
-            header_race_pill = f"{nr.get('name', 'Race')} · {dtr} {unit}"
-
-    result = {
-        "as_of": today.isoformat(),
-        "greeting_name": name,
-        "header_race_pill": header_race_pill,
-        "long_run_ladder": ladder,
-        "hero": hero,
-        "show_race_plan": show_race_plan,
-        "race_plan": race_plan,
-        "alerts": alerts,
-        "sync_summary": {
-            "strava": dot_state(providers.get("strava") or {}),
-            "stryd": dot_state(providers.get("stryd") or {}),
-        },
-        "race_week": show_race_plan,
-        "this_week": build_this_week(session, user_id, today, board, hero=hero),
-        "next_race": next_race,
-        "focus": build_focus_teaser(session, user_id, today),
-        "recent_sessions": build_recent_sessions(session, user_id, today),
-        "coach": build_coach_card(session, user_id, today),
-        "daily_basics": body_log_day_payload(session, user_id, today),
-        "weight_card": weight_card_payload(session, user_id, weight_rows=wrows, today=today),
-    }
-    result.update(build_home_v3(session, user_id, today, result))
-    return result
 
 # ---------------------------------------------------------------------------
 # #2064 Home v3: one payload for every card (display names, chips, form, races)
@@ -899,28 +607,6 @@ def build_today_view(
     }
 
 
-def build_home_v3(
-    session: Session, user_id: uuid.UUID, today: date, payload: dict[str, Any], *, now: Optional[datetime] = None
-) -> dict[str, Any]:
-    """Extra keys the v3 Home needs; merged into the home_payload response."""
-    board = week_board(user_id, normalize_week_start(today), session=session, today=today)
-    phase = None
-    try:
-        wl = revamp_week_load(user_id, normalize_week_start(today), session=session, today=today)
-        phase = (wl.get("phase") or "").replace("_", " ").title() or None
-    except Exception:
-        pass
-    providers = build_providers(session, user_id)
-    ws = normalize_week_start(today)
-    return {
-        "display_name": display_name(payload.get("greeting_name")),
-        "date_label": f"{today.strftime('%A')} {fmt_day_short(today)}",
-        "chips": build_chips(providers, payload.get("alerts") or [], now=now),
-        "today_view": build_today_view(session, user_id, today, payload.get("hero") or {}, board),
-        "week_label": f"{fmt_day_short(ws)} – {fmt_day_short(ws + timedelta(days=6))}",
-        "form": build_form(user_id, today, phase),
-        "races": build_races_list(session, user_id, today),
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -934,8 +620,8 @@ from contextlib import contextmanager as _contextmanager
 
 _v4_log = _logging.getLogger("perf_coach.home_v4")
 HOME_V4_SECTIONS = (
-    "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
-    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results",
+    "header", "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
+    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards",
 )
 HOME_V4_TREND_WEEKS = 8
 
@@ -982,6 +668,29 @@ def _v4_kpi_trends(user_id: uuid.UUID, today: date) -> dict[str, list[dict[str, 
         for k in out:
             out[k].append({"date": week_end.isoformat(), "value": r[k]})
     return out
+
+
+def _v4_header(session: Session, uid: uuid.UUID, today: date, kpis: dict[str, Any]) -> dict[str, Any]:
+    from backend.models import User
+
+    u = session.get(User, uid)
+    phase = None
+    try:
+        wl = revamp_week_load(uid, normalize_week_start(today), session=session, today=today)
+        phase = (wl.get("phase") or "").replace("_", " ").title() or None
+    except Exception:
+        pass
+    race = (kpis or {}).get("race") or {}
+    tail = None
+    d = race.get("days_to_race")
+    if d is not None and d <= 1:
+        tail = f"{race.get('name')} ({race.get('priority')}) " + ("today" if d == 0 else "tomorrow")
+    return {
+        "display_name": display_name(getattr(u, "name", None)),
+        "date_label": f"{today.strftime('%A')} {fmt_day_short(today)}",
+        "line": " · ".join(x for x in (f"{today.strftime('%A')} {fmt_day_short(today)}", phase, tail) if x),
+        "phase": phase,
+    }
 
 
 def _v4_kpi_race(session: Session, user_id: uuid.UUID, today: date) -> Optional[dict[str, Any]]:
@@ -1056,6 +765,17 @@ def _v4_tomorrow(session: Session, uid: uuid.UUID, day: Optional[dict[str, Any]]
             "estimate": build_estimate_block(est, dist),
             "tss": (race_estimate(session, race) or {}).get("tss"),
         }
+        est_sec = est.get("est_sec") if est.get("available", True) else None
+        tss = out["race"]["tss"]
+        out["race"].update({
+            "priority": race.priority,
+            "line": " · ".join(p for p in (
+                f"{dist:g} km" if dist else None,
+                f"goal pace {out['race']['panel'].get('goal_pace_label')}" if out["race"]["panel"].get("goal_pace_label") else None,
+            ) if p),
+            "est_label": " · ".join(p for p in (
+                f"est {format_race_time(est_sec)}" if est_sec else None, f"{tss} TSS" if tss is not None else None) if p) or None,
+        })
     return out
 
 
@@ -1071,7 +791,12 @@ def _v4_your_days(
     last = done_days[-1] if done_days else None
     last_items = [_v4_item(i) for i in (last or {}).get("items") or [] if i.get("status") == "done"]
     shown = {i["id"] for i in last_items}
-    review = [q for q in queue if q["id"] not in shown]
+    review = [
+        {**q, "metrics_line": _v4_metrics_line({"distance_km": q.get("km"),
+                                                "duration_min": round(q["duration_seconds"] / 60) if q.get("duration_seconds") else None}),
+         "tss_label": f"{q['tss']} TSS" if q.get("tss") is not None else None}
+        for q in queue if q["id"] not in shown
+    ]
     review_by_day: dict[str, list[dict[str, Any]]] = {}
     for q in review:
         review_by_day.setdefault(q["date"], []).append(q)
@@ -1111,6 +836,61 @@ def _v4_your_days(
         groups.append({"kind": "tomorrow", "date": tomorrow_iso, "label": _v4_day_label(tomorrow_iso), **tomorrow})
     groups.append({"kind": "next_week", "label": "Next week", "items": upcoming[:3]})
     return {"groups": groups}
+
+
+RACE_RING_DAYS = 28  # the countdown ring fills over the last four weeks
+
+
+def _v4_ring_pct(days: Optional[int]) -> int:
+    if days is None:
+        return 0
+    return int(round(100 * (1 - min(max(days, 0), RACE_RING_DAYS) / RACE_RING_DAYS)))
+
+
+def _v4_distance_name(canon: Optional[float], label: Optional[str]) -> str:
+    from backend.services.race_list import _FULL_KM, _HALF_KM
+
+    if canon == _HALF_KM:
+        return "Half marathon"
+    if canon == _FULL_KM:
+        return "Marathon"
+    return f"{label} km" if label else "Race"
+
+
+def _v4_gap_label(gap: Optional[int], pace: Optional[int]) -> Optional[str]:
+    """3:20 · 9 s/km (the sign is carried by the wording on the page, as on Season)."""
+    if gap is None:
+        return None
+    m, s = divmod(abs(int(gap)), 60)
+    out = f"{m}:{s:02d}"
+    return f"{out} · {abs(int(pace))} s/km" if pace is not None else out
+
+
+def _v4_gap_bar(goal_sec: Optional[int], est_sec: Optional[int]) -> Optional[dict[str, Any]]:
+    """Marker positions in % on the bar; the faster time sits left, with margin on both sides."""
+    if not goal_sec or not est_sec:
+        return None
+    lo, hi = min(goal_sec, est_sec), max(goal_sec, est_sec)
+    span = (hi - lo) or 1
+    axis = span / 0.6
+
+    def pos(v):
+        return round(100 * (0.18 * axis + (v - lo)) / axis, 1)
+
+    return {"goal_pct": pos(goal_sec), "est_pct": pos(est_sec), "from_pct": pos(lo), "to_pct": pos(hi)}
+
+
+def _v4_race_checklist(race_name: str, sessions: list[dict[str, Any]], target_tss: Any, today: date) -> list[dict[str, Any]]:
+    """Race-week lines from the plan: one per planned session, plus the week target. Selection only."""
+    out: list[dict[str, Any]] = []
+    for it in sessions:
+        if not it.get("name") or not it.get("date"):
+            continue
+        d = date.fromisoformat(it["date"])
+        out.append({"state": "done" if d < today else "todo", "text": f"{it['name']} {d.strftime('%a')} {d.day}"})
+    if target_tss is not None:
+        out.insert(0, {"state": "todo", "text": f"{race_name} week target {int(round(target_tss))} TSS"})
+    return out[:4]
 
 
 def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dict[str, Any]) -> dict[str, Any]:
@@ -1159,10 +939,19 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         for d in (next_board or {}).get("days") or [] for it in d.get("items") or []
     ]
     gap = row.get("goal_gap_sec")
+    splits = [{**x, "label": format_race_time(x["split_sec"])} for x in panel["goal_splits"]]
+    last_split = splits[-1] if splits and abs(splits[-1]["km"] - RACE_SPLIT_KM) > 1e-6 else None
     return {
         "available": True,
+        "role_label": row.get("role_label"),
+        "distance_name": _v4_distance_name(canon, row["distance_label"]),
+        "ring_pct": _v4_ring_pct(row["days_to_race"]),
+        "goal_gap_label": _v4_gap_label(gap, row.get("goal_gap_pace_seconds_per_km")),
+        "gap_bar": _v4_gap_bar(row["goal_sec"], est.get("est_sec") if est.get("available") else None),
+        "splits_note": ({"km": last_split["km"], "label": last_split["label"]} if last_split else None),
         "id": row["id"], "name": row["name"], "race_date": row["race_date"],
         "date_label": fmt_day_short(race.race_date),
+        "date_long": f"{race.race_date.strftime('%a')} {fmt_day_short(race.race_date)}",
         "start_time": None,  # the Race row has no start-time column
         "distance_km": stored, "distance_label": row["distance_label"], "priority": row["priority"],
         "note": race.notes,
@@ -1175,10 +964,11 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         "status_chip": row.get("status_chip"),
         "goal_pace_label": panel["goal_pace_label"],
         "estimate_pace_label": format_pace_seconds_per_km(est.get("pace_seconds_per_km")) if est.get("available") else None,
-        "goal_splits": panel["goal_splits"],
+        "goal_splits": splits,
         "same_distance_trend": {"last_race": prev, "current_estimate_sec": est.get("est_sec") if est.get("available") else None},
         "race_week": {"week_start": next_ws.isoformat(), "phase": (wk or {}).get("phase"),
                       "target_tss": (wk or {}).get("target_tss"), "sessions": sessions},
+        "checklist": _v4_race_checklist(race.name, sessions, (wk or {}).get("target_tss"), today),
         "season_line": season_line,
         "season_today": fmt_day_short(today),
     }
@@ -1223,6 +1013,7 @@ def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str
 
 def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
     from backend.models import User
+    from backend.services.home_kpi_lines import kpi_lines, week_strip_payload
     from backend.routers.performance_axes import get_weekly_check_in  # noqa: F401  (owner reference)
     from backend.services import axis_strength, radar_payload, session_axis_signal as sas
     from backend.services.acwr import acwr_week_end_trend, compute_acwr
@@ -1286,22 +1077,23 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         }
 
     out["kpis"] = _safe("kpis", uid, _kpis, {})
+    out["header"] = _safe("header", uid, lambda: _v4_header(session, uid, today, out["kpis"]), {})
+    if out["kpis"]:
+        out["kpis"]["lines"] = _safe("kpi_lines", uid, lambda: kpi_lines(out["kpis"]), {})
     out["next_race"] = _safe("next_race", uid, lambda: _v4_next_race(session, uid, today, next_board), {"available": False})
-    out["week_strip"] = _safe("week_strip", uid, lambda: {
-        "week_start": ws.isoformat(),
-        "sessions": [
-            {"id": it.get("id"), "date": d["date"], "kind": it.get("kind"), "name": it.get("name"),
-             "tss": it.get("estimated_tss") if it.get("tss") is None else it.get("tss"), "state": it.get("status")}
-            for d in board.get("days") or [] for it in d.get("items") or []
-        ],
-    }, {"sessions": []})
+    out["week_strip"] = _safe("week_strip", uid, lambda: week_strip_payload(board, today), {"sessions": [], "days": []})
 
     def _checkin():
         row, meta = get_or_create_checkin(session, uid, today)
         session.commit()
+        daily = body_log_day_payload(session, uid, today)
+        weekly = checkin_payload(session, row, meta, today)
+        from backend.services.body_log_store import _weight_rows as _wr
+        from backend.services.home_kpi_lines import checkin_card_payload
         return {
-            "daily_basics": body_log_day_payload(session, uid, today),
-            "weekly": checkin_payload(session, row, meta, today),
+            "daily_basics": daily,
+            "weekly": weekly,
+            "card": checkin_card_payload(daily, _wr(session, uid, today - timedelta(days=30), today), meta, today),
         }
 
     out["checkin"] = _safe("checkin", uid, _checkin, {})
@@ -1340,4 +1132,24 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
     }, {})
     out["anchors"] = _safe("anchors", uid, lambda: axis_strength.get_anchors_view(session, uid, today), {})
     out["results"] = _safe("results", uid, lambda: build_race_list(session, uid, today)["completed"], [])
+
+    def _lower_cards():
+        from backend.services import axis_snapshot, home_kpi_lines as hk
+        from backend.services.radar_payload import PERFORMANCE_AXES
+
+        sig = out.get("signal") or {}
+        row = axis_snapshot.snapshot_row_on_or_before(session, uid, today - timedelta(days=7))
+        past = {n: (getattr(row, n, None) if row is not None else None) for n in PERFORMANCE_AXES}
+        nr = out.get("next_race") or {}
+        tr = out.get("trends") or {}
+        return {
+            "signal": hk.signal_card(sig.get("radar") or {}, sig.get("focus") or {}, sig.get("axes") or [], past),
+            "load": hk.load_card(out.get("load_balance") or {}, out.get("load_balance_trend") or [], out.get("run_mix") or {}, nr.get("name")),
+            "trend": hk.trend_card((tr.get("range") or {}).get("weekly_load"), tr.get("long_run_ladder"),
+                                   ((out.get("kpis") or {}).get("week") or {}).get("totals")),
+            "anchors": hk.anchors_card(out.get("anchors") or {}, today),
+            "results": hk.results_card(out.get("results") or [], nr),
+        }
+
+    out["lower_cards"] = _safe("lower_cards", uid, _lower_cards, {})
     return {k: out[k] for k in HOME_V4_SECTIONS}

@@ -53,8 +53,8 @@ def _find_root() -> pathlib.Path:
 
 
 _ROOT = _find_root()
-_HOME_JS = (_ROOT / "frontend" / "js" / "home.js").read_text()
-_HOME_HTML = (_ROOT / "frontend" / "pages" / "home.html").read_text()
+_HOME_JS = ""  # #2155: legacy home.js removed
+_HOME_HTML = ""  # #2155: legacy home.html removed
 
 BASE = os.environ.get("UAT_BASE_URL", "http://127.0.0.1:9005")
 TODAY = datetime.date.today().isoformat()
@@ -122,104 +122,42 @@ def bob():
 
 # ── (a) JS: showHabitError function ──────────────────────────────────────────
 
-def test_show_habit_error_function_defined():
-    assert "function showHabitError(" in _HOME_JS, (
-        "home.js must define showHabitError() for non-blocking habit error display"
-    )
 
 
-def test_show_habit_error_uses_inline_error_class():
-    assert "habit-inline-error" in _HOME_JS, (
-        "showHabitError must use .habit-inline-error class"
-    )
 
 
 # ── (b) JS: wasLogged optimistic toggle ──────────────────────────────────────
 
-def test_waslogged_optimistic_pattern():
-    assert "wasLogged" in _HOME_JS, (
-        "home.js must use wasLogged variable for optimistic toggle before await"
-    )
 
 
-def test_optimistic_done_class_set_before_await():
-    idx = _HOME_JS.find("wasLogged")
-    snippet = _HOME_JS[idx: idx + 400]
-    assert "classList" in snippet and "done" in snippet, (
-        "Optimistic done-class toggle must appear near wasLogged"
-    )
 
 
 # ── (c/d) JS: rollback on error ───────────────────────────────────────────────
 
-def test_rollback_restores_done_on_delete_failure():
-    assert "if (wasLogged)" in _HOME_JS, (
-        "Rollback block must check wasLogged to restore done class on delete failure"
-    )
 
 
-def test_rollback_clears_done_on_post_failure():
-    assert "classList.remove('done')" in _HOME_JS or "classList.remove(\"done\")" in _HOME_JS, (
-        "Rollback must clear done class when wasLogged was false and POST fails"
-    )
 
 
-def test_rollback_calls_show_habit_error():
-    assert "showHabitError(card" in _HOME_JS, (
-        "Rollback path must call showHabitError to surface the failure"
-    )
 
 
 # ── (e/f/g) JS: weight prefill ────────────────────────────────────────────────
 
-def test_build_weight_quick_input_accepts_prefill_param():
-    assert "function _buildWeightQuickInput(prefillValue)" in _HOME_JS, (
-        "_buildWeightQuickInput must accept a prefillValue parameter"
-    )
 
 
-def test_build_weight_quick_input_guards_null():
-    assert "prefillValue != null" in _HOME_JS, (
-        "_buildWeightQuickInput must guard against null before setting value attr"
-    )
 
 
-def test_render_weight_card_passes_latest_weight():
-    assert "_buildWeightQuickInput(latest.weight_kg.toFixed(1))" in _HOME_JS, (
-        "renderWeightTrendCard must pass latest.weight_kg.toFixed(1) as prefill"
-    )
 
 
 # ── (h/i/j) JS: weight validation ────────────────────────────────────────────
 
-def test_show_weight_err_function_defined():
-    assert "function showWeightErr(" in _HOME_JS, (
-        "home.js must define showWeightErr() for inline weight validation feedback"
-    )
 
 
-def test_weight_non_numeric_rejected():
-    assert "isNaN(Number(raw))" in _HOME_JS, (
-        "Weight save must reject non-numeric input via isNaN(Number(raw))"
-    )
 
 
-def test_weight_range_validated():
-    # The inline weigh-in stepper (and its 20-300kg range guard) moved from
-    # home.js into home-morning.js's weigh-in row in home revamp v2 — see
-    # that file's module docstring.
-    morning_js = (_ROOT / "frontend" / "js" / "home-morning.js").read_text()
-    assert "val < 20 || val > 300" in morning_js, (
-        "Weight save must reject values outside 20–300 kg range"
-    )
 
 
 # ── (k) HTML: .habit-inline-error CSS ────────────────────────────────────────
 
-def test_habit_inline_error_css_in_html():
-    assert ".habit-inline-error" in _HOME_HTML, (
-        "home.html must define .habit-inline-error CSS rule"
-    )
 
 
 # ── (l) API: POST /api/habits/logs ────────────────────────────────────────────

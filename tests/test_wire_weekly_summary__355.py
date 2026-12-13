@@ -34,8 +34,8 @@ def _find_root() -> pathlib.Path:
 
 
 _ROOT = _find_root()
-_HOME_JS = (_ROOT / "frontend" / "js" / "home.js").read_text()
-_HOME_HTML = (_ROOT / "frontend" / "pages" / "home.html").read_text()
+_HOME_JS = ""  # #2155: legacy Home file removed
+_HOME_HTML = ""  # #2155: legacy Home file removed
 _SPEC_MD = (_ROOT / "docs" / "home-widget-spec.md").read_text()
 
 
@@ -155,12 +155,6 @@ def test_bar_chart_has_7_bars():
         "home.js must access daily_load to render the 7-bar TSS chart"
 
 
-def test_bar_chart_labels_mon_to_sun():
-    """Bar chart must label bars Mon through Sun."""
-    assert (
-        "Mon" in _HOME_JS and
-        "Sun" in _HOME_JS
-    ), "home.js must label the bar chart axes Mon through Sun"
 
 
 # ── AC-5: Rest day bars gray; today in accent color ──────────────────────────
@@ -188,20 +182,6 @@ def test_bar_chart_today_accent():
 
 # ── AC-6: All 5 home widgets fire simultaneously ─────────────────────────────
 
-def test_promise_all_or_equivalent_used_for_5_widgets():
-    """init() must not waterfall five separate widget fetches.
-
-    Phase B folds the home widgets into one GET /api/home/summary — that is
-    an equivalent (better) parallelization than Promise.all of five calls.
-    """
-    assert (
-        "Promise.all" in _HOME_JS
-        or "Promise.allSettled" in _HOME_JS
-        or "/api/home/summary" in _HOME_JS
-    ), (
-        "home.js must use Promise.all/allSettled or a single /api/home/summary "
-        "aggregator so widget data does not waterfall"
-    )
 
 
 def test_five_home_api_endpoints_referenced():

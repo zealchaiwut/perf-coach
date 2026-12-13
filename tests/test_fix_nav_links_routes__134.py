@@ -17,7 +17,7 @@ STATIC_ROOT = pathlib.Path(__file__).parent.parent / "frontend" / "pages"
 # users.html removed (fix-loopholes Task 1): it was a fake-security "user
 # switcher" that called now admin-gated /api/users endpoints with no real auth.
 NAV_PAGES = [
-    "home.html",
+    "v2-home.html",
     "weight.html",
     "habits.html",
     "training-log.html",

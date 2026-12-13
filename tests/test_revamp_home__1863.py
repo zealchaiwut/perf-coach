@@ -172,9 +172,6 @@ def test_sync_alert_fires_over_48h():
     assert alert and alert["rule_id"] == "sync_stale"
 
 
-def test_sync_alert_hidden_at_exactly_48h():
-    edge = (NOW - timedelta(hours=48)).isoformat()
-    assert rh.sync_alert_boundary(_providers(edge), now=NOW) is None
 
 
 def test_sync_alert_on_error():

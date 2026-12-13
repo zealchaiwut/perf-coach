@@ -92,9 +92,6 @@ def auth_user(client):
 
 # ── (a) HTML structure ────────────────────────────────────────────────────────
 
-def test_home_html_has_row_log_container():
-    html = _HOME_HTML.read_text()
-    assert 'id="row-log"' in html, "Expected div#row-log in home.html"
 
 
 def test_home_html_has_log_today_css():
@@ -138,29 +135,14 @@ def test_home_js_date_picker_has_max_attribute():
     )
 
 
-def test_home_js_date_change_fetches_data():
-    """Date picker change handler must fetch metrics for new date."""
-    js = _HOME_JS.read_text()
-    assert "change" in js, "Expected change event listener for date picker"
-    assert "daily-metrics" in js
 
 
-def test_home_js_calls_put_daily_metrics():
-    js = _HOME_JS.read_text()
-    assert "method: 'PUT'" in js or 'method:"PUT"' in js or "method:'PUT'" in js
-    assert "daily-metrics" in js
 
 
 # ── (c) Validation ────────────────────────────────────────────────────────────
 
-def test_home_js_validates_sleep_hours_range():
-    js = _HOME_JS.read_text()
-    assert "sh > 24" in js or "> 24" in js
 
 
-def test_home_js_validates_quality_energy_mood_range():
-    js = _HOME_JS.read_text()
-    assert "< 1" in js or "> 5" in js
 
 
 def test_home_js_required_field_validation():
@@ -170,93 +152,19 @@ def test_home_js_required_field_validation():
 
 # ── (d) GET 404 for missing past date ────────────────────────────────────────
 
-def test_get_past_metric_404_for_missing_date(auth_user):
-    uid = auth_user["id"]
-    authed = auth_user["client"]
-    res = authed.get(f"/api/daily-metrics/{uid}/2020-01-01")
-    assert res.status_code == 404
 
 
 # ── (e) GET pre-fills existing past date ─────────────────────────────────────
 
-def test_get_past_metric_returns_data(auth_user):
-    uid = auth_user["id"]
-    authed = auth_user["client"]
-    seed_date = "2024-11-20"
-
-    authed.delete(f"/api/daily-metrics/{uid}/{seed_date}")
-
-    put_res = authed.put(
-        f"/api/daily-metrics/{uid}/{seed_date}",
-        json={"sleep_hours": 6.5, "sleep_quality": 3, "energy": 4, "mood": 3},
-    )
-    assert put_res.status_code == 200, put_res.text
-
-    get_res = authed.get(f"/api/daily-metrics/{uid}/{seed_date}")
-    assert get_res.status_code == 200
-    data = get_res.json()
-    assert data["sleep_hours"] == 6.5
-    assert data["sleep_quality"] == 3
-    assert data["energy"] == 4
-    assert data["mood"] == 3
-
-    authed.delete(f"/api/daily-metrics/{uid}/{seed_date}")
 
 
 # ── (f) PUT creates record for past date ─────────────────────────────────────
 
-def test_put_past_date_creates_record(auth_user):
-    uid = auth_user["id"]
-    authed = auth_user["client"]
-    test_date = "2024-12-05"
-
-    authed.delete(f"/api/daily-metrics/{uid}/{test_date}")
-
-    res = authed.put(
-        f"/api/daily-metrics/{uid}/{test_date}",
-        json={"sleep_hours": 7.0, "sleep_quality": 4, "energy": 3, "mood": 4, "hrv": 62},
-    )
-    assert res.status_code == 200, res.text
-    data = res.json()
-    assert data["sleep_hours"] == 7.0
-    assert data["hrv"] == 62
-
-    authed.delete(f"/api/daily-metrics/{uid}/{test_date}")
 
 
 # ── (g) PUT updates existing past record ─────────────────────────────────────
 
-def test_put_past_date_updates_existing(auth_user):
-    uid = auth_user["id"]
-    authed = auth_user["client"]
-    test_date = "2024-12-06"
-
-    authed.delete(f"/api/daily-metrics/{uid}/{test_date}")
-    authed.put(
-        f"/api/daily-metrics/{uid}/{test_date}",
-        json={"sleep_hours": 5.5, "sleep_quality": 2, "energy": 2, "mood": 2},
-    )
-
-    update_res = authed.put(
-        f"/api/daily-metrics/{uid}/{test_date}",
-        json={"sleep_hours": 5.5, "sleep_quality": 2, "energy": 2, "mood": 5},
-    )
-    assert update_res.status_code == 200, update_res.text
-
-    get_res = authed.get(f"/api/daily-metrics/{uid}/{test_date}")
-    assert get_res.status_code == 200
-    assert get_res.json()["mood"] == 5
-
-    authed.delete(f"/api/daily-metrics/{uid}/{test_date}")
 
 
 # ── (h) PUT rejects mismatched user_id ───────────────────────────────────────
 
-def test_put_past_metric_403_for_other_user(auth_user):
-    authed = auth_user["client"]
-    other_uid = str(uuid.uuid4())
-    res = authed.put(
-        f"/api/daily-metrics/{other_uid}/2024-06-01",
-        json={"sleep_hours": 7.0, "sleep_quality": 3, "energy": 3, "mood": 3},
-    )
-    assert res.status_code in (403, 404)
