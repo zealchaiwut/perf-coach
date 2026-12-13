@@ -4629,6 +4629,17 @@ def _redirect_season_road():
 app.add_api_route("/v2/performance/season-road", _redirect_season_road, include_in_schema=False)
 
 
+def _redirect_v2_season(request: Request):
+    """Legacy /v2/season links and bookmarks: keep the query string, land on the season tab."""
+    from urllib.parse import urlencode
+
+    params = [(k, v) for k, v in request.query_params.multi_items() if k != "tab"]
+    return RedirectResponse(url="/v2/performance?" + urlencode([("tab", "season")] + params), status_code=302)
+
+
+app.add_api_route("/v2/season", _redirect_v2_season, include_in_schema=False)
+
+
 @app.get("/v2/training/admin", include_in_schema=False)
 async def serve_v2_training_admin(user: User = Depends(get_current_user)):
     if not _revamp_ui_enabled():

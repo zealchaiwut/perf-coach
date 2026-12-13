@@ -46,7 +46,7 @@
       '<span class="h4-sm">' + (wl.of != null ? "/ " + esc(wl.of) + " TSS" : "TSS") + '</span></div><div class="h4-pbar h4-bar"><i style="--w:' +
       esc(wl.pct || 0) + '%"></i></div><span class="h4-sm">' + esc(wl.sub || "") + "</span>", "This week"));
     var rl = L.race || {};
-    out.push(card(4, "h4-c2", race ? "/v2/season" : null, race ? '<span class="h4-lbl">' + esc(race.name) + '</span><div class="h4-val">' +
+    out.push(card(4, "h4-c2", race ? "/v2/performance?tab=season" + (race.id ? "&race=" + encodeURIComponent(race.id) : "") : null, race ? '<span class="h4-lbl">' + esc(race.name) + '</span><div class="h4-val">' +
       tick(race.days_to_race, "#fdba74") + '<span class="h4-sm">days</span></div><div class="h4-pbar h4-bar"><i style="--w:' + esc(rl.pct || 0) +
       '%;background:#fdba74"></i></div><span class="h4-sm">' + esc(rl.sub || "") + "</span>" :
       '<span class="h4-lbl">Next goal race</span><div class="h4-val"><span class="h4-big">–</span></div><span class="h4-sm">No race set</span>', "Next goal race"));

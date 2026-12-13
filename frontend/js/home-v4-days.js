@@ -83,7 +83,10 @@
       });
     });
     host.querySelectorAll("[data-raceplan]").forEach(function (b) {
-      b.addEventListener("click", function () { window.location.href = "/v2/performance/season-road"; });
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-raceplan");
+        window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+      });
     });
     if (window.HomeV4Checkin) window.HomeV4Checkin.sync();
   }
