@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var fine = window.matchMedia && window.matchMedia("(hover: hover)").matches;
+  var fine = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   function spotlight(grid) {
     if (reduce || !fine || !grid) return;
     var raf = 0, ev = null;

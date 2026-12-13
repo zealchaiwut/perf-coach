@@ -133,3 +133,12 @@ a.h4-kpi:focus-visible{outline:2px solid #e4ff52;outline-offset:2px}
 .h4-ckwk{margin-top:auto;border-top:1px solid #eef2fb;padding-top:10px}.h4-sub{font-size:13px;color:#56627f;line-height:1.5}
 .h4-btn--navy{background:#0b1530;color:#fff;border-color:#0b1530;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:640px){.h4-ckg{grid-template-columns:1fr}}
+/* Phone (#2154, board 16g): touch targets >= 40px, no horizontal scroll, pills wrap under text */
+html,body{overflow-x:hidden}
+@media (max-width:640px){
+  .h4-btn,.h4-link,.h4-open,.h4-err button,.h4-chip{min-height:40px;display:inline-flex;align-items:center}
+  .h4-seg button,.h4-inp,.h4-dr{min-height:40px}.h4-seg button{min-width:40px;height:40px}
+  .h4-wdh{min-height:40px}.h4-wi{min-height:40px}
+  .h4-q{flex-wrap:wrap}.h4-qt{min-width:0;flex:1 1 60%}.h4-pills{flex:0 0 100%;order:3}
+  .h4-card{min-width:0}.h4-grid>*{min-width:0}
+}
