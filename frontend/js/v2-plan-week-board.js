@@ -182,13 +182,14 @@
       var sub = [phase, rel, raceBit].filter(Boolean).join(' · ');
       var nothing = !done && !planned && !drafts;
       var nStr = wl.rules ? wl.rules.strength_sessions : null;
+      var nStrDraft = (data.drafts || []).filter(function (d) { return String(d.kind || '').toLowerCase() === 'strength'; }).length;
       var strengthOk = nStr == null || nStr >= 2;
       var rules = nothing
         ? '<span class="wk-rule wk-rule--idle">Rules not checked yet</span>'
         : '<span class="wk-rule"><b class="wk-ok">✓</b>Hard days 48 h apart</span>' +
           '<span class="wk-rule"><b class="wk-ok">✓</b>Long run share</span>' +
           '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
-          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength sessions') +
+          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength kept' + (nStrDraft ? ' · ' + nStrDraft + ' drafted' : '')) +
           (strengthOk ? '' : ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>') + '</span>';
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var menu =
@@ -213,6 +214,7 @@
         (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</label>' +
         '<button type="button" class="wk-btn" id="v2-week-new">+ Add session</button>' +
         '<button type="button" class="wk-btn" id="v3-draft-week">Draft the rest of the week</button>' +
+        (drafts || (data.drafts || []).length ? '<button type="button" class="wk-btn" id="v3-draft-keep-all">Keep all drafts</button>' : '') +
         '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
         '<div class="wk-nums">' +
@@ -386,6 +388,20 @@
       return fetchFn(url, opts);
     }
 
+    /* #2134: toast with an Undo button (no browser dialogs). */
+    function undoToast(msg, onUndo) {
+      var old = document.getElementById('rv-undo-toast');
+      if (old) old.remove();
+      var el = document.createElement('div');
+      el.id = 'rv-undo-toast';
+      el.className = 'rv-undo-toast';
+      el.setAttribute('role', 'status');
+      el.innerHTML = '<span>' + esc(msg) + '</span><button type="button" id="rv-undo-btn">Undo</button>';
+      document.body.appendChild(el);
+      var t = window.setTimeout(function () { el.remove(); }, 8000);
+      el.querySelector('#rv-undo-btn').onclick = function () { window.clearTimeout(t); el.remove(); onUndo(); };
+    }
+
     function draftCall(url, method, body) {
       return csrfFetch(url, {
         method: method,
@@ -435,7 +451,20 @@
         menu.addEventListener('click', closeMenu);
       }
       var accAll = q('#v3-draft-accept-all');
-      if (accAll) accAll.onclick = function () { draftCall('/api/plan/weeks/' + data.week_start + '/accept-drafts', 'POST'); };
+      if (accAll) accAll.onclick = keepAll;
+      var accTool = q('#v3-draft-keep-all');
+      if (accTool) accTool.onclick = keepAll;
+      function keepAll() {
+        csrfFetch('/api/plan/weeks/' + data.week_start + '/accept-drafts', { method: 'POST', credentials: 'same-origin' })
+          .then(function (r) { if (!r.ok) throw new Error('keep ' + r.status); return r.json(); })
+          .then(function (res) {
+            afterSave();
+            undoToast('Kept ' + res.accepted + ' draft' + (res.accepted === 1 ? '' : 's') + '.', function () {
+              draftCall('/api/plan/weeks/' + data.week_start + '/revert-drafts', 'POST', { ids: res.ids || [] });
+            });
+          })
+          .catch(function () { toast('Draft action failed. Try again.'); });
+      }
       var disc = q('#v3-draft-discard');
       if (disc) disc.onclick = function () { draftCall('/api/plan/weeks/' + data.week_start + '/drafts', 'DELETE'); };
       var draftBtn = q('#v3-draft-week');

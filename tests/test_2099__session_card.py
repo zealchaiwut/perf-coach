@@ -37,7 +37,7 @@ def test_every_state_renders():
     for s, h in zip(states, out):
         assert 'data-sc-state="%s"' % s in h
     done, partial, planned, draft, race, missed, skipped, *_ = out
-    assert "40 min · 4.6 km · 36 TSS" in done and "✓ Stryd" in done
+    assert "40 min · 4.6 km · 36 TSS" in done and 'title="Synced from Stryd"' in done and "sc-src-i" in done  # #2134: icon only
     assert "58%" in partial and "progressbar" in partial
     assert "Keep" in draft and "Edit" in draft and "Discard draft" in draft
     assert "Log it" in missed and "Move" in missed and "Skip" in missed

@@ -20525,9 +20525,26 @@ def accept_plan_week_drafts(week_start: str, user: User = Depends(resolve_user))
 
     ws = _plan_week_start_or_422(week_start)
     with Session(engine) as session:
-        n = accept_week_drafts(session, user.id, ws)
+        ids: list = []
+        n = accept_week_drafts(session, user.id, ws, ids_out=ids)
         session.commit()
-    return JSONResponse({"week_start": ws.isoformat(), "accepted": n})
+    return JSONResponse({"week_start": ws.isoformat(), "accepted": n, "ids": ids})
+
+
+class _RevertDraftsIn(BaseModel):
+    ids: list[str] = []
+
+
+@app.post("/api/plan/weeks/{week_start}/revert-drafts")
+def revert_plan_week_drafts(week_start: str, body: _RevertDraftsIn, user: User = Depends(resolve_user)):
+    """#2134: Undo for Keep all drafts."""
+    from backend.services.week_draft import revert_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = revert_week_drafts(session, user.id, body.ids)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "reverted": n})
 
 
 @app.delete("/api/plan/weeks/{week_start}/drafts")
