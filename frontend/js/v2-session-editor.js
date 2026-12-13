@@ -229,7 +229,19 @@
     }
     if (e.closeBtn) e.closeBtn.style.display = 'none'; // the header carries its own ✕
     document.addEventListener('keydown', onKey);
-    if (e.backdrop) e.backdrop.onclick = close;
+    if (e.backdrop) e.backdrop.onclick = requestClose;
+  }
+
+  /** #2135: unsaved edits => inline "Discard changes?" bar in the footer; no edits => close at once. */
+  function isDirty() {
+    return !!(S && S.orig && (S.text !== S.orig.text || (S.name || '') !== S.orig.name || (S.day || '') !== S.orig.day));
+  }
+  function requestClose() {
+    if (!isDirty()) { close(); return; }
+    var foot = document.querySelector('#v2-session-editor .se-foot');
+    if (!foot || !global.V2InlineConfirm) { close(); return; }
+    if (foot.querySelector('.v2-inline-confirm')) return;
+    global.V2InlineConfirm.ask(foot, { message: 'Discard changes?', yes: 'Discard', no: 'Keep editing' }, function () { close(); });
   }
 
   function close() {
@@ -244,7 +256,7 @@
   }
 
   function onKey(ev) {
-    if (ev.key === 'Escape') { ev.preventDefault(); var m = $('.se-menu'); if (m && !m.hidden) { m.hidden = true; return; } close(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); var m = $('.se-menu'); if (m && !m.hidden) { m.hidden = true; return; } requestClose(); }
   }
 
   function toast(msg) {
@@ -862,8 +874,8 @@
   function wire() {
     var e = els(), st = S;
     var ta = $('#v2-se-json');
-    $('#v2-se-close').onclick = close;
-    $('#v2-se-cancel').onclick = close;
+    $('#v2-se-close').onclick = requestClose;
+    $('#v2-se-cancel').onclick = requestClose;
     $('#v2-se-save').onclick = save;
     ta.oninput = function () { setText(ta.value); };
     ta.onscroll = function () {
@@ -953,6 +965,7 @@
       mode: mode, ctx: ctx, onSaved: opts.onSaved || null, sessionId: opts.sessionId || null,
       name: ctx.name || '', day: ctx.planned_date || '', tab: 'json', text: text, lastValid: obj, syntax: null, schema: null,
       est: ctx.estimate && ctx.estimate.minutes != null ? ctx.estimate : null, hlIdx: null,
+      orig: { text: text, name: ctx.name || '', day: ctx.planned_date || '' },
     };
     S = st;
     showDrawer();
