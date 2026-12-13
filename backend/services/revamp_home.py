@@ -963,18 +963,117 @@ def _v4_kpi_race(session: Session, user_id: uuid.UUID, today: date) -> Optional[
     }
 
 
-def _v4_your_days(board: dict[str, Any], queue: list[dict[str, Any]], today: date, next_week: dict[str, Any]) -> dict[str, Any]:
+def _v4_counts_for(item: dict[str, Any]) -> Optional[str]:
+    """The Log card's note (session-card.js noteHtml): which plan session this counts for."""
+    name = item.get("plan_name")
+    if not name:
+        return None
+    if item.get("state") == "instead_of":
+        return f"instead of {name}"
+    return f"counts for {name}" + (" (coach)" if item.get("plan_source") == "coach" else "")
+
+
+def _v4_metrics_line(item: dict[str, Any]) -> Optional[str]:
+    parts: list[str] = []
+    if item.get("distance_km"):
+        parts.append(f"{float(item['distance_km']):.1f} km")
+    if item.get("duration_min"):
+        parts.append(format_duration_hms(int(item["duration_min"]) * 60) or "")
+    return " · ".join(p for p in parts if p) or None
+
+
+def _v4_item(it: dict[str, Any]) -> dict[str, Any]:
+    """A week_view card, with only the formatted lines added; every value is the card's."""
+    return {
+        "id": it.get("id"), "workout_id": it.get("workout_id"), "planned_id": it.get("planned_id"),
+        "date": it.get("date"), "kind": it.get("kind"), "name": it.get("name"),
+        "state": it.get("state"), "status": it.get("status"),
+        "run_subtype": it.get("run_subtype"), "type_label": it.get("type_label"),
+        "session_effort": it.get("session_effort"),
+        "tss": it.get("tss"), "tss_label": f"{it['tss']} TSS" if it.get("tss") is not None else None,
+        "metrics_line": _v4_metrics_line(it), "counts_for": _v4_counts_for(it),
+        "plan_source": it.get("plan_source"), "race_id": it.get("race_id"),
+    }
+
+
+def _v4_day_label(iso: str) -> str:
+    d = date.fromisoformat(iso)
+    return f"{d.strftime('%a')} {fmt_day_short(d)}"
+
+
+def _v4_tomorrow(session: Session, uid: uuid.UUID, day: Optional[dict[str, Any]], today: date) -> Optional[dict[str, Any]]:
+    from backend.services.race_day_tss import race_estimate
+    from backend.services.race_hero import build_estimate_block
+
+    items = [_v4_item(i) for i in (day or {}).get("items") or []]
+    if not items:
+        return None
+    out: dict[str, Any] = {"items": items, "race": None}
+    race_id = next((i["race_id"] for i in items if i.get("race_id")), None)
+    race = session.get(Race, uuid.UUID(race_id)) if race_id else None
+    if race is not None:
+        est = estimate_race_finish(uid, race, today=today, db=session)
+        dist = float(race.distance_km) if race.distance_km else None
+        out["race"] = {
+            "panel": race_plan_panel(session, uid, race, today),
+            "estimate": build_estimate_block(est, dist),
+            "tss": (race_estimate(session, race) or {}).get("tss"),
+        }
+    return out
+
+
+def _v4_your_days(
+    session: Session, uid: uuid.UUID, board: dict[str, Any], queue: list[dict[str, Any]], today: date,
+    next_week: dict[str, Any], *, freshness: Any = None, daily_basics: Any = None,
+) -> dict[str, Any]:
+    """Ordered day groups. ``board`` / ``next_week`` are the one week_view result per week."""
     iso = today.isoformat()
-    tomorrow = (today + timedelta(days=1)).isoformat()
+    tomorrow_iso = (today + timedelta(days=1)).isoformat()
     days = board.get("days") or []
     done_days = [d for d in days if d["date"] < iso and any(i.get("status") == "done" for i in d.get("items") or [])]
-    return {
-        "last_done": done_days[-1] if done_days else None,
-        "to_review": queue,
-        "today": next((d for d in days if d["date"] == iso), None),
-        "tomorrow": next((d for d in days if d["date"] == tomorrow), None),
-        "next_week_drafts": next_week.get("drafts") or [],
-    }
+    last = done_days[-1] if done_days else None
+    last_items = [_v4_item(i) for i in (last or {}).get("items") or [] if i.get("status") == "done"]
+    shown = {i["id"] for i in last_items}
+    review = [q for q in queue if q["id"] not in shown]
+    review_by_day: dict[str, list[dict[str, Any]]] = {}
+    for q in review:
+        review_by_day.setdefault(q["date"], []).append(q)
+
+    # Today / tomorrow may spill into next week's board (Sun -> Mon).
+    def _day(d_iso: str) -> Optional[dict[str, Any]]:
+        for b in (board, next_week):
+            for d in b.get("days") or []:
+                if d["date"] == d_iso:
+                    return d
+        return None
+
+    today_day = _day(iso)
+    hero = build_today_hero(session, uid, today, board=board)
+    today_view = build_today_view(session, uid, today, hero, board)
+    today_items = [_v4_item(i) for i in (today_day or {}).get("items") or []]
+    upcoming = [
+        _v4_item(it) for d in (next_week.get("days") or []) for it in d.get("items") or []
+        if it.get("status") == "planned" and it.get("kind") != "race"
+    ] + [_v4_item({**dr, "state": "draft"}) for dr in next_week.get("drafts") or []]
+    for it in upcoming:
+        it["state"] = "draft" if it.get("status") == "draft" else "kept"
+    upcoming.sort(key=lambda i: i["date"] or "")
+
+    groups: list[dict[str, Any]] = []
+    if last is not None:
+        groups.append({"kind": "last_done", "date": last["date"], "label": _v4_day_label(last["date"]), "items": last_items})
+    groups.append({"kind": "to_review", "label": "Still to review", "items": review,
+                   "days": [{"date": k, "label": _v4_day_label(k), "items": v} for k, v in review_by_day.items()]})
+    groups.append({
+        "kind": "today", "date": iso, "label": _v4_day_label(iso),
+        "state": "rest" if hero.get("state") == "rest" else today_view.get("state"),
+        "items": today_items, "view": today_view, "freshness": freshness, "checkin": daily_basics,
+    })
+    tomorrow = _v4_tomorrow(session, uid, _day(tomorrow_iso), today)
+    if tomorrow is not None:
+        groups.append({"kind": "tomorrow", "date": tomorrow_iso, "label": _v4_day_label(tomorrow_iso), **tomorrow})
+    groups.append({"kind": "next_week", "label": "Next week", "items": upcoming[:3]})
+    return {"groups": groups}
 
 
 def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
@@ -1049,7 +1148,6 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         }
 
     out["kpis"] = _safe("kpis", uid, _kpis, {})
-    out["your_days"] = _safe("your_days", uid, lambda: _v4_your_days(board, queue, today, next_board), {})
     out["next_race"] = _safe("next_race", uid, lambda: build_next_race_card(session, uid, today), {"available": False})
     out["week_strip"] = _safe("week_strip", uid, lambda: {
         "week_start": ws.isoformat(),
@@ -1069,6 +1167,11 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         }
 
     out["checkin"] = _safe("checkin", uid, _checkin, {})
+    out["your_days"] = _safe("your_days", uid, lambda: _v4_your_days(
+        session, uid, board, queue, today, next_board,
+        freshness=(out.get("kpis") or {}).get("freshness"),
+        daily_basics=(out.get("checkin") or {}).get("daily_basics"),
+    ), {"groups": []})
 
     def _signal():
         radar = radar_payload.build_radar(session, uid, today)
@@ -1097,4 +1200,4 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
     }, {})
     out["anchors"] = _safe("anchors", uid, lambda: axis_strength.get_anchors_view(session, uid, today), {})
     out["results"] = _safe("results", uid, lambda: build_race_list(session, uid, today)["completed"], [])
-    return out
+    return {k: out[k] for k in HOME_V4_SECTIONS}

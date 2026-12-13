@@ -15,8 +15,8 @@ a failing section degrades to an empty value instead of a 500.
 | kpis | week | `week_view.week_payload` (`view.totals`, `race_items`) | Week board, Log |
 | kpis | race | `build_races_list` + `race_finish_estimate.estimate_race_finish` + `race_hero.build_estimate_block` | Season race card |
 | kpis | weight | `body_log_weight_card.weight_card_payload` | `GET /api/home/weight-card` |
-| your_days | last_done, today, tomorrow, next_week_drafts | `week_view.week_payload` (this and next week) | Week board |
-| your_days | to_review | `review_queue.review_queue` | Log |
+| your_days | groups: last_done, today, tomorrow, next_week | `week_view.week_payload` (this and next week, one call each per request), `build_today_view`, `race_plan_panel`, `estimate_race_finish`, `race_day_tss.race_estimate` | Week board, Season card |
+| your_days | groups: to_review | `review_queue.review_queue` minus the last_done items; carries id, type, run_subtype, session_effort | Log review |
 | next_race | all | `build_next_race_card` (`race_hero.build_hero`) | Season hero |
 | week_strip | sessions (id, date, kind, name, tss, state) | `week_view.week_payload` | Week board |
 | checkin | daily_basics | `body_log_store.body_log_day_payload` | Log day |

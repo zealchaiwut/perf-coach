@@ -840,6 +840,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
             "source": srcs[0] if srcs else "logged", "sources": srcs, "workout_source": srcs[0] if srcs else None,
             "moved_from": c.get("moved_from"), "instead_of": c.get("instead_of"),
             "tss": tss, "logged_tss": tss, "estimated_tss": tss,
+            "session_effort": getattr(w, "session_effort", None),
             "duration_min": max(1, int(round(w.duration_seconds / 60.0))) if getattr(w, "duration_seconds", None) else None,
             "distance_km": float(w.distance_km) if w.distance_km is not None else None,
             "notes": getattr(w, "remarks", None), "skip_reason": None, "skip_label": None,
