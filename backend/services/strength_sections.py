@@ -47,7 +47,12 @@ def _val(s: dict, key: str) -> Optional[float]:
 
 def _set_text(s: dict) -> str:
     reps, secs, kg = _val(s, "reps"), _val(s, "time_s"), _val(s, "kg")
-    base = (_g(reps) if reps is not None else (_g(secs) + " s" if secs is not None else "—"))
+    if reps is not None:
+        base = _g(reps)
+    elif secs is not None:
+        base = (_g(round(secs / 60, 1)) + " min") if secs > 90 else (_g(secs) + " s")  # #2131: over 90 s reads as minutes
+    else:
+        base = "—"
     if s.get("side") == "each":
         base += " /side"
     if kg:
@@ -167,7 +172,7 @@ def build_tiles(logged: dict, plan: Optional[dict], duration_seconds, plan_minut
         {"label": "Sets", "value": ("— of %d" % total if done_n is None else "%d / %d" % (done_n, total)) if total else "—",
          "sub": ("%d short" % short) if short else ""},
         {"label": "RPE", "value": _g(rpe) if rpe else "—", "sub": ("plan " + _g(plan_rpe)) if plan_rpe else ""},
-        {"label": "TSS", "value": str(int(round(tss))) if tss is not None else "—", "sub": "from time × RPE"},
+        {"label": "TSS", "value": str(int(round(tss))) if tss is not None else "—", "sub": "time × RPE"},
     ]
 
 
