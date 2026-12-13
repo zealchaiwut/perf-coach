@@ -44,16 +44,22 @@
     if (c.tss != null) p.push((c.approx ? '~' : '') + Math.round(c.tss) + ' TSS');
     return p.join(' · ');
   }
+  /* #2134: icons only (names in the tooltip); the group never wraps or clips at the card edge. */
+  var ICON = { Coach: 'C', Mine: 'M', Strava: 'S', Stryd: 'D', 'from Season': 'R' };
   function sourceHtml(c) {
     /* #2112: done cards show the activity's own source(s); a plan source only appears in the note line. */
     var keys = (c.sources && c.sources.length) ? c.sources : [c.source];
-    return keys.map(function (k) {
+    var seen = {};
+    var out = keys.map(function (k) {
       var key = String(k || '').toLowerCase();
       var s = SRC[key];
-      if (!s) return '';
-      var tick = DONE[c.state] && (key === 'strava' || key === 'stryd') ? '✓ ' : '';
-      return '<span class="sc-src" title="' + esc(s[1]) + '" aria-label="' + esc(s[1]) + '">' + tick + esc(s[0]) + '</span>';
+      if (!s || seen[s[0]]) return '';
+      seen[s[0]] = 1;
+      var tip = s[1];
+      return '<span class="sc-src-i sc-src-i--' + esc(key === 'user' ? 'mine' : key) + '" role="img" title="' + esc(tip) +
+        '" aria-label="' + esc(tip) + '">' + esc(ICON[s[0]] || s[0].charAt(0)) + '</span>';
     }).join('');
+    return out ? '<span class="sc-src">' + out + '</span>' : '';
   }
   function noteHtml(c) {
     var parts = [];
