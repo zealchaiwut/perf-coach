@@ -15,7 +15,7 @@
 .h4-beam{position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--h4a),transparent 0 70%,#e4ff52 82%,#5a8dee 92%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:h4-spin 6s linear infinite}
 @keyframes h4-spin{to{--h4a:360deg}}
 .h4-card::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(420px circle at var(--mx,70%) var(--my,0%),rgba(228,255,82,.07),transparent 60%)}
-@media (hover:hover){.h4-card:hover::before{opacity:1}}
+@media (hover:hover) and (pointer:fine){.h4-card:hover::before{opacity:1}}
 @media (prefers-reduced-motion:reduce){
   .h4-in,.h4-tick,.h4-draw,.h4-bar>i,.h4-beam{animation:none!important}
   .h4-draw{stroke-dashoffset:0}
