@@ -310,6 +310,7 @@ def build_race_list(
     *,
     race: Any = _UNSET,
     show_all: bool = False,
+    completed_only: bool = False,
 ) -> dict[str, Any]:
     from backend.models import Race, Workout
 
@@ -342,8 +343,11 @@ def build_race_list(
             .all()
         )
 
-    target = next_a_race(session, user_id, today) if race is _UNSET else race
-    target_id = target.id if target is not None else None
+    if completed_only:
+        target_id = None  # only upcoming rows read the target; they are skipped
+    else:
+        target = next_a_race(session, user_id, today) if race is _UNSET else race
+        target_id = target.id if target is not None else None
     debriefs = debrief_by_race(session, user_id, [r.id for r in need_rows_races])
     needs_rows = [needs_result_row(r, runs) for r in needs]
     done_rows = [completed_row(r, runs) for r in done]
@@ -354,7 +358,7 @@ def build_race_list(
         "needs_result": needs_rows,
         "upcoming": [
             upcoming_row(session, user_id, r, today, target_id)
-            for r in (upcoming if show_all else upcoming[:UPCOMING_LIMIT])
+            for r in ([] if completed_only else (upcoming if show_all else upcoming[:UPCOMING_LIMIT]))
         ],
         "total_upcoming": len(upcoming),
         "total_completed": len(done_all),

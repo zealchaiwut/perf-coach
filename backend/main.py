@@ -19172,8 +19172,10 @@ async def _home_cache_invalidation(request: Request, call_next):
     if home_cache.should_invalidate(request.method, request.url.path):
         from starlette.concurrency import run_in_threadpool
 
-        home_cache.invalidate()
-        await run_in_threadpool(home_cache.snapshot_drop)
+        uid = home_cache.user_id_from_cookie(request.cookies.get("session"))
+        # #2169: scope to the writer; unknown identity (bearer token) clears all.
+        home_cache.invalidate(uid)
+        await run_in_threadpool(home_cache.snapshot_drop, uid)
     return response
 
 
