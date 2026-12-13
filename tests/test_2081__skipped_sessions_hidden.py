@@ -85,7 +85,8 @@ def test_skipped_row_never_carries_matched_plan():
 
 
 def test_log_list_header_link_and_unskip():
-    assert "' skipped</button>'" in LOG
+    # #2132 made the header link read "N skipped · show/hide".
+    assert "' skipped \\u00b7 '" in LOG
     assert "data-plan-unskip" in LOG
     assert "/unskip" in LOG
     assert "unskipPlanned(pid, ws)" in LOG  # toast Undo shares the path
