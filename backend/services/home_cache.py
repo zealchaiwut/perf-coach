@@ -143,3 +143,15 @@ INVALIDATING_PREFIXES = (
 
 def should_invalidate(method: str, path: str) -> bool:
     return method.upper() in ("POST", "PUT", "PATCH", "DELETE") and path.startswith(INVALIDATING_PREFIXES)
+
+
+def user_id_from_cookie(token: str | None) -> uuid.UUID | None:
+    """User id in a valid signed session cookie, else ``None`` (caller clears all)."""
+    if not token:
+        return None
+    try:
+        from backend.auth import read_session_cookie
+
+        return uuid.UUID(str(read_session_cookie(token)["user_id"]))
+    except Exception:
+        return None

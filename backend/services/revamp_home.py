@@ -404,13 +404,13 @@ def _races_in_week(session: Session, user_id: uuid.UUID, ws: date, we: date) -> 
 
 
 
-def build_focus_teaser(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
+def build_focus_teaser(session: Session, user_id: uuid.UUID, today: date, radar: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     from backend.services import focus_ranking as fr
     from backend.services.radar_payload import build_radar
 
     race = next_a_race(session, user_id, today)
     km = float(race.distance_km) if race is not None and race.distance_km else None
-    axes = build_radar(session, user_id, today)["axes"]
+    axes = (radar if radar is not None else build_radar(session, user_id, today))["axes"]  # #2169: reuse the cached radar
     ranked = fr.rank_axes(axes, km)
     focus = ranked.get("focus")
     advice = None
@@ -1079,7 +1079,7 @@ def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str
     failed: list[str] = []
     token = _v4_errors.set(failed)
     try:
-        with memo_scope(session):
+        with memo_scope(session), _timed("total", user_id):  # #2169: whole-request ms + queries
             out = _build_home_v4(session, user_id, today)
     finally:
         _v4_errors.reset(token)
@@ -1189,7 +1189,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         rows = sas.session_axis_signal(session, latest, today) if latest is not None else []
         return {
             "radar": radar,
-            "focus": build_focus_teaser(session, uid, today),
+            "focus": build_focus_teaser(session, uid, today, radar),
             "moved": sas.axis_signal_summary(rows),
             "axes": rows,
         }
@@ -1206,7 +1206,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         "long_run_ladder": long_run_ladder_payload(session, uid, today=today),
     }, {})
     out["anchors"] = _safe("anchors", uid, lambda: axis_strength.get_anchors_view(session, uid, today), {})
-    out["results"] = _safe("results", uid, lambda: build_race_list(session, uid, today)["completed"], [])
+    out["results"] = _safe("results", uid, lambda: build_race_list(session, uid, today, completed_only=True)["completed"], [])
 
     def _lower_cards():
         from backend.services import axis_snapshot, home_kpi_lines as hk
