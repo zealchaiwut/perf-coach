@@ -376,13 +376,45 @@ def get_strength(session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]:
     return compute_strength(fetch_lift_rows(session, user_id, as_of, anchors), anchors, mass, as_of)
 
 
+ANCHOR_HISTORY_WEEKS = 6
+
+
+def anchor_weekly_history(rows: list[dict[str, Any]], anchor: Mapping[str, Any], as_of: date,
+                          weeks: int = ANCHOR_HISTORY_WEEKS) -> list[dict[str, Any]]:
+    """Best e1RM per Mon-start week for one anchor over the last ``weeks`` weeks (oldest first)."""
+    from backend.services.weekly_rollup import normalize_week_start
+
+    ws_now = normalize_week_start(as_of)
+    best: dict[date, float] = {}
+    for r in rows:
+        d = r["workout_date"]
+        if d > as_of or not matches_anchor(r.get("name", ""), anchor):
+            continue
+        v = best_set_e1rm(exercise_sets(r))
+        if v is None:
+            continue
+        w = normalize_week_start(d)
+        best[w] = max(best.get(w, 0.0), v)
+    out = []
+    for i in range(weeks - 1, -1, -1):
+        w = ws_now - timedelta(days=7 * i)
+        out.append({"week_start": w.isoformat(), "best_e1rm_kg": round(best[w], 2) if w in best else None})
+    return out
+
+
 def get_anchors_view(session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]:
-    """Status strength-anchors card: per-lift best e1RM, kg target, factor, score + axis score."""
-    strength = get_strength(session, user_id, as_of)
-    mass = strength.get("trend_mass_kg")
+    """Status strength-anchors card: per-lift best e1RM, kg target, factor, score + axis score.
+
+    ``history``: 6-week best-e1RM series for the first anchor; ``change_kg`` is the
+    last logged week minus the first logged week in it (None under two points).
+    """
+    anchors = get_anchor_lifts(session, user_id)
+    mass, _ = fetch_trend_mass(session, user_id, as_of)
+    lift_rows = fetch_lift_rows(session, user_id, as_of, anchors)
+    strength = compute_strength(lift_rows, anchors, mass, as_of)
     by_key = {d["key"]: d for d in strength.get("anchors", [])}
     rows = []
-    for a in get_anchor_lifts(session, user_id):
+    for a in anchors:
         d = by_key.get(a["key"], {})
         ratio = d.get("ratio")
         rows.append({
@@ -392,7 +424,11 @@ def get_anchors_view(session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]
             "score": int(round(_clamp(ratio * 100.0))) if ratio is not None else None,
             "target_kg": round(a["target_factor"] * mass, 1) if mass else None,
         })
-    return {"anchors": rows, "trend_mass_kg": mass, "score": strength.get("score")}
+    history = anchor_weekly_history(lift_rows, anchors[0], as_of) if anchors else []
+    pts = [h["best_e1rm_kg"] for h in history if h["best_e1rm_kg"] is not None]
+    change = round(pts[-1] - pts[0], 2) if len(pts) >= 2 else None
+    return {"anchors": rows, "trend_mass_kg": mass, "score": strength.get("score"),
+            "history": history, "change_kg": change}
 
 
 def get_power_to_weight(session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]:
