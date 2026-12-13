@@ -20,6 +20,9 @@ from typing import Any, Callable
 
 TTL_SECONDS = 60.0
 SNAPSHOT_KEY = "derived:home:v2"  # #2141: v4 sectioned payload
+SNAPSHOT_KEY_FAST = "derived:home:v2:fast"  # #2170: first-paint part
+SNAPSHOT_KEY_SLOW = "derived:home:v2:slow"  # #2170: radar / load / trends / anchors / results part
+PART_KEYS = {"fast": SNAPSHOT_KEY_FAST, "slow": SNAPSHOT_KEY_SLOW}
 LEGACY_SNAPSHOT_KEY = "derived:home:v1"  # retired v3 key; kept only so snapshot_drop clears old rows
 SNAPSHOT_MAX_AGE = 600.0  # seconds
 _lock = threading.Lock()
@@ -90,7 +93,7 @@ def snapshot_drop(user_id: uuid.UUID | None = None) -> None:
 
     try:
         with Session(engine) as s:
-            q = s.query(SummaryCache).filter(SummaryCache.cache_key.in_((SNAPSHOT_KEY, LEGACY_SNAPSHOT_KEY)))
+            q = s.query(SummaryCache).filter(SummaryCache.cache_key.in_((SNAPSHOT_KEY, SNAPSHOT_KEY_FAST, SNAPSHOT_KEY_SLOW, LEGACY_SNAPSHOT_KEY)))
             if user_id is not None:
                 q = q.filter(SummaryCache.user_id == user_id)
             q.delete(synchronize_session=False)

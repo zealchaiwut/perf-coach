@@ -30,7 +30,9 @@ def test_skeletons_have_final_sizes_and_old_markup_removed():
 
 
 def test_single_request_no_chart_lib_no_dialogs():
-    assert JS.count('fetch("/api/home/revamp"') == 1
+    # #2170: one fetch call site, two parts (fast first paint, then slow) of the same endpoint
+    assert JS.count("fetch(url") == 1
+    assert "/api/home/revamp?part=fast" in JS and "/api/home/revamp?part=slow" in JS
     assert "If-None-Match" in JS and "visibilitychange" in JS and "setInterval" not in JS
     assert not re.search(r"\b(alert|confirm|prompt)\(", JS)
     assert "chart.js" not in HTML.lower() and "chart.js" not in JS.lower()

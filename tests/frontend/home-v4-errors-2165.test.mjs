@@ -21,5 +21,5 @@ assert.match(els['your-days'].innerHTML, /Retry/);
 assert.doesNotMatch(els['signal']?.innerHTML || '', /Could not load/);  // sections not named stay untouched
 els['checkin']._l.click();
 await new Promise((r) => setTimeout(r, 10));
-assert.equal(fetches, 2, 'Retry reloads Home');
+assert.equal(fetches, 4, 'Retry reloads Home: fast + slow part, twice (#2170)');
 console.log('ok');

@@ -1,0 +1,153 @@
+{
+ "anchors": {
+  "first": null
+ },
+ "checkin": {
+  "card": {
+   "c": 1
+  },
+  "daily_basics": {
+   "d": 1
+  },
+  "weekly": {
+   "w": 1
+  }
+ },
+ "chips": {
+  "alerts": [],
+  "chips": [],
+  "review_count": 1,
+  "sync": {
+   "strava": "red",
+   "stryd": "red"
+  }
+ },
+ "errors": [],
+ "header": {
+  "line": "Sun 13 Dec"
+ },
+ "kpis": {
+  "fatigue": {
+   "trend": [],
+   "value": 45.0
+  },
+  "fitness": {
+   "trend": [],
+   "value": 40.0
+  },
+  "freshness": {
+   "line": "x",
+   "trend": [],
+   "value": -5.0
+  },
+  "lines": {
+   "a": 1
+  },
+  "race": {
+   "name": "Adda"
+  },
+  "week": {
+   "race_items": [
+    {
+     "id": "race-abc",
+     "kind": "race"
+    }
+   ],
+   "race_planned_tss": null,
+   "totals": {
+    "tss": 120
+   },
+   "week_start": "2026-12-07"
+  },
+  "weight": {
+   "w": 70
+  }
+ },
+ "load_balance": {
+  "ratio": 1.1
+ },
+ "load_balance_trend": [
+  1.0
+ ],
+ "lower_cards": {
+  "anchors": {
+   "a": 1
+  },
+  "load": {
+   "load": [
+    {
+     "ratio": 1.1
+    },
+    [
+     1.0
+    ],
+    {
+     "easy": 2
+    },
+    "Adda"
+   ]
+  },
+  "results": {
+   "n": {
+    "available": true,
+    "name": "Adda"
+   },
+   "r": [
+    {
+     "id": "race-old"
+    }
+   ]
+  },
+  "signal": {
+   "s": 1
+  },
+  "trend": {
+   "t": 1
+  }
+ },
+ "next_race": {
+  "available": true,
+  "name": "Adda"
+ },
+ "results": [
+  {
+   "id": "race-old"
+  }
+ ],
+ "run_mix": {
+  "easy": 2
+ },
+ "signal": {
+  "axes": [],
+  "focus": {
+   "label": "x"
+  },
+  "moved": [],
+  "radar": {
+   "axes": []
+  }
+ },
+ "trends": {
+  "long_run_ladder": [
+   2
+  ],
+  "range": {
+   "weekly_load": [
+    1
+   ]
+  }
+ },
+ "week_strip": {
+  "days": [
+   1
+  ],
+  "sessions": []
+ },
+ "your_days": {
+  "groups": [
+   {
+    "id": "race-abc"
+   }
+  ]
+ }
+}
