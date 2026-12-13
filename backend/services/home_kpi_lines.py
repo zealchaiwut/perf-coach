@@ -97,12 +97,15 @@ def week_strip_payload(board: dict[str, Any], today: Any) -> dict[str, Any]:
     for d in days:
         dd = _date.fromisoformat(d["date"])
         sessions = []
-        for it in d.get("items") or []:
+        from backend.services.revamp_home import _v4_start, sort_day_items
+        items = sort_day_items([{**it, **_v4_start(it)} for it in d.get("items") or []])
+        for it in items:
             tss = it.get("estimated_tss") if it.get("tss") is None else it.get("tss")
             sessions.append({
                 "id": it.get("id"), "date": d["date"], "kind": it.get("kind"), "name": it.get("name"), "tss": tss,
                 "state": it.get("status"), "color": strip_color_key(it), "workout_id": it.get("workout_id"),
                 "planned_id": it.get("planned_id"), "race_id": it.get("race_id"),
+                "start_label": it.get("start_label"), "is_night": it.get("is_night"),
                 "label": (it.get("name") or "Session") + (f" · {it['priority']}" if it.get("kind") == "race" and it.get("priority") else ""),
             })
         out_days.append({"date": d["date"], "dow": dd.strftime("%a"), "day": dd.day, "today": dd == today,

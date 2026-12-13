@@ -83,11 +83,30 @@
   }
 
   function pager() { return S.index >= 0 && S.ids.length > 1 ? { index: S.index, total: S.ids.length } : null; }
+  /* #2167: other items of the same day, each a link (race -> season tab, session -> this drawer). */
+  function sameDay() {
+    var l = (S.ctx && S.ctx.sameDay) || [];
+    if (!l.length) return '';
+    return '<p class="sd-sub sd-sameday">Same day: ' + l.map(function (o, i) {
+      return '<a href="#" data-sd-same="' + i + '">' + esc(o.label || 'Session') + '</a>';
+    }).join(' · ') + '</p>';
+  }
+  function bindSameDay() {
+    els().body.querySelectorAll('[data-sd-same]').forEach(function (a) {
+      a.onclick = function (ev) {
+        ev.preventDefault();
+        var o = S.ctx.sameDay[+a.getAttribute('data-sd-same')];
+        if (o.raceId) window.location.href = '/v2/performance?tab=season&race=' + encodeURIComponent(o.raceId);
+        else open({ workoutId: o.workoutId, plannedId: o.plannedId, date: o.date, kind: o.kind, sameDay: o.sameDay });
+      };
+    });
+  }
   function frame(variant, bodyHtml) {
     var e = els();
-    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) +
+    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
       '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant)) + '</div>';
     bindChrome();
+    bindSameDay();
   }
   function loading() { frame('loading', '<p class="sd-sub">Loading session…</p>'); }
   function failed(msg) { frame('loading', '<p class="sd-sub" role="alert">' + esc(msg) + '</p>'); }
