@@ -96,27 +96,8 @@ def test_migration_adds_kcal_intake_with_constraint():
     assert 'kcal_intake IS NULL OR kcal_intake > 0' in content
 
 
-def test_frontend_html_has_intake_field():
-    """AC: User can enter a daily fueling/intake value from the UI"""
-    home_html = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'pages', 'home.html')
-
-    with open(home_html, 'r') as f:
-        content = f.read()
-
-    assert 'fm-kcal' in content
-    assert 'Intake' in content
-    assert 'kcal' in content.lower()
 
 
-def test_frontend_js_handles_kcal_intake():
-    """AC: Submitted intake value is persisted via the frontend"""
-    home_js = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'js', 'home.js')
-
-    with open(home_js, 'r') as f:
-        content = f.read()
-
-    assert 'fm-kcal' in content
-    assert 'kcal_intake' in content
 
 def test_kcal_intake_validation_exists():
     """AC: kcal_intake validation rejects non-positive values"""
@@ -166,36 +147,8 @@ def test_daily_metric_dict_serializes_kcal_intake():
     assert result['kcal_intake'] == 2500, f"Expected 2500, got {result['kcal_intake']}"
 
 
-def test_frontend_intake_field_html_exists():
-    """AC: User can enter a daily fueling/intake value from the UI"""
-    import os
-
-    home_html = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'pages', 'home.html')
-    assert os.path.exists(home_html), "home.html not found"
-
-    with open(home_html, 'r') as f:
-        content = f.read()
-
-    # Check for intake field in HTML
-    assert 'fm-kcal' in content, "Intake field (fm-kcal) not found in home.html"
-    assert 'Intake' in content, "Intake label not found in home.html"
-    assert 'kcal' in content.lower(), "kcal unit not found in home.html"
 
 
-def test_frontend_intake_javascript_handler_exists():
-    """AC: Submitted intake value is persisted via the frontend"""
-    import os
-
-    home_js = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'js', 'home.js')
-    assert os.path.exists(home_js), "home.js not found"
-
-    with open(home_js, 'r') as f:
-        content = f.read()
-
-    # Check for kcal intake handling in JavaScript
-    assert 'fm-kcal' in content, "fm-kcal input not handled in home.js"
-    assert 'kcal_intake' in content, "kcal_intake not handled in home.js"
-    assert '_fmBuildPayload' in content, "Payload builder not found in home.js"
 
 
 def test_migration_adds_kcal_intake_column_with_constraint():

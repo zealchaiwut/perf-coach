@@ -237,16 +237,8 @@ def _warm_v2_derived(user_id: str, today: date) -> dict:
             warmed.append("race_list")
         except Exception:
             _log.exception("precompute race_list failed for %s", user_id)
-        try:
-            from backend.services import home_cache
+        from backend.services import home_cache
 
-            home_cache.snapshot_write(
-                uid, today.isoformat(), revamp_home.home_payload(session, uid, today=today),
-                key=home_cache.LEGACY_SNAPSHOT_KEY,
-            )
-            warmed.append("home_revamp")
-        except Exception:
-            _log.exception("precompute home_revamp failed for %s", user_id)
         try:
             # #2141: v4 snapshot; radar / race_list were warmed above and are read, not recomputed.
             from fastapi.encoders import jsonable_encoder

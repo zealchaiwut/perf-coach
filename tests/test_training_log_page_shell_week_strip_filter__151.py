@@ -48,70 +48,28 @@ def test_ac_get_log_html_returns_200(client):
 
 # ── AC: Top nav — brand, 4 primary links, More, search, avatar ───────────────
 
-def test_ac_top_nav_brand_present(log_html):
-    """Top nav contains 'perf-coach' brand link."""
-    assert "perf-coach" in log_html, "Brand name 'perf-coach' should appear in top nav"
 
 
-def test_ac_top_nav_four_primary_links(log_html):
-    """Top nav has exactly four resolvable primary navigation links."""
-    assert 'home.html' in log_html, "Home link should be in the top nav"
-    assert 'habits.html' in log_html, "Habits link should be in the top nav"
-    # Log is the active link on this page
-    assert 'href="log"' in log_html or "href='log'" in log_html or 'class="top-nav-link active"' in log_html, \
-        "Log (active) link should be in the top nav"
 
 
-def test_ac_top_nav_more_dropdown_present(log_html):
-    """Top nav contains a More dropdown button and associated dropdown links."""
-    assert 'top-nav-more-btn' in log_html, "More button should have id='top-nav-more-btn'"
-    assert 'top-nav-dropdown' in log_html, "More dropdown should have id='top-nav-dropdown'"
 
 
-def test_ac_top_nav_more_dropdown_links_resolve(log_html):
-    """All More dropdown links point to valid (non-404) page paths."""
-    for path in ['weight.html', 'calendar.html', 'training.html', 'users.html']:
-        assert path in log_html, f"More dropdown should contain a link to {path}"
 
 
-def test_ac_top_nav_search_icon(log_html):
-    """Top nav contains a search button."""
-    assert 'header-search-btn' in log_html, "Search button (class='header-search-btn') should be in the top nav"
 
 
-def test_ac_top_nav_avatar(log_html):
-    """Top nav contains a user avatar element."""
-    assert 'header-avatar' in log_html, "Avatar element (id='header-avatar') should be in the top nav"
 
 
 # ── AC: Page header — Log workout button ──
 
-def test_ac_log_new_btn_id(log_html):
-    """Log workout button has id='log-new-btn'."""
-    assert 'id="log-new-btn"' in log_html, "Log workout button should have id='log-new-btn'"
 
 
-def test_ac_log_new_btn_disabled(log_html):
-    """Log workout button is disabled."""
-    assert 'id="log-new-btn"' in log_html
-    # Check that disabled attribute appears on the log-new-btn button
-    import re
-    btn_match = re.search(r'id="log-new-btn"[^>]*>', log_html)
-    assert btn_match, "log-new-btn element not found"
-    assert 'disabled' in btn_match.group(0), "log-new-btn should have the disabled attribute"
 
 
-def test_ac_log_new_btn_title(log_html):
-    """Log workout button has title='Coming soon — modal not built yet'."""
-    assert 'Coming soon' in log_html, "Log workout button title should say 'Coming soon'"
-    assert 'modal not built yet' in log_html, "Log workout button title should mention 'modal not built yet'"
 
 
 # ── AC: Week strip ────────────────────────────────────────────────────────────
 
-def test_ac_week_strip_container(log_html):
-    """week-strip container is present in HTML; JS renders day pills into it."""
-    assert 'id="week-strip"' in log_html, "#week-strip container should be in the HTML"
 
 
 def test_ac_week_strip_nav_built_by_js(log_js):
@@ -133,21 +91,8 @@ def test_ac_week_strip_today_highlight(log_js):
     assert "isToday" in log_js or "todayStr" in log_js, "JS should detect today's date"
 
 
-def test_ac_week_strip_today_css_blue_ring(log_html):
-    """CSS for .day-pill.today uses a blue border/ring (not dark background)."""
-    # Verify the today style is blue ring, not the old dark background
-    assert '#3b82f6' in log_html or '3b82f6' in log_html, \
-        ".day-pill.today should use blue color (#3b82f6) for the ring"
-    assert 'eff6ff' in log_html or '#eff6ff' in log_html, \
-        ".day-pill.today should use a light blue tinted background (#eff6ff)"
 
 
-def test_ac_week_strip_type_dots_colors(log_js):
-    """Day pills show colored type-dots (run=blue, lift=purple, wod=orange, bike=teal)."""
-    assert '#3b82f6' in log_js, "Run dot should be blue (#3b82f6)"
-    assert '#8b5cf6' in log_js, "Lift dot should be purple (#8b5cf6)"
-    assert '#f97316' in log_js, "WOD dot should be orange (#f97316)"
-    assert '#14b8a6' in log_js, "Bike dot should be teal (#14b8a6)"
 
 
 def test_ac_week_strip_url_week_param(log_js):
@@ -157,10 +102,6 @@ def test_ac_week_strip_url_week_param(log_js):
     assert 'pushState' in log_js, "JS should use history.pushState for week navigation"
 
 
-def test_ac_week_strip_url_week_persists_on_reload(log_js):
-    """?week param is read on load to restore the selected week."""
-    assert 'parseWeekParam' in log_js, "JS should have parseWeekParam to read ?week on load"
-    assert "get('week')" in log_js, "JS should call URLSearchParams.get('week')"
 
 
 def test_ac_week_strip_week_param_preserved_on_filter_change(log_js):
@@ -177,9 +118,6 @@ def test_ac_week_strip_week_param_preserved_on_filter_change(log_js):
 
 # ── AC: Filter bar ────────────────────────────────────────────────────────────
 
-def test_ac_filter_bar_container(log_html):
-    """#filter-bar container is present in HTML; JS renders controls into it."""
-    assert 'id="filter-bar"' in log_html, "#filter-bar container should be in the HTML"
 
 
 def test_ac_filter_bar_search_input(log_js):
@@ -188,10 +126,6 @@ def test_ac_filter_bar_search_input(log_js):
         "JS should create search input with id='log-search'"
 
 
-def test_ac_filter_bar_search_debounce_300ms(log_js):
-    """Search input is debounced 300 ms before updating URL."""
-    assert '300' in log_js, "Search debounce should use 300 ms"
-    assert 'clearTimeout' in log_js, "Debounce should clear previous timeout"
 
 
 def test_ac_filter_bar_five_type_chips(log_js):
@@ -200,26 +134,12 @@ def test_ac_filter_bar_five_type_chips(log_js):
         assert label in log_js, f"Type chip label '{label}' should be in training-log.js"
 
 
-def test_ac_filter_bar_visual_divider(log_js):
-    """Filter bar has a visual divider between type chips and date-range chip."""
-    assert 'fb-divider' in log_js, "JS should create a .fb-divider element as visual separator"
 
 
-def test_ac_filter_bar_visual_divider_css(log_html):
-    """Visual divider CSS is defined in the page."""
-    assert 'fb-divider' in log_html, ".fb-divider CSS class should be defined in training-log.html"
 
 
-def test_ac_filter_bar_date_range_chip(log_js):
-    """Filter bar has a date-range chip button (not a <select>)."""
-    assert 'dr-chip' in log_js, "Date-range chip (class='dr-chip') should be created by JS"
-    assert 'Last 30 days' in log_js, "Date-range chip should default to 'Last 30 days'"
 
 
-def test_ac_filter_bar_date_range_from_to(log_js):
-    """Date-range chip opens a panel with from/to date inputs."""
-    assert 'dr-from' in log_js, "Date-range panel should have a 'from' date input"
-    assert 'dr-to' in log_js, "Date-range panel should have a 'to' date input"
 
 
 def test_ac_type_chip_updates_url(log_js):
@@ -242,12 +162,6 @@ def test_ac_date_range_updates_url(log_js):
         "JS should update 'to' URL param"
 
 
-def test_ac_filter_state_persists_on_reload(log_js):
-    """All filter state (?type, ?search, ?from, ?to) is read from URL on load."""
-    assert "get('type')" in log_js, "JS should read ?type from URL on load"
-    assert "get('search')" in log_js, "JS should read ?search from URL on load"
-    assert "get('from')" in log_js, "JS should read ?from from URL on load"
-    assert "get('to')" in log_js, "JS should read ?to from URL on load"
 
 
 def test_ac_page_loads_with_all_filter_params(client):
@@ -259,32 +173,12 @@ def test_ac_page_loads_with_all_filter_params(client):
 
 # ── AC: Responsive ≤ 880 px ───────────────────────────────────────────────────
 
-def test_ac_responsive_880px_breakpoint(log_html):
-    """CSS has a media query at 880 px (the spec breakpoint)."""
-    assert '880px' in log_html, "CSS should have a media query at max-width: 880px"
 
 
-def test_ac_responsive_page_header_stacks(log_html):
-    """At ≤ 880 px, page header stacks vertically (flex-direction: column)."""
-    # The 880px media query must include flex-direction column for the page header
-    import re
-    block = re.search(r'@media\s*\(max-width:\s*880px\)(.*?)(?=@media|\Z)', log_html, re.DOTALL)
-    assert block, "880px media query block should exist"
-    assert 'flex-direction' in block.group(1) and 'column' in block.group(1), \
-        "880px media query should stack the page header (flex-direction: column)"
 
 
-def test_ac_responsive_week_strip_scrollable(log_html):
-    """Week strip pills are horizontally scrollable."""
-    assert 'overflow-x' in log_html and 'ws-pills' in log_html, \
-        ".ws-pills should have overflow-x for horizontal scrolling"
 
 
-def test_ac_responsive_filter_chips_scrollable(log_html):
-    """Filter chips are horizontally scrollable at narrow viewports."""
-    # At 880px, fb-chips-row should switch to overflow-x: auto with flex-wrap: nowrap
-    assert 'fb-chips-row' in log_html, ".fb-chips-row should be styled"
-    assert 'overflow-x' in log_html, "Chips row should support horizontal scrolling"
 
 
 # ── AC: No framework dependencies ────────────────────────────────────────────

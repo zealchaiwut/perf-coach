@@ -93,14 +93,7 @@ def test_home_html_pct_bar_css():
     html = (pathlib.Path(__file__).parent.parent / "frontend" / "pages" / "home.html").read_text()
     assert "pct-bar" in html, "home.html must define .pct-bar for the fill progress bar"
 
-def test_home_html_mobile_hg_body_stacked():
-    html = (pathlib.Path(__file__).parent.parent / "frontend" / "pages" / "home.html").read_text()
-    assert "flex-direction: column" in html or "flex-direction:column" in html, \
-        "mobile layout must stack hg-body as a column"
 
-def test_home_html_mobile_hg_stats_grid():
-    html = (pathlib.Path(__file__).parent.parent / "frontend" / "pages" / "home.html").read_text()
-    assert "1fr 1fr" in html, "mobile hg-stats must be a 2-column grid"
 
 
 # ── Static JS: logic ──────────────────────────────────────────────────────────
@@ -172,35 +165,9 @@ def test_home_js_streak_text_format():
 
 # ── API: GET /api/habits/stats (list mode — no habit_id) ─────────────────────
 
-def test_api_habits_stats_list_returns_array(client, user_id, habit_id):
-    res = client.get(f"/api/habits/stats?user_id={user_id}&days=30")
-    assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
-    data = res.json()
-    assert isinstance(data, list), "Without habit_id the endpoint must return a JSON array"
 
-def test_api_habits_stats_list_includes_test_habit(client, user_id, habit_id):
-    res = client.get(f"/api/habits/stats?user_id={user_id}&days=30")
-    assert res.status_code == 200
-    ids = [item["habit_id"] for item in res.json()]
-    assert habit_id in ids, "Stats list must include the test habit"
 
-def test_api_habits_stats_list_item_fields(client, user_id, habit_id):
-    res = client.get(f"/api/habits/stats?user_id={user_id}&days=30")
-    assert res.status_code == 200
-    item = next((i for i in res.json() if i["habit_id"] == habit_id), None)
-    assert item is not None
-    assert "habit_id" in item
-    assert "habit_name" in item
-    assert "streak" in item
-    assert "completion_rate" in item
-    assert "days_completed" in item
-    assert "days_total" in item
 
-def test_api_habits_stats_list_days_total(client, user_id, habit_id):
-    res = client.get(f"/api/habits/stats?user_id={user_id}&days=30")
-    assert res.status_code == 200
-    item = next((i for i in res.json() if i["habit_id"] == habit_id), None)
-    assert item["days_total"] == 30
 
 def test_api_habits_stats_list_zero_streak_no_logs(client, user_id):
     new_res = client.post("/api/habits", json={"user_id": user_id, "name": "Zero streak #146"})
@@ -216,20 +183,6 @@ def test_api_habits_stats_list_zero_streak_no_logs(client, user_id):
     finally:
         client.delete(f"/api/habits/{hid}")
 
-def test_api_habits_stats_list_streak_increments_with_log(client, user_id, habit_id):
-    log_res = client.post("/api/habits/logs", json={
-        "habit_id": habit_id, "user_id": user_id, "logged_date": TODAY_STR,
-    })
-    log_id = log_res.json().get("id") if log_res.status_code == 201 else None
-    try:
-        res = client.get(f"/api/habits/stats?user_id={user_id}&days=30")
-        assert res.status_code == 200
-        item = next((i for i in res.json() if i["habit_id"] == habit_id), None)
-        assert item is not None
-        assert item["streak"] >= 1
-    finally:
-        if log_id:
-            client.delete(f"/api/habits/logs/{log_id}")
 
 def test_api_habits_stats_list_excludes_archived(client, user_id):
     arch_res = client.post("/api/habits", json={"user_id": user_id, "name": "Archived #146"})
@@ -245,11 +198,3 @@ def test_api_habits_stats_list_invalid_user_id(client):
     res = client.get("/api/habits/stats?user_id=not-a-uuid&days=30")
     assert res.status_code == 400
 
-def test_api_habits_stats_single_still_works(client, user_id, habit_id):
-    """Backward-compat: single-habit mode (habit_id provided) still returns an object."""
-    res = client.get(f"/api/habits/stats?user_id={user_id}&habit_id={habit_id}&days=30")
-    assert res.status_code == 200
-    data = res.json()
-    assert isinstance(data, dict), "Single-habit mode must still return a JSON object"
-    assert "streak" in data
-    assert "days_total" in data

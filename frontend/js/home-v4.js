@@ -1,4 +1,4 @@
-/* Home v4 shell (#2148): one fetch of /api/home/revamp?v=4, rendered as given. No calculation here. */
+/* Home v4 shell (#2148): one fetch of /api/home/revamp, rendered as given. No calculation here. */
 (function () {
   "use strict";
   var KEY = "pc_home_v4_etag", REFRESH_MS = 60000;
@@ -101,7 +101,7 @@
   function load(force) {
     var headers = {};
     if (etag && !force) headers["If-None-Match"] = etag;
-    return fetch("/api/home/revamp?v=4", { credentials: "same-origin", headers: headers }).then(function (r) {
+    return fetch("/api/home/revamp", { credentials: "same-origin", headers: headers }).then(function (r) {
       loadedAt = Date.now();
       if (r.status === 304) return null;
       if (!r.ok) throw new Error(String(r.status));

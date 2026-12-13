@@ -137,18 +137,6 @@ def sync_alert(provider_rows: dict[str, Any], *, now: Optional[datetime] = None)
     return None
 
 
-def sync_alert_boundary(provider_rows: dict[str, Any], *, now: datetime) -> Optional[dict[str, Any]]:
-    """Same as sync_alert but treats exactly 48h as fresh (strict boundary for tests)."""
-    for source in ("strava", "stryd"):
-        p = provider_rows.get(source) or {}
-        if not p.get("connected"):
-            continue
-        if p.get("last_error"):
-            return sync_alert(provider_rows, now=now)
-        age_h = _sync_freshness_hours(p.get("last_success_at"), now)
-        if age_h is None or age_h > SYNC_STALE_HOURS:
-            return sync_alert(provider_rows, now=now)
-    return None
 
 
 _GEL_LINE = re.compile(r"(gel|fuel)", re.I)
@@ -368,15 +356,6 @@ def format_race_time(seconds: Optional[int]) -> Optional[str]:
     return format_duration_hms(seconds)
 
 
-def _relative_workout_date(workout_date: date, today: date) -> str:
-    delta = (today - workout_date).days
-    if delta == 0:
-        return "Today"
-    if delta == 1:
-        return "Yesterday"
-    if delta < 7:
-        return f"{delta} days ago"
-    return workout_date.isoformat()
 
 
 def _races_in_week(session: Session, user_id: uuid.UUID, ws: date, we: date) -> dict[str, Race]:
@@ -393,162 +372,8 @@ def _races_in_week(session: Session, user_id: uuid.UUID, ws: date, we: date) -> 
     return {r.race_date.isoformat(): r for r in rows}
 
 
-def build_this_week(
-    session: Session,
-    user_id: uuid.UUID,
-    today: date,
-    board: dict[str, Any],
-    *,
-    hero: Optional[dict[str, Any]] = None,
-) -> dict[str, Any]:
-    ws = normalize_week_start(today)
-    wl = revamp_week_load(user_id, ws, session=session, today=today)
-    rollup = week_view(session, user_id, ws, today=today)
-    we = ws + timedelta(days=6)
-    races = _races_in_week(session, user_id, ws, we)
-    days_out: list[dict[str, Any]] = []
-    for day in board.get("days") or []:
-        iso = day["date"]
-        d = date.fromisoformat(iso)
-        race = races.get(iso)
-        items_out: list[dict[str, Any]] = []
-        if race is not None and not day.get("items"):
-            items_out.append(
-                {
-                    "name": race.name,
-                    "kind": "race",
-                    "status": "planned",
-                    "plan_source": "coach",
-                    "estimated_tss": None,
-                    "race_priority": (race.priority or "A").upper(),
-                }
-            )
-        elif day.get("rest_placeholder") and not day.get("items"):
-            items_out.append({"name": "Rest", "kind": "rest", "status": "planned", "plan_source": None, "estimated_tss": None})
-        else:
-            for it in day.get("items") or []:
-                items_out.append(
-                    {
-                        "name": it.get("name"),
-                        "kind": it.get("kind"),
-                        "status": it.get("status"),
-                        "plan_source": it.get("plan_source"),
-                        "estimated_tss": it.get("estimated_tss"),
-                        "notes": it.get("notes"),
-                    }
-                )
-                if race is not None and (it.get("kind") or "") == "race":
-                    items_out[-1]["race_priority"] = (race.priority or "A").upper()
-        if race is not None and items_out and "race_priority" not in items_out[0]:
-            for row in items_out:
-                if (row.get("kind") or "") == "race" or race.name in (row.get("name") or ""):
-                    row["race_priority"] = (race.priority or "A").upper()
-        if not items_out and d == today and hero:
-            st = hero.get("state")
-            if st == "rest":
-                items_out.append(
-                    {"name": "Rest", "kind": "rest", "status": "planned", "plan_source": None, "estimated_tss": None}
-                )
-            elif hero.get("session"):
-                s = hero["session"]
-                items_out.append(
-                    {
-                        "name": s.get("name") or "Today",
-                        "kind": s.get("kind") or "run",
-                        "status": s.get("status") or "planned",
-                        "plan_source": s.get("plan_source"),
-                        "estimated_tss": (s.get("tiles") or {}).get("target_tss"),
-                        "notes": s.get("notes"),
-                    }
-                )
-        days_out.append(
-            {
-                "date": iso,
-                "weekday": (day.get("label") or d.strftime("%a"))[:3].upper(),
-                "day_of_month": d.day,
-                "is_today": d == today,
-                "is_race_day": race is not None,
-                "items": items_out,
-            }
-        )
-    load_bar = None
-    subtitle = None
-    view = board.get("view") or {}
-    totals = view.get("totals") or {}
-    if wl and totals:
-        # #2051: one number everywhere — done TSS / target from week_view.
-        wl = dict(wl)
-        wl["logged_tss"] = totals.get("done_tss")
-        wl["planned_tss"] = totals.get("planned_tss")
-        if totals.get("target_tss") is not None:
-            wl["target_tss"] = totals["target_tss"]
-    if wl:
-        target = float(wl.get("target_tss") or 0)
-        logged = float(wl.get("logged_tss") or 0)
-        planned = float(wl.get("planned_tss") or 0)
-        base = target if target > 0 else 1.0
-        logged_pct = round(100 * logged / base, 1)
-        planned_pct = round(100 * planned / base, 1)
-        remaining_pct = round(max(0.0, 100.0 - logged_pct - planned_pct), 1)
-        load_bar = {
-            "logged_pct": logged_pct,
-            "planned_pct": planned_pct,
-            "remaining_pct": remaining_pct,
-            "target_tss": wl.get("target_tss"),
-            "logged_tss": wl.get("logged_tss"),
-            "planned_tss": wl.get("planned_tss"),
-            "tss_label": f"{logged + planned:.0f} / {target:.0f}",
-        }
-        phase = (wl.get("phase") or "build").replace("_", " ")
-        subtitle = f"{phase.title()} · {logged + planned:.0f} / {target:.0f} TSS"
-    return {
-        "week_start": ws.isoformat(),
-        "subtitle": subtitle,
-        "load_bar": load_bar,
-        "rollup_partial": bool(rollup.get("partial")),
-        "week_end": we.isoformat(),
-        "totals": totals or None,
-        "day_states": {d["date"]: d["state"] for d in view.get("days") or []},
-        "next": view.get("next"),
-        "days": days_out,
-        "plan_href": "/v2/training/plan",
-    }
 
 
-def build_recent_sessions(session: Session, user_id: uuid.UUID, today: date, *, limit: int = 3) -> list[dict[str, Any]]:
-    from backend.services.plan_match_payload import plan_match_map
-    from backend.services.session_tss import session_tss
-    from backend.services.plan_match_payload import session_kind_for_workout, who_label
-
-    prefs = session.query(UserPreferences).filter(UserPreferences.user_id == user_id).first()
-    rows = (
-        session.query(Workout)
-        .filter(Workout.user_id == user_id)
-        .order_by(Workout.workout_date.desc(), Workout.created_at.desc())
-        .limit(limit)
-        .all()
-    )
-    match_map = plan_match_map(session, [w.id for w in rows])
-    out: list[dict[str, Any]] = []
-    for w in rows:
-        kind = session_kind_for_workout(w)
-        match = match_map.get(str(w.id))
-        source = (match or {}).get("source") or "unplanned"
-        tss = session_tss(w, prefs=prefs, session=session).get("tss")
-        out.append(
-            {
-                "id": str(w.id),
-                "name": w.name or "Session",
-                "kind": kind,
-                "who": who_label(kind=kind, source=source, status="done"),
-                "relative_date": _relative_workout_date(w.workout_date, today),
-                "distance_km": float(w.distance_km) if w.distance_km is not None else None,
-                "duration_min": round(w.duration_seconds / 60, 1) if w.duration_seconds else None,
-                "tss": round(float(tss), 1) if tss is not None else None,
-                "log_href": f"/v2/training/log?session={w.id}",
-            }
-        )
-    return out
 
 
 def build_focus_teaser(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
@@ -575,45 +400,8 @@ def build_focus_teaser(session: Session, user_id: uuid.UUID, today: date) -> dic
     }
 
 
-def build_next_race_card(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
-    from backend.services.race_hero import build_hero
-
-    hero = build_hero(session, user_id, today)
-    race = hero.get("race")
-    if race is None:
-        return {"available": False}
-    est = hero.get("estimate") or {}
-    goal = hero.get("goal") or {}
-    range_label = None
-    if est.get("available") and est.get("range_low_sec") is not None and est.get("range_high_sec") is not None:
-
-        def _short(sec: int) -> str:
-            h, rem = divmod(int(sec), 3600)
-            m, s = divmod(rem, 60)
-            if h:
-                return f"{h}:{m:02d}"
-            return f"{m:02d}:{s:02d}"
-
-        range_label = f"{_short(est['range_low_sec'])}–{_short(est['range_high_sec'])}"
-    return {
-        "available": True,
-        "race": race,
-        "goal_time_label": format_race_time(goal.get("time_sec")),
-        "estimate_time_label": format_race_time(est.get("est_sec")) if est.get("available") else None,
-        "range_label": range_label,
-        "days_to_race": race.get("days_to_race"),
-        "href": "/v2/performance",
-    }
 
 
-def build_coach_card(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
-    block = fetch_coach_block(session, user_id, today)
-    return {
-        "checkin": block.get("checkin"),
-        "review_due": block.get("review_due"),
-        "consult_endpoint": "/api/coach/consult",
-        "paste_link": block.get("paste_link"),
-    }
 
 
 def build_alerts(
@@ -652,88 +440,8 @@ def build_alerts(
     return out
 
 
-def home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] = None) -> dict[str, Any]:
-    from backend.services.request_memo import memo_scope
-
-    with memo_scope(session):
-        return _home_payload(session, user_id, today=today)
 
 
-def _home_payload(session: Session, user_id: uuid.UUID, *, today: Optional[date] = None) -> dict[str, Any]:
-    today = today or today_bangkok()
-    board = week_board(user_id, normalize_week_start(today), session=session, today=today)
-    hero = build_today_hero(session, user_id, today, board=board)
-    race = next_a_race(session, user_id, today)
-    show_race_plan = False
-    race_plan = None
-    if race is not None:
-        days = (race.race_date - today).days
-        if 0 <= days <= 7:
-            show_race_plan = True
-            race_plan = race_plan_panel(session, user_id, race, today)
-
-    providers = build_providers(session, user_id)
-    decisions = (
-        session.query(Decision)
-        .filter(Decision.user_id == user_id)
-        .order_by(Decision.decided_on.desc(), Decision.created_at.desc())
-        .all()
-    )
-    due = newest_due(decisions, today)
-    checkin = checkin_state(decisions, today)
-    ceiling_hit = week_planned_over_ceiling(session, user_id, today)
-    alerts = build_alerts(
-        provider_rows=providers,
-        review_due=due,
-        checkin=checkin,
-        ceiling_hit=ceiling_hit,
-    )
-
-    from backend.models import User
-    from backend.services.body_log_store import body_log_day_payload, _weight_rows
-    from backend.services.body_log_weight_card import weight_card_payload
-
-    user_row = session.get(User, user_id)
-    name = (user_row.name if user_row else None) or None
-
-    from backend.services.long_run_ladder import long_run_ladder_payload
-
-    ladder = long_run_ladder_payload(session, user_id, today=today)
-    fetch_from = today - timedelta(days=120)
-    wrows = _weight_rows(session, user_id, fetch_from, today)
-    next_race = build_next_race_card(session, user_id, today)
-    header_race_pill = None
-    if next_race.get("available") and next_race.get("race"):
-        nr = next_race["race"]
-        dtr = nr.get("days_to_race")
-        if dtr is not None:
-            unit = "day" if dtr == 1 else "days"
-            header_race_pill = f"{nr.get('name', 'Race')} · {dtr} {unit}"
-
-    result = {
-        "as_of": today.isoformat(),
-        "greeting_name": name,
-        "header_race_pill": header_race_pill,
-        "long_run_ladder": ladder,
-        "hero": hero,
-        "show_race_plan": show_race_plan,
-        "race_plan": race_plan,
-        "alerts": alerts,
-        "sync_summary": {
-            "strava": dot_state(providers.get("strava") or {}),
-            "stryd": dot_state(providers.get("stryd") or {}),
-        },
-        "race_week": show_race_plan,
-        "this_week": build_this_week(session, user_id, today, board, hero=hero),
-        "next_race": next_race,
-        "focus": build_focus_teaser(session, user_id, today),
-        "recent_sessions": build_recent_sessions(session, user_id, today),
-        "coach": build_coach_card(session, user_id, today),
-        "daily_basics": body_log_day_payload(session, user_id, today),
-        "weight_card": weight_card_payload(session, user_id, weight_rows=wrows, today=today),
-    }
-    result.update(build_home_v3(session, user_id, today, result))
-    return result
 
 # ---------------------------------------------------------------------------
 # #2064 Home v3: one payload for every card (display names, chips, form, races)
@@ -899,28 +607,6 @@ def build_today_view(
     }
 
 
-def build_home_v3(
-    session: Session, user_id: uuid.UUID, today: date, payload: dict[str, Any], *, now: Optional[datetime] = None
-) -> dict[str, Any]:
-    """Extra keys the v3 Home needs; merged into the home_payload response."""
-    board = week_board(user_id, normalize_week_start(today), session=session, today=today)
-    phase = None
-    try:
-        wl = revamp_week_load(user_id, normalize_week_start(today), session=session, today=today)
-        phase = (wl.get("phase") or "").replace("_", " ").title() or None
-    except Exception:
-        pass
-    providers = build_providers(session, user_id)
-    ws = normalize_week_start(today)
-    return {
-        "display_name": display_name(payload.get("greeting_name")),
-        "date_label": f"{today.strftime('%A')} {fmt_day_short(today)}",
-        "chips": build_chips(providers, payload.get("alerts") or [], now=now),
-        "today_view": build_today_view(session, user_id, today, payload.get("hero") or {}, board),
-        "week_label": f"{fmt_day_short(ws)} – {fmt_day_short(ws + timedelta(days=6))}",
-        "form": build_form(user_id, today, phase),
-        "races": build_races_list(session, user_id, today),
-    }
 
 
 # ---------------------------------------------------------------------------

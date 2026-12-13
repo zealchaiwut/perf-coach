@@ -9,7 +9,7 @@ R = Path(".")
 HTML = (R / "frontend/pages/v2-home.html").read_text()
 JS = (R / "frontend/js/home-v4.js").read_text()
 MOTION_JS = (R / "frontend/js/home-v4-motion.js").read_text()
-CSS = (R / "frontend/css/home-v4.css").read_text()
+CSS = "".join((R / f"frontend/css/{n}.css").read_text() for n in ("home-v4", "home-v4-lower"))  # #2155: merged across files
 MCSS = (R / "frontend/css/home-v4-motion.css").read_text()
 
 
@@ -30,7 +30,7 @@ def test_skeletons_have_final_sizes_and_old_markup_removed():
 
 
 def test_single_request_no_chart_lib_no_dialogs():
-    assert JS.count('fetch("/api/home/revamp?v=4"') == 1
+    assert JS.count('fetch("/api/home/revamp"') == 1
     assert "If-None-Match" in JS and "visibilitychange" in JS and "setInterval" not in JS
     assert not re.search(r"\b(alert|confirm|prompt)\(", JS)
     assert "chart.js" not in HTML.lower() and "chart.js" not in JS.lower()
@@ -42,7 +42,7 @@ def test_motion_budget_and_rules():
     assert MOTION_JS.count('addEventListener("pointermove"') == 1 and "requestAnimationFrame" in MOTION_JS
     assert "@property --h4n" in MCSS and "stroke-dashoffset" in MCSS and "conic-gradient" in MCSS
     assert "prefers-reduced-motion" in MCSS and "prefers-reduced-motion" in MOTION_JS
-    assert "radial-gradient(rgba(255,255,255,.13)" in MCSS  # dot texture
+    assert "radial-gradient(#fff2" in MCSS  # dot texture
     assert not re.search(r"font-size:\s*(\d|10)(\.\d+)?px", CSS + MCSS)
 
 

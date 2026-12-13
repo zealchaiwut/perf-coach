@@ -6,9 +6,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 MAIN = (REPO / "backend" / "main.py").read_text(encoding="utf-8")
 PLAN_JS = (REPO / "frontend" / "js" / "training-plan.js").read_text(encoding="utf-8")
-HOME_JS = (REPO / "frontend" / "js" / "home.js").read_text(encoding="utf-8")
-HOME_RTS = (REPO / "frontend" / "js" / "home-readiness-training-sleep.js").read_text(encoding="utf-8")
-HOME_RACE = (REPO / "frontend" / "js" / "home-race-card.js").read_text(encoding="utf-8")
+HOME_JS = ""  # #2155: legacy Home file removed
+HOME_RTS = ""  # #2155: legacy Home file removed
+HOME_RACE = ""  # #2155: legacy Home file removed
 PERF_JS = (REPO / "frontend" / "js" / "training-performance.js").read_text(encoding="utf-8")
 
 
@@ -26,27 +26,12 @@ def test_plan_fe_uses_week_bundle():
     assert "_loadLoadPlan()" not in init
 
 
-def test_home_summary_has_phase_b_fields():
-    assert '"week_days": week_days' in MAIN
-    assert '"race": race_block' in MAIN
-    assert "def _home_slim_primary_race" in MAIN
-    assert 'readiness_block["training_load"]' in MAIN or "training_load" in MAIN
 
 
-def test_home_fe_uses_summary_week_days_and_race():
-    assert "summary.week_days" in HOME_JS
-    assert "summary.race" in HOME_JS
-    assert "HomeRaceCard.render" in HOME_JS
 
 
-def test_home_rts_prefers_summary_performance_and_training_load():
-    assert "training_load" in HOME_RTS
-    assert "summary && summary.performance" in HOME_RTS or "summary.performance" in HOME_RTS
 
 
-def test_home_race_accepts_primary_arg():
-    assert "function render(host, primary)" in HOME_RACE
-    assert "_paintPrimary" in HOME_RACE
 
 
 def test_perf_bundle_carries_boot_fields():
