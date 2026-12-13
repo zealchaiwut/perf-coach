@@ -1,5 +1,19 @@
 # Changelog
 
+## Sprint 167 — Sprint H fixes: clickable drawers, fast editor, Log rows, week board UX
+
+- #2127: one z-index scale so drawers sit above the scrim and are clickable.
+- #2128: editor opens from drawer data; light cached exercise library (`GET /api/exercises/library`); debounced rule evaluation, one rule evaluation and once-per-request week meta/baseline. Seeded timing tests.
+- #2129: exercise picker with suggestions by section type, shared by the JSON and Form tabs (`+ Exercise`).
+- #2130: Estimate block in the editor (per-section TSS, total, method, week effect); one estimator for card, drawer and editor TSS.
+- #2131: session drawer rows on one line, unit tiles that do not wrap, Strength type pill.
+- #2132: Log rows — pills beside TSS in one right group, fixed TSS column, skipped shown as a text link.
+- #2133: Log header done + race ahead, "Still ahead" shows visible cards, one race estimate source, tempo/interval sessions never match a long run (`plan_matching`).
+- #2134: week board UX — hover draft actions, "Keep all" with Undo (`POST /api/plan/weeks/{week_start}/accept-drafts` returns the kept ids; new `POST /api/plan/weeks/{week_start}/revert-drafts` takes `{"ids": [...]}` and puts them back to draft, ignoring invalid ids), wrapping subtitle, source icons. A rest day wins over any draft, including strength drafts (`week_draft.py`). Tests: `tests/test_2134__week_board_ux.py`, `tests/test_2134__week_draft_endpoints.py`.
+- #2135: editor footer is never covered; closing with edits shows an inline discard bar instead of a browser dialog.
+- #2136: Sprint I check — Playwright click-through for drawers, editor timing, `+ Exercise` groups and TSS consistency in `tests/e2e_sprint_i/` (and `tests/e2e_sprint_g/test_2134_draft_actions.py`), run against a live server, not part of the in-process suite. Screenshots under `docs/revamp/qa/2026-12-13/`.
+- No schema migrations.
+
 ## Sprint 166 — Week/Log/drawer numbers, strength editor, one Stryd status, run type
 
 - #2123: an unknown run type no longer matches a planned session on another day (`plan_matching` type check: both sides untyped still agree, otherwise types must be equal; same-day unknowns still pair). New `backend/services/run_type_inference.py` infers `interval` (alternating fast/slow laps) or `easy` (steady, max lap HR <= 149) from laps/HR for unreviewed runs with no stored `run_subtype`; it is surfaced as `inferred_run_subtype` in the workout dict and never overwrites a stored value. Strength "Save as template" asks for a name inline (`V2InlineConfirm`), is disabled with no exercises, and sends the CSRF token via `AppCommon.fetchWithCsrf`. Tests: `tests/test_2123__plan_matching_unknown_type.py`, `tests/test_2123__run_subtype_inference.py`, `tests/frontend/save-as-template-2123.test.mjs`.
