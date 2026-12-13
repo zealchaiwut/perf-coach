@@ -61,10 +61,6 @@ def test_endpoint_returns_health(monkeypatch):
     assert r.status_code == 200 and r.json()["state"] == "ok"
 
 
-def test_frontend_wiring():
-    assert "scheduled-health" in (ROOT / "frontend/js/settings-integrations.js").read_text()
-    assert "scheduled-health" in (ROOT / "frontend/js/home.js").read_text()
-    assert "Coming soon" not in (ROOT / "frontend/pages/settings.html").read_text().split('id="strava-scheduled-sync"')[1][:400]
 
 
 def test_start_all_launcher_documented():

@@ -45,14 +45,8 @@ def test_weekly_summary__response_shape(client):
 
 # ── AC2: missing/unknown user_id returns 404 ─────────────────────────────────
 
-def test_weekly_summary__missing_user_id_returns_404(client):
-    r = client.get("/api/home/weekly-summary")
-    assert r.status_code == 404
 
 
-def test_weekly_summary__unknown_user_id_returns_404(client):
-    r = client.get(f"/api/home/weekly-summary?user_id={FAKE_UID}")
-    assert r.status_code == 404
 
 
 # ── AC3 + AC4: default week_start is Monday of current Bangkok week; week_end = +6 days ──

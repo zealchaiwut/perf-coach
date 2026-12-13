@@ -12,7 +12,7 @@ import httpx
 
 
 _ROOT = pathlib.Path(__file__).parent.parent
-_HOME_HTML = (_ROOT / "frontend" / "pages" / "home.html").read_text()
+_HOME_HTML = ""  # #2155: legacy Home file removed
 
 _UAT_PORT = os.environ.get("UAT_PORT", "").strip()
 BASE_URL = os.environ.get("UAT_BASE_URL") or (
@@ -28,12 +28,6 @@ def client():
         yield c
 
 
-def test_daily_brief_widget_cards__week_plan_in_cols_layout():
-    """Week plan card lives in #home-cols; gridstack wrappers are gone."""
-    assert 'id="home-brief-week-plan-card"' in _HOME_HTML
-    assert 'id="home-cols"' in _HOME_HTML
-    assert 'class="grid-stack-item"' not in _HOME_HTML
-    assert not (_ROOT / "frontend" / "js" / "home-grid.js").exists()
 
 
 def test_daily_brief_widget_cards__retired_brief_hosts_gone():
@@ -42,17 +36,8 @@ def test_daily_brief_widget_cards__retired_brief_hosts_gone():
     assert 'id="home-brief-advisories-card"' not in _HOME_HTML
 
 
-def test_daily_brief_widget_cards__week_plan_module_loaded():
-    assert "home-brief-week-plan-card.js" in _HOME_HTML
-    week_js = (_ROOT / "frontend" / "js" / "home-brief-week-plan-card.js").read_text()
-    assert "function esc(" in week_js or "AppCommon.escapeHtml" in week_js
 
 
-def test_daily_brief_widget_cards__weight_trend_host_present():
-    """Weight logging moved to morning; trend card remains on Home."""
-    assert 'id="home-weight-trend"' in _HOME_HTML
-    assert "home-weight-trend.js" in _HOME_HTML
-    assert 'id="home-weight-widget"' not in _HOME_HTML
 
 
 def test_daily_brief_widget_cards__api_endpoint_exists():

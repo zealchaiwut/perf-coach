@@ -240,105 +240,15 @@ def home_inline_styles(home_html):
 class TestHomePageWarningPresence:
     """Tests that the home page renders the guardrail warning widget."""
 
-    def test_home_js_fetches_guardrail_endpoint(self, home_js):
-        """AC1/AC5: home.js fetches /api/body-modifier/guardrail."""
-        assert "body-modifier/guardrail" in home_js, (
-            "home.js must fetch /api/body-modifier/guardrail to get the warning state"
-        )
 
-    def test_home_js_checks_guardrail_state_before_rendering(self, home_js):
-        """AC4: home.js conditionally renders the warning only when guardrail_state is warn."""
-        has_check = bool(re.search(
-            r"guardrail_state\s*[=!]=+\s*['\"]warn['\"]|"
-            r"['\"]warn['\"]\s*[=!]=+\s*guardrail_state",
-            home_js,
-        ))
-        assert has_check, (
-            "home.js must check guardrail_state === 'warn' before rendering the warning"
-        )
 
-    def test_home_js_renders_guardrail_message_from_data(self, home_js):
-        """AC2: home.js renders guardrail_message from API data, not hardcoded text."""
-        assert "guardrail_message" in home_js, (
-            "home.js must reference guardrail_message from the API response"
-        )
 
-    def test_home_js_does_not_hardcode_target_references(self, home_js):
-        """AC2: home.js must not hardcode any target-referencing text in the guardrail block."""
-        # Hardcoded penalty/target messages are forbidden in the JS
-        forbidden = ["your weight target", "loss target", "aim for"]
-        for phrase in forbidden:
-            assert phrase.lower() not in home_js.lower(), (
-                f"home.js must not hardcode guardrail text referencing '{phrase}'"
-            )
 
-    def test_home_html_has_guardrail_container(self, home_html):
-        """AC1: home.html includes a container element for the guardrail warning."""
-        has_container = (
-            "body-modifier-guardrail" in home_html or
-            "bm-guardrail" in home_html
-        )
-        assert has_container, (
-            "home.html must include a container element for the body-modifier guardrail warning "
-            "(e.g. id='body-modifier-guardrail')"
-        )
 
-    def test_home_js_clears_warning_when_ok(self, home_js):
-        """AC3: home.js removes or hides the warning when guardrail_state is ok."""
-        # Must have conditional logic that handles both warn and non-warn states
-        has_clear_logic = bool(re.search(
-            r"guardrail_state.*[?:]|"
-            r"if\s*\([^)]*guardrail|"
-            r"guardrail_state\s*!==?\s*['\"]warn",
-            home_js,
-        ))
-        assert has_clear_logic, (
-            "home.js must clear the warning when guardrail_state is not warn (AC3)"
-        )
 
-    def test_home_js_persists_warning_across_rerenders(self, home_js):
-        """AC5: home.js re-fetches or re-renders the guardrail on each init/render cycle."""
-        # The guardrail fetch must be inside the init flow (not a one-time event handler)
-        # Check that the fetch call is present and tied to the rendering lifecycle
-        has_fetch = "body-modifier/guardrail" in home_js
-        assert has_fetch, (
-            "home.js must fetch the guardrail state as part of its rendering lifecycle "
-            "to ensure the warning persists across re-renders and tab switches (AC5)"
-        )
 
 
 class TestHomePageWarningStyle:
     """AC6: Warning is visually distinct from other status indicators."""
 
-    def test_home_inline_styles_define_guardrail_class(self, home_inline_styles):
-        """AC6: inline CSS defines a distinct class for the body-modifier guardrail warning."""
-        has_class = bool(re.search(
-            r"\.bm-guardrail|\.body-modifier-guardrail",
-            home_inline_styles,
-        ))
-        assert has_class, (
-            "home.html inline CSS must define a distinct class for the body-modifier guardrail "
-            "(e.g. .bm-guardrail or .body-modifier-guardrail)"
-        )
 
-    def test_home_guardrail_css_uses_distinct_colour(self, home_inline_styles):
-        """AC6: The guardrail CSS class uses a colour different from the default (distinct from amber)."""
-        # Find the bm-guardrail block
-        block_match = re.search(
-            r'(?:\.bm-guardrail|\.body-modifier-guardrail)\s*\{[^}]+\}',
-            home_inline_styles,
-            re.DOTALL,
-        )
-        assert block_match, (
-            "home.html must define a CSS block for .bm-guardrail or .body-modifier-guardrail"
-        )
-        block = block_match.group(0)
-        # Should not be plain white or transparent — must have a visible colour cue
-        has_colour = bool(re.search(
-            r'background|color|border|background-color',
-            block,
-        ))
-        assert has_colour, (
-            "The guardrail CSS class must set a visible colour (background, color, or border) "
-            "to distinguish it from other status indicators (AC6)"
-        )

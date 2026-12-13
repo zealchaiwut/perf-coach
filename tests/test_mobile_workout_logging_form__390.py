@@ -91,14 +91,6 @@ def auth_client():
 # ── Single logging surface ────────────────────────────────────────────────────
 
 
-def test_workout_logging__quick_log_modal_removed():
-    # The redundant quick-log modal is gone; /training is the only form.
-    assert not _WORKOUT_FORM_JS.exists(), \
-        "workout-form.js should be deleted (single logging surface)"
-    assert 'src="js/workout-form.js"' not in _HOME_HTML.read_text(), \
-        "home.html must not load workout-form.js"
-    assert 'src="js/workout-form.js"' not in _LOG_HTML.read_text(), \
-        "training-log.html must not load workout-form.js"
 
 
 def test_workout_logging__home_entry_points_open_full_editor():

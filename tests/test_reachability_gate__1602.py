@@ -547,6 +547,16 @@ _PERMANENT_EXEMPT_API: dict[str, str] = {
 _BASELINE_ORPHANS_PAGES: dict[str, str] = {}
 
 _BASELINE_ORPHANS_API: dict[str, str] = {
+    # #2155: callers were in the removed legacy Home JS (home*.js / v2-home.js).
+    # Routes kept (still covered by their own service tests / possible external
+    # use); listed here so the gate stays honest rather than silently orphaned.
+    "/api/body-log/weekly-rollup": "Only caller was removed v2-home.js (#2155); kept, no Home v4 consumer.",
+    "/api/body-modifier/guardrail": "Only caller was removed legacy home.js (#2155); kept, no Home v4 consumer.",
+    "/api/coach/brief": "Only callers were removed home-coach-strip.js/home-coach-digest.js (#2155); kept for coach export.",
+    "/api/home/weight-card": "Only caller was removed v2-home.js (#2155); kept, backed by body_log_weight_card service tests.",
+    "/api/plan/draft-status": "Only caller was removed home-brief-week-plan-card.js (#2155); kept.",
+    "/api/plan/revamp-road-chart": "Only caller was removed v2-home.js (#2155); kept.",
+    "/api/strava/sync-if-stale": "Only caller was removed legacy home.js (#2155); kept.",
     "/api/plan/revamp-suggest/preview": (
         "#2100: 'Suggest sessions' was replaced by 'Draft the rest of the week' "
         "(/api/week-draft); the UI caller is gone, endpoint kept for API consumers."
@@ -572,11 +582,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     # home.js fetches the consolidated /api/home/summary (line 751) instead
     # of any of these five granular siblings, which predate that
     # consolidation and were never deleted.
-    "/api/home/personal-records": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
-    "/api/home/readiness": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
-    "/api/home/recent-workouts": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
-    "/api/home/weekly-summary": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
-    "/api/home/weight-summary": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
 
     # home-readiness-training-sleep.js and training-log.js both fetch the
     # bare GET /api/readiness. These three siblings — the POST CLAUDE.md

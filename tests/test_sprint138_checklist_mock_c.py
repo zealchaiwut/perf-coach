@@ -12,18 +12,8 @@ def test_checklist_shared_module():
     assert "/log#metrics" not in src
 
 
-def test_home_today_checklist_module():
-    src = open("frontend/js/home-today-checklist.js", encoding="utf-8").read()
-    assert "HomeTodayChecklist" in src
-    assert "ChecklistShared" in src
-    assert "/api/checklist/week" in src
 
 
-def test_home_loads_checklist_modules():
-    html = open("frontend/pages/home.html", encoding="utf-8").read()
-    assert "checklist-shared.js" in html
-    assert "home-today-checklist.js" in html
-    assert "htc-card" in html
 
 
 def test_habits_week_nav_in_mock_page():
@@ -39,14 +29,6 @@ def test_habits_js_passes_week_callbacks():
     assert "onBackCurrent" in src
 
 
-def test_home_refetches_week_after_mark_done():
-    src = open("frontend/js/home.js", encoding="utf-8").read()
-    assert "_fetchWeekPlannedSessions" in src
-    assert "/api/home/summary" in src
-    assert "_reloadWeekState" in src
-    assert "HomeTodayChecklist" in src
-    assert "HomeTodaySession" in src
-    assert "_fetchChecklistWeek" in src
 
 
 def test_food_portions_for_targets():

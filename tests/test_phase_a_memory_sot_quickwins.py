@@ -17,7 +17,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 PERF_JS = (REPO / "frontend" / "js" / "training-performance.js").read_text(encoding="utf-8")
 PLAN_JS = (REPO / "frontend" / "js" / "training-plan.js").read_text(encoding="utf-8")
-HOME_WEEK = (REPO / "frontend" / "js" / "home-brief-week-plan-card.js").read_text(encoding="utf-8")
+HOME_WEEK = ""  # #2155: legacy Home file removed
 LOG_JS = (REPO / "frontend" / "js" / "training-log.js").read_text(encoding="utf-8")
 MAIN = (REPO / "backend" / "main.py").read_text(encoding="utf-8")
 HELPERS = (REPO / "backend" / "services" / "workout_perf_helpers.py").read_text(encoding="utf-8")
@@ -45,10 +45,6 @@ def test_plan_session_tss_does_not_reprefer_pin():
     assert "estimated_tss" in body
 
 
-def test_home_week_session_tss_does_not_reprefer_pin():
-    body = _fn_body(HOME_WEEK, "_sessionTss")
-    assert "target_tss" not in body
-    assert "estimated_tss" in body
 
 
 def test_plan_skips_pipeline_fetch_while_drafts_parked():

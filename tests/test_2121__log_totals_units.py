@@ -12,11 +12,6 @@ def test_wkbar_ml_and_under_deleted():
     assert " target \\u00b7" not in JS and "' over'" not in JS
 
 
-def test_session_tss_has_unit():
-    assert 'rv-session-tss-unit">TSS' in JS
-    assert "needs RPE" in JS
-    assert "TSS" in (R / "frontend/js/v2-session-drawer.js").read_text()
-    assert 'Math.round(primary.estimated_tss) + " TSS"' in (R / "frontend/js/v2-home.js").read_text()
 
 
 def test_badge_replaced_by_note_line():

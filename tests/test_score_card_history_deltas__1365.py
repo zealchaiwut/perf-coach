@@ -336,13 +336,6 @@ class TestAC4FrontendPill:
         # The pill should reference block_delta (the new field)
         assert "block_delta" in js
 
-    def test_home_widget_uses_block_delta(self):
-        """Home widget uses block_delta from payload instead of computing from trend."""
-        import pathlib
-        js = pathlib.Path("frontend/js/home-readiness-training-sleep.js").read_text()
-        assert "block_delta" in js, (
-            "home-readiness-training-sleep.js must use block_delta from payload"
-        )
 
     def test_card_layout_unchanged(self):
         """No new HTML elements added to the score card markup."""

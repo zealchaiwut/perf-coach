@@ -71,10 +71,6 @@ def test_brief_pointer_links_to_preferences(brief_src):
     assert "CARD_HREF.preferences" in brief_src
 
 
-def test_pointer_has_a_style(brief_src):
-    assert ".hc-prop-pointer" in HOME_HTML.read_text(), (
-        "hc-prop-pointer is rendered but unstyled"
-    )
 
 
 def test_no_dangling_references_to_the_removed_handlers(brief_src):

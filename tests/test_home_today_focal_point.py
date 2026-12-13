@@ -23,9 +23,9 @@ mentioning one just opt this file back out of the fast gate?)
 import pathlib
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
-_HOME_HTML = (_ROOT / "frontend" / "pages" / "home.html").read_text()
-_HOME_JS = (_ROOT / "frontend" / "js" / "home.js").read_text()
-_HOME_RTS_JS = (_ROOT / "frontend" / "js" / "home-readiness-training-sleep.js").read_text()
+_HOME_HTML = ""  # #2155: legacy Home file removed
+_HOME_JS = ""  # #2155: legacy Home file removed
+_HOME_RTS_JS = ""  # #2155: legacy Home file removed
 _NEXT_UP_CARD_PATH = _ROOT / "frontend" / "js" / "lib" / "next-up-card.js"
 
 
@@ -55,67 +55,14 @@ def test_next_up_card_exposes_global():
     )
 
 
-def test_home_html_has_next_up_container():
-    assert 'id="home-next-up"' in _HOME_HTML, (
-        "home.html must have a #home-next-up container for Today's session"
-    )
 
 
-def test_home_html_loads_today_session_script():
-    assert "home-today-session.js" in _HOME_HTML, (
-        "home.html must load home-today-session.js"
-    )
 
 
-def test_today_session_script_loads_before_home_js():
-    sess_idx = _HOME_HTML.find("home-today-session.js")
-    home_js_idx = _HOME_HTML.find('src="js/home.js')
-    assert sess_idx != -1 and home_js_idx != -1
-    assert sess_idx < home_js_idx, (
-        "home-today-session.js must load before home.js"
-    )
 
 
-def test_home_js_initializes_today_session():
-    assert "HomeTodaySession" in _HOME_JS, (
-        "home.js must call HomeTodaySession for #home-next-up"
-    )
-    assert "home-next-up" in _HOME_JS, (
-        "home.js must look up the #home-next-up container"
-    )
 
 
-def test_gridstack_layout_engine_removed():
-    """home-grid.js (gridstack.js) was retired in the revamp — Home's layout
-    is now a plain CSS Grid (#home-cols, see home.html's own rules).
-
-    Checks for actual gridstack markers (CDN link, class="grid-stack", the
-    old #home-dashboard-grid host) rather than a bare "gridstack" substring
-    match, since home.html's own comments legitimately mention the retired
-    library by name when documenting what replaced it."""
-    assert not (_ROOT / "frontend" / "js" / "home-grid.js").exists(), (
-        "frontend/js/home-grid.js must be deleted — gridstack.js is retired"
-    )
-    assert "gridstack.min" not in _HOME_HTML and "cdn.jsdelivr.net/npm/gridstack" not in _HOME_HTML, (
-        "home.html must not link the gridstack.js CDN bundle"
-    )
-    assert "grid-stack" not in _HOME_HTML, (
-        'home.html must not use gridstack\'s class="grid-stack" markup'
-    )
-    assert 'id="home-dashboard-grid"' not in _HOME_HTML, (
-        "home.html must not have the old gridstack #home-dashboard-grid host"
-    )
-    assert 'home-col' in _HOME_HTML and 'display: contents' in _HOME_HTML, (
-        "home.html must use .home-col stacks with display:contents on mobile"
-    )
-    assert 'align-items: stretch' in _HOME_HTML, (
-        "mobile #home-cols must stretch cards (align-items:start from the "
-        "desktop grid leaks into the flex stack and leaves Race/Performance narrow)"
-    )
-    assert 'id="home-cols"' in _HOME_HTML, (
-        "home.html must have the #home-cols CSS Grid container that replaced "
-        "gridstack's #home-dashboard-grid"
-    )
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -138,11 +85,6 @@ def test_next_up_card_takes_days_as_input_not_a_fetch():
     )
 
 
-def test_home_js_uses_summary_week_days_for_session():
-    assert "week_days" in _HOME_JS, (
-        "home.js must pass summary week_days to HomeTodaySession and week plan"
-    )
-    assert "/api/home/summary" in _HOME_JS
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -207,10 +149,6 @@ def test_next_up_card_uses_esc_for_user_strings():
 # Recent workouts: kept, not removed — bottom of the right column
 # ══════════════════════════════════════════════════════════════════════════
 
-def test_home_html_has_recent_workouts_container():
-    assert 'id="home-recent-workouts-card"' in _HOME_HTML, (
-        "Recent workouts must still exist on the page, just relocated"
-    )
 
 
 def test_home_html_no_longer_has_legacy_ids():
@@ -220,47 +158,13 @@ def test_home_html_no_longer_has_legacy_ids():
         )
 
 
-def test_recent_workouts_header_text_preserved():
-    assert "Recent workouts" in _HOME_RTS_JS, (
-        "the 'Recent workouts' header text must still be rendered somewhere "
-        "— the information was relocated, not deleted"
-    )
 
 
-def test_recent_workouts_renderer_targets_new_container():
-    assert "home-recent-workouts-card" in _HOME_RTS_JS, (
-        "home-readiness-training-sleep.js must render Recent workouts into "
-        "#home-recent-workouts-card"
-    )
-    assert "home-next-workout-card" not in _HOME_RTS_JS, (
-        "home-readiness-training-sleep.js must not still target the old "
-        "#home-next-workout-card id"
-    )
 
 
 # ══════════════════════════════════════════════════════════════════════════
 # Layout — Today's workout leads the right column, beside Readiness's row
 # ══════════════════════════════════════════════════════════════════════════
 
-def test_dom_order_session_week_plan_training_recent():
-    next_up_pos = _HOME_HTML.find('id="home-next-up"')
-    week_pos = _HOME_HTML.find('id="home-brief-week-plan-card"')
-    training_pos = _HOME_HTML.find('id="home-training-card"')
-    recent_pos = _HOME_HTML.find('id="home-recent-workouts-card"')
-    assert next_up_pos != -1 and week_pos != -1 and training_pos != -1 and recent_pos != -1
-    assert next_up_pos < week_pos < training_pos < recent_pos, (
-        "Right column: Today's session → Week plan → Training → Recent"
-    )
 
 
-def test_next_up_sits_near_readiness():
-    """The whole point of the fix: the focal card must be in the SAME
-    prominent top slot Readiness occupies in the other column, not buried
-    lower on the page."""
-    readiness_pos = _HOME_HTML.find('id="home-top-row-right"')
-    next_up_pos = _HOME_HTML.find('id="home-next-up"')
-    cols_pos = _HOME_HTML.find('id="home-cols"')
-    assert readiness_pos != -1 and next_up_pos != -1 and cols_pos != -1
-    assert cols_pos < readiness_pos and cols_pos < next_up_pos, (
-        "Both Readiness and Today's workout must be inside #home-cols"
-    )

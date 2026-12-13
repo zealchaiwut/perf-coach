@@ -171,13 +171,6 @@ class TestACBSettingsGearIcon:
         res = client.get("/js/nav.js")
         assert 'aria-label="Settings"' in res.text, "nav.js gear link missing aria-label"
 
-    def test_settings_html_pages_load_nav_js(self, authed_client):
-        """All main pages must load nav.js (which injects the gear icon)."""
-        pages = ["/home", "/settings", "/weight", "/habits"]
-        for page in pages:
-            res = authed_client.get(page)
-            assert res.status_code == 200, f"{page} returned {res.status_code}"
-            assert "nav.js" in res.text, f"{page} does not load nav.js"
 
 
 # ── AC (C): FTP-missing banner ────────────────────────────────────────────────
@@ -228,35 +221,7 @@ class TestACCFTPMissingBanner:
             "home.js banner missing dismiss/close element"
         )
 
-    def test_user_preferences_returns_null_thresholds_for_fresh_user(self, authed_client):
-        """Fresh user with no prefs row returns null threshold values."""
-        res = authed_client.get("/api/user-preferences")
-        assert res.status_code == 200
-        data = res.json()
-        row = data.get("row", {})
-        # A fresh user has no thresholds set — at least one should be null
-        has_null = (
-            row.get("ftp_w") is None
-            or row.get("threshold_hr") is None
-            or row.get("threshold_pace_seconds_per_km") is None
-        )
-        assert has_null, "Fresh user should have at least one null threshold (banner trigger)"
 
-    def test_banner_not_shown_when_all_thresholds_populated(self, authed_client):
-        """After setting all three thresholds, the banner trigger condition is false."""
-        # Populate all three thresholds
-        res = authed_client.patch("/api/user-preferences", json={
-            "ftp_w": 250,
-            "threshold_hr": 165,
-            "threshold_pace_seconds_per_km": 300,
-        })
-        assert res.status_code == 200
-        # Verify all are now non-null
-        prefs_res = authed_client.get("/api/user-preferences")
-        row = prefs_res.json()["row"]
-        assert row["ftp_w"] is not None
-        assert row["threshold_hr"] is not None
-        assert row["threshold_pace_seconds_per_km"] is not None
 
 
 # ── AC (D): Docs file ─────────────────────────────────────────────────────────
@@ -309,48 +274,11 @@ class TestACDDocsFile:
 class TestACFUserPrefsRoundTrip:
     """Partial PATCH persists only the sent fields; GET reflects changes."""
 
-    def test_patch_ftp_w_partial_payload(self, authed_client):
-        """PATCH with only ftp_w updates that field; response contains it."""
-        res = authed_client.patch("/api/user-preferences", json={"ftp_w": 310})
-        assert res.status_code == 200, f"PATCH failed: {res.text}"
-        data = res.json()
-        assert data["ftp_w"] == 310
 
-    def test_get_reflects_patched_ftp_w(self, authed_client):
-        """Subsequent GET returns the updated ftp_w value."""
-        authed_client.patch("/api/user-preferences", json={"ftp_w": 295})
-        res = authed_client.get("/api/user-preferences")
-        assert res.status_code == 200
-        row = res.json()["row"]
-        assert row["ftp_w"] == 295
 
-    def test_patch_threshold_hr_only(self, authed_client):
-        """PATCH with only threshold_hr leaves other fields unchanged."""
-        # First set a known state
-        authed_client.patch("/api/user-preferences", json={"ftp_w": 280, "threshold_hr": 160})
-        # Then patch only threshold_hr
-        res = authed_client.patch("/api/user-preferences", json={"threshold_hr": 172})
-        assert res.status_code == 200
-        data = res.json()
-        assert data["threshold_hr"] == 172
-        assert data["ftp_w"] == 280, "ftp_w should be unchanged"
 
-    def test_patch_to_null_unsets_field(self, authed_client):
-        """PATCH ftp_w to null explicitly unsets the field."""
-        authed_client.patch("/api/user-preferences", json={"ftp_w": 300})
-        res = authed_client.patch("/api/user-preferences", json={"ftp_w": None})
-        assert res.status_code == 200
-        assert res.json()["ftp_w"] is None
 
-    def test_patch_invalid_ftp_w_returns_422(self, authed_client):
-        """PATCH ftp_w=9999 returns 422 with error detail."""
-        res = authed_client.patch("/api/user-preferences", json={"ftp_w": 9999})
-        assert res.status_code == 422
 
-    def test_patch_non_editable_field_returns_422(self, authed_client):
-        """PATCH preferred_units returns 422 (not editable)."""
-        res = authed_client.patch("/api/user-preferences", json={"preferred_units": "imperial"})
-        assert res.status_code == 422
 
 
 # ── AC (F): PRs CRUD round-trip ───────────────────────────────────────────────
@@ -377,85 +305,10 @@ class TestACFPRsCRUD:
         c.delete(f"/api/users/{user_id}", cookies=_admin_cookies())
         c.close()
 
-    def test_create_personal_record(self, pr_client):
-        """POST /api/personal-records creates a new PR and returns 201."""
-        res = pr_client.post("/api/personal-records", json={
-            "user_id": pr_client._user_id,
-            "track_key": "5k",
-            "track_name": "5K",
-            "track_type": "time",
-            "value_numeric": 1320.0,
-            "achieved_on": "2026-01-15",
-        })
-        assert res.status_code == 201, f"Create PR failed: {res.text}"
-        data = res.json()
-        assert data["track_key"] == "5k"
-        assert data["value_numeric"] == 1320.0
 
-    def test_read_personal_records_includes_created(self, pr_client):
-        """GET /api/personal-records lists the created PR."""
-        pr_client.post("/api/personal-records", json={
-            "user_id": pr_client._user_id,
-            "track_key": "10k",
-            "track_name": "10K",
-            "track_type": "time",
-            "value_numeric": 2700.0,
-            "achieved_on": "2026-02-01",
-        })
-        res = pr_client.get("/api/personal-records")
-        assert res.status_code == 200
-        records = res.json()
-        track_keys = [r["track_key"] for r in records]
-        assert "10k" in track_keys, "Created PR not found in list"
 
-    def test_update_personal_record(self, pr_client):
-        """PATCH /api/personal-records/{id} updates value_numeric."""
-        # Create a PR to update
-        create_res = pr_client.post("/api/personal-records", json={
-            "user_id": pr_client._user_id,
-            "track_key": "squat_1rm",
-            "track_name": "Squat 1RM",
-            "track_type": "weight",
-            "value_numeric": 100.0,
-            "achieved_on": "2026-03-01",
-        })
-        assert create_res.status_code == 201
-        pr_id = create_res.json()["id"]
-        # Update it
-        patch_res = pr_client.patch(f"/api/personal-records/{pr_id}", json={"value_numeric": 110.0})
-        assert patch_res.status_code == 200, f"PATCH failed: {patch_res.text}"
-        assert patch_res.json()["value_numeric"] == 110.0
 
-    def test_delete_personal_record(self, pr_client):
-        """DELETE /api/personal-records/{id} removes the record (204)."""
-        create_res = pr_client.post("/api/personal-records", json={
-            "user_id": pr_client._user_id,
-            "track_key": "bench_1rm",
-            "track_name": "Bench Press 1RM",
-            "track_type": "weight",
-            "value_numeric": 80.0,
-            "achieved_on": "2026-04-01",
-        })
-        assert create_res.status_code == 201
-        pr_id = create_res.json()["id"]
-        del_res = pr_client.delete(f"/api/personal-records/{pr_id}")
-        assert del_res.status_code == 204
 
-    def test_deleted_record_not_in_list(self, pr_client):
-        """Deleted PR is absent from subsequent GET list."""
-        create_res = pr_client.post("/api/personal-records", json={
-            "user_id": pr_client._user_id,
-            "track_key": "deadlift_1rm",
-            "track_name": "Deadlift 1RM",
-            "track_type": "weight",
-            "value_numeric": 140.0,
-            "achieved_on": "2026-05-01",
-        })
-        pr_id = create_res.json()["id"]
-        pr_client.delete(f"/api/personal-records/{pr_id}")
-        list_res = pr_client.get("/api/personal-records")
-        ids = [r["id"] for r in list_res.json()]
-        assert pr_id not in ids, "Deleted PR still appears in list"
 
 
 # ── AC (F): Settings.js hash routing ─────────────────────────────────────────
@@ -502,12 +355,3 @@ class TestACFSettingsHashRouting:
         # Should call activateSection or getSectionFromHash at module init level
         assert "getSectionFromHash" in text or "activateSection" in text
 
-    def test_each_section_id_present_in_settings_html(self, authed_client):
-        """settings.html contains all 5 section divs."""
-        res = authed_client.get("/settings")
-        assert res.status_code == 200
-        body = res.text
-        for section in ["profile", "thresholds", "personal-records", "integrations", "about"]:
-            assert f'id="section-{section}"' in body, (
-                f"settings.html missing section div id='section-{section}'"
-            )

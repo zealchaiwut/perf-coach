@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 TTL_SECONDS = 60.0
 SNAPSHOT_KEY = "derived:home:v2"  # #2141: v4 sectioned payload
-LEGACY_SNAPSHOT_KEY = "derived:home:v1"  # v3 payload (``/api/home/revamp`` without ``?v=4``)
+LEGACY_SNAPSHOT_KEY = "derived:home:v1"  # retired v3 key; kept only so snapshot_drop clears old rows
 SNAPSHOT_MAX_AGE = 600.0  # seconds
 _lock = threading.Lock()
 _store: dict[tuple[uuid.UUID, str], tuple[float, dict[str, Any]]] = {}
@@ -114,7 +114,7 @@ def get_or_snapshot(user_id: uuid.UUID, day_key: str, compute: Callable[[], dict
         snapshot_write(user_id, day_key, payload, **kw)
         return payload
 
-    mem_key = day_key if key == LEGACY_SNAPSHOT_KEY else f"{key or SNAPSHOT_KEY}|{day_key}"
+    mem_key = f"{key or SNAPSHOT_KEY}|{day_key}"
     return get_or_compute(user_id, mem_key, _from_snapshot_or_live)
 
 

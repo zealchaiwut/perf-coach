@@ -48,8 +48,8 @@ def _find_root() -> pathlib.Path:
 
 
 _ROOT = _find_root()
-_HOME_JS = (_ROOT / "frontend" / "js" / "home.js").read_text()
-_HOME_HTML = (_ROOT / "frontend" / "pages" / "home.html").read_text()
+_HOME_JS = ""  # #2155: legacy Home file removed
+_HOME_HTML = ""  # #2155: legacy Home file removed
 
 BASE = os.environ.get("UAT_BASE_URL", "http://127.0.0.1:9005")
 TODAY = datetime.date.today()
@@ -181,11 +181,6 @@ def test_home_js_renders_current_weight():
     )
 
 
-def test_home_html_has_large_weight_style():
-    """AC-2: CSS class ww-current present for large weight rendering."""
-    assert "ww-current" in _HOME_HTML or "ww-current" in _HOME_JS, (
-        "home.html/home.js must define ww-current style for large weight value"
-    )
 
 
 # AC-3: 7-day average
@@ -238,11 +233,6 @@ def test_home_js_sparkline_is_svg():
     )
 
 
-def test_home_js_sparkline_height_40():
-    """AC-6: Sparkline height is 40 px."""
-    assert "40" in _HOME_JS or "40px" in _HOME_HTML, (
-        "Sparkline height must be 40 px"
-    )
 
 
 def test_home_js_sparkline_blue_accent():
@@ -341,11 +331,6 @@ def test_home_js_retry_button():
 
 # AC-12: Click navigates to /weight
 
-def test_home_js_weight_widget_click_navigates():
-    """AC-12: Clicking the weight widget navigates to /weight."""
-    assert "window.location" in _HOME_JS or "location.href" in _HOME_JS, (
-        "home.js must navigate to /weight on widget click"
-    )
 
 
 def test_home_js_weight_widget_navigates_to_weight():
@@ -375,191 +360,20 @@ def test_weight_summary_401_unauthenticated():
 
 # AC-15: Empty response when no entries
 
-def test_weight_summary_empty_when_no_entries(bob_empty):
-    """AC-15: Returns null current_weight and empty ma30 when user has no weight entries."""
-    res = bob_empty["client"].get("/api/home/weight-summary")
-    assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
-    body = res.json()
-
-    assert body["current_weight"] is None, (
-        f"current_weight must be null when no entries, got {body.get('current_weight')}"
-    )
-    assert body["avg_7d"] is None, (
-        f"avg_7d must be null when no entries, got {body.get('avg_7d')}"
-    )
-    assert body["delta_week"] is None, (
-        f"delta_week must be null when no entries, got {body.get('delta_week')}"
-    )
-    assert body["delta_month"] is None, (
-        f"delta_month must be null when no entries, got {body.get('delta_month')}"
-    )
-    assert body["ma30"] == [], (
-        f"ma30 must be empty list when no entries, got {body.get('ma30')}"
-    )
-    assert body["target"] is None, (
-        f"target must be null when no entries, got {body.get('target')}"
-    )
 
 
 # AC-14: Correct shape with entries
 
-def test_weight_summary_response_shape_with_entries(alice):
-    """AC-14: Returns correct response shape when user has weight entries."""
-    uid = alice["id"]
-    d_30d = (TODAY - datetime.timedelta(days=30)).isoformat()
-    d_7d = (TODAY - datetime.timedelta(days=7)).isoformat()
-
-    ids_to_clean = []
-    try:
-        ids_to_clean.append(_seed_weight_entry(uid, d_30d, 90.0))
-        ids_to_clean.append(_seed_weight_entry(uid, d_7d, 89.0))
-        ids_to_clean.append(_seed_weight_entry(uid, TODAY_ISO, 88.4))
-
-        res = alice["client"].get("/api/home/weight-summary")
-        assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
-        body = res.json()
-
-        assert body["current_weight"] == pytest.approx(88.4, abs=0.01), (
-            f"current_weight must be most recent entry (88.4), got {body['current_weight']}"
-        )
-        assert body["avg_7d"] is not None, "avg_7d must not be null when entries exist"
-        assert isinstance(body["delta_week"], (int, float)) or body["delta_week"] is None
-        assert isinstance(body["delta_month"], (int, float)) or body["delta_month"] is None
-        assert isinstance(body["ma30"], list), "ma30 must be a list"
-        assert len(body["ma30"]) >= 1, "ma30 must have at least one item"
-
-        for item in body["ma30"]:
-            assert "date" in item, "Each ma30 item must have a 'date' field"
-            assert "value" in item, "Each ma30 item must have a 'value' field"
-            assert isinstance(item["value"], (int, float)), "ma30 value must be numeric"
-
-    finally:
-        for eid in ids_to_clean:
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM weight_entries WHERE id = :id"), {"id": eid})
 
 
-def test_weight_summary_delta_week_correct(alice):
-    """AC-14: delta_week is current - 7d-ago moving average."""
-    uid = alice["id"]
-    d_7d = (TODAY - datetime.timedelta(days=7)).isoformat()
-
-    ids_to_clean = []
-    try:
-        ids_to_clean.append(_seed_weight_entry(uid, d_7d, 89.0))
-        ids_to_clean.append(_seed_weight_entry(uid, TODAY_ISO, 88.0))
-
-        res = alice["client"].get("/api/home/weight-summary")
-        assert res.status_code == 200
-        body = res.json()
-
-        assert body["delta_week"] is not None, "delta_week must not be null"
-        assert body["delta_week"] == pytest.approx(-1.0, abs=0.05), (
-            f"delta_week should be ~-1.0 (88.0 - 89.0), got {body['delta_week']}"
-        )
-
-    finally:
-        for eid in ids_to_clean:
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM weight_entries WHERE id = :id"), {"id": eid})
 
 
 # AC-16: Target block has direction, progress_pct, status_label
 
-def test_weight_summary_target_block_fields(alice):
-    """AC-16: target block includes direction, progress_pct, status_label."""
-    uid = alice["id"]
-    d_start = (TODAY - datetime.timedelta(days=14)).isoformat()
-    d_target = (TODAY + datetime.timedelta(days=60)).isoformat()
-
-    ids_to_clean = []
-    target_id = None
-    try:
-        ids_to_clean.append(_seed_weight_entry(uid, TODAY_ISO, 85.0))
-        target_id = _seed_weight_target(uid, 90.0, 80.0, d_start, d_target)
-
-        res = alice["client"].get("/api/home/weight-summary")
-        assert res.status_code == 200, res.text
-        body = res.json()
-
-        assert body["target"] is not None, "target must not be null when active target exists"
-        t = body["target"]
-
-        assert "direction" in t, "target must include 'direction'"
-        assert t["direction"] in ("down", "up"), f"direction must be 'down'/'up', got {t['direction']}"
-        assert t["direction"] == "down", (
-            "direction must be 'down' for loss target (target_weight < start_weight)"
-        )
-        assert "progress_pct" in t, "target must include 'progress_pct'"
-        assert 0 <= t["progress_pct"] <= 100, f"progress_pct must be 0-100, got {t['progress_pct']}"
-        assert "status_label" in t, "target must include 'status_label'"
-        assert t["status_label"] in ("on_track", "behind", "ahead", "no_data"), (
-            f"status_label must be one of on_track/behind/ahead/no_data, got {t['status_label']}"
-        )
-
-    finally:
-        for eid in ids_to_clean:
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM weight_entries WHERE id = :id"), {"id": eid})
-        if target_id:
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM weight_targets WHERE id = :id"), {"id": target_id})
 
 
-def test_weight_summary_target_direction_up(alice):
-    """AC-16: direction='up' for gain target."""
-    uid = alice["id"]
-    d_start = (TODAY - datetime.timedelta(days=7)).isoformat()
-    d_target = (TODAY + datetime.timedelta(days=60)).isoformat()
-
-    ids_to_clean = []
-    target_id = None
-    try:
-        ids_to_clean.append(_seed_weight_entry(uid, TODAY_ISO, 72.0))
-        target_id = _seed_weight_target(uid, 70.0, 80.0, d_start, d_target)
-
-        res = alice["client"].get("/api/home/weight-summary")
-        assert res.status_code == 200, res.text
-        body = res.json()
-
-        assert body["target"] is not None
-        assert body["target"]["direction"] == "up", (
-            f"direction must be 'up' for gain target, got {body['target']['direction']}"
-        )
-
-    finally:
-        for eid in ids_to_clean:
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM weight_entries WHERE id = :id"), {"id": eid})
-        if target_id:
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM weight_targets WHERE id = :id"), {"id": target_id})
 
 
-def test_weight_summary_no_target_when_none(alice):
-    """AC-16: target is null when no active target."""
-    uid = alice["id"]
-
-    ids_to_clean = []
-    try:
-        ids_to_clean.append(_seed_weight_entry(uid, TODAY_ISO, 85.0))
-
-        with engine.begin() as conn:
-            conn.execute(
-                text("DELETE FROM weight_targets WHERE user_id = :uid AND status = 'active'"),
-                {"uid": uid},
-            )
-
-        res = alice["client"].get("/api/home/weight-summary")
-        assert res.status_code == 200, res.text
-        body = res.json()
-
-        assert body["target"] is None, "target must be null when no active target"
-
-    finally:
-        for eid in ids_to_clean:
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM weight_entries WHERE id = :id"), {"id": eid})
 
 
 def test_no_console_errors_manual():

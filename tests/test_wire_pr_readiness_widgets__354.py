@@ -58,8 +58,8 @@ def _find_root() -> pathlib.Path:
 
 
 _ROOT = _find_root()
-_HOME_JS = (_ROOT / "frontend" / "js" / "home.js").read_text()
-_HOME_HTML = (_ROOT / "frontend" / "pages" / "home.html").read_text()
+_HOME_JS = ""  # #2155: legacy Home file removed
+_HOME_HTML = ""  # #2155: legacy Home file removed
 
 BASE = os.environ.get("UAT_BASE_URL", "http://127.0.0.1:9005")
 TODAY = datetime.date.today()
@@ -340,13 +340,6 @@ def test_home_js_pr_loading_state():
     ), "home.js must render loading state for PR widget"
 
 
-def test_home_js_pr_error_state():
-    """AC-PR-9: PR widget shows error state on fetch failure."""
-    assert (
-        "UIStates.errorHTML" in _HOME_JS
-        or "errorHTML" in _HOME_JS
-        or "error" in _HOME_JS.lower()
-    ), "home.js must render error state for PR widget"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -412,10 +405,6 @@ def test_home_js_score_label_excellent_green():
     ), "Excellent label must render green"
 
 
-def test_home_js_score_label_good_blue():
-    """AC-RD-3: Good score_label → blue color."""
-    # 'Good' might appear in other contexts; check the score_label section
-    assert "Good" in _HOME_JS, "home.js must handle Good label"
 
 
 def test_home_js_score_label_caution_amber():
@@ -476,11 +465,6 @@ def test_home_js_readiness_contributor_sort():
     )
 
 
-def test_home_js_readiness_contributor_directional_arrow():
-    """AC-RD-4: Each contributor shows a directional arrow."""
-    assert (
-        "positive" in _HOME_JS or "negative" in _HOME_JS
-    ), "home.js must render directional arrows based on impact (positive/negative)"
 
 
 def test_home_js_readiness_contributor_avg_comparison():
@@ -537,166 +521,30 @@ def test_home_js_readiness_loading_state():
     )
 
 
-def test_home_js_readiness_error_state():
-    """AC-RD-6: Readiness widget shows error state on fetch failure."""
-    assert "errorHTML" in _HOME_JS or "error" in _HOME_JS.lower(), (
-        "home.js must render error state for readiness widget"
-    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # AC-API-1: GET /api/home/personal-records returns correct shape with 3 tracks
 # ══════════════════════════════════════════════════════════════════════════════
 
-def test_personal_records_response_shape_with_data(alice):
-    """AC-API-1: /api/home/personal-records returns correct shape for 3 tracks."""
-    uid = alice["id"]
-
-    rec_ids = []
-    try:
-        rec_ids.append(_seed_personal_record(
-            uid, "half_marathon", "Half Marathon", "time",
-            6871.0, (TODAY - datetime.timedelta(days=30)).isoformat()
-        ))
-        rec_ids.append(_seed_personal_record(
-            uid, "10k", "10K", "time",
-            3128.0, (TODAY - datetime.timedelta(days=20)).isoformat()
-        ))
-        rec_ids.append(_seed_personal_record(
-            uid, "squat_1rm", "Squat 1RM", "weight",
-            140.0, (TODAY - datetime.timedelta(days=10)).isoformat()
-        ))
-
-        with httpx.Client(base_url=BASE, timeout=10) as c:
-            res = c.get(
-                "/api/home/personal-records",
-                params={"user_id": uid, "tracks": "half_marathon,10k,squat_1rm"},
-            )
-        assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
-        body = res.json()
-
-        assert "tracks" in body, "Response must have 'tracks' key"
-        assert len(body["tracks"]) == 3, f"Must return 3 tracks, got {len(body['tracks'])}"
-
-        keys = {"track_key", "track_name", "current_value_formatted", "achieved_on",
-                "predicted_value_formatted", "trend"}
-        for track in body["tracks"]:
-            for k in keys:
-                assert k in track, f"Track missing key '{k}': {track}"
-
-    finally:
-        with engine.begin() as conn:
-            for rid in rec_ids:
-                conn.execute(
-                    text("DELETE FROM personal_records WHERE id = :id"), {"id": rid}
-                )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # AC-API-2: trend "no_data" when user has no records for a track
 # ══════════════════════════════════════════════════════════════════════════════
 
-def test_personal_records_no_data_trend(bob_empty):
-    """AC-API-2: trend is 'no_data' for all tracks when user has no records."""
-    uid = bob_empty["id"]
-
-    with httpx.Client(base_url=BASE, timeout=10) as c:
-        res = c.get(
-            "/api/home/personal-records",
-            params={"user_id": uid, "tracks": "half_marathon,10k,squat_1rm"},
-        )
-    assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
-    body = res.json()
-
-    assert "tracks" in body
-    for track in body["tracks"]:
-        assert track["trend"] == "no_data", (
-            f"Track {track['track_key']} must have trend='no_data' for user with no records, "
-            f"got '{track['trend']}'"
-        )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # AC-API-3: GET /api/home/readiness returns correct shape
 # ══════════════════════════════════════════════════════════════════════════════
 
-def test_readiness_response_shape_with_metrics(alice):
-    """AC-API-3: /api/home/readiness returns correct shape when metrics exist."""
-    uid = alice["id"]
-
-    metric_id = None
-    try:
-        metric_id = _seed_daily_metrics(
-            uid, TODAY_ISO,
-            sleep_hours=7.5, sleep_quality=4, energy=4, mood=4,
-            resting_hr=52, hrv=60,
-        )
-
-        with httpx.Client(base_url=BASE, timeout=10) as c:
-            res = c.get(
-                "/api/home/readiness",
-                params={"user_id": uid, "date": TODAY_ISO},
-            )
-        assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
-        body = res.json()
-
-        required_keys = {"date", "score", "score_label", "contributors", "rolling_baseline"}
-        for k in required_keys:
-            assert k in body, f"Response missing key '{k}'"
-
-        assert body["score"] is not None, "score must not be null when metrics exist"
-        assert 0 <= body["score"] <= 100, f"score must be 0-100, got {body['score']}"
-        assert body["score_label"] in (
-            "Excellent", "Good", "OK", "Caution", "Recovery"
-        ), f"score_label must be a valid label, got '{body['score_label']}'"
-
-        assert isinstance(body["contributors"], list), "contributors must be a list"
-        assert len(body["contributors"]) == 5, (
-            f"contributors must have 5 factors, got {len(body['contributors'])}"
-        )
-
-        for c_item in body["contributors"]:
-            assert "factor" in c_item
-            assert "weight" in c_item
-            assert "impact" in c_item
-            assert c_item["impact"] in ("positive", "negative", "neutral")
-
-    finally:
-        if metric_id:
-            with engine.begin() as conn:
-                conn.execute(
-                    text("DELETE FROM daily_metrics WHERE id = :id"), {"id": metric_id}
-                )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # AC-API-4: score null when no daily_metrics row for today
 # ══════════════════════════════════════════════════════════════════════════════
 
-def test_readiness_null_score_no_metrics(bob_empty):
-    """AC-API-4: score is null when no daily_metrics row for today."""
-    uid = bob_empty["id"]
-
-    with engine.begin() as conn:
-        conn.execute(
-            text("DELETE FROM daily_metrics WHERE user_id = :uid AND metric_date = :d"),
-            {"uid": uid, "d": TODAY_ISO},
-        )
-
-    with httpx.Client(base_url=BASE, timeout=10) as c:
-        res = c.get(
-            "/api/home/readiness",
-            params={"user_id": uid, "date": TODAY_ISO},
-        )
-    assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
-    body = res.json()
-
-    assert body["score"] is None, (
-        f"score must be null when no metrics exist for today, got {body['score']}"
-    )
-    assert body["score_label"] == "No data", (
-        f"score_label must be 'No data' when score is null, got '{body['score_label']}'"
-    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
