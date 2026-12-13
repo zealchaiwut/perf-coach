@@ -49,7 +49,6 @@
       (s.no_data && s.no_data.length ? "<span>" + esc(s.no_data.join(", ")) + ": no data yet</span>" : "") + "</div>" +
       (f ? '<div class="h4-adv"><span class="h4-advt">Focus · ' + esc(f.label) + (f.score != null ? ' <span class="h4-mono h4-warn">' + esc(f.score) + "</span>" : "") +
         (mv ? ' <span class="h4-sm">· moved this week: ' + mv + "</span>" : "") + "</span>" + (f.advice ? '<span class="h4-sm h4-advs">' + esc(f.advice) + "</span>" : "") + "</div>" : "");
-    $("signal").classList.remove("h4-slot");
   }
   function line(vals, color, w, h, pad) { // series -> SVG points only
     if (!vals || vals.length < 2) return "";
@@ -70,7 +69,6 @@
       '<div class="h4-fill"><span class="h4-sm">last 8 weeks</span>' + line(l.trend, "#1f3b8a", 260, 60, 6) + "</div>" +
       '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span>" : "") +
       (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>";
-    $("load").classList.remove("h4-slot");
   }
   function bars(rows, rc) {
     return '<div class="h4-bars">' + rows.map(function (b, i) {
@@ -81,7 +79,6 @@
     $("trend").innerHTML = head("Last 8 weeks", "/v2/training/trends", "Trends ›") + '<div class="h4-two"><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Weekly TSS</b><span class="h4-mono h4-sm">' +
       esc(t.avg_label || "") + "</span></div>" + bars(t.bars || [], false) + '</div><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Long-run ladder</b><span class="h4-sm"><span class="h4-racek">■</span> race</span></div>' +
       bars(t.ladder || [], true) + "</div></div>" + (t.foot ? '<span class="h4-sm h4-foot2">' + esc(t.foot) + "</span>" : "");
-    $("trend").classList.remove("h4-slot");
   }
   function anchors(a) {
     var f = a.first;
@@ -90,13 +87,11 @@
       '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
         return '<div class="h4-lift"><span>' + esc(o.label) + '</span><b class="h4-mono">' + (o.value == null ? "–" : esc(o.value) + " kg") + "</b></div>";
       }).join("") + "</div>" : '<span class="h4-sm">No anchor lifts yet.</span>');
-    $("anchors").classList.remove("h4-slot");
   }
   function results(r) {
     $("results").innerHTML = head("Season results", "/v2/performance?tab=season", "›") + (r.rows && r.rows.length ? '<div class="h4-lifts">' + r.rows.map(function (x) {
       return '<div class="h4-lift"><span class="h4-col"><b class="h4-t13">' + esc(x.name) + '</b><span class="h4-sm">' + esc(x.meta) + '</span></span><b class="h4-mono">' + esc(x.time) + "</b></div>";
     }).join("") + "</div>" : '<span class="h4-sm">No finished races yet.</span>') + (r.next ? '<div class="h4-foot"><span class="h4-sm">Next: ' + esc(r.next) + "</span></div>" : "");
-    $("results").classList.remove("h4-slot");
   }
   function render(d) {
     if (!d || !d.signal) return;

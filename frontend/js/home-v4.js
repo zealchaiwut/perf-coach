@@ -2,9 +2,10 @@
 (function () {
   "use strict";
   var KEY = "pc_home_v4_etag", REFRESH_MS = 60000;
+  var FAST = "/api/home/revamp?part=fast", SLOW = "/api/home/revamp?part=slow"; // #2170: progressive paint
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
   var $ = function (id) { return document.getElementById(id); };
-  var data = null, loadedAt = 0, etag = null;
+  var data = null, loadedAt = 0, etag = null, slowData = null, slowEtag = null;
 
   function minus(n) { return n < 0 ? "−" + Math.abs(n) : String(n); }
   function points(vals, w, h, pad) { // series -> SVG coordinates only
@@ -92,7 +93,7 @@
       host.querySelector("[data-h4-section-retry]").addEventListener("click", function () { load(true); });
     });
   }
-  function render(d) {
+  function render(d) { // fast part: first paint
     var hd = d.header || {};
     $("h4-greet").textContent = greeting(hd.display_name);
     $("h4-date").textContent = hd.line || "";
@@ -102,25 +103,41 @@
     window.HomeV4Days.render(d.your_days);
     window.HomeV4Race.render(d.next_race);
     window.HomeV4Week.render(d.week_strip);
+    sectionErrors(d);
+    window.HomeV4Motion.tickerFallback($("h4-kpis"));
+  }
+  function renderSlow(d) { // slow part: lower cards replace their skeletons in place
     window.HomeV4Lower.render(d.lower_cards);
     sectionErrors(d);
     $("h4-root").setAttribute("aria-busy", "false");
-    window.HomeV4Motion.tickerFallback($("h4-kpis"));
   }
   function fail() {
     $("h4-kpis").innerHTML = '<p class="h4-err" style="grid-column:1/-1">Could not load Home. <button type="button" id="h4-retry">Retry</button></p>';
     $("h4-retry").addEventListener("click", function () { load(true); });
   }
-  function load(force) {
-    var headers = {};
-    if (etag && !force) headers["If-None-Match"] = etag;
-    return fetch("/api/home/revamp", { credentials: "same-origin", headers: headers }).then(function (r) {
-      loadedAt = Date.now();
+  function getPart(url, tag, force) {
+    var headers = {}, known = tag === "slow" ? slowEtag : etag;
+    if (known && !force) headers["If-None-Match"] = known;
+    return fetch(url, { credentials: "same-origin", headers: headers }).then(function (r) {
       if (r.status === 304) return null;
       if (!r.ok) throw new Error(String(r.status));
-      etag = r.headers.get("ETag");
+      if (tag === "slow") slowEtag = r.headers.get("ETag"); else etag = r.headers.get("ETag");
       return r.json();
-    }).then(function (d) { if (d) { data = d; render(d); } }).catch(function () { if (!data) fail(); });
+    });
+  }
+  function loadSlow(force) {
+    return getPart(SLOW, "slow", force).then(function (d) { if (d) { slowData = d; renderSlow(d); } })
+      .catch(function () {
+        if (!slowData) $("h4-root").setAttribute("aria-busy", "false");
+      });
+  }
+  function load(force) {
+    // Fast part paints first; the slow part is fetched right after it lands (no wait on both).
+    return getPart(FAST, "fast", force).then(function (d) {
+      loadedAt = Date.now();
+      if (d) { data = d; render(d); }
+      return loadSlow(force);
+    }).catch(function () { if (!data) fail(); });
   }
   document.addEventListener("DOMContentLoaded", function () {
     window.HomeV4Motion.spotlight($("h4-grid"));

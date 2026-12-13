@@ -19139,22 +19139,34 @@ def post_plan_revamp_suggest_apply(
 
 
 @app.get("/api/home/revamp")
-def get_home_revamp(request: Request, user: User = Depends(resolve_user)):
-    """Home v4 sectioned payload (#2137); the only shape. ETag + 304 for conditional refresh."""
+def get_home_revamp(
+    request: Request,
+    part: str = Query(default="all", description="all | fast | slow (#2170: progressive paint)"),
+    user: User = Depends(resolve_user),
+):
+    """Home v4 sectioned payload (#2137). ETag + 304 for conditional refresh.
+
+    ``part=fast`` is the first-paint half (header, chips, kpis, your days, next race, week, check-in);
+    ``part=slow`` the rest (signal, load, trends, anchors, results, lower cards). Each carries its own
+    ``errors`` list; the two merged equal ``part=all``.
+    """
     import hashlib
 
     from fastapi.encoders import jsonable_encoder
 
     from backend.services import home_cache
-    from backend.services.revamp_home import build_home_v4
+    from backend.services.revamp_home import HOME_V4_PARTS, build_home_v4
 
+    if part not in HOME_V4_PARTS:
+        raise HTTPException(status_code=422, detail="part must be one of: all, fast, slow")
     today = _today_bkk()
 
     def _compute_v4():
         with Session(engine) as db:
-            return jsonable_encoder(build_home_v4(db, user.id, today))
+            return jsonable_encoder(build_home_v4(db, user.id, today, part))
 
-    data = home_cache.get_or_snapshot(user.id, today.isoformat(), _compute_v4, key=home_cache.SNAPSHOT_KEY)
+    key = home_cache.PART_KEYS.get(part, home_cache.SNAPSHOT_KEY)
+    data = home_cache.get_or_snapshot(user.id, today.isoformat(), _compute_v4, key=key)
     body = _json.dumps(data, separators=(",", ":"), default=str).encode()
     etag = '"' + hashlib.sha1(body).hexdigest() + '"'
     hdrs = {"ETag": etag, "Cache-Control": "private, no-cache"}
