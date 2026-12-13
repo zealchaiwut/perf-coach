@@ -278,14 +278,52 @@ def validate_and_derive(
         for e in errors:
             p = e["path"]
             while p and p not in lines:
-                p = re.sub(r"(\.[^.\[]+|\[\d+\])$", "", p)
+                q = re.sub(r"(\.[^.\[]+|\[\d+\])$", "", p)
+                p = q if q != p else ""
             e["line"] = lines.get(p, 1)
         return {"ok": False, "errors": errors}
     dur = derive_duration_minutes(session)
     tss = derive_tss(session, duration_minutes=dur,
                      threshold_pace_s_per_km=threshold_pace_s_per_km, ftp_w=ftp_w)
     return {"ok": True, "errors": [], "duration_minutes": dur, "tss": tss,
-            "schema_version": SCHEMA_VERSION}
+            "schema_version": SCHEMA_VERSION,
+            "sections": derive_section_breakdown(session, dur, tss),
+            "method": ESTIMATE_METHOD}
+
+
+ESTIMATE_METHOD = "Time × RPE factor, plus per-exercise weight where set in admin."
+
+
+def derive_section_breakdown(session: dict, total_minutes: int, total_tss: int) -> list[dict]:
+    """Per-section minutes and TSS. Minutes and TSS are apportioned from the
+    section seconds with largest-remainder rounding, so they always add up to
+    the session's ``duration_minutes`` and ``tss`` (the one estimator)."""
+    secs = [s for s in session.get("sections") or [] if isinstance(s, dict)]
+    seconds = [_section_seconds(s) for s in secs]
+    whole = sum(seconds)
+
+    def split(total: int) -> list[int]:
+        if not secs:
+            return []
+        if whole <= 0:
+            return [0] * len(secs)
+        raw = [total * x / whole for x in seconds]
+        out = [int(r) for r in raw]
+        order = sorted(range(len(raw)), key=lambda i: raw[i] - out[i], reverse=True)
+        for i in order[: max(total - sum(out), 0)]:
+            out[i] += 1
+        return out
+
+    mins, tsss = split(total_minutes), split(total_tss)
+    res = []
+    for i, sec in enumerate(secs):
+        p = sec.get("params") or {}
+        row = {"name": sec.get("name") or str(sec.get("type") or "Section"),
+               "type": sec.get("type"), "minutes": mins[i], "tss": tsss[i]}
+        if _is_num(p.get("rounds")):
+            row["rounds"] = int(p["rounds"])
+        res.append(row)
+    return res
 
 
 # ── legacy → v2 conversion ───────────────────────────────────────────────────
