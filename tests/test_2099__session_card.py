@@ -91,3 +91,10 @@ def test_no_text_under_11px():
     import re
     block = CSS[CSS.index("#2099 session card"):]
     assert not [s for s in re.findall(r"font-size:([\d.]+)px", block) if float(s) < 11]
+
+
+# #2166 the race card never links to the removed /v2/season page ----------------
+def test_race_card_url_never_uses_v2_season():
+    assert "/v2/season" not in CARD
+    h = render([dict(state="race", kind="race", name="Adda Half", date="2026-12-13", race_id="abc", priority="C", source="season")])[0]
+    assert "/v2/season" not in h
