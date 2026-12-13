@@ -1,0 +1,31 @@
+# Home v4 data map (#2137, J-1)
+
+`GET /api/home/revamp?v=4` -> `revamp_home.build_home_v4(session, user_id, today)`.
+Without `?v=4` the old shape is returned until sprint K-8. The assembler only selects and maps;
+every number comes from the owning function. Each section logs `home_v4 section=<name> ms=<n>`;
+a failing section degrades to an empty value instead of a 500.
+
+| Section | Field | Owning function | Same value shown on |
+|---|---|---|---|
+| chips | chips, alerts | `build_chips`, `build_alerts` (revamp_home) | Home header |
+| chips | sync | `sync_provider_status.build_providers` + `dot_state` | Settings, nav status |
+| chips | review_count | `review_queue.review_queue` | Log review queue |
+| kpis | fitness / fatigue / freshness `.value` | `build_form` -> `training_load.current_load` | Home Form card, Trends |
+| kpis | fitness / fatigue / freshness `.trend` | `training_load.get_snapshot_series` (week-end row, 8 weeks) | Trends fitness chart |
+| kpis | week | `week_view.week_payload` (`view.totals`, `race_items`) | Week board, Log |
+| kpis | race | `build_races_list` + `race_finish_estimate.estimate_race_finish` + `race_hero.build_estimate_block` | Season race card |
+| kpis | weight | `body_log_weight_card.weight_card_payload` | `GET /api/home/weight-card` |
+| your_days | last_done, today, tomorrow, next_week_drafts | `week_view.week_payload` (this and next week) | Week board |
+| your_days | to_review | `review_queue.review_queue` | Log |
+| next_race | all | `build_next_race_card` (`race_hero.build_hero`) | Season hero |
+| week_strip | sessions (id, date, kind, name, tss, state) | `week_view.week_payload` | Week board |
+| checkin | daily_basics | `body_log_store.body_log_day_payload` | Log day |
+| checkin | weekly | `weekly_checkin.get_or_create_checkin` + `checkin_payload` | `GET /api/weekly-check-in` |
+| signal | radar | `radar_payload.build_radar` | Status radar |
+| signal | focus | `build_focus_teaser` | Home focus teaser |
+| signal | moved, axes | `session_axis_signal.session_axis_signal` + `axis_signal_summary` (latest workout this week) | Session drawer |
+| load_balance | ratio, band, guidance | `acwr.compute_acwr` over `training_load.daily_tss_series` (28 d) | load plan |
+| trends | range | `revamp_trends.trends_payload(range_key="8w")` | Trends |
+| trends | long_run_ladder | `long_run_ladder.long_run_ladder_payload` | Home ladder |
+| anchors | all | `axis_strength.get_anchors_view` | Status anchors |
+| results | list | `race_list.build_race_list()["completed"]` | Season completed races |

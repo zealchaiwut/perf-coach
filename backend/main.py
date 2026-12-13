@@ -20403,12 +20403,17 @@ def post_plan_revamp_suggest_apply(
 
 
 @app.get("/api/home/revamp")
-def get_home_revamp(user: User = Depends(resolve_user)):
-    """Revamp Home: today hero, race-week panel, alerts (P5-1)."""
+def get_home_revamp(v: Optional[int] = Query(default=None), user: User = Depends(resolve_user)):
+    """Revamp Home: today hero, race-week panel, alerts (P5-1). ``?v=4`` -> #2137 sectioned payload."""
     from backend.services import home_cache
-    from backend.services.revamp_home import home_payload
+    from backend.services.revamp_home import build_home_v4, home_payload
 
     today = _today_bkk()
+    if v == 4:
+        with Session(engine) as db:
+            from fastapi.encoders import jsonable_encoder
+
+            return JSONResponse(jsonable_encoder(build_home_v4(db, user.id, today)), headers={"Cache-Control": "no-store"})
 
     def _compute():
         with Session(engine) as db:
