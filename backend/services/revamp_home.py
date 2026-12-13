@@ -942,11 +942,17 @@ HOME_V4_TREND_WEEKS = 8
 
 @_contextmanager
 def _timed(section: str, user_id: uuid.UUID):
+    from backend.utils import query_log
+
     t0 = _time.perf_counter()
+    q0 = query_log._query_count.get()
     try:
         yield
     finally:
-        _v4_log.info("home_v4 section=%s user=%s ms=%.1f", section, user_id, (_time.perf_counter() - t0) * 1000)
+        q1 = query_log._query_count.get()
+        queries = (q1 - q0) if (q0 is not None and q1 is not None) else -1  # -1: query log off
+        _v4_log.info("home_v4 section=%s user=%s ms=%.1f queries=%d", section, user_id,
+                     (_time.perf_counter() - t0) * 1000, queries)
 
 
 def _safe(section: str, user_id: uuid.UUID, fn, default):

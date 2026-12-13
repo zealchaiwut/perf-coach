@@ -19,7 +19,8 @@ import uuid
 from typing import Any, Callable
 
 TTL_SECONDS = 60.0
-SNAPSHOT_KEY = "derived:home:v1"
+SNAPSHOT_KEY = "derived:home:v2"  # #2141: v4 sectioned payload
+LEGACY_SNAPSHOT_KEY = "derived:home:v1"  # v3 payload (``/api/home/revamp`` without ``?v=4``)
 SNAPSHOT_MAX_AGE = 600.0  # seconds
 _lock = threading.Lock()
 _store: dict[tuple[uuid.UUID, str], tuple[float, dict[str, Any]]] = {}
@@ -38,7 +39,7 @@ def get_or_compute(user_id: uuid.UUID, day_key: str, compute: Callable[[], dict[
     return payload
 
 
-def _read_row(user_id: uuid.UUID):
+def _read_row(user_id: uuid.UUID, key: str | None = None):
     from sqlalchemy.orm import Session
 
     from backend.db import engine
@@ -47,15 +48,15 @@ def _read_row(user_id: uuid.UUID):
     with Session(engine) as s:
         return (
             s.query(SummaryCache.signature, SummaryCache.payload)
-            .filter(SummaryCache.user_id == user_id, SummaryCache.cache_key == SNAPSHOT_KEY)
+            .filter(SummaryCache.user_id == user_id, SummaryCache.cache_key == (key or SNAPSHOT_KEY))
             .first()
         )
 
 
-def snapshot_read(user_id: uuid.UUID, day_key: str, *, now: Callable[[], float] = time.time) -> dict[str, Any] | None:
+def snapshot_read(user_id: uuid.UUID, day_key: str, *, now: Callable[[], float] = time.time, key: str | None = None) -> dict[str, Any] | None:
     """Fresh Home snapshot for ``user_id`` and ``day_key``, else ``None``."""
     try:
-        row = _read_row(user_id)
+        row = _read_row(user_id) if key is None else _read_row(user_id, key)
     except Exception:
         from backend.utils.log import get_logger
 
@@ -71,11 +72,12 @@ def snapshot_read(user_id: uuid.UUID, day_key: str, *, now: Callable[[], float] 
     return payload
 
 
-def snapshot_write(user_id: uuid.UUID, day_key: str, payload: dict[str, Any], *, now: Callable[[], float] = time.time) -> None:
+def snapshot_write(user_id: uuid.UUID, day_key: str, payload: dict[str, Any], *, now: Callable[[], float] = time.time, key: str | None = None) -> None:
     from backend.services import summary_cache_store as store
 
-    store.summary_cache_put(user_id, SNAPSHOT_KEY, _snapshot_sig(day_key), {"snapshot_at": now(), "payload": payload})
-    store._SUMMARY_CACHE.pop((str(user_id), SNAPSHOT_KEY), None)  # reads go to the DB row
+    key = key or SNAPSHOT_KEY
+    store.summary_cache_put(user_id, key, _snapshot_sig(day_key), {"snapshot_at": now(), "payload": payload})
+    store._SUMMARY_CACHE.pop((str(user_id), key), None)  # reads go to the DB row
 
 
 def snapshot_drop(user_id: uuid.UUID | None = None) -> None:
@@ -88,7 +90,7 @@ def snapshot_drop(user_id: uuid.UUID | None = None) -> None:
 
     try:
         with Session(engine) as s:
-            q = s.query(SummaryCache).filter(SummaryCache.cache_key == SNAPSHOT_KEY)
+            q = s.query(SummaryCache).filter(SummaryCache.cache_key.in_((SNAPSHOT_KEY, LEGACY_SNAPSHOT_KEY)))
             if user_id is not None:
                 q = q.filter(SummaryCache.user_id == user_id)
             q.delete(synchronize_session=False)
@@ -101,17 +103,19 @@ def _snapshot_sig(day_key: str) -> str:
     return f"home|{day_key}"
 
 
-def get_or_snapshot(user_id: uuid.UUID, day_key: str, compute: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+def get_or_snapshot(user_id: uuid.UUID, day_key: str, compute: Callable[[], dict[str, Any]], *, key: str | None = None) -> dict[str, Any]:
     """In-process cache, then durable snapshot, then a live compute that refreshes both."""
     def _from_snapshot_or_live() -> dict[str, Any]:
-        snap = snapshot_read(user_id, day_key)
+        kw = {} if key is None else {"key": key}
+        snap = snapshot_read(user_id, day_key, **kw)
         if snap is not None:
             return snap
         payload = compute()
-        snapshot_write(user_id, day_key, payload)
+        snapshot_write(user_id, day_key, payload, **kw)
         return payload
 
-    return get_or_compute(user_id, day_key, _from_snapshot_or_live)
+    mem_key = day_key if key == LEGACY_SNAPSHOT_KEY else f"{key or SNAPSHOT_KEY}|{day_key}"
+    return get_or_compute(user_id, mem_key, _from_snapshot_or_live)
 
 
 def invalidate(user_id: uuid.UUID | None = None) -> None:
@@ -126,6 +130,14 @@ def invalidate(user_id: uuid.UUID | None = None) -> None:
 INVALIDATING_PREFIXES = (
     "/api/plan", "/api/strava", "/api/stryd", "/api/sync", "/api/races",
     "/api/body-log", "/api/workouts", "/api/coach",
+    # #2141: every other write that changes a Home value
+    "/api/planned-sessions",      # create / edit / move / keep / match / delete
+    "/api/week-draft",
+    "/api/weight-entries", "/api/weight-targets",
+    "/api/daily-metrics",         # daily basics
+    "/api/weekly-check-in",
+    "/api/performance/anchor-lifts",
+    "/api/strength-sessions",
 )
 
 
