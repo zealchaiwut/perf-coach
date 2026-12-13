@@ -90,6 +90,7 @@
     window.HomeV4Days.render(d.your_days);
     window.HomeV4Race.render(d.next_race);
     window.HomeV4Week.render(d.week_strip);
+    window.HomeV4Lower.render(d.lower_cards);
     $("h4-root").setAttribute("aria-busy", "false");
     window.HomeV4Motion.tickerFallback($("h4-kpis"));
   }

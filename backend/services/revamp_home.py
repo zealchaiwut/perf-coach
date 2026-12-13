@@ -935,7 +935,7 @@ from contextlib import contextmanager as _contextmanager
 _v4_log = _logging.getLogger("perf_coach.home_v4")
 HOME_V4_SECTIONS = (
     "header", "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
-    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results",
+    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards",
 )
 HOME_V4_TREND_WEEKS = 8
 
@@ -1446,4 +1446,24 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
     }, {})
     out["anchors"] = _safe("anchors", uid, lambda: axis_strength.get_anchors_view(session, uid, today), {})
     out["results"] = _safe("results", uid, lambda: build_race_list(session, uid, today)["completed"], [])
+
+    def _lower_cards():
+        from backend.services import axis_snapshot, home_kpi_lines as hk
+        from backend.services.radar_payload import PERFORMANCE_AXES
+
+        sig = out.get("signal") or {}
+        row = axis_snapshot.snapshot_row_on_or_before(session, uid, today - timedelta(days=7))
+        past = {n: (getattr(row, n, None) if row is not None else None) for n in PERFORMANCE_AXES}
+        nr = out.get("next_race") or {}
+        tr = out.get("trends") or {}
+        return {
+            "signal": hk.signal_card(sig.get("radar") or {}, sig.get("focus") or {}, sig.get("axes") or [], past),
+            "load": hk.load_card(out.get("load_balance") or {}, out.get("load_balance_trend") or [], out.get("run_mix") or {}, nr.get("name")),
+            "trend": hk.trend_card((tr.get("range") or {}).get("weekly_load"), tr.get("long_run_ladder"),
+                                   ((out.get("kpis") or {}).get("week") or {}).get("totals")),
+            "anchors": hk.anchors_card(out.get("anchors") or {}, today),
+            "results": hk.results_card(out.get("results") or [], nr),
+        }
+
+    out["lower_cards"] = _safe("lower_cards", uid, _lower_cards, {})
     return {k: out[k] for k in HOME_V4_SECTIONS}
