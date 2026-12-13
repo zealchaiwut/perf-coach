@@ -844,6 +844,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
             "duration_min": max(1, int(round(w.duration_seconds / 60.0))) if getattr(w, "duration_seconds", None) else None,
             "distance_km": float(w.distance_km) if w.distance_km is not None else None,
             "notes": getattr(w, "remarks", None), "skip_reason": None, "skip_label": None,
+            "start_time": w.start_time.isoformat() if getattr(w, "start_time", None) is not None else None,
         })
     for r in sorted((r for r in rows if r.planned_date == d and not is_race_row(r)),
                     key=lambda r: str(getattr(r, "created_at", None) or "")):

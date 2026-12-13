@@ -766,9 +766,40 @@ def _v4_metrics_line(item: dict[str, Any]) -> Optional[str]:
     return " · ".join(p for p in parts if p) or None
 
 
+NIGHT_FROM_HOUR, NIGHT_BEFORE_HOUR = 19, 5  # a session starting in this window is a night session
+
+
+def _v4_start(it: dict[str, Any]) -> dict[str, Any]:
+    """Optional start time (#2167): Bangkok HH:MM label and night flag; all None when the item has no time."""
+    raw = it.get("start_time")
+    if not raw:
+        return {"start_time": None, "start_label": None, "is_night": False}
+    from backend.utils.time import to_bangkok
+
+    try:
+        dt = raw if isinstance(raw, datetime) else datetime.fromisoformat(str(raw))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)  # start_time is stored in UTC; SQLite drops the zone
+        local = to_bangkok(dt)
+    except (ValueError, TypeError):
+        return {"start_time": None, "start_label": None, "is_night": False}
+    return {"start_time": local.isoformat(), "start_label": local.strftime("%H:%M"),
+            "is_night": local.hour >= NIGHT_FROM_HOUR or local.hour < NIGHT_BEFORE_HOUR}
+
+
+def sort_day_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Time order: untimed race first, timed items by start, other untimed items last."""
+    def key(i: dict[str, Any]):
+        if i.get("start_time"):
+            return (1, i["start_time"])
+        return (0, "") if i.get("kind") == "race" else (2, "")
+    return sorted(items, key=key)
+
+
 def _v4_item(it: dict[str, Any]) -> dict[str, Any]:
     """A week_view card, with only the formatted lines added; every value is the card's."""
     return {
+        **_v4_start(it),
         "id": it.get("id"), "workout_id": it.get("workout_id"), "planned_id": it.get("planned_id"),
         "date": it.get("date"), "kind": it.get("kind"), "name": it.get("name"),
         "state": it.get("state"), "status": it.get("status"),
@@ -850,7 +881,7 @@ def _v4_your_days(
     today_day = _day(iso)
     hero = build_today_hero(session, uid, today, board=board)
     today_view = build_today_view(session, uid, today, hero, board)
-    today_items = [_v4_item(i) for i in (today_day or {}).get("items") or []]
+    today_items = sort_day_items([_v4_item(i) for i in (today_day or {}).get("items") or []])
     upcoming = [
         _v4_item(it) for d in (next_week.get("days") or []) for it in d.get("items") or []
         if it.get("status") == "planned" and it.get("kind") != "race"
