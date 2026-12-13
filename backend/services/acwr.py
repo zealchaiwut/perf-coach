@@ -202,3 +202,23 @@ def _debug(acute_load, chronic_load) -> dict:
         "upper_bound": UPPER_BOUND,
         "high_bound": HIGH_BOUND,
     }
+
+
+def acwr_week_end_trend(daily_series, week_ends) -> list:
+    """ACWR at each week end, from ``compute_acwr`` over the 35 days ending there.
+
+    ``daily_series``: ascending ``(date, load)`` pairs covering at least the 35
+    days before the first week end (missing days count as no data, not zero
+    padding). Pure; no database access. Returns ``[{date, ratio, band}]`` in
+    ``week_ends`` order, so Home and Trends read the same numbers.
+    """
+    from datetime import timedelta
+
+    by_day = {d: v for d, v in daily_series}
+    out = []
+    for end in week_ends:
+        days = [end - timedelta(days=i) for i in range(34, -1, -1)]
+        vals = [by_day.get(d, 0) for d in days]
+        r = compute_acwr(vals)
+        out.append({"date": end.isoformat(), "ratio": r.get("ratio"), "band": r.get("band")})
+    return out
