@@ -9,7 +9,6 @@ PERF_HTML = (REPO / "frontend/pages/v2-performance.html").read_text()
 LOG_JS = (REPO / "frontend/js/v2-training-log.js").read_text()
 LOG_HTML = (REPO / "frontend/pages/v2-training-log.html").read_text()
 PLAN_HTML = (REPO / "frontend/pages/v2-training-plan.html").read_text()
-HOME_JS = (REPO / "frontend/js/v3-home.js").read_text()
 SHELL = (REPO / "frontend/js/m/shell.js").read_text()
 MSHELL = (REPO / "frontend/pages/m-shell.html").read_text()
 EDITOR = (REPO / "frontend/js/v2-session-editor.js").read_text()
@@ -56,11 +55,6 @@ def test_training_week_label():
     assert "v2-plan-road" in PLAN_HTML and "hidden" in PLAN_HTML
 
 
-def test_home_next_races_by_date():
-    assert "/api/home/revamp" in HOME_JS  # #2064: races come from the one Home payload
-    assert "renderRaces" in HOME_JS
-
-
 def test_pwa_bottom_bar():
     assert "Week" in MSHELL and "Gym" in MSHELL and "Log" in MSHELL and "Body" in MSHELL
     assert "MWeek.mount" in SHELL
@@ -85,7 +79,7 @@ def test_no_dead_v2_season_road_route_file_served():
 
 def test_v3_modules_are_loaded_by_a_page():
     pages = "".join(p.read_text() for p in (REPO / "frontend/pages").glob("*.html"))
-    for name in ("v3-season.js", "v3-home.js", "v3-log-review.js", "m/week.js", "m/review.js"):
+    for name in ("v3-season.js", "home-v4.js", "v3-log-review.js", "m/week.js", "m/review.js"):
         assert name in pages, name
 
 

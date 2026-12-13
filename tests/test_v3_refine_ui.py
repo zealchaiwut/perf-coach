@@ -6,7 +6,6 @@ from backend.services.v3_load_plan import V3_PLAN_DEFAULTS, merge_v3_settings
 
 REPO = Path(__file__).resolve().parents[1]
 SEASON_JS = (REPO / "frontend/js/v3-season.js").read_text()
-HOME_JS = (REPO / "frontend/js/v3-home.js").read_text()
 HOME_HTML = (REPO / "frontend/pages/v2-home.html").read_text()
 SETTINGS_JS = (REPO / "frontend/js/v2-settings-sections.js").read_text()
 SETTINGS_HTML = (REPO / "frontend/pages/v2-settings.html").read_text()
@@ -129,8 +128,7 @@ def test_r12_trends_one_call_and_ranges():
 
 def test_r13_home_one_renderer():
     assert "v2-home.js" not in HOME_HTML
-    assert "v3-home.js" in HOME_HTML
-    assert "renderRaces" in HOME_JS  # #2064: single payload, races ordered server-side
+    assert "home-v4.js" in HOME_HTML  # #2148: Home v4 shell
 
 
 def test_r14_settings_opens_connections():
@@ -178,12 +176,7 @@ def test_r2_7_status_history_dates_and_anchors():
     assert "rv-anchor-row" in css
 
 
-def test_r2_8_home_today_and_basics():
-    assert "Start on phone" in HOME_JS
-    assert "Lunch rule" in HOME_JS
-    assert "Feet numbness" in HOME_JS
-    assert "Draft this week" in HOME_JS
-    assert "/api/home/revamp" in HOME_JS  # #2064: week data arrives in the one Home payload
+# #2148: v3 Home JS/markup removed; Home v4 is covered by tests/test_2148__home_v4_shell.py
 
 
 def test_r2_9_review_option_b_dropdowns():

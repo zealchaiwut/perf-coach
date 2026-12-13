@@ -934,7 +934,7 @@ from contextlib import contextmanager as _contextmanager
 
 _v4_log = _logging.getLogger("perf_coach.home_v4")
 HOME_V4_SECTIONS = (
-    "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
+    "header", "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
     "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results",
 )
 HOME_V4_TREND_WEEKS = 8
@@ -982,6 +982,29 @@ def _v4_kpi_trends(user_id: uuid.UUID, today: date) -> dict[str, list[dict[str, 
         for k in out:
             out[k].append({"date": week_end.isoformat(), "value": r[k]})
     return out
+
+
+def _v4_header(session: Session, uid: uuid.UUID, today: date, kpis: dict[str, Any]) -> dict[str, Any]:
+    from backend.models import User
+
+    u = session.get(User, uid)
+    phase = None
+    try:
+        wl = revamp_week_load(uid, normalize_week_start(today), session=session, today=today)
+        phase = (wl.get("phase") or "").replace("_", " ").title() or None
+    except Exception:
+        pass
+    race = (kpis or {}).get("race") or {}
+    tail = None
+    d = race.get("days_to_race")
+    if d is not None and d <= 1:
+        tail = f"{race.get('name')} ({race.get('priority')}) " + ("today" if d == 0 else "tomorrow")
+    return {
+        "display_name": display_name(getattr(u, "name", None)),
+        "date_label": f"{today.strftime('%A')} {fmt_day_short(today)}",
+        "line": " · ".join(x for x in (f"{today.strftime('%A')} {fmt_day_short(today)}", phase, tail) if x),
+        "phase": phase,
+    }
 
 
 def _v4_kpi_race(session: Session, user_id: uuid.UUID, today: date) -> Optional[dict[str, Any]]:
@@ -1223,6 +1246,7 @@ def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str
 
 def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
     from backend.models import User
+    from backend.services.home_kpi_lines import kpi_lines
     from backend.routers.performance_axes import get_weekly_check_in  # noqa: F401  (owner reference)
     from backend.services import axis_strength, radar_payload, session_axis_signal as sas
     from backend.services.acwr import acwr_week_end_trend, compute_acwr
@@ -1286,6 +1310,9 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         }
 
     out["kpis"] = _safe("kpis", uid, _kpis, {})
+    out["header"] = _safe("header", uid, lambda: _v4_header(session, uid, today, out["kpis"]), {})
+    if out["kpis"]:
+        out["kpis"]["lines"] = _safe("kpi_lines", uid, lambda: kpi_lines(out["kpis"]), {})
     out["next_race"] = _safe("next_race", uid, lambda: _v4_next_race(session, uid, today, next_board), {"available": False})
     out["week_strip"] = _safe("week_strip", uid, lambda: {
         "week_start": ws.isoformat(),

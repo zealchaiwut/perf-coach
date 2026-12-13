@@ -41,3 +41,9 @@ a failing section degrades to an empty value instead of a 500.
 - `next_race.start_time` is always `null`: the `races` table has no start-time column.
 - `next_race.goal_gap_sec` / `goal_gap_pace_seconds_per_km` come from `race_list.upcoming_row` (positive = faster than goal), shared with Season.
 - `load_balance.trend`: `acwr.acwr_week_end_trend` over 8 week ends. `anchors.history` / `change_kg`: `axis_strength.anchor_weekly_history` for the first anchor.
+
+## Shell (#2148, K-1)
+
+- New section `header` (`revamp_home._v4_header`): `display_name`, `line` ("Saturday 12 Dec · Build · Adda Half (C) tomorrow"), `phase`.
+- `kpis.lines` (`home_kpi_lines.kpi_lines`): sub lines and bar fills for the six number cards, formatted from the owners' values (signed numbers use a true minus). The page only draws them.
+- Page: `v2-home.html` + `home-v4.js` / `home-v4-motion.js` + `home-v4.css` / `home-v4-motion.css`. The v3 Home body and `v3-home.js` are removed.
