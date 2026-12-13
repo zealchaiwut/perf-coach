@@ -880,6 +880,8 @@
         '" data-run-subtype="' + esc(subtype) +
         '" data-rpe="' + esc(rpe) + '"></span>';
     }
+    // #2132: strength rows carry the static strength type pill where run rows have theirs.
+    var strPill = (str && feel) ? '<span class="rv-tag-pill rv-tag-pill--type rv-tag-pill--strength" data-strength-type-pill>Strength</span>' : '';
     var tssBlock;
     if (skipped) {
       tssBlock = '<span class="rv-session-tss-block"><span class="rv-skip-label">' + esc(skipLabelText(entry)) + '</span>' +
@@ -908,7 +910,7 @@
       '<div class="rv-session-title-row"><strong class="rv-session-title">' + esc(entry.title || 'Session') + '</strong>' + badgeChips(entry, roll) + '</div>' +
       (meta ? '<div class="rv-session-metrics">' + meta + '</div>' : '') +
       planNoteLine(entry) +
-      '</div>' + feel + tssBlock + '</div>'
+      '</div><div class="rv-session-right">' + strPill + feel + tssBlock + '</div></div>'
     );
   }
 
@@ -1107,7 +1109,7 @@
       var skippedRows = (cache.skipped || []).filter(function (e) { return typeMatches(e); });
       if (!cache.error && skippedRows.length) {
         html.push('<div class="rv-week-skipped"><button type="button" class="rv-week-plan-link" aria-expanded="' + (state.openSkipped[ws] ? 'true' : 'false') +
-          '" data-show-skipped="' + esc(ws) + '">' + skippedRows.length + ' skipped</button>');
+          '" data-show-skipped="' + esc(ws) + '">' + skippedRows.length + ' skipped \u00b7 ' + (state.openSkipped[ws] ? 'hide' : 'show') + '</button>');
         if (state.openSkipped[ws]) {
           skippedRows.forEach(function (e) { html.push(renderSessionRow(e, false, roll)); });
         }
