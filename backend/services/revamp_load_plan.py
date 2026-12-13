@@ -650,8 +650,9 @@ def revamp_week_load(
     session: Optional[Session] = None,
     today: Optional[date] = None,
     ctx: Optional[dict[str, Any]] = None,
+    meta: Optional[dict[str, Any]] = None,
 ) -> Optional[dict[str, Any]]:
-    """This-week load card payload (P3-4)."""
+    """This-week load card payload (P3-4). ``meta`` skips recomputing week_target_and_phase."""
     from backend.services.load_plan import ACWR_CEILING_MULT
     from backend.services.week_view import week_view
 
@@ -669,15 +670,16 @@ def revamp_week_load(
         if ctx is None:
             return None
         chronic = ctx["chronic_baseline"]
-        meta = week_target_and_phase(
-            uid,
-            ws,
-            session=session,
-            chronic_baseline=chronic,
-            settings=ctx["settings"],
-            today=today,
-            ctx=ctx,
-        )
+        if meta is None:
+            meta = week_target_and_phase(
+                uid,
+                ws,
+                session=session,
+                chronic_baseline=chronic,
+                settings=ctx["settings"],
+                today=today,
+                ctx=ctx,
+            )
         if not meta:
             return None
         rollup = week_view(session, uid, ws, today=today)

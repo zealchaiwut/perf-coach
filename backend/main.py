@@ -8373,6 +8373,22 @@ def _planned_strength_sections(p) -> list:
         return []
 
 
+def _strength_v2_tss(p) -> Optional[int]:
+    """#2130: TSS of a planned strength session from the one estimator
+    (session_schema.validate_and_derive), or None when it has no v2 sections."""
+    try:
+        if p.session_type != "strength":
+            return None
+        v2 = p.session_v2 if isinstance(p.session_v2, dict) and p.session_v2.get("sections") else None
+        if v2 is None:
+            return None
+        from backend.services import session_schema as _ss
+        r = _ss.validate_and_derive(v2)
+        return int(r["tss"]) if r.get("ok") else None
+    except Exception:
+        return None
+
+
 def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
     d = {
         "id": str(p.id),
@@ -8428,6 +8444,9 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
     ):
         from backend.services.training_load import estimate_planned_session_metrics as _est
         d.update(_est(estimate_baseline, p.session_type, p.structure))
+        _v2_tss = _strength_v2_tss(p)
+        if _v2_tss is not None:
+            d["estimated_tss"] = _v2_tss  # #2130 one estimator: card, drawer and editor agree
     else:
         d["estimated_tss"] = None
         d["estimated_distance_km"] = None
@@ -20506,9 +20525,26 @@ def accept_plan_week_drafts(week_start: str, user: User = Depends(resolve_user))
 
     ws = _plan_week_start_or_422(week_start)
     with Session(engine) as session:
-        n = accept_week_drafts(session, user.id, ws)
+        ids: list = []
+        n = accept_week_drafts(session, user.id, ws, ids_out=ids)
         session.commit()
-    return JSONResponse({"week_start": ws.isoformat(), "accepted": n})
+    return JSONResponse({"week_start": ws.isoformat(), "accepted": n, "ids": ids})
+
+
+class _RevertDraftsIn(BaseModel):
+    ids: list[str] = []
+
+
+@app.post("/api/plan/weeks/{week_start}/revert-drafts")
+def revert_plan_week_drafts(week_start: str, body: _RevertDraftsIn, user: User = Depends(resolve_user)):
+    """#2134: Undo for Keep all drafts."""
+    from backend.services.week_draft import revert_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = revert_week_drafts(session, user.id, body.ids)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "reverted": n})
 
 
 @app.delete("/api/plan/weeks/{week_start}/drafts")
@@ -21543,6 +21579,20 @@ def post_session_dry_run(body: SessionDryRunBody, user: User = Depends(resolve_u
     if not payload.get("valid"):
         raise HTTPException(status_code=422, detail=payload)
     return JSONResponse(payload)
+
+
+@app.get("/api/exercises/library")
+def get_exercises_library(request: Request, user: User = Depends(resolve_user)):
+    """Full light pool listing (new endpoint; library-search stays for typeahead). ETag + memory cache."""
+    _ = user
+    from backend.services.revamp_planned_editor import exercise_library
+
+    with Session(engine) as session:
+        rows, etag = exercise_library(session)
+    hdr = {"ETag": etag, "Cache-Control": "private, max-age=0, must-revalidate"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=hdr)
+    return JSONResponse(rows, headers=hdr)
 
 
 @app.get("/api/exercises/library-search")

@@ -27,7 +27,7 @@ def _fn(src: str, name: str) -> str:
 def test_row_grid_and_share_bar():
     row = _fn(LOG_JS, "renderSessionRow")
     paint = _fn(LOG_JS, "paintList")
-    assert "grid-template-columns: 56px minmax(0, 1fr) auto 170px" in CSS
+    assert "grid-template-columns: 56px minmax(0, 1fr) auto;" in CSS
     assert "rv-session-share" not in row  # #2082: mini bar removed
     assert "Math.round(entry.tss)" in row
     assert "rv-session-row--race" in row
@@ -61,7 +61,7 @@ def test_race_row_tokens():
 
 def test_feel_drops_under_metrics_at_390():
     assert "@media (max-width: 480px)" in CSS
-    assert "grid-template-columns: 48px minmax(0, 1fr) 56px" in CSS
+    assert "grid-template-columns: 48px minmax(0, 1fr);" in CSS
     row = _fn(LOG_JS, "renderSessionRow")
     assert "rv-list-feel" in row
     assert "data-feel-id" in row

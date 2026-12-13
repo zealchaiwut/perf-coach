@@ -880,6 +880,8 @@
         '" data-run-subtype="' + esc(subtype) +
         '" data-rpe="' + esc(rpe) + '"></span>';
     }
+    // #2132: strength rows carry the static strength type pill where run rows have theirs.
+    var strPill = (str && feel) ? '<span class="rv-tag-pill rv-tag-pill--type rv-tag-pill--strength" data-strength-type-pill>Strength</span>' : '';
     var tssBlock;
     if (skipped) {
       tssBlock = '<span class="rv-session-tss-block"><span class="rv-skip-label">' + esc(skipLabelText(entry)) + '</span>' +
@@ -908,7 +910,7 @@
       '<div class="rv-session-title-row"><strong class="rv-session-title">' + esc(entry.title || 'Session') + '</strong>' + badgeChips(entry, roll) + '</div>' +
       (meta ? '<div class="rv-session-metrics">' + meta + '</div>' : '') +
       planNoteLine(entry) +
-      '</div>' + feel + tssBlock + '</div>'
+      '</div><div class="rv-session-right">' + strPill + feel + tssBlock + '</div></div>'
     );
   }
 
@@ -953,13 +955,16 @@
       var sc = roll.session_count != null ? Number(roll.session_count) : logged.length;
       if (sc) sub.push(sc + (sc === 1 ? ' session' : ' sessions'));
     }
-    var raceTss = Math.max(0, Number(roll.race_planned_tss) || 0);
-    if (raceTss > 0) {
-      // #2085: race week reads "training X + race Y", never a merged planned total.
-      // #2113: training = done (race excluded) + still planned; the race is its own number.
-      var trainDone = Math.max(0, (Number(roll.tss_total) || 0) - (Number(roll.tss_race) || 0));
-      var trainPlanned = Math.max(0, Number(roll.planned_tss_training) || 0);
-      sub.push('training ' + Math.round(trainDone + trainPlanned) + ' + race ' + Math.round(raceTss));
+    // #2133: done training only; the race is shown separately and only while it is still ahead.
+    var trainDone = Math.max(0, (Number(roll.tss_total) || 0) - (Number(roll.tss_race) || 0));
+    var raceAhead = 0;
+    (roll.race_items || []).forEach(function (r) {
+      if (r.tss == null || r.tss_source === 'logged' || !r.race_date || r.race_date < today) return;
+      raceAhead += Number(r.tss) || 0;
+    });
+    if (!(roll.race_items || []).length && we >= today) raceAhead = Math.max(0, Number(roll.race_planned_tss) || 0);
+    if (raceAhead > 0) {
+      sub.push('done ' + Math.round(trainDone) + ' \u00b7 race ahead ' + Math.round(raceAhead));
     } else if ((isCurrent || ws > thisMon) && planned > 0 && !emptyCurrent) {
       sub.push('planned ' + Math.round(planned));
     }
@@ -1107,7 +1112,7 @@
       var skippedRows = (cache.skipped || []).filter(function (e) { return typeMatches(e); });
       if (!cache.error && skippedRows.length) {
         html.push('<div class="rv-week-skipped"><button type="button" class="rv-week-plan-link" aria-expanded="' + (state.openSkipped[ws] ? 'true' : 'false') +
-          '" data-show-skipped="' + esc(ws) + '">' + skippedRows.length + ' skipped</button>');
+          '" data-show-skipped="' + esc(ws) + '">' + skippedRows.length + ' skipped \u00b7 ' + (state.openSkipped[ws] ? 'hide' : 'show') + '</button>');
         if (state.openSkipped[ws]) {
           skippedRows.forEach(function (e) { html.push(renderSessionRow(e, false, roll)); });
         }

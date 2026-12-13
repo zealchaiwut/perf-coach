@@ -54,6 +54,9 @@
 
   function failedLabel(key, p) {
     if (key === 'stryd' && isReauth(p)) return 'Sign in again';
+    /* #2134: Strava reads the same canonical status as Stryd (sync_state / status_reason / ui_label). */
+    if (p.sync_state === 'needs_signin' || p.ui_action === 'reauth') return p.ui_label || 'Reconnect';
+    if (p.status_reason && p.sync_state === 'failed') return p.status_reason;
     return providerName(key) + ' sync failed';
   }
 

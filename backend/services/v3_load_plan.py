@@ -172,17 +172,15 @@ def _tss_for_ctl(ctl: float, next_ctl: float, tau: float = CTL_TAU) -> float:
 
 
 def _race_tss_map(races: list, session: Optional[Session] = None) -> dict[date, list[dict[str, Any]]]:
+    from backend.services.race_day_tss import race_estimate
+
     by_day: dict[date, list[dict[str, Any]]] = {}
     for r in races:
         pri = str(getattr(r, "priority", None) or "C").upper()
-        est_sec = None
-        if pri != "C":
-            # Prefer explicit estimate on the object (tests pass it); else goal.
-            est_sec = getattr(r, "status_estimate_sec", None)
-            if est_sec is None and pri in ("A", "B") and getattr(r, "planned_rpe", None) and int(r.planned_rpe or 0) >= 8:
-                # All-out: tests pass status_estimate_sec; live path fills later.
-                est_sec = getattr(r, "_status_estimate_sec", None)
-        tss = estimate_race_tss(r, est_sec, session=session).get("tss") or 0
+        try:  # #2133: the one race estimate
+            tss = (race_estimate(session, r) or {}).get("tss") or 0
+        except Exception:
+            tss = 0
         by_day.setdefault(r.race_date, []).append(
             {
                 "race": r,

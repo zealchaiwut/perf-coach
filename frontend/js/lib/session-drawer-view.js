@@ -56,7 +56,7 @@
   }
 
   function tile(label, valueHtml, sub) {
-    return '<div class="sd-tile"><i>' + esc(label) + '</i><b>' + valueHtml + '</b>' + (sub ? '<span class="sd-sp">' + esc(sub) + '</span>' : '') + '</div>';
+    return '<div class="sd-tile"><i>' + esc(label) + '</i><b>' + valueHtml + '</b>' + (sub ? '<span class="sd-sp" title="' + esc(sub) + '">' + esc(sub) + '</span>' : '') + '</div>';
   }
 
   function titleBlock(d, variant) {
@@ -89,9 +89,9 @@
     var head = '<div class="sd-sech"><span class="sd-sect"><span class="sd-badge" style="' + badge + '">' + esc(s.badge || 'RUN') + '</span>' +
       '<span class="sd-sn">' + esc(s.name || '') + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
     var rows = (s.rows || []).map(function (r) {
-      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + '"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') +
-        (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '') +
-        '</span><span></span></div>';
+      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + '"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + '</span>' +
+        (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '<span></span>') +
+        '</div>';
     }).join('');
     return '<div class="sd-sec">' + head + rows + '</div>';
   }
@@ -119,8 +119,13 @@
 
   /* #2104 strength breakdown. Board: StrengthSession.dc.html.
      board: {tiles:[{label,value,sub}], sections:[{badge,badgeStyle,name,meta,rows:[{label,name,chips:[{text,status}]}]}], last3:{title,line}|null} */
+  /* #2131: "29 min" / "3,410 kg" render as number + small unit on one line; "27 / 28" stays whole. */
+  function tileValue(v) {
+    var m = /^([\d,.]+)\s+([A-Za-z]+)$/.exec(String(v == null ? '' : v));
+    return m ? '<span class="sd-num">' + esc(m[1]) + '</span><span class="sd-unit">' + esc(m[2]) + '</span>' : esc(v);
+  }
   function strengthTiles(tiles) {
-    return '<div class="sd-tiles sd-tiles5">' + (tiles || []).map(function (t) { return tile(t.label, esc(t.value), t.sub); }).join('') + '</div>';
+    return '<div class="sd-tiles sd-tiles5">' + (tiles || []).map(function (t) { return tile(t.label, tileValue(t.value), t.sub); }).join('') + '</div>';
   }
   function strengthSectionList(sections, state) {
     if (state === 'empty' || !sections || !sections.length) {

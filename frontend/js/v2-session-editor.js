@@ -225,11 +225,23 @@
       e.drawer.hidden = false;
       e.drawer.classList.add('is-open');
       e.drawer.classList.add('se-drawer');
-      e.drawer.style.zIndex = '70'; // geometry (centred sheet / full screen) lives in session-editor.css
+      // z-index comes from the shared scale (--z-sheet); geometry lives in session-editor.css
     }
     if (e.closeBtn) e.closeBtn.style.display = 'none'; // the header carries its own ✕
     document.addEventListener('keydown', onKey);
-    if (e.backdrop) e.backdrop.onclick = close;
+    if (e.backdrop) e.backdrop.onclick = requestClose;
+  }
+
+  /** #2135: unsaved edits => inline "Discard changes?" bar in the footer; no edits => close at once. */
+  function isDirty() {
+    return !!(S && S.orig && (S.text !== S.orig.text || (S.name || '') !== S.orig.name || (S.day || '') !== S.orig.day));
+  }
+  function requestClose() {
+    if (!isDirty()) { close(); return; }
+    var foot = document.querySelector('#v2-session-editor .se-foot');
+    if (!foot || !global.V2InlineConfirm) { close(); return; }
+    if (foot.querySelector('.v2-inline-confirm')) return;
+    global.V2InlineConfirm.ask(foot, { message: 'Discard changes?', yes: 'Discard', no: 'Keep editing' }, function () { close(); });
   }
 
   function close() {
@@ -244,7 +256,7 @@
   }
 
   function onKey(ev) {
-    if (ev.key === 'Escape') { ev.preventDefault(); var m = $('.se-menu'); if (m && !m.hidden) { m.hidden = true; return; } close(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); var m = $('.se-menu'); if (m && !m.hidden) { m.hidden = true; return; } requestClose(); }
   }
 
   function toast(msg) {
@@ -283,6 +295,41 @@
   function estimateText(st) {
     if (!st.est) return '~— min · ~— TSS';
     return '~' + Math.round(st.est.minutes || 0) + ' min · ~' + Math.round(st.est.tss || 0) + ' TSS';
+  }
+
+  function fmtRange(ws) {
+    var p = String(ws || '').split('-');
+    if (p.length !== 3) return '';
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var a = Date.UTC(+p[0], +p[1] - 1, +p[2]), b = new Date(a + 6 * 86400000);
+    var m = months[b.getUTCMonth()], ma = months[+p[1] - 1];
+    return parseInt(p[2], 10) + (ma !== m ? ' ' + ma : '') + '-' + b.getUTCDate() + ' ' + m;
+  }
+
+  /** Estimate block: one row per section, total, method, week effect. Greyed when the JSON is invalid. */
+  function estimateBlockHtml(st) {
+    var est = st.est;
+    if (!est || !est.sections) return '';
+    var stale = !!(st.syntax || st.schema);
+    var rows = (est.sections || []).map(function (x) {
+      var mid = x.rounds ? x.rounds + ' rounds · ' : '';
+      return '<div class="se-estrow"><span>' + esc(x.name) + '</span><span class="se-estv">' + mid + Math.round(x.minutes || 0) + ' min · ' + Math.round(x.tss || 0) + ' TSS</span></div>';
+    }).join('');
+    var week = '';
+    var t = st.ctx && st.ctx.tiles;
+    if (t && t.week_planned != null) {
+      var before = Math.round(t.week_planned);
+      var base = t.week_planned - (st.ctx.session_id && t.session_tss != null ? t.session_tss : 0);
+      var after = Math.round(base + (est.tss || 0));
+      var lo = Math.min(before, after), hi = Math.max(before, after);
+      var tgt = t.week_target != null ? Math.round(t.week_target) : null;
+      var over = tgt != null && hi > tgt;
+      week = '<div class="se-estweek' + (over ? ' is-over' : '') + '">Week ' + esc(fmtRange(st.ctx.week_start)) + ' · ' +
+        (lo === hi ? lo : lo + ' to ' + hi) + ' TSS' + (tgt != null ? ' of ' + tgt + ' target' : '') + '</div>';
+    }
+    return '<span class="sd-lbl">Estimate</span>' + rows +
+      '<div class="se-estrow se-esttot"><span>Total</span><span class="se-estv">~' + Math.round(est.minutes || 0) + ' min · ~' + Math.round(est.tss || 0) + ' TSS</span></div>' +
+      '<div class="se-estmeth">' + esc(est.method || 'Time × RPE factor, plus per-exercise weight where set in admin.') + '</div>' + week;
   }
 
   function warnings(st) {
@@ -375,11 +422,13 @@
       '<span class="se-bar-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-add-sec" aria-haspopup="menu">+ Section ▾</button>' +
       '<div class="se-menu" id="se-sec-menu" role="menu" hidden>' + SNIPPETS.map(function (s) { return '<button type="button" role="menuitem" data-snip="' + s.key + '">' + esc(s.label) + '</button>'; }).join('') + '</div></span>' +
       '<span class="se-pop"><button type="button" class="sd-btn" id="se-add-ex">+ Exercise</button>' +
-      '<div class="se-menu se-lib" id="se-lib" hidden><input class="se-in" id="se-lib-q" placeholder="Search exercises" aria-label="Search exercises"><div id="se-lib-list"></div></div></span></span></div>' +
+      '</span></span></div>' +
+      '<div class="se-menu se-lib se-picker" id="se-picker" role="dialog" aria-label="Exercise picker" hidden><input class="se-in" id="se-pk-q" placeholder="Search exercises" aria-label="Search exercises" role="combobox" aria-expanded="true" aria-controls="se-pk-list" autocomplete="off"><div id="se-pk-list" role="listbox"></div></div>' +
       '<div class="se-json" id="se-json-wrap"' + (st.tab === 'json' ? '' : ' hidden') + '><div class="se-hl" id="se-hl" hidden></div><pre class="se-gutter" id="se-gutter" aria-hidden="true">' + gutterHtml(st.text) + '</pre>' +
       '<textarea id="v2-se-json" class="se-ta" spellcheck="false" aria-label="Session JSON">' + esc(st.text) + '</textarea></div>' +
       '<div class="se-form" id="se-form"' + (st.tab === 'form' ? '' : ' hidden') + '>' + (st.tab === 'form' ? formHtml(st) : '') + '</div></div>' +
       '<div class="se-right"><span class="sd-lbl">Sections · click to jump to the JSON</span><div id="se-cards" class="se-cards">' + renderBlocks(st) + '</div>' +
+      '<div class="se-estblock' + ((st.syntax || st.schema) ? ' is-stale' : '') + '" id="se-estblock">' + estimateBlockHtml(st) + '</div>' +
       '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + '</div>' +
       (phoneHref ? '<a class="se-prev" href="' + esc(phoneHref) + '" target="_blank" rel="noopener">Preview as the phone runs it ›</a>'
         : '<span class="se-prev is-off" title="Save the session first">Preview as the phone runs it ›</span>') +
@@ -398,6 +447,8 @@
     var stat = $('#se-status'); if (stat) stat.innerHTML = statusHtml(st);
     var save = $('#v2-se-save'); if (save) save.disabled = !canSave(st);
     var est = $('#se-est'); if (est) est.textContent = estimateText(st);
+    var eb = $('#se-estblock');
+    if (eb) { eb.innerHTML = estimateBlockHtml(st); eb.classList.toggle('is-stale', !!(st.syntax || st.schema)); }
     var g = $('#se-gutter'); if (g) g.textContent = gutterHtml(st.text);
     var rpe = $('#v2-se-rpe');
     if (rpe && st.lastValid) {
@@ -420,12 +471,46 @@
         .then(function (res) {
           if (!S || seq !== vSeq || S.text !== text) return;
           setSchemaErrors(S, res.ok ? null : res.errors);
-          S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss } : S.est;
+          S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss, sections: res.sections || [], method: res.method } : S.est;
           refresh();
+          if (res.ok && !S.addedOnly) scheduleRules(S);
+          S.addedOnly = false;
         })
         .catch(function () { /* offline: keep the last verdict; save re-validates server side */ });
     };
     if (immediate) run(); else vTimer = setTimeout(run, 250);
+  }
+
+  // ── rule evaluation: once on open (background), then 400 ms after valid changes ──
+  var rTimer = null, rSeq = 0;
+  function rulePayload(st, exercises) {
+    var c = st.ctx || {};
+    if (!c.planned_date) return null;
+    var structure = { exercises: exercises };
+    if (st.est && st.est.tss != null) structure.target_tss = st.est.tss;
+    return { action: c.session_id ? 'edit' : 'create', session_id: c.session_id || null, planned_date: c.planned_date,
+      session_type: c.session_type || 'strength', structure: structure, source: c.plan_source || 'support',
+      estimated_tss: st.est && st.est.tss != null ? st.est.tss : null };
+  }
+  function runRules(st, exercises, added) {
+    var body = rulePayload(st, exercises);
+    if (!body) return;
+    var seq = ++rSeq;
+    fetchJson('/api/plan/rule-evaluate', { method: 'POST', body: body })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        if (!res || S !== st || seq !== rSeq) return;
+        var keep = added ? (((st.ctx.rules && st.ctx.rules.results) || [])) : [];
+        st.ctx.rules = { level: res.level, results: added ? keep.concat(res.results || []) : (res.results || []) };
+      }).catch(function () { /* hints are optional */ });
+  }
+  function scheduleRules(st) {
+    clearTimeout(rTimer);
+    if (!st || st.syntax || st.schema) return;
+    rTimer = setTimeout(function () {
+      if (S !== st || st.syntax || st.schema) return;
+      runRules(st, flatExercises(), false);
+    }, 400);
   }
 
   function setText(text, opts) {
@@ -511,30 +596,162 @@
     return out;
   }
 
-  function libraryNames() {
-    var names = ((S.ctx && S.ctx.library) || []).filter(function (x) { return !x.blocked; }).map(function (x) { return x.name; });
-    return names;
+  // ── exercise picker (shared by JSON tab, Form tab and name autocomplete) ─────
+  var SUGGEST_GROUPS = {
+    warmup: ['warmup'],
+    straight: ['heavy_compound', 'standalone', 'accessories'],
+    superset: ['superset', 'accessories'],
+    interval: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    emom: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    circuit: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    cooldown: ['cooldown', 'stretch'],
+  };
+  var P = null; // { si, q, items, idx, auto, input }
+
+  function sessionFocus() {
+    var c = (S && S.ctx) || {};
+    var re = /\b(lower|upper|full|core)\b/, m = null;
+    [c.focus, c.pattern_focus, S && S.name, c.name].some(function (v) { m = String(v || '').toLowerCase().match(re); return !!m; });
+    return m ? m[1] : '';
   }
 
-  function fillLib(q) {
-    var list = $('#se-lib-list');
-    if (!list) return;
+  function sectionOf(si) {
+    var secs = (S && S.lastValid && S.lastValid.sections) || [];
+    return secs[si] || null;
+  }
+
+  function defaultsText(x) {
+    var sets = x.default_sets || 3, reps = x.default_reps != null ? String(x.default_reps) : '8';
+    var load = x.default_load ? String(x.default_load) : '';
+    var tm = reps.match(/^(\d+)\s*s(ec)?$/i);
+    var t = tm ? sets + ' × ' + tm[1] + ' s' : sets + ' × ' + reps;
+    if (load && /\d/.test(load)) t += ' @ ' + load.replace(/\s*kg$/i, '') + ' kg';
+    return t;
+  }
+
+  function pickerItems(si, q) {
     q = (q || '').trim().toLowerCase();
-    var names = libraryNames().filter(function (n) { return !q || String(n).toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
-    var html = names.map(function (n) { return '<button type="button" role="menuitem" data-lib="' + esc(n) + '">' + esc(n) + '</button>'; }).join('');
-    if (q && !names.some(function (n) { return String(n).toLowerCase() === q; })) {
-      html += '<button type="button" role="menuitem" data-lib="' + esc($('#se-lib-q').value.trim()) + '">Add “' + esc($('#se-lib-q').value.trim()) + '”</button>';
-    }
-    list.innerHTML = html || '<p class="se-note">Type an exercise name.</p>';
+    var lib = (S && S.ctx && S.ctx.library) || [];
+    var sec = sectionOf(si), type = sec ? sec.type : 'straight';
+    var want = SUGGEST_GROUPS[type] || [];
+    var have = {};
+    ((sec && sec.exercises) || []).forEach(function (e) { have[String(e.name || '').toLowerCase()] = 1; });
+    var focus = sessionFocus();
+    var match = function (x) { return !q || String(x.name || '').toLowerCase().indexOf(q) >= 0; };
+    var sugg = lib.filter(function (x) {
+      return match(x) && !have[String(x.name || '').toLowerCase()] && (x.groups || []).some(function (g) { return want.indexOf(g) >= 0; });
+    });
+    var fr = function (x) { return focus && (x.focus_tags || []).indexOf(focus) >= 0 ? 0 : 1; };
+    sugg.sort(function (a, b) { return fr(a) - fr(b) || String(a.name).localeCompare(String(b.name)); });
+    var inS = {}; sugg.forEach(function (x) { inS[x.name] = 1; });
+    var rest = lib.filter(function (x) { return match(x) && !inS[x.name]; });
+    return { sugg: sugg, rest: rest, type: type, name: sec ? (sec.name || '') : '' };
   }
 
-  function insertExercise(name) {
-    var si = sectionAtCursor();
+  function pickerItemHtml(x, i, raceWeek) {
+    var note = raceWeek && x.race_week_safe === false ? '<span class="se-pk-note">race week</span>' : '';
+    return '<button type="button" role="option" class="se-pk-item" id="se-pk-' + i + '" data-pk="' + i + '" aria-selected="false">' +
+      '<span class="se-pk-n">' + esc(x.name) + note + '</span><span class="se-pk-d">' + esc(defaultsText(x)) + '</span></button>';
+  }
+
+  function pickerRender() {
+    var list = $('#se-pk-list'); if (!list || !P) return;
+    var g = pickerItems(P.si, P.q), rw = !!(S.ctx && S.ctx.race_week);
+    var html = '', items = [];
+    var add = function (arr, title) {
+      if (!arr.length) return;
+      html += '<div class="se-pk-h" role="presentation">' + esc(title) + '</div>';
+      arr.forEach(function (x) { html += pickerItemHtml(x, items.length, rw); items.push(x); });
+    };
+    add(g.sugg, 'Suggested for ' + (g.name || BADGE[g.type] && BADGE[g.type][0].toLowerCase() || 'this section'));
+    add(g.rest, 'All exercises');
+    var q = (P.q || '').trim();
+    if (q && !items.concat([]).some(function (x) { return String(x.name).toLowerCase() === q.toLowerCase(); })) {
+      html += '<button type="button" role="option" class="se-pk-item se-pk-add" id="se-pk-' + items.length + '" data-pk="' + items.length + '" aria-selected="false"><span class="se-pk-n">Add “' + esc(q) + '”</span></button>';
+      items.push({ name: q, custom: true });
+    }
+    P.items = items;
+    if (P.idx >= items.length) P.idx = items.length - 1;
+    if (P.idx < 0) P.idx = 0;
+    list.innerHTML = html || '<p class="se-note">Type an exercise name.</p>';
+    pickerMark();
+  }
+
+  function pickerMark() {
+    var list = $('#se-pk-list'); if (!list) return;
+    Array.prototype.forEach.call(list.querySelectorAll('[data-pk]'), function (b) {
+      var on = +b.getAttribute('data-pk') === P.idx;
+      b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on));
+      if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
+    });
+    var q = $('#se-pk-q'); if (q && P.items && P.items.length) q.setAttribute('aria-activedescendant', 'se-pk-' + P.idx);
+  }
+
+  function pickerClose() {
+    var pk = $('#se-picker'); if (pk) pk.hidden = true;
+    P = null;
+  }
+
+  function pickerOpen(si, anchor, opts) {
+    var pk = $('#se-picker'); if (!pk) return;
+    opts = opts || {};
+    closeMenus(pk);
+    P = { si: si, q: opts.q || '', items: [], idx: 0, auto: !!opts.auto, input: opts.input || null };
+    var qi = $('#se-pk-q');
+    qi.hidden = P.auto; qi.value = P.q;
+    var host = pk.offsetParent && pk.offsetParent.getBoundingClientRect ? pk.offsetParent : els().body;
+    var hr = host.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+    pk.style.left = Math.max(8, Math.min(ar.left - hr.left, hr.width - 308)) + 'px';
+    pk.style.top = (ar.bottom - hr.top + 4) + 'px';
+    pk.hidden = false;
+    pickerRender();
+    if (!P.auto) qi.focus();
+  }
+
+  function pickerChoose(i) {
+    if (!P || !P.items[i]) return;
+    var x = P.items[i], si = P.si, input = P.input, auto = P.auto;
+    pickerClose();
+    if (auto && input) {
+      var p = (input.getAttribute('data-f-ex') || '').split(':');
+      mutate(function (o) { o.sections[+p[0]].exercises[+p[1]].name = x.name; });
+      return;
+    }
+    insertExercise(x, si);
+  }
+
+  function pickerKey(ev) {
+    if (!P) return;
+    var n = (P.items || []).length;
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); if (n) { P.idx = (P.idx + 1) % n; pickerMark(); } }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (n) { P.idx = (P.idx - 1 + n) % n; pickerMark(); } }
+    else if (ev.key === 'Enter') { if (n) { ev.preventDefault(); pickerChoose(P.idx); } }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); var a = P.input; pickerClose(); if (a) a.focus(); }
+  }
+
+  /** Pool defaults → set objects (reps / time_s / kg). */
+  function setsFromDefaults(x) {
+    var n = Math.max(1, parseInt(x.default_sets, 10) || 3);
+    var reps = x.default_reps != null ? String(x.default_reps) : '8';
+    var set = {}, tm = reps.match(/^(\d+)\s*s(ec)?$/i);
+    if (tm) set.time_s = +tm[1]; else set.reps = parseInt(reps, 10) || 8;
+    var lm = String(x.default_load || '').match(/(\d+(?:\.\d+)?)\s*kg/i);
+    if (lm) set.kg = +lm[1];
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(clone(set));
+    return out;
+  }
+
+  function insertExercise(x, si) {
+    if (typeof x === 'string') x = { name: x, custom: true };
+    if (si == null) si = sectionAtCursor();
+    var ex = { name: x.name, sets: x.custom ? [{ reps: 8 }, { reps: 8 }, { reps: 8 }] : setsFromDefaults(x) };
+    // only the picked exercise is evaluated (no full re-run of the session)
+    if (S && S.ctx) { S.addedOnly = true; clearTimeout(rTimer); runRules(S, [{ name: x.name, sets: ex.sets.length, reps: String(ex.sets[0].reps || ex.sets[0].time_s || 8) }], true); }
     mutate(function (obj) {
       if (si < 0 || si >= obj.sections.length) si = obj.sections.length - 1;
-      obj.sections[si].exercises.push({ name: name, sets: [{ reps: 8 }, { reps: 8 }, { reps: 8 }] });
+      obj.sections[si].exercises.push(ex);
     });
-    var lib = $('#se-lib'); if (lib) lib.hidden = true;
   }
 
   function insertSnippet(key) {
@@ -657,8 +874,8 @@
   function wire() {
     var e = els(), st = S;
     var ta = $('#v2-se-json');
-    $('#v2-se-close').onclick = close;
-    $('#v2-se-cancel').onclick = close;
+    $('#v2-se-close').onclick = requestClose;
+    $('#v2-se-cancel').onclick = requestClose;
     $('#v2-se-save').onclick = save;
     ta.oninput = function () { setText(ta.value); };
     ta.onscroll = function () {
@@ -682,15 +899,15 @@
       $('#se-sec-menu').hidden = true; insertSnippet(b.getAttribute('data-snip'));
     };
     $('#se-add-ex').onclick = function () {
-      var m = $('#se-lib'); closeMenus(m); m.hidden = !m.hidden;
-      if (!m.hidden) { fillLib(''); $('#se-lib-q').value = ''; $('#se-lib-q').focus(); }
+      var m = $('#se-picker');
+      if (!m.hidden) { pickerClose(); return; }
+      pickerOpen(sectionAtCursor(), this);
     };
-    $('#se-lib-q').oninput = function () { fillLib(this.value); };
-    $('#se-lib-q').onkeydown = function (ev) {
-      if (ev.key === 'Enter' && this.value.trim()) { ev.preventDefault(); insertExercise(this.value.trim()); }
-    };
-    $('#se-lib-list').onclick = function (ev) {
-      var b = ev.target.closest('[data-lib]'); if (b && b.getAttribute('data-lib')) insertExercise(b.getAttribute('data-lib'));
+    $('#se-pk-q').oninput = function () { if (P) { P.q = this.value; P.idx = 0; pickerRender(); } };
+    $('#se-pk-q').onkeydown = pickerKey;
+    $('#se-pk-list').onmousedown = function (ev) { ev.preventDefault(); };
+    $('#se-pk-list').onclick = function (ev) {
+      var b = ev.target.closest('[data-pk]'); if (b) pickerChoose(+b.getAttribute('data-pk'));
     };
     $('#se-more').onclick = function () { var m = e.body.querySelector('.se-foot .se-menu'); closeMenus(m); m.hidden = !m.hidden; };
     e.body.querySelector('.se-foot .se-menu').onclick = function (ev) {
@@ -727,7 +944,16 @@
       var b = ev.target.closest('button'); if (!b) return;
       var rm = b.getAttribute('data-f-rm'), add = b.getAttribute('data-f-add');
       if (rm) { var q = rm.split(':'); mutate(function (o) { o.sections[+q[0]].exercises.splice(+q[1], 1); }); }
-      if (add != null) mutate(function (o) { o.sections[+add].exercises.push({ name: 'New exercise', sets: [{ reps: 8 }] }); });
+      if (add != null) pickerOpen(+add, b);
+    };
+    form.oninput = function (ev) {
+      var t = ev.target, v = t.getAttribute && t.getAttribute('data-f-ex');
+      if (v == null) return;
+      if (!t.value.trim()) { pickerClose(); return; }
+      pickerOpen(+v.split(':')[0], t, { q: t.value, auto: true, input: t });
+    };
+    form.onkeydown = function (ev) {
+      if (P && P.auto && ev.target.getAttribute && ev.target.getAttribute('data-f-ex') != null) pickerKey(ev);
     };
   }
 
@@ -739,12 +965,13 @@
       mode: mode, ctx: ctx, onSaved: opts.onSaved || null, sessionId: opts.sessionId || null,
       name: ctx.name || '', day: ctx.planned_date || '', tab: 'json', text: text, lastValid: obj, syntax: null, schema: null,
       est: ctx.estimate && ctx.estimate.minutes != null ? ctx.estimate : null, hlIdx: null,
+      orig: { text: text, name: ctx.name || '', day: ctx.planned_date || '' },
     };
     S = st;
     showDrawer();
     render();
     // real values on the session line stay until the first edit; then derived values take over
-    if (!(ctx.real_values && st.est)) scheduleValidate(true);
+    scheduleValidate(true);
     if (opts.focusSection != null) jumpTo(opts.focusSection);
   }
 
@@ -764,11 +991,37 @@
   function openPlanned(opts) {
     prevFocus = document.activeElement;
     var e0 = els();
-    if (e0.body) e0.body.innerHTML = loadingHtml();
+    if (e0.body && !opts.row) e0.body.innerHTML = loadingHtml();
     showDrawer();
     var planned = opts.plannedDate || opts.weekStart || '';
     var q = '?planned_date=' + encodeURIComponent(planned) + '&week_start=' + encodeURIComponent(opts.weekStart || planned);
     if (opts.sessionId) q += '&session_id=' + encodeURIComponent(opts.sessionId);
+    var row = opts.row || null;
+    if (row && (row.session_v2 || row.structure)) {
+      // render first from data the drawer already has; context fills in rule hints afterwards
+      var est0 = row.estimated_tss != null ? { minutes: row.estimated_duration_min != null ? row.estimated_duration_min : null, tss: row.estimated_tss } : null;
+      var ctx0 = { name: row.name || '', planned_date: planned, week_start: opts.weekStart || planned, session_type: row.session_type || 'strength',
+        session_id: opts.sessionId || row.id || null, estimate: est0 && est0.minutes != null ? est0 : null, library: [], rules: null };
+      startState(SESSION_EDITOR_MODE_PLANNED, ctx0, row.session_v2 || row.structure, { onSaved: opts.onSaved, sessionId: ctx0.session_id });
+      var mine = S;
+      fetchJson('/api/exercises/library').then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (lib) { if (lib && S === mine) mine.ctx.library = lib; }).catch(function () {});
+      fetchJson('/api/plan/revamp-planned-editor/context' + q)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (c) {
+          if (!c || S !== mine) return;
+          mine.ctx.rules = c.rules; mine.ctx.tiles = c.tiles; mine.ctx.race_week = c.race_week;
+          if (!(mine.ctx.library && mine.ctx.library.length)) mine.ctx.library = c.library || [];
+          if (mine.est == null && c.estimate) mine.est = c.estimate;
+          var w = warnings(mine), lbl = document.getElementById('se-day-lbl');
+          if (w.length && lbl && lbl.parentNode && !lbl.parentNode.querySelector('.se-dot')) {
+            var dot = document.createElement('span'); dot.className = 'se-dot';
+            dot.title = w.map(function (r) { return r.message || r.rule_id; }).join(' · ');
+            lbl.parentNode.insertBefore(dot, lbl);
+          }
+        }).catch(function () { /* hints are optional */ });
+      return;
+    }
     fetchJson('/api/plan/revamp-planned-editor/context' + q)
       .then(function (r) { if (!r.ok) throw new Error('Could not open editor (' + r.status + ')'); return r.json(); })
       .then(function (ctx) {

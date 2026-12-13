@@ -139,8 +139,12 @@ def _race_specs_for_week(week_start: date, races: list, session: Optional[Sessio
             continue
         pri = str(getattr(r, "priority", "C") or "C").upper()
         # #2113: same inputs as race_day_tss.race_estimate (C races use the goal, not the Status estimate).
-        est_sec = None if pri == "C" else getattr(r, "status_estimate_sec", None)
-        est = estimate_race_tss(r, est_sec, session=session) or {}
+        from backend.services.race_day_tss import race_estimate
+
+        try:  # #2133: the one race estimate
+            est = race_estimate(session, r) or {}
+        except Exception:
+            est = {}
         tss = float(est.get("tss") or 80)
         rpe = getattr(r, "planned_rpe", None)
         out[rd] = {
@@ -231,6 +235,7 @@ def draft_week(
     races: Optional[list] = None,
     session: Optional[Session] = None,
     notes_out: Optional[list[str]] = None,
+    rest_days: Optional[list[int]] = None,
 ) -> list[dict[str, Any]]:
     """Return planned-session specs for week_start (Monday). Pure; no DB writes.
 
@@ -253,13 +258,22 @@ def draft_week(
     budget = float(training_tss if training_tss is not None else target_tss)
     specs: list[dict[str, Any]] = []
     used_days: set[int] = set()
+    # #2134: preferred rest days get no draft unless a hard session cannot fit elsewhere.
+    rest_set = {int(x) for x in (rest_days or []) if 0 <= int(x) <= 6}
+    rest_reason = "On your rest day: no other day fits this session"
+
+    def _rest_note(i: int, notes: Optional[str]) -> Optional[str]:
+        if i not in rest_set:
+            return notes
+        return f"{notes} · {rest_reason}" if notes else rest_reason
 
     def day_of(role: str) -> Optional[int]:
-        for i in range(7):
-            if i in used_days:
-                continue
-            if _role_for_day(roles, i) == role:
-                return i
+        for pass_rest in (False, True):
+            for i in range(7):
+                if i in used_days or (i in rest_set) != pass_rest:
+                    continue
+                if _role_for_day(roles, i) == role:
+                    return i
         return None
 
     # Races first — occupy their calendar day.
@@ -300,7 +314,7 @@ def draft_week(
                 70,
                 minutes=60,
                 subtype="interval",
-                notes="quality",
+                notes=_rest_note(quality_i, "quality"),
             )
         )
     if mix["sharpener"] and quality_i is not None and mix["quality"] == 0:
@@ -313,7 +327,7 @@ def draft_week(
                 40,
                 minutes=40,
                 subtype="tempo",
-                notes="sharpener",
+                notes=_rest_note(quality_i, "sharpener"),
             )
         )
     if mix["long"] and long_i is not None:
@@ -327,7 +341,7 @@ def draft_week(
                 90 if phase != "peak" else 120,
                 minutes=125 if phase != "peak" else 165,
                 subtype="longrun",
-                notes="last 3 km at MP" if phase in ("build", "peak") else None,
+                notes=_rest_note(long_i, "last 3 km at MP" if phase in ("build", "peak") else None),
             )
         )
 
@@ -335,7 +349,7 @@ def draft_week(
     for i in range(7):
         if strength_left <= 0:
             break
-        if i in used_days:
+        if i in used_days or i in rest_set:  # strength is never "hard enough" to claim a rest day
             continue
         if _role_for_day(roles, i) != "strength":
             continue
@@ -356,8 +370,8 @@ def draft_week(
         )
     if mix["plyo"]:
         plyo_i = None
-        for i in range(7):
-            if i in used_days:
+        for i in sorted(range(7), key=lambda d: d in rest_set):
+            if i in used_days or i in rest_set:
                 continue
             if _role_for_day(roles, i) in ("run", "strength"):
                 plyo_i = i
@@ -382,6 +396,10 @@ def draft_week(
             continue
         role = _role_for_day(roles, i)
         day = ws + timedelta(days=i)
+        if i in rest_set:
+            specs.append(_spec(day, "rest", "Rest day", 0, minutes=0))
+            used_days.add(i)
+            continue
         if role == "rest" or phase in ("recovery", "blocked") and role != "run":
             if role == "rest" or phase in ("recovery", "blocked"):
                 specs.append(
@@ -506,6 +524,12 @@ def preview_week(
         .all()
     )
     draft_notes: list[str] = []
+    from backend.services.training_prefs import active_dict
+
+    try:
+        rest_days = list(((active_dict(db, user_id).get("payload") or {}).get("rest_days")) or [])
+    except Exception:
+        rest_days = []
     specs = draft_week(
         ws,
         notes_out=draft_notes,
@@ -515,6 +539,7 @@ def preview_week(
         settings=settings,
         races=races,
         session=db,
+        rest_days=rest_days,
     )
     existing = (
         db.query(PlannedSession)
@@ -653,12 +678,32 @@ def accept_draft_row(row: PlannedSession, new_date: Optional[date] = None) -> Pl
     return row
 
 
-def accept_week_drafts(db: Session, user_id: uuid.UUID, week_start: date) -> int:
+def accept_week_drafts(db: Session, user_id: uuid.UUID, week_start: date, ids_out: Optional[list] = None) -> int:
     rows = _week_drafts(db, user_id, week_start)
     for r in rows:
         accept_draft_row(r)
+        if ids_out is not None:
+            ids_out.append(str(r.id))
     db.flush()
     return len(rows)
+
+
+def revert_week_drafts(db: Session, user_id: uuid.UUID, ids: list[str]) -> int:
+    """#2134 Undo for Keep all: put just-kept rows back to draft (own rows only)."""
+    n = 0
+    for raw in ids:
+        try:
+            rid = uuid.UUID(str(raw))
+        except ValueError:
+            continue
+        row = db.query(PlannedSession).filter(PlannedSession.id == rid, PlannedSession.user_id == user_id).first()
+        if row is None or (row.plan_source or "") == "draft":
+            continue
+        row.plan_source = "draft"
+        row.status = "draft"
+        n += 1
+    db.flush()
+    return n
 
 
 def discard_week_drafts(db: Session, user_id: uuid.UUID, week_start: date) -> int:

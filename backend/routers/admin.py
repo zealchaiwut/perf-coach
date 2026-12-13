@@ -760,6 +760,9 @@ def admin_create_plan_exercise(body: AdminPlanExerciseIn):
         db.add(row)
         try:
             db.commit()
+            from backend.services.revamp_planned_editor import invalidate_exercise_library
+
+            invalidate_exercise_library()
         except IntegrityError:
             db.rollback()
             raise HTTPException(status_code=409, detail=f"Exercise '{body.name}' already exists")
@@ -793,6 +796,9 @@ def admin_patch_plan_exercise(exercise_id: str, body: AdminPlanExerciseIn):
         row.active = body.active
         row.updated_at = datetime.now(timezone.utc)
         db.commit()
+        from backend.services.revamp_planned_editor import invalidate_exercise_library
+
+        invalidate_exercise_library()
         db.refresh(row)
         return JSONResponse(_exercise_dict(row))
 
@@ -808,6 +814,9 @@ def admin_delete_plan_exercise(exercise_id: str):
             raise HTTPException(status_code=404, detail="exercise not found")
         db.delete(row)
         db.commit()
+        from backend.services.revamp_planned_editor import invalidate_exercise_library
+
+        invalidate_exercise_library()
     return Response(status_code=204)
 
 

@@ -197,6 +197,23 @@ def workout_run_type(workout) -> str | None:
     return _canon_run_type(getattr(workout, "run_subtype", None))
 
 
+def _name_run_type(workout) -> str | None:
+    name = (getattr(workout, "name", None) or "").lower()
+    for kw, rt in _NAME_HINTS:
+        if kw in name:
+            return rt
+    return None
+
+
+def long_vs_quality(planned, workout) -> bool:
+    """#2133: a tempo/interval run never satisfies a long run, nor a long run a quality plan."""
+    if _plan_kind(planned.session_type) != "run":
+        return False
+    prt = planned_run_type(planned)
+    wrt = workout_run_type(workout) or _name_run_type(workout)
+    return (prt == "longrun" and wrt in _QUALITY) or (wrt == "longrun" and prt in _QUALITY)
+
+
 def _plan_kind(session_type: str) -> str | None:
     st = (session_type or "").lower()
     if st == "run":
@@ -343,6 +360,8 @@ def reconcile_user(session: _Session, user_id, *, since: _date | None = None) ->
                     sh = share_of_plan(p, w)
                     if sh is not None and sh < PARTIAL_MIN:
                         continue
+                if long_vs_quality(p, w):
+                    continue  # #2133: unplanned unless the user links them by hand
                 if tier == 1:
                     if delta != 0 or not _types_compatible(p, w):
                         continue
