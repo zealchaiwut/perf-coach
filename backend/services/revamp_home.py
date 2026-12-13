@@ -1152,6 +1152,61 @@ def _v4_your_days(
     return {"groups": groups}
 
 
+RACE_RING_DAYS = 28  # the countdown ring fills over the last four weeks
+
+
+def _v4_ring_pct(days: Optional[int]) -> int:
+    if days is None:
+        return 0
+    return int(round(100 * (1 - min(max(days, 0), RACE_RING_DAYS) / RACE_RING_DAYS)))
+
+
+def _v4_distance_name(canon: Optional[float], label: Optional[str]) -> str:
+    from backend.services.race_list import _FULL_KM, _HALF_KM
+
+    if canon == _HALF_KM:
+        return "Half marathon"
+    if canon == _FULL_KM:
+        return "Marathon"
+    return f"{label} km" if label else "Race"
+
+
+def _v4_gap_label(gap: Optional[int], pace: Optional[int]) -> Optional[str]:
+    """3:20 · 9 s/km (the sign is carried by the wording on the page, as on Season)."""
+    if gap is None:
+        return None
+    m, s = divmod(abs(int(gap)), 60)
+    out = f"{m}:{s:02d}"
+    return f"{out} · {abs(int(pace))} s/km" if pace is not None else out
+
+
+def _v4_gap_bar(goal_sec: Optional[int], est_sec: Optional[int]) -> Optional[dict[str, Any]]:
+    """Marker positions in % on the bar; the faster time sits left, with margin on both sides."""
+    if not goal_sec or not est_sec:
+        return None
+    lo, hi = min(goal_sec, est_sec), max(goal_sec, est_sec)
+    span = (hi - lo) or 1
+    axis = span / 0.6
+
+    def pos(v):
+        return round(100 * (0.18 * axis + (v - lo)) / axis, 1)
+
+    return {"goal_pct": pos(goal_sec), "est_pct": pos(est_sec), "from_pct": pos(lo), "to_pct": pos(hi)}
+
+
+def _v4_race_checklist(race_name: str, sessions: list[dict[str, Any]], target_tss: Any, today: date) -> list[dict[str, Any]]:
+    """Race-week lines from the plan: one per planned session, plus the week target. Selection only."""
+    out: list[dict[str, Any]] = []
+    for it in sessions:
+        if not it.get("name") or not it.get("date"):
+            continue
+        d = date.fromisoformat(it["date"])
+        out.append({"state": "done" if d < today else "todo", "text": f"{it['name']} {d.strftime('%a')} {d.day}"})
+    if target_tss is not None:
+        out.insert(0, {"state": "todo", "text": f"{race_name} week target {int(round(target_tss))} TSS"})
+    return out[:4]
+
+
 def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dict[str, Any]) -> dict[str, Any]:
     """Next A/B race card. Selects from the Season functions; no new model."""
     from backend.services.race_list import canonical_race_km, upcoming_row
@@ -1198,10 +1253,19 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         for d in (next_board or {}).get("days") or [] for it in d.get("items") or []
     ]
     gap = row.get("goal_gap_sec")
+    splits = [{**x, "label": format_race_time(x["split_sec"])} for x in panel["goal_splits"]]
+    last_split = splits[-1] if splits and abs(splits[-1]["km"] - RACE_SPLIT_KM) > 1e-6 else None
     return {
         "available": True,
+        "role_label": row.get("role_label"),
+        "distance_name": _v4_distance_name(canon, row["distance_label"]),
+        "ring_pct": _v4_ring_pct(row["days_to_race"]),
+        "goal_gap_label": _v4_gap_label(gap, row.get("goal_gap_pace_seconds_per_km")),
+        "gap_bar": _v4_gap_bar(row["goal_sec"], est.get("est_sec") if est.get("available") else None),
+        "splits_note": ({"km": last_split["km"], "label": last_split["label"]} if last_split else None),
         "id": row["id"], "name": row["name"], "race_date": row["race_date"],
         "date_label": fmt_day_short(race.race_date),
+        "date_long": f"{race.race_date.strftime('%a')} {fmt_day_short(race.race_date)}",
         "start_time": None,  # the Race row has no start-time column
         "distance_km": stored, "distance_label": row["distance_label"], "priority": row["priority"],
         "note": race.notes,
@@ -1214,10 +1278,11 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         "status_chip": row.get("status_chip"),
         "goal_pace_label": panel["goal_pace_label"],
         "estimate_pace_label": format_pace_seconds_per_km(est.get("pace_seconds_per_km")) if est.get("available") else None,
-        "goal_splits": panel["goal_splits"],
+        "goal_splits": splits,
         "same_distance_trend": {"last_race": prev, "current_estimate_sec": est.get("est_sec") if est.get("available") else None},
         "race_week": {"week_start": next_ws.isoformat(), "phase": (wk or {}).get("phase"),
                       "target_tss": (wk or {}).get("target_tss"), "sessions": sessions},
+        "checklist": _v4_race_checklist(race.name, sessions, (wk or {}).get("target_tss"), today),
         "season_line": season_line,
         "season_today": fmt_day_short(today),
     }
