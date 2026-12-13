@@ -141,3 +141,111 @@ def checkin_card_payload(daily: dict[str, Any], weight_rows: Any, weekly: dict[s
         "weekly_href": "/v2/performance/check-in",
         "weekly_endpoint": "/api/weekly-check-in",
     }
+
+
+# ---------------------------------------------------------------------------
+# Lower cards (#2153, K-6): board 16f Home E bottom two rows. Formatting of the owners' values; no new maths
+# beyond scaling a value onto a bar (a percentage of a stated range).
+RADAR_SHORT = {"endurance": "End", "speed": "Spd", "economy": "Eco", "strength": "Str", "mobility": "Mob",
+               "power_to_weight": "P/W", "durability": "Dur"}
+LB_MIN, LB_MAX = 0.5, 1.8  # board gauge range
+
+
+def _pct(v: float, lo: float, hi: float) -> float:
+    return round(max(0.0, min(100.0, 100.0 * (v - lo) / (hi - lo))), 1)
+
+
+def signal_card(radar: dict, focus: dict, session_rows: list, past: dict) -> dict:
+    from backend.services.score_format import display_score
+
+    axes, no_data = [], []
+    for a in (radar or {}).get("axes") or []:
+        name = a.get("axis")
+        never = bool(a.get("never_measured")) or a.get("score_display") is None
+        last = display_score(past.get(name)) if past.get(name) is not None else None
+        axes.append({"axis": name, "label": RADAR_SHORT.get(name, a.get("label")), "full": a.get("label"),
+                     "now": None if never else a.get("score_display"), "last": last,
+                     "focus": bool(a.get("focus")) or (focus or {}).get("axis") == name and not never, "moved": None})
+        if never:
+            no_data.append(RADAR_SHORT.get(name, a.get("label")))
+    by = {a["axis"]: a for a in axes}
+    for r in session_rows or []:
+        d = r.get("delta")
+        if r.get("status") in ("raised", "lowered") and d is not None and r.get("axis") in by and signed(d, 0) not in ("0", "−0"):
+            by[r["axis"]]["moved"] = signed(d, 0)
+    f = focus or {}
+    fa = by.get(f.get("axis"))
+    return {"axes": axes, "no_data": no_data,
+            "focus": {"label": fa["full"], "score": fa["now"], "advice": f.get("advice")} if fa and f.get("advice") is not None else
+                     ({"label": fa["full"], "score": fa["now"], "advice": None} if fa else None),
+            "moved": [{"label": a["label"], "delta": a["moved"]} for a in axes if a["moved"]]}
+
+
+def load_card(lb: dict, trend: list, mix: dict, race_name: Optional[str]) -> dict:
+    ratio = (lb or {}).get("ratio")
+    dbg = (lb or {}).get("debug") or {}
+    lo, up, hi = dbg.get("lower_bound"), dbg.get("upper_bound"), dbg.get("high_bound")
+    seg = None
+    if lo is not None and up is not None:
+        a, b = _pct(lo, LB_MIN, LB_MAX), _pct(up, LB_MIN, LB_MAX)
+        seg = {"low": a, "safe_to": b}
+    easy, quality = (mix or {}).get("easy", 0), (mix or {}).get("quality", 0)
+    advice = None
+    if quality and easy < 2 * quality:
+        advice = "Aim about 2 easy per quality run" + (f" — add one easy before {race_name}." if race_name else ".")
+    return {"ratio_label": f"{ratio:.2f}" if ratio is not None else None, "band": (lb or {}).get("band"),
+            "marker_pct": _pct(ratio, LB_MIN, LB_MAX) if ratio is not None else None, "seg": seg,
+            "scale": [f"{LB_MIN}", f"{lo} · safe · {up}" if lo is not None and up is not None else "", f"{LB_MAX}"],
+            "trend": [t["ratio"] for t in trend or [] if t.get("ratio") is not None],
+            "guidance": (lb or {}).get("guidance"),
+            "runs_label": f"{easy} easy · {quality} quality" if (mix or {}).get("by_subtype") is not None else None,
+            "advice": advice}
+
+
+def trend_card(weekly_load: dict, ladder: dict, week_totals: dict) -> dict:
+    weeks = (weekly_load or {}).get("weeks") or []
+    mx = max([w.get("tss_total") or 0 for w in weeks] + [1])
+    avg = (weekly_load or {}).get("block_average") or {}
+    bars = []
+    for w in weeks[-8:]:
+        v = w.get("tss_total") or 0
+        bars.append({"day": str(int(w["week_start"][8:10])), "pct": round(100.0 * v / mx), "cur": bool(w.get("is_current_week")),
+                     "title": f"{round(v)} TSS"})
+    lw = [w for w in ((ladder or {}).get("weeks") or []) if w.get("state") != "future"][-8:]
+    lmx = max([w.get("actual_seconds") or 0 for w in lw] + [1])
+    lad = [{"day": str(int(w["week_start"][8:10])), "pct": round(100.0 * (w.get("actual_seconds") or 0) / lmx),
+            "race": bool(w.get("race_role")), "cur": w.get("state") == "current", "title": w.get("actual_label") or "–"} for w in lw]
+    tot = week_totals or {}
+    foot = None
+    if tot.get("done_tss") is not None:
+        foot = f"This week so far {round(tot['done_tss'])} TSS" + (f" · {tot['km']:.1f} km." if tot.get("km") is not None else ".")
+    return {"bars": bars, "avg_label": f"avg {round(avg.get('tss_total') or 0)} · km avg {round(avg.get('distance_km') or 0)}" if weeks else None,
+            "ladder": lad, "foot": foot}
+
+
+def anchors_card(view: dict, today) -> dict:
+    anchors = (view or {}).get("anchors") or []
+    if not anchors:
+        return {"first": None, "others": []}
+    f = anchors[0]
+    ch = (view or {}).get("change_kg")
+    return {"first": {"label": f.get("label"), "value": f.get("best_e1rm_kg"),
+                      "change": (("↑" if ch > 0 else "↓") + f"{abs(round(ch))}") if ch is not None and round(ch) != 0 else None,
+                      "up": bool(ch and ch > 0),
+                      "trend": [h["best_e1rm_kg"] for h in (view or {}).get("history") or [] if h.get("best_e1rm_kg") is not None]},
+            "others": [{"label": a.get("label"), "value": a.get("best_e1rm_kg")} for a in anchors[1:4]]}
+
+
+def results_card(rows: list, next_race: Optional[dict]) -> dict:
+    out = []
+    for r in (rows or [])[:3]:
+        km = r.get("distance_label")
+        out.append({"name": r.get("name"), "meta": f"{r.get('race_date_label', '')}" + (f" · {km} km" if km else ""),
+                    "time": format_race_time(r.get("chip_time_sec")) if r.get("chip_time_sec") else "–"})
+    nxt = []
+    for s in ((next_race or {}).get("season_line") or []):
+        d = s.get("days_to_race")
+        if d is None or d < 0 or len(nxt) >= 2:
+            continue
+        nxt.append(f"{s['name']} " + ("today" if d == 0 else "tomorrow" if d == 1 else str(s.get("date_label"))))
+    return {"rows": out, "next": " · ".join(nxt) or None}
