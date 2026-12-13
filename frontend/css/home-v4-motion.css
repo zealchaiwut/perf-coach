@@ -22,3 +22,7 @@
   .h4-beam,.h4-card::before{display:none}
 }
 .h4-q--dark .h4-beam{border-radius:12px}
+.h4-ring{stroke-dasharray:327;stroke-dashoffset:327;stroke-linecap:round;animation:h4-ring 1.6s .3s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes h4-ring{to{stroke-dashoffset:var(--off)}}
+.h4-gap-fill{transform-origin:right}
+@media (prefers-reduced-motion:reduce){.h4-ring{animation:none!important;stroke-dashoffset:var(--off)}}

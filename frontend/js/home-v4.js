@@ -87,6 +87,7 @@
     $("h4-chips").innerHTML = chips(d.chips);
     $("h4-kpis").innerHTML = kpiCards(d.kpis || {});
     window.HomeV4Days.render(d.your_days);
+    window.HomeV4Race.render(d.next_race);
     $("h4-root").setAttribute("aria-busy", "false");
     window.HomeV4Motion.tickerFallback($("h4-kpis"));
   }
@@ -107,6 +108,7 @@
   }
   document.addEventListener("DOMContentLoaded", function () {
     window.HomeV4Motion.spotlight($("h4-grid"));
+    window.HomeV4Race.init($("next-race"));
     window.HomeV4Days.init($("your-days"), function () { load(); });
     load();
   });
