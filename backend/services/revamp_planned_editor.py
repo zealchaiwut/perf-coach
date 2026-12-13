@@ -195,6 +195,8 @@ def planned_editor_context(
         except ValueError:
             v2 = {"schema_version": _ss.SCHEMA_VERSION, "kind": "strength", "sections": []}
     est = _ss.validate_and_derive(v2)
+    if session_type == "strength" and est.get("ok") and (v2 or {}).get("sections"):
+        sess_tss = float(est["tss"])  # #2130 one estimator: same total as card and drawer
     return {
         "mode": "planned",
         "session_v2": v2,

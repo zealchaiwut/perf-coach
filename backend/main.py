@@ -8373,6 +8373,22 @@ def _planned_strength_sections(p) -> list:
         return []
 
 
+def _strength_v2_tss(p) -> Optional[int]:
+    """#2130: TSS of a planned strength session from the one estimator
+    (session_schema.validate_and_derive), or None when it has no v2 sections."""
+    try:
+        if p.session_type != "strength":
+            return None
+        v2 = p.session_v2 if isinstance(p.session_v2, dict) and p.session_v2.get("sections") else None
+        if v2 is None:
+            return None
+        from backend.services import session_schema as _ss
+        r = _ss.validate_and_derive(v2)
+        return int(r["tss"]) if r.get("ok") else None
+    except Exception:
+        return None
+
+
 def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
     d = {
         "id": str(p.id),
@@ -8428,6 +8444,9 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
     ):
         from backend.services.training_load import estimate_planned_session_metrics as _est
         d.update(_est(estimate_baseline, p.session_type, p.structure))
+        _v2_tss = _strength_v2_tss(p)
+        if _v2_tss is not None:
+            d["estimated_tss"] = _v2_tss  # #2130 one estimator: card, drawer and editor agree
     else:
         d["estimated_tss"] = None
         d["estimated_distance_km"] = None
