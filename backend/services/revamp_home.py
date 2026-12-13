@@ -210,8 +210,9 @@ def race_plan_panel(session: Session, user_id: uuid.UUID, race: Race, today: dat
     cap_spk = pace_spk + FIRST_10K_PACE_BUFFER_SEC if pace_spk is not None else None
     from backend.services.race_list import canonical_race_km, _pace as _race_pace
 
-    goal_sec = int(race.goal_time_seconds) if race.goal_time_seconds is not None else None
-    goal_pace = _race_pace(goal_sec, distance) or race.goal_pace_seconds_per_km
+    _goal_raw = getattr(race, "goal_time_seconds", None)
+    goal_sec = int(_goal_raw) if _goal_raw is not None else None
+    goal_pace = _race_pace(goal_sec, distance) or getattr(race, "goal_pace_seconds_per_km", None)
     return {
         "race_id": str(race.id),
         "race_name": race.name,
