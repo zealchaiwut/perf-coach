@@ -19,3 +19,4 @@ html,body{overflow-x:hidden}
 .h4,.h4-top,.h4-chips,.h4-card,.h4-tl,.h4-q,.h4-cd,.h4-gap,.h4-stops,.h4-st,.h4-gauge{position:relative}
 .h4-grid,.h4-drafts,.h4-splits,.h4-stops,.h4-wk,.h4-ckg,.h4-two{display:grid}
 .h4-chip,.h4-pills,.h4-seg,.h4-btn--navy{display:inline-flex}
+.h4-ids{font:11px ui-monospace,Menlo,monospace;color:#7a859f;background:none;border:0;min-width:28px;min-height:28px;cursor:pointer;opacity:.7}.h4-ids:hover,.h4-ids:focus-visible{opacity:1}
