@@ -15,11 +15,16 @@
     if (!it.start_label) return "";
     return '<span class="h4-sm h4-when">' + (it.is_night ? "Night run · " : "") + esc(it.start_label) + "</span>";
   }
+  /* #2168 low-key copy-ids button; ids come from the row as given. */
+  function copyBtn(it) {
+    var o = { session: it.planned_id || (it.workout_id ? "" : (it.kind === "race" ? "" : it.id)), workout: it.workout_id, race: it.race_id, date: it.date };
+    return '<button type="button" class="h4-ids" data-copy-ids="' + esc(JSON.stringify(o)) + '" aria-label="Copy ids" title="Copy ids">⋯</button>';
+  }
   function raceCard(it) {
     return '<div class="h4-q h4-q--dark" data-race-item="' + esc(it.race_id || "") + '"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race</span>' +
       '<div class="h4-qt"><b>' + esc(it.name || "Race") + "</b>" + when(it) + '<span class="h4-sm">' + esc(it.metrics_line || "") + "</span></div>" +
       (it.tss_label ? '<b class="h4-mono">' + esc(it.tss_label) + "</b>" : "") +
-      '<button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button></div>';
+      '<button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button>' + copyBtn(it) + '</div>';
   }
   function row(it, review) {
     var strength = /strength|plyo|lift|mobility/i.test(it.kind || it.type || "");
@@ -28,7 +33,7 @@
     return '<div class="h4-q' + (review ? " h4-q--rev" : "") + '" data-wid="' + esc(id) + '"' + (it.workout_id ? ' data-open-wid="' + esc(it.workout_id) + '"' : "") + '><div class="h4-qt"><b>' + esc(it.name || "Session") +
       (review ? ' <span class="h4-tag">to review</span>' : "") + '</b><span class="h4-sm">' + esc(sub) + "</span>" + when(it) + "</div>" + pills(it, review) +
       (strength ? '<button type="button" class="h4-btn" data-logsets="' + esc(id) + '">Log sets</button>' :
-        '<b class="h4-tss">' + esc(it.tss_label ? it.tss_label.replace(" TSS", "") : "") + ' <span class="h4-sm">' + (it.tss_label ? "TSS" : "") + "</span></b>") + "</div>";
+        '<b class="h4-tss">' + esc(it.tss_label ? it.tss_label.replace(" TSS", "") : "") + ' <span class="h4-sm">' + (it.tss_label ? "TSS" : "") + "</span></b>") + copyBtn(it) + "</div>";
   }
   function node(cls, head, sub, body) {
     return '<div class="h4-tl' + cls + '"><div class="h4-tlh"><b>' + esc(head) + '</b><span class="h4-sm">' + esc(sub) + '</span></div><div class="h4-tlb">' + body + "</div></div>";
@@ -96,9 +101,17 @@
     });
     host.querySelectorAll("[data-race-item]").forEach(function (c) {
       c.addEventListener("click", function (e) {
-        if (e.target.closest("[data-raceplan]")) return;
+        if (e.target.closest("[data-raceplan],[data-copy-ids]")) return;
         var id = c.getAttribute("data-race-item");
         window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+      });
+    });
+    host.querySelectorAll("[data-copy-ids]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var ids = {};
+        try { ids = JSON.parse(b.getAttribute("data-copy-ids")); } catch (x) {}
+        if (window.SessionDrawerView) window.SessionDrawerView.copyIds(ids, toast);
       });
     });
     host.querySelectorAll("[data-open-wid]").forEach(function (c) {

@@ -274,7 +274,45 @@
       '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
   }
 
+  /* #2168 copy ids for debugging. ids: {session, workout, race, date}; missing ones are left out. */
+  function idsText(ids) {
+    ids = ids || {};
+    return [['session', ids.session], ['workout', ids.workout], ['race', ids.race], ['date', ids.date]]
+      .filter(function (p) { return p[1]; }).map(function (p) { return p[0] + '=' + p[1]; }).join(' ');
+  }
+  function idsFooter(ids) {
+    ids = ids || {};
+    var primary = ids.session || ids.workout || ids.race;
+    if (!primary) return '';
+    return '<div class="sd-ids"><span class="sd-ids-id">' + esc(String(primary).slice(0, 8)) + '…</span>' +
+      '<button type="button" class="sd-ids-copy" data-sd-act="copy-ids" aria-label="Copy ids" title="Copy ids">copy</button></div>';
+  }
+  /* Clipboard with a hidden-textarea fallback for non-secure contexts (plain HTTP .local). Returns a promise of success. */
+  function copyText(text) {
+    var nav = global.navigator, doc = global.document;
+    function fallback() {
+      try {
+        var ta = doc.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        doc.body.appendChild(ta); ta.select();
+        var ok = doc.execCommand('copy');
+        doc.body.removeChild(ta);
+        return ok !== false;
+      } catch (e) { return false; }
+    }
+    if (nav && nav.clipboard && nav.clipboard.writeText) {
+      return nav.clipboard.writeText(text).then(function () { return true; }, function () { return fallback(); });
+    }
+    return Promise.resolve(fallback());
+  }
+  function copyIds(ids, toast) {
+    var t = idsText(ids);
+    if (!t) return Promise.resolve(false);
+    return copyText(t).then(function (ok) { if (toast) toast(ok ? 'Copied' : 'Could not copy'); return ok; });
+  }
+
   global.SessionDrawerView = {
+    idsText: idsText, idsFooter: idsFooter, copyText: copyText, copyIds: copyIds,
     header: header, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };

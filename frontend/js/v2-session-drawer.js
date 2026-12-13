@@ -101,10 +101,16 @@
       };
     });
   }
+  /* #2168 ids for the debug line; only ones that exist. */
+  function currentIds() {
+    var c = S.ctx || {}, d = S.data || {};
+    return { session: d.plannedId || (S.planned && S.planned.id) || c.plannedId, workout: d.workoutId || c.workoutId, race: c.raceId, date: d.date || c.date };
+  }
+  function toastCopied(m) { if (global.V2Toast) global.V2Toast.show(m, { ms: 2000 }); else toast(m); }
   function frame(variant, bodyHtml) {
     var e = els();
     e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
-      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant)) + '</div>';
+      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.idsFooter(currentIds()) + V.footer(variant)) + '</div>';
     bindChrome();
     bindSameDay();
   }
@@ -429,6 +435,7 @@
   }
   function saved() { if (S.ctx.onSaved) S.ctx.onSaved(); }
   function act(name, el) {
+    if (name === 'copy-ids') { V.copyIds(currentIds(), toastCopied); return; }
     var pid = S.planned ? S.planned.id : (S.data && S.data.plannedId);
     if (pid && S.data && S.data.action) {
       var A = S.data.action;
@@ -492,5 +499,5 @@
     }
   }
 
-  global.V2SessionDrawer = { open: open, close: close, clearLookups: clearLookups, _state: S };
+  global.V2SessionDrawer = { currentIds: currentIds, open: open, close: close, clearLookups: clearLookups, _state: S };
 })(window);
