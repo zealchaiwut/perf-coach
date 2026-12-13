@@ -177,6 +177,29 @@ def _fuel_timing_line(session: Session, user_id: uuid.UUID, race: Race) -> str:
     return FUEL_DEFAULT
 
 
+RACE_SPLIT_KM = 5.0
+
+
+def race_goal_splits(goal_sec: Optional[int], distance_km: Optional[float], pace_spk: Optional[int]) -> list[dict[str, Any]]:
+    """Goal pace x 5 km; the last part is the remainder and ends on the goal time."""
+    if not goal_sec or not distance_km or not pace_spk:
+        return []
+    out: list[dict[str, Any]] = []
+    done = 0.0
+    while done < distance_km - 1e-9:
+        seg = min(RACE_SPLIT_KM, distance_km - done)
+        end = done + seg
+        last = end >= distance_km - 1e-9
+        cum = int(goal_sec) if last else int(round(pace_spk * end))
+        out.append({
+            "from_km": round(done, 4), "to_km": round(end, 4), "km": round(seg, 4),
+            "split_sec": cum - (out[-1]["cumulative_sec"] if out else 0),
+            "cumulative_sec": cum, "cumulative_label": format_race_time(cum),
+        })
+        done = end
+    return out
+
+
 def race_plan_panel(session: Session, user_id: uuid.UUID, race: Race, today: date) -> dict[str, Any]:
     est = estimate_race_finish(user_id, race, today=today, db=session)
     distance = float(race.distance_km) if race.distance_km else None
@@ -185,10 +208,17 @@ def race_plan_panel(session: Session, user_id: uuid.UUID, race: Race, today: dat
     if est_sec and distance:
         pace_spk = int(round(est_sec / distance))
     cap_spk = pace_spk + FIRST_10K_PACE_BUFFER_SEC if pace_spk is not None else None
+    from backend.services.race_list import canonical_race_km, _pace as _race_pace
+
+    goal_sec = int(race.goal_time_seconds) if race.goal_time_seconds is not None else None
+    goal_pace = _race_pace(goal_sec, distance) or race.goal_pace_seconds_per_km
     return {
         "race_id": str(race.id),
         "race_name": race.name,
         "days_to_race": (race.race_date - today).days,
+        "goal_pace_seconds_per_km": goal_pace,
+        "goal_pace_label": format_pace_seconds_per_km(goal_pace),
+        "goal_splits": race_goal_splits(goal_sec, canonical_race_km(distance), goal_pace),
         "fuel_timing": _fuel_timing_line(session, user_id, race),
         "target_pace_seconds_per_km": pace_spk,
         "target_pace_label": format_pace_seconds_per_km(pace_spk),
@@ -1076,6 +1106,77 @@ def _v4_your_days(
     return {"groups": groups}
 
 
+def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dict[str, Any]) -> dict[str, Any]:
+    """Next A/B race card. Selects from the Season functions; no new model."""
+    from backend.services.race_list import canonical_race_km, upcoming_row
+    from backend.services.revamp_load_plan import week_target_and_phase
+
+    listed = build_races_list(session, uid, today, limit=1000)
+    pick = next((r for r in listed if r["priority"] in ("A", "B")), None)
+    if pick is None:
+        return {"available": False}
+    race = session.get(Race, uuid.UUID(pick["id"]))
+    row = upcoming_row(session, uid, race, today, None)
+    panel = race_plan_panel(session, uid, race, today)
+    est = row.get("estimate") or {}
+    stored = row["distance_km"]
+    canon = canonical_race_km(stored)
+
+    prev = None
+    if canon:
+        done = (
+            session.query(Race)
+            .filter(Race.user_id == uid, Race.status == "done", Race.actual_time_seconds.isnot(None),
+                    Race.distance_km.isnot(None), Race.race_date < today)
+            .order_by(Race.race_date.desc())
+            .all()
+        )
+        last = next((r for r in done if canonical_race_km(float(r.distance_km)) == canon), None)
+        if last is not None:
+            prev = {
+                "id": str(last.id), "name": last.name, "date_label": fmt_day_short(last.race_date),
+                "actual_sec": last.actual_time_seconds, "actual_label": format_race_time(last.actual_time_seconds),
+            }
+
+    season_line = []
+    for r in listed:
+        season_line.append({k: r[k] for k in ("id", "priority", "name", "date_label", "days_to_race")})
+        if r["priority"] == "A":
+            break
+
+    next_ws = normalize_week_start(today) + timedelta(days=7)
+    wk = week_target_and_phase(uid, next_ws, session=session, today=today)
+    sessions = [
+        {"date": d["date"], "id": it.get("id"), "kind": it.get("kind"), "name": it.get("name"),
+         "tss": it.get("estimated_tss") if it.get("tss") is None else it.get("tss")}
+        for d in (next_board or {}).get("days") or [] for it in d.get("items") or []
+    ]
+    gap = row.get("goal_gap_sec")
+    return {
+        "available": True,
+        "id": row["id"], "name": row["name"], "race_date": row["race_date"],
+        "date_label": fmt_day_short(race.race_date),
+        "start_time": None,  # the Race row has no start-time column
+        "distance_km": stored, "distance_label": row["distance_label"], "priority": row["priority"],
+        "note": race.notes,
+        "days_to_race": row["days_to_race"],
+        "estimate": est,
+        "estimate_label": format_race_time(est.get("est_sec")) if est.get("available") else None,
+        "goal_sec": row["goal_sec"], "goal_label": format_race_time(row["goal_sec"]),
+        "goal_gap_sec": gap,
+        "goal_gap_pace_seconds_per_km": row.get("goal_gap_pace_seconds_per_km"),
+        "status_chip": row.get("status_chip"),
+        "goal_pace_label": panel["goal_pace_label"],
+        "estimate_pace_label": format_pace_seconds_per_km(est.get("pace_seconds_per_km")) if est.get("available") else None,
+        "goal_splits": panel["goal_splits"],
+        "same_distance_trend": {"last_race": prev, "current_estimate_sec": est.get("est_sec") if est.get("available") else None},
+        "race_week": {"week_start": next_ws.isoformat(), "phase": (wk or {}).get("phase"),
+                      "target_tss": (wk or {}).get("target_tss"), "sessions": sessions},
+        "season_line": season_line,
+        "season_today": fmt_day_short(today),
+    }
+
+
 def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
     """One dict, one key per Home v4 section (``HOME_V4_SECTIONS``)."""
     from backend.services.request_memo import memo_scope
@@ -1148,7 +1249,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
         }
 
     out["kpis"] = _safe("kpis", uid, _kpis, {})
-    out["next_race"] = _safe("next_race", uid, lambda: build_next_race_card(session, uid, today), {"available": False})
+    out["next_race"] = _safe("next_race", uid, lambda: _v4_next_race(session, uid, today, next_board), {"available": False})
     out["week_strip"] = _safe("week_strip", uid, lambda: {
         "week_start": ws.isoformat(),
         "sessions": [

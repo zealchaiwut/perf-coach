@@ -295,6 +295,10 @@ def upcoming_row(session, user_id, race, today: date, target_id) -> dict[str, An
     goal = row.get("goal_sec")
     gap = (goal - est_sec) if (goal is not None and est_sec is not None) else None
     row["status_chip"] = _gap_chip(gap, vs_goal=True)
+    # Positive = faster than goal. Same number Season and Home show (#2139).
+    row["goal_gap_sec"] = gap
+    km = canonical_race_km(row["distance_km"])
+    row["goal_gap_pace_seconds_per_km"] = int(round(gap / km)) if gap is not None and km else None
     row["estimate_vs_goal"] = "faster" if gap is not None and gap >= 0 else ("slower" if gap is not None else None)
     return row
 
