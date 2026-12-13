@@ -1,5 +1,11 @@
 # Changelog
 
+## Sprint 169 — Home v4 on the page, legacy Home removed
+
+- #2148–#2154: Home v4 is built on the page (`frontend/pages/v2-home.html`, `home-v4*.js`/`.css`): shell with 12-column grid, header, chips, six number cards and skeletons (#2148); Your days panel with in-place Type/RPE, Log sets, inline check-in and tomorrow race (#2149); Next goal race card (#2150); This week strip (#2151); Daily check-in card (#2152); lower cards — radar, load balance, last 8 weeks, strength anchors, season results, with `home_kpi_lines.py` (#2153); phone layout with 40px targets, no horizontal scroll and spotlight off on touch (#2154). Playwright checks in `tests/e2e_sprint_k/` run against a live server, not in the in-process suite.
+- #2155: the legacy Home is removed (`home.html`, `home.js`, `v2-home.js`, the `home-*.js` card modules and the old `revamp_home` builders). `GET /api/home/revamp` always returns the v4 shape; `?v=4` is ignored. Home CSS trimmed under 15 KB. `scripts/home_speed_report.py` added for speed timings. `tests/test_fix_empty_catch_block_home__397.py` was deleted (it only covered the removed `home.js`) and `tests/BASELINE_FAILURES.txt` lost the entries that now pass because their code is gone. Test: `tests/test_2155__home_legacy_removed.py`. Operator-run, needing a browser and the dev database: the 30 KB minified JS budget, dev-data Playwright runs, screenshots and speed timings.
+- No schema migrations.
+
 ## Sprint 168 — Home v4 data: next race, sections, speed
 
 - #2139: Home v4 `next_race` card selects from the Season race functions (`race_list.upcoming_row`, `build_races_list`, `race_plan_panel`; no new model): next A/B race with estimate, goal, goal gap (`goal_gap_sec` and `goal_gap_pace_seconds_per_km`, now also on the Season race row so both pages show one number), goal splits, same-distance last race, race-week phase/target TSS/sessions and the season line. `start_time` is always `null` because the `races` table has no start-time column (none added). `race_plan_panel` reads `goal_time_seconds` with `getattr` so callers passing race-like objects without it keep working (`tests/test_home_next_race_2139.py`). The 12 Dec figures on dev data are checked by the operator in UAT.
