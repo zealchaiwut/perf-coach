@@ -21,3 +21,4 @@
   .h4-draw{stroke-dashoffset:0}
   .h4-beam,.h4-card::before{display:none}
 }
+.h4-q--dark .h4-beam{border-radius:12px}
