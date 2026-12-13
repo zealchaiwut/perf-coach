@@ -11,7 +11,14 @@ from backend.services.plan_match_payload import plan_match_map
 
 
 def review_queue_dict(w: Any, plan_match: Any) -> dict:
+    # #2138: the type pill shows what the week board shows (reviewed, else inferred).
+    from backend.services.week_view import _workout_kind, infer_run_subtype, type_label
+
+    kind = _workout_kind(w)
+    sub = infer_run_subtype(w) if kind in ("run", "race") else None
     return {
+        "kind": kind,
+        "type_label": type_label(kind, "race" if kind == "race" else sub),
         "id": str(w.id),
         "date": w.workout_date.isoformat(),
         "name": w.name,
