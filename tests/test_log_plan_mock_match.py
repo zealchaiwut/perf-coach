@@ -58,7 +58,7 @@ def test_log_search_and_range_share_one_row():
 
 
 def test_log_list_css_grid_and_week_header():
-    assert "grid-template-columns: 56px minmax(0, 1fr) auto 170px" in CSS
+    assert "grid-template-columns: 56px minmax(0, 1fr) auto;" in CSS
     assert "rv-session-dot--run" in CSS
     assert "rv-planned-empty" in CSS
     assert "padding: 16px 20px" in CSS
