@@ -104,7 +104,7 @@ def test_tiles():
     assert by["Sets"]["value"] == "24 / 26"
     assert by["Sets"]["sub"] == "2 short"
     assert by["RPE"]["value"] == "7" and by["RPE"]["sub"] == "plan 7"
-    assert by["TSS"]["value"] == "32" and by["TSS"]["sub"] == "from time × RPE"
+    assert by["TSS"]["value"] == "32" and by["TSS"]["sub"] == "time × RPE"
     assert by["Volume"]["value"].endswith(" kg") and by["Volume"]["sub"].startswith("plan ")
 
 

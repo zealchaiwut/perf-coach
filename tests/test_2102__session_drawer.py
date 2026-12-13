@@ -33,7 +33,7 @@ RUN = dict(workoutId="w1", typeLabel="RUN", subLabel="INTERVAL", source="Strava"
            distanceKm=7.15, durationSec=3735, paceSec=476, planName="Intervals 6 × 2 min", movedFrom="Wed 9 Dec", plannedId="p1")
 STR = dict(typeLabel="Strength", source="Logged on phone", name="Strength A · lower", date="2026-12-14", startTime="18:40",
            tiles=[dict(label="Time", value="38 min", sub="plan 40"), dict(label="Sets", value="27 / 28", sub="1 short"),
-                  dict(label="TSS", value="32", sub="from time × RPE")], planName="Strength A · lower", plannedBy="Coach", plannedId="p2")
+                  dict(label="TSS", value="32", sub="time × RPE")], planName="Strength A · lower", plannedBy="Coach", plannedId="p2")
 
 
 # Acceptance: Sharpener from the Week shows the planned version -----------------
@@ -77,7 +77,7 @@ def test_done_run_version():
 @pytest.mark.skipif(not NODE, reason="node not installed")
 def test_done_strength_version():
     h = call("SessionDrawerView.body('strength', %s)" % json.dumps(STR))
-    assert "<i>Time</i>" in h and "38 min" in h and "plan 40" in h
+    assert "<i>Time</i>" in h and '<span class="sd-num">38</span><span class="sd-unit">min</span>' in h and "plan 40" in h  # #2131: value + unit on one line
     assert "<i>Sets</i>" in h and "27 / 28" in h
     assert "<i>TSS</i>" in h and "32" in h and "32.4" not in h
     assert "Counts for" in h and "planned by Coach" in h
