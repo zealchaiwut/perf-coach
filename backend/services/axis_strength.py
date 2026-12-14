@@ -23,6 +23,7 @@ only this reader is used).
 """
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import json
 import re
 import statistics
@@ -304,6 +305,7 @@ def compute_power_to_weight(
 # ---------------------------------------------------------------------------
 
 
+@memoized("trend_mass")
 def fetch_trend_mass(session, user_id: uuid.UUID, as_of: date) -> tuple[Optional[float], Optional[int]]:
     """(trend mass kg, days since last weigh-in) from ``weight_entries``."""
     from backend.models import WeightEntry as W
@@ -324,6 +326,7 @@ def fetch_trend_mass(session, user_id: uuid.UUID, as_of: date) -> tuple[Optional
     return trend_mass_from_entries(entries), (as_of - rows[-1].entry_date).days
 
 
+@memoized("anchor_lifts")
 def get_anchor_lifts(session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     from backend.models import UserPreferences as P
 

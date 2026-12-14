@@ -1,11 +1,13 @@
 """Shared lookup of the athlete's target A race for the Performance axes (P4)."""
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import uuid
 from datetime import date
 from typing import Optional
 
 
+@memoized("next_a_race", copy_result=False)
 def next_a_race(session, user_id: uuid.UUID, as_of: date):
     """Next upcoming, not-yet-done A race (earliest date), or None."""
     from backend.models import Race

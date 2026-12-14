@@ -22,7 +22,9 @@ until the EWMA "charges up" over several weeks.
 from __future__ import annotations
 
 from backend.services.request_memo import memoized
+import contextvars
 import math
+from contextlib import contextmanager
 import os
 import uuid as _uuid_mod
 from datetime import date, datetime, timedelta, timezone
@@ -144,6 +146,53 @@ def _acwr_ratio_for_window(tss_tail: list) -> Optional[float]:
     return compute_acwr(tss_tail).get("ratio")
 
 
+# #2177: request-scoped TSS window. Home v4 reads daily TSS for the same user from six
+# sections; while a scope is open one prefetched query serves every range inside it.
+_TSS_WINDOW: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar("tss_window", default=None)
+
+
+@contextmanager
+def tss_window_scope(user_id, from_date: date, to_date: date):
+    """Open a shared daily-TSS window (one query) for the calls made inside the block.
+
+    Context is copied into worker threads, so they share the same window dict. A prefetch
+    failure just leaves the window empty and every call queries as before.
+    """
+    win: dict = {"user": str(user_id), "from": None, "to": None, "by_date": {}}
+    token = _TSS_WINDOW.set(win)
+    try:
+        try:
+            _load_tss_window(win, from_date, to_date)
+        except Exception:
+            win["from"] = None
+        yield
+    finally:
+        _TSS_WINDOW.reset(token)
+
+
+def _tss_rows(user_id: str, from_date: date, to_date: date) -> dict[date, int]:
+    sql = text(
+        """
+        SELECT workout_date, COALESCE(SUM(tss), 0)::int AS total_tss
+        FROM workouts
+        WHERE user_id = :user_id
+          AND workout_date BETWEEN :from_date AND :to_date
+          AND tss IS NOT NULL
+        GROUP BY workout_date
+        """
+    )
+    with engine.connect() as conn:
+        rows = conn.execute(
+            sql, {"user_id": str(user_id), "from_date": from_date, "to_date": to_date},
+        ).fetchall()
+    return {row[0]: row[1] for row in rows}
+
+
+def _load_tss_window(win: dict, from_date: date, to_date: date) -> None:
+    by_date = _tss_rows(win["user"], from_date, to_date)
+    win.update({"from": from_date, "to": to_date, "by_date": by_date})
+
+
 def daily_tss_series(
     user_id: str,
     from_date: date,
@@ -163,23 +212,12 @@ def daily_tss_series(
     if from_date > today:
         raise ValueError(f"from_date {from_date} is in the future")
 
-    sql = text(
-        """
-        SELECT workout_date, COALESCE(SUM(tss), 0)::int AS total_tss
-        FROM workouts
-        WHERE user_id = :user_id
-          AND workout_date BETWEEN :from_date AND :to_date
-          AND tss IS NOT NULL
-        GROUP BY workout_date
-        """
-    )
-    with engine.connect() as conn:
-        rows = conn.execute(
-            sql,
-            {"user_id": str(user_id), "from_date": from_date, "to_date": to_date},
-        ).fetchall()
-
-    tss_by_date: dict[date, int] = {row[0]: row[1] for row in rows}
+    win = _TSS_WINDOW.get()
+    if (win is not None and win["from"] is not None and win["user"] == str(user_id)
+            and win["from"] <= from_date and to_date <= win["to"]):
+        tss_by_date: dict[date, int] = win["by_date"]
+    else:
+        tss_by_date = _tss_rows(user_id, from_date, to_date)
 
     series: list[tuple[date, int]] = []
     current = from_date
