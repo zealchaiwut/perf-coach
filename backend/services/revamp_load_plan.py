@@ -165,6 +165,7 @@ def validate_block_layout(
     return _peak, pre
 
 
+@memoized("resolve_a_race", copy_result=False)
 def _resolve_a_race(session: Session, user_id: uuid.UUID, today: date) -> Optional[Race]:
     return (
         session.query(Race)

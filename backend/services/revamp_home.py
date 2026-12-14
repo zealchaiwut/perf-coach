@@ -1116,7 +1116,12 @@ def build_home_v4(
     failed: list[str] = []
     token = _v4_errors.set(failed)
     try:
-        with _timed("total:" + part, user_id):  # #2169: whole-request ms + queries
+        from backend.services.training_load import tss_window_scope
+
+        # #2177: one daily-TSS query serves kpis / trends / load / acwr trend (was six).
+        with _timed("total:" + part, user_id), tss_window_scope(
+            user_id, today - timedelta(days=420), today,
+        ):  # #2169: whole-request ms + queries
             out = _build_home_v4(session, user_id, today, part, parallel)
     finally:
         _v4_errors.reset(token)
