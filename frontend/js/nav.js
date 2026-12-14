@@ -474,8 +474,10 @@
       .addEventListener("click", function () {
         var btn = this;
         btn.disabled = true;
+        try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("pc_home_v4_snap:") === 0) localStorage.removeItem(k); }); } catch (e) {}
         fetch("/api/auth/logout", { method: "POST" })
           .then(function () {
+            try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("pc_home_v4_snap:") === 0) localStorage.removeItem(k); }); } catch (e) {}
             window.location.href = "/login";
           })
           .catch(function () {

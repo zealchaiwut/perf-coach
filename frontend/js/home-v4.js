@@ -5,6 +5,57 @@
   var FAST = "/api/home/revamp?part=fast", SLOW = "/api/home/revamp?part=slow"; // #2170: progressive paint
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var $ = function (id) { return document.getElementById(id); };
+  // #2179: last good payload per part in localStorage (key per user + part, with saved-at and API version).
+  var SNAP_PREFIX = "pc_home_v4_snap:", SNAP_VERSION = 1, SNAP_MAX_MS = 24 * 3600 * 1000, uid = null, fromCache = false;
+  var SHAPE = { fast: ["header", "kpis"], slow: ["lower_cards"] };
+  function snapKey(u, part) { return SNAP_PREFIX + u + ":" + part; }
+  function validShape(part, d) { return !!d && typeof d === "object" && SHAPE[part].every(function (k) { return k in d; }); }
+  function snapClear(keepUid) { // drop every saved snapshot (sign out / different user)
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf(SNAP_PREFIX) === 0 && (!keepUid || k.indexOf(SNAP_PREFIX + keepUid + ":") !== 0)) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  }
+  function snapSave(part, d) {
+    if (!uid) return;
+    try { localStorage.setItem(snapKey(uid, part), JSON.stringify({ v: SNAP_VERSION, at: Date.now(), uid: uid, data: d })); } catch (e) {}
+  }
+  function snapLoad(part) { // newest-saved snapshot for any user, validated; null when absent / stale / wrong version or shape
+    try {
+      var best = null;
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf(SNAP_PREFIX) !== 0 || k.slice(-(part.length + 1)) !== ":" + part) return;
+        var r = JSON.parse(localStorage.getItem(k));
+        if (!r || r.v !== SNAP_VERSION || typeof r.at !== "number" || Date.now() - r.at > SNAP_MAX_MS || r.at > Date.now() + 60000 || !validShape(part, r.data)) {
+          localStorage.removeItem(k); return;
+        }
+        if (!best || r.at > best.at) best = r;
+      });
+      return best;
+    } catch (e) { return null; }
+  }
+  function ago(ms) {
+    var m = Math.max(1, Math.round(ms / 60000));
+    return m < 60 ? m + " min ago" : (m < 120 ? "1 hour ago" : Math.round(m / 60) + " hours ago");
+  }
+  function staleHint(at) { // fixed-height line: showing or hiding it never moves the layout
+    var el = $("h4-stale"); if (!el) return;
+    el.textContent = at ? "Updated " + ago(Date.now() - at) : "";
+    el.style.visibility = at ? "visible" : "hidden";
+  }
+  function paintCached() {
+    var f = snapLoad("fast"); if (!f) return;
+    uid = f.uid; fromCache = true; data = f.data; render(f.data); shellReady = true; staleHint(f.at);
+    var s = snapLoad("slow");
+    if (s && s.uid === f.uid) { slowData = s.data; renderSlow(s.data); }
+  }
+  function onFresh(r, part, d) { // fresh response: identify the user, drop other users' snapshots, save
+    var u = r.headers.get("X-User-Id");
+    if (u) { if (uid && uid !== u) snapClear(u); uid = u; snapClear(u); }
+    if (validShape(part, d)) snapSave(part, d);
+  }
+  window.HomeV4Snap = { clear: snapClear, key: snapKey, VERSION: SNAP_VERSION };
   var data = null, loadedAt = 0, etag = null, slowData = null, slowEtag = null;
 
   function minus(n) { return n < 0 ? "−" + Math.abs(n) : String(n); }
@@ -120,9 +171,10 @@
     if (known && !force) headers["If-None-Match"] = known;
     return fetch(url, { credentials: "same-origin", headers: headers }).then(function (r) {
       if (r.status === 304) return null;
+      if (r.status === 401) snapClear(); // signed out elsewhere: never show saved numbers
       if (!r.ok) throw new Error(String(r.status));
       if (tag === "slow") slowEtag = r.headers.get("ETag"); else etag = r.headers.get("ETag");
-      return r.json();
+      return r.json().then(function (d) { onFresh(r, tag, d); return d; });
     });
   }
   // #2175: both parts are requested in the same tick. Each renders on arrival; a slow part that
@@ -154,6 +206,7 @@
     return getPart(FAST, "fast", force).then(function (d) {
       loadedAt = Date.now();
       if (d) { data = d; render(d); }
+      if (fromCache) { fromCache = false; staleHint(0); }
       shellReady = true;
       if (pendingSlow) { var p = pendingSlow; pendingSlow = null; paintSlow(p); }
     }).catch(function () { shellReady = true; if (!data) fail(); if (pendingSlow) { var p = pendingSlow; pendingSlow = null; paintSlow(p); } });
@@ -169,6 +222,7 @@
     window.HomeV4Week.init($("week"));
     window.HomeV4Checkin.init($("checkin"), function () { load(true); });
     window.HomeV4Days.init($("your-days"), function () { load(); });
+    paintCached();
     load();
   });
   document.addEventListener("visibilitychange", function () {

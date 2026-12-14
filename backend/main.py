@@ -19231,10 +19231,10 @@ def get_home_revamp(
             return jsonable_encoder(build_home_v4(db, user.id, today, part))
 
     key = home_cache.PART_KEYS.get(part, home_cache.SNAPSHOT_KEY)
-    data = home_cache.get_or_snapshot(user.id, today.isoformat(), _compute_v4, key=key)
+    data, age = home_cache.get_swr(user.id, today.isoformat(), _compute_v4, key=key)  # #2179 SWR
     body = _json.dumps(data, separators=(",", ":"), default=str).encode()
     etag = '"' + hashlib.sha1(body).hexdigest() + '"'
-    hdrs = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    hdrs = {"ETag": etag, "Cache-Control": "private, no-cache", "X-Snapshot-Age": str(int(age)), "X-User-Id": str(user.id)}
     if etag in [t.strip() for t in (request.headers.get("if-none-match") or "").split(",")]:
         return Response(status_code=304, headers=hdrs)
     return Response(content=body, media_type="application/json", headers=hdrs)
