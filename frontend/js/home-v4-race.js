@@ -1,7 +1,7 @@
 /* Home v4 Next goal race (#2150): renders payload next_race as given. No calculation here. */
 (function () {
   "use strict";
-  var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var COL = { A: "#0b1530", B: "#b45309", C: "#0f766e" };
   var host = null;
 

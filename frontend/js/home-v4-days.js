@@ -1,7 +1,7 @@
 /* Home v4 "Your days" (#2149): renders your_days as given. Type/RPE pills are the shared V2SessionTags. */
 (function () {
   "use strict";
-  var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var host = null, onChanged = null, ctx = { runIds: [] };
 
   function pills(it, review) {
@@ -42,7 +42,8 @@
     var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
     if (window.HomeV4Checkin) window.HomeV4Checkin.set(c);
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
-    var f = g.freshness != null ? " · " + esc(g.freshness) : "";
+    var fr = g.freshness, ft = fr != null && typeof fr === "object" ? (fr.line != null ? fr.line : fr.value) : fr;
+    var f = ft != null && ft !== "" ? " · " + esc(ft) : "";
     return node(" h4-tl--cur", g.label, "today",
       '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
       '<input class="h4-inp" id="h4-d-weight" data-ck-weight inputmode="decimal" aria-label="Weight kg" placeholder="' + esc(c.weight_kg == null ? "kg" : c.weight_kg + " kg") +
