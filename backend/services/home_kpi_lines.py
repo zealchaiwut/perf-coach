@@ -105,6 +105,7 @@ def week_strip_payload(board: dict[str, Any], today: Any) -> dict[str, Any]:
                 "id": it.get("id"), "date": d["date"], "kind": it.get("kind"), "name": it.get("name"), "tss": tss,
                 "state": it.get("status"), "color": strip_color_key(it), "workout_id": it.get("workout_id"),
                 "planned_id": it.get("planned_id"), "race_id": it.get("race_id"),
+                "subtitle": it.get("subtitle"), "result_label": it.get("result_label"),
                 "start_label": it.get("start_label"), "is_night": it.get("is_night"),
                 "label": (it.get("name") or "Session") + (f" · {it['priority']}" if it.get("kind") == "race" and it.get("priority") else ""),
             })

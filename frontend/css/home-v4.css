@@ -20,3 +20,5 @@ html,body{overflow-x:hidden}
 .h4-grid,.h4-drafts,.h4-splits,.h4-stops,.h4-wk,.h4-ckg,.h4-two{display:grid}
 .h4-chip,.h4-pills,.h4-seg,.h4-btn--navy{display:inline-flex}
 .h4-ids{font:11px ui-monospace,Menlo,monospace;color:#7a859f;background:none;border:0;min-width:28px;min-height:28px;cursor:pointer;opacity:.7}.h4-ids:hover,.h4-ids:focus-visible{opacity:1}
+
+.h4-rpe-sug{display:inline-flex;align-items:center;gap:6px}.h4-rpe-sug__pill{border:1px dashed #7a859f;border-radius:999px;padding:2px 8px;font-size:11px;color:#56627f}

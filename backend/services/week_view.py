@@ -798,6 +798,18 @@ def _workout_kind(w) -> str:
     return "run" if k == "quality_run" else k
 
 
+def _result_label(race_card) -> Optional[str]:
+    """#2185: "2:26:00 (est 2:20:00)" for a linked race; the one formatter all surfaces read."""
+    from backend.services.revamp_home import format_duration_hms
+
+    res = (race_card or {}).get("result_seconds")
+    if not res:
+        return None
+    est = (race_card or {}).get("estimate_seconds")
+    out = format_duration_hms(int(res))
+    return f"{out} (est {format_duration_hms(int(est))})" if est and out else out
+
+
 def _review_state_for(w, is_linked, race_card) -> dict[str, Any]:
     from backend.services.race_roles import review_state
 
@@ -847,6 +859,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
             "review": _review_state_for(w, is_linked, race_card),
             "race_id": race_card.get("race_id") if is_linked else None,
             "result_seconds": race_card.get("result_seconds") if is_linked else None,
+            "result_label": _result_label(race_card) if is_linked else None,
             "estimate_seconds": race_card.get("estimate_seconds") if is_linked else None,
             "state": c.get("state") or "unplanned", "percent": c.get("percent"),
             "workout_id": wid, "planned_id": c.get("planned_id"),

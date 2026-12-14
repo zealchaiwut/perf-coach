@@ -817,6 +817,10 @@ def _v4_item(it: dict[str, Any]) -> dict[str, Any]:
         "tss": it.get("tss"), "tss_label": f"{it['tss']} TSS" if it.get("tss") is not None else None,
         "metrics_line": _v4_metrics_line(it), "counts_for": _v4_counts_for(it),
         "plan_source": it.get("plan_source"), "race_id": it.get("race_id"),
+        # #2185: race name/subtitle/result/suggested RPE are the Week card's, passed through
+        "subtitle": it.get("subtitle"), "result_label": it.get("result_label"),
+        "rpe_suggested": bool((it.get("review") or {}).get("rpe_suggested")),
+        "suggested_rpe": (it.get("review") or {}).get("rpe") if (it.get("review") or {}).get("rpe_suggested") else None,
     }
 
 

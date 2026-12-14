@@ -656,3 +656,4 @@ body.rv-page .wk-day--over{border-color:#1f3b8a}
 .v2-toast-action{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#0b1530;color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600;opacity:0;visibility:hidden;pointer-events:none;z-index:var(--z-toast,90);transition:opacity .2s}
 .v2-toast-action.is-visible{opacity:1;visibility:visible;pointer-events:auto}
 .v2-toast-action-btn{appearance:none;font:inherit;font-weight:600;background:none;border:0;padding:0;color:#e4ff52;text-decoration:underline;cursor:pointer}
+.v3-pill--suggested{border:1px dashed var(--ink-3,#6b7280);border-radius:999px;padding:2px 8px;font-size:11px;background:transparent}
