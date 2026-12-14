@@ -9,7 +9,7 @@ from backend.services.body_log import BODY_LOG_FIELDS
 
 JS = Path("frontend/js/home-v4-checkin.js").read_text()
 DAYS = Path("frontend/js/home-v4-days.js").read_text()
-CSS = Path("frontend/css/home-v4.css").read_text()
+CSS = Path("frontend/css/home-v4-checkin.css").read_text()
 
 
 def test_field_definitions_own_label_and_help():
@@ -52,4 +52,4 @@ def test_invalid_value_sends_nothing():
 
 def test_css_motion_safe():
     assert "prefers-reduced-motion" in CSS
-    assert not re.search(r"font-size:(?:[0-9]|10)px", CSS[CSS.index(".h4-qctl"):])
+    assert not re.search(r"font-size:(?:[0-9]|10)px", CSS)
