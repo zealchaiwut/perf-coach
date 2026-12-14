@@ -121,8 +121,108 @@ def get_or_snapshot(user_id: uuid.UUID, day_key: str, compute: Callable[[], dict
     return get_or_compute(user_id, mem_key, _from_snapshot_or_live)
 
 
+# #2179: stale-while-revalidate. A snapshot younger than SNAPSHOT_MAX_AGE is served at once;
+# once it is older than REFRESH_AFTER one background refresh (single-flight per user+part) rewrites it.
+REFRESH_AFTER = 30.0
+_swr_mem: dict[tuple[uuid.UUID, str], tuple[float, dict[str, Any]]] = {}  # (snapshot_at, payload)
+_inflight: set[tuple[uuid.UUID, str]] = set()
+_generation: dict[Any, int] = {}  # bumped by invalidate(); a refresh started before it is discarded
+
+
+def _gen(user_id: uuid.UUID) -> int:
+    return _generation.get(user_id, 0) + _generation.get(None, 0)
+
+
+def snapshot_read_aged(user_id: uuid.UUID, day_key: str, key: str, *, now: Callable[[], float] = time.time):
+    """``(payload, snapshot_at)`` for a snapshot younger than SNAPSHOT_MAX_AGE, else ``None``."""
+    try:
+        row = _read_row(user_id, key)
+    except Exception:
+        from backend.utils.log import get_logger
+
+        get_logger(__name__).exception("home snapshot read failed for %s", user_id)
+        return None
+    if row is None or row[0] != _snapshot_sig(day_key) or not isinstance(row[1], dict):
+        return None
+    taken, payload = row[1].get("snapshot_at"), row[1].get("payload")
+    if not isinstance(taken, (int, float)) or not isinstance(payload, dict) or now() - taken > SNAPSHOT_MAX_AGE:
+        return None
+    return payload, float(taken)
+
+
+def _refresh(user_id: uuid.UUID, day_key: str, key: str, compute: Callable[[], dict[str, Any]], gen: int,
+             now: Callable[[], float]) -> None:
+    mk = (user_id, f"{key}|{day_key}")
+    try:
+        payload = compute()
+        with _lock:
+            if _gen(user_id) != gen:
+                return  # a write landed while computing: this result may predate it
+            _swr_mem[mk] = (now(), copy.deepcopy(payload))
+        snapshot_write(user_id, day_key, payload, key=key, now=now)
+    except Exception:
+        from backend.utils.log import get_logger
+
+        get_logger(__name__).exception("home snapshot refresh failed for %s", user_id)
+    finally:
+        with _lock:
+            _inflight.discard(mk)
+
+
+def _schedule_refresh(user_id, day_key, key, compute, now, *, background: bool = True) -> bool:
+    mk = (user_id, f"{key}|{day_key}")
+    with _lock:
+        if mk in _inflight:
+            return False
+        _inflight.add(mk)
+        gen = _gen(user_id)
+    if background:
+        threading.Thread(target=_refresh, args=(user_id, day_key, key, compute, gen, now), daemon=True).start()
+    else:
+        _refresh(user_id, day_key, key, compute, gen, now)
+    return True
+
+
+def get_swr(user_id: uuid.UUID, day_key: str, compute: Callable[[], dict[str, Any]], *, key: str,
+            now: Callable[[], float] = time.time, background: bool = True) -> tuple[dict[str, Any], float]:
+    """``(payload, age_seconds)``. Serves a snapshot younger than 10 min immediately and refreshes it
+    in the background once it is older than REFRESH_AFTER; computes live only when none exists."""
+    mk = (user_id, f"{key}|{day_key}")
+    with _lock:
+        hit = _swr_mem.get(mk)
+    if hit is not None and now() - hit[0] > SNAPSHOT_MAX_AGE:
+        hit = None
+    if hit is None:
+        aged = snapshot_read_aged(user_id, day_key, key, now=now)
+        if aged is not None:
+            hit = (aged[1], aged[0])
+            with _lock:
+                _swr_mem[mk] = (hit[0], copy.deepcopy(hit[1]))
+    if hit is not None:
+        age = max(0.0, now() - hit[0])
+        if age >= REFRESH_AFTER:
+            _schedule_refresh(user_id, day_key, key, compute, now, background=background)
+        return copy.deepcopy(hit[1]), age
+    with _lock:
+        gen = _gen(user_id)
+    payload = compute()
+    with _lock:
+        fresh = _gen(user_id) == gen
+        if fresh:
+            _swr_mem[mk] = (now(), copy.deepcopy(payload))
+    if fresh:
+        snapshot_write(user_id, day_key, payload, key=key, now=now)
+    return payload, 0.0
+
+
 def invalidate(user_id: uuid.UUID | None = None) -> None:
     with _lock:
+        _generation[user_id] = _generation.get(user_id, 0) + 1
+        if user_id is None:
+            _swr_mem.clear()
+        else:
+            for k in [k for k in _swr_mem if k[0] == user_id]:
+                del _swr_mem[k]
         if user_id is None:
             _store.clear()
             return
