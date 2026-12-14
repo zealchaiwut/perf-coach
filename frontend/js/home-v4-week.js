@@ -1,7 +1,7 @@
 /* Home v4 This week strip (#2151): renders payload week_strip as given. No calculation here. */
 (function () {
   "use strict";
-  var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var DOT = { easy: "#2d8a3e", quality: "#dc2626", strength: "#7c3aed", race: "#0b1530" };
   var host = null;
 

@@ -48,3 +48,9 @@ Files changed: **4**
 Sprint: `sprint-132`  
 Timestamp: `2026-08-07T12:14:33Z`  
 _Generated deterministically — no LLM required._
+
+## Home speed (sprint 171)
+
+- DB pool: recycle 240 s, startup warm-up and 60 s keep-alive (`backend/db.py`, lifespan in `backend/main.py`); env vars in `.env.example`.
+- Home bundle: `python scripts/build_home_bundle.py` rebuilds `frontend/js/home-bundle.js` and `frontend/css/home-bundle.css` from the marker blocks in `v2-home.html`; rebuild after editing Home JS/CSS. Versioned (`?v=`) `/js` and `/css` files are served immutable.
+- Home snapshot: server-side stale-while-revalidate (`home_cache.get_swr`, `X-Snapshot-Age`) plus a client localStorage copy (`pc_home_v4_snap:*`).

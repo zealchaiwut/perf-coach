@@ -54,6 +54,7 @@ def _phase_dict(raw: Optional[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+@memoized("load_settings_row", copy_result=False)
 def get_row(session: Session, user_id: uuid.UUID) -> Optional[RevampLoadSettings]:
     return session.get(RevampLoadSettings, user_id)
 

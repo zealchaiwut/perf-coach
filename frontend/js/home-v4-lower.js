@@ -2,7 +2,7 @@
    Renders payload lower_cards as given. Only turns series into SVG points; no calculation here. */
 (function () {
   "use strict";
-  var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var $ = function (id) { return document.getElementById(id); };
   var CX = 160, CY = 165, R = 108;
 

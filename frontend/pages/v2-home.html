@@ -10,17 +10,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- home-bundle:css:start -->
   <link rel="stylesheet" href="/css/revamp.css?v=20261130c">
   <link rel="stylesheet" href="/css/session-drawer.css?v=20261213f">
   <link rel="stylesheet" href="/css/home-v4.css?v=20261213f">
   <link rel="stylesheet" href="/css/home-v4-lower.css?v=20261213a">
   <link rel="stylesheet" href="/css/home-v4-motion.css?v=20261213b">
+  <!-- home-bundle:css:end -->
 </head>
 <body class="rv-page">
   <main class="h4" id="h4-root" aria-busy="true">
     <div class="h4-dots" aria-hidden="true"></div>
     <header class="h4-top">
-      <div class="h4-hd"><h1 id="h4-greet">Welcome</h1><p id="h4-date">&nbsp;</p></div>
+      <div class="h4-hd"><h1 id="h4-greet">Welcome</h1><p id="h4-date">&nbsp;</p><p id="h4-stale" class="h4-stale" aria-live="polite" style="visibility:hidden;margin:2px 0 0;min-height:16px;font-size:11px;line-height:16px;opacity:.6">&nbsp;</p></div>
       <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
     </header>
     <div class="h4-chips" id="h4-chips" aria-label="Needs attention"></div>
@@ -47,6 +49,7 @@
     <div class="rv-drawer-scroll" id="v2-drawer-body"></div>
   </aside>
   <div id="v2-toast" class="rv-toast" role="status" aria-live="polite"></div>
+  <!-- home-bundle:js:start -->
   <script src="/js/lib/app-common.js"></script>
   <script src="/js/lib/stryd-state.js?v=20261209a"></script>
   <script src="/js/v2-sync-status.js?v=20261124f"></script>
@@ -65,12 +68,13 @@
   <script src="/js/v2-session-drawer.js?v=20261213f"></script>
   <script src="/js/v2-session-editor.js?v=20261213b"></script>
   <script src="/js/v2-toast.js?v=20261211a"></script>
-  <script src="/js/home-v4-days.js?v=20261213f"></script>
-  <script src="/js/home-v4-race.js?v=20261213a"></script>
-  <script src="/js/home-v4-week.js?v=20261213b"></script>
-  <script src="/js/home-v4-checkin.js?v=20261213a"></script>
-  <script src="/js/home-v4-lower.js?v=20261213b"></script>
-  <script src="/js/home-v4-motion.js?v=20261213b"></script>
-  <script src="/js/home-v4.js?v=20261213g"></script>
+  <script src="/js/home-v4-days.js?v=20261214a"></script>
+  <script src="/js/home-v4-race.js?v=20261214a"></script>
+  <script src="/js/home-v4-week.js?v=20261214a"></script>
+  <script src="/js/home-v4-checkin.js?v=20261214a"></script>
+  <script src="/js/home-v4-lower.js?v=20261214a"></script>
+  <script src="/js/home-v4-motion.js?v=20261214a"></script>
+  <script src="/js/home-v4.js?v=20261214c"></script>
+  <!-- home-bundle:js:end -->
 </body>
 </html>

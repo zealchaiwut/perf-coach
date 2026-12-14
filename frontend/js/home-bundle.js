@@ -1,0 +1,8800 @@
+;/* --- /js/lib/app-common.js --- */
+// Shared escaping and date helpers (issue #1603).
+//
+// Two helpers were retyped on nearly every page, and the copies drifted:
+//
+//   escapeHtml — 28 separate definitions under six names (esc, _esc, _escHtml,
+//     escapeHtml, escapeAttr, escAttr) plus one .replace() chain inlined at a
+//     call site. Only 4 escaped the apostrophe, so a string
+//     containing ' could break out of a single-quoted HTML attribute on most
+//     pages while the identical content was safe on others. training-plan.js
+//     held both variants in two closures — the file disagreed with itself.
+//     training.js's escapeAttr did not escape & at all, which means data
+//     containing "&lt;" rendered as "<".
+//
+//   todayISO — 11 files asked the DEVICE what day it is, not 2 as first
+//     thought: some via local getters on `new Date()`, some via
+//     `toISOString()`, which is UTC and therefore reports YESTERDAY during
+//     Bangkok mornings. training-log.js's copy drives the is-today highlight,
+//     the default `to` filter and the date picker's max — the "no future dates"
+//     rule mirroring a backend constraint. This is the frontend half of the
+//     same root cause as #1600, and it is a bug rather than a preference:
+//     perf-coach is a single-timezone app and the backend now pins Bangkok
+//     everywhere, so a device-local frontend can only disagree with it.
+//
+// No build step in this project (plain <script> tags served as FileResponse),
+// so this attaches its API to `window.AppCommon` and must be loaded as a
+// classic script BEFORE the page scripts. Page-level helpers keep their short
+// local names and delegate here, so call sites are untouched and there is still
+// exactly one implementation.
+(function (global) {
+  'use strict';
+
+  var BANGKOK = 'Asia/Bangkok';
+
+  // ── Escaping ──────────────────────────────────────────────────────────────
+
+  var HTML_ENTITIES = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  };
+
+  // Escapes all five characters. The apostrophe is included deliberately: this
+  // codebase builds markup by string concatenation and uses single-quoted
+  // attributes in places, so omitting it leaves an attribute-injection hole
+  // that varies page to page.
+  //
+  // `&` must be replaced first, which the character-class approach gets right
+  // for free — a sequence of .replace() calls that escapes & last will double
+  // escape the entities it just produced.
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return HTML_ENTITIES[c];
+    });
+  }
+
+  // Attribute values need exactly the same treatment as text content here.
+  // Kept as a distinct name only because call sites use it; it is not a
+  // weaker variant, which is what the old training.js/nav.js copies were.
+  function escapeAttr(s) {
+    return escapeHtml(s);
+  }
+
+  // ── Dates ─────────────────────────────────────────────────────────────────
+
+  // Today in Bangkok, as YYYY-MM-DD. 'en-CA' is the locale trick that yields
+  // ISO order; the timeZone option is what makes it independent of the device.
+  function todayISO() {
+    return new Date().toLocaleDateString('en-CA', { timeZone: BANGKOK });
+  }
+
+  // A Date whose LOCAL getters read Bangkok wall-clock time.
+  //
+  // Most call sites here don't want a string — they want to do arithmetic
+  // (`d.setMonth(d.getMonth() - 3)`, `d.getDay()`, "90 days ago") and then
+  // format. Handing them this lets that code stay exactly as written while
+  // reading the right clock.
+  //
+  // The object is deliberately a lie about its own timezone: it holds Bangkok
+  // wall time labelled as local. `getFullYear/getMonth/getDate/getDay/getHours`
+  // are correct on it; **`toISOString()` and `getTime()` are not** — they would
+  // re-apply the device offset. Use todayISO()/toISODate() to serialize.
+  function nowBangkok() {
+    return new Date(new Date().toLocaleString('en-US', { timeZone: BANGKOK }));
+  }
+
+  // Any Date rendered as a Bangkok YYYY-MM-DD.
+  function toISODate(d) {
+    var date = d instanceof Date ? d : new Date(d);
+    if (isNaN(date.getTime())) return null;
+    return date.toLocaleDateString('en-CA', { timeZone: BANGKOK });
+  }
+
+  // Shift an ISO date string by whole days without going through local time.
+  // Parsing 'YYYY-MM-DD' with `new Date()` yields UTC midnight, so adding days
+  // in UTC and formatting in UTC keeps the arithmetic exact — using the
+  // Bangkok formatter here would shift the result back by a day.
+  function addDaysISO(iso, n) {
+    var d = new Date(iso + 'T00:00:00Z');
+    if (isNaN(d.getTime())) return null;
+    d.setUTCDate(d.getUTCDate() + Number(n || 0));
+    return d.toISOString().slice(0, 10);
+  }
+
+  function readCsrfCookie() {
+    var m = document.cookie.match(/(?:^|;\s*)csrf-token=([^;]*)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function csrfToken() {
+    var cached = readCsrfCookie();
+    if (cached) return Promise.resolve(cached);
+    return fetch('/api/csrf-token', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (body) {
+        var t = (body && body.csrf_token) || '';
+        if (t) {
+          document.cookie = 'csrf-token=' + encodeURIComponent(t) + '; Path=/; SameSite=Lax';
+        }
+        return t || readCsrfCookie();
+      })
+      .catch(function () { return ''; });
+  }
+
+  function raceBadgeKind(r) {
+    if (r && r.race_type === "checkpoint" && !r.priority) return "CP";
+    return (r && r.priority) || "?";
+  }
+
+  function racePriorityBadge(r) {
+    var kind = raceBadgeKind(r);
+    var mod = kind === "CP" ? "cp" : String(kind).toLowerCase();
+    return '<span class="rv-race-pr rv-race-pr--' + escapeHtml(mod) + '">' + escapeHtml(kind) + "</span>";
+  }
+
+  function fetchWithCsrf(url, options) {
+    options = options || {};
+    var method = (options.method || 'GET').toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      options.credentials = options.credentials || 'same-origin';
+      return fetch(url, options);
+    }
+    return csrfToken().then(function (token) {
+      options.credentials = options.credentials || 'same-origin';
+      options.headers = Object.assign({}, options.headers || {});
+      if (token) options.headers['X-CSRF-Token'] = token;
+      return fetch(url, options);
+    });
+  }
+
+  global.AppCommon = {
+    escapeHtml: escapeHtml,
+    escapeAttr: escapeAttr,
+    todayISO: todayISO,
+    nowBangkok: nowBangkok,
+    toISODate: toISODate,
+    addDaysISO: addDaysISO,
+    raceBadgeKind: raceBadgeKind,
+    racePriorityBadge: racePriorityBadge,
+    csrfToken: csrfToken,
+    fetchWithCsrf: fetchWithCsrf,
+    TIMEZONE: BANGKOK
+  };
+})(typeof window !== 'undefined' ? window : this);
+;/* --- /js/lib/stryd-state.js --- */
+/* Shared Stryd state helper (#2083): one definition of "needs a password"
+ * for Settings, the Training sync panel and the Home/sync chips. */
+(function (global) {
+  'use strict';
+
+  // Accepts a /api/sync/status provider ({needs_reauth, ui_action, connected})
+  // or a /api/stryd/status payload ({connected, status}).
+  function isReauth(p) {
+    if (!p || p.connected === false) return false;
+    return p.sync_state === 'needs_signin' || p.needs_reauth === true || p.ui_action === 'reauth' || p.status === 'reauth_required';
+  }
+
+  function reauthLabel() { return 'Sign in again'; }
+
+  global.StrydState = { isReauth: isReauth, reauthLabel: reauthLabel };
+})(typeof window !== 'undefined' ? window : globalThis);
+;/* --- /js/v2-sync-status.js --- */
+// Shared GET /api/sync/status poller for the Settings-gear ring + Training Log pills.
+(function (global) {
+  "use strict";
+
+  var FAST_MS = 5000;
+  var SLOW_MS = 60000;
+  var REUSE_MS = 5000;
+  var FOCUS_MIN_MS = 30000;
+  var timer = null;
+  var lastPayload = null;
+  var inflight = null;
+  var lastFetchAt = 0;
+  var lastFocusPollAt = 0;
+  var popOpen = false;
+  var popOpener = null;
+  var bound = false;
+  var lastPopHtml = "";
+
+  function esc(s) {
+    return global.AppCommon && global.AppCommon.escapeHtml
+      ? global.AppCommon.escapeHtml(String(s))
+      : String(s);
+  }
+
+  function toast(msg) {
+    var el = document.getElementById("rv-toast") || document.getElementById("v2-toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("is-visible");
+    setTimeout(function () { el.classList.remove("is-visible"); }, 3200);
+  }
+
+  function onSettingsPage() {
+    return (window.location.pathname || "").indexOf("/v2/settings") === 0;
+  }
+
+  function providerName(key) {
+    return key === "strava" ? "Strava" : "Stryd";
+  }
+
+  function syncUrl(key) {
+    return key === "strava" ? "/api/strava/sync" : "/api/stryd/sync";
+  }
+
+  function startSync(url, label) {
+    fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ full: false }),
+    })
+      .then(function (r) {
+        if (r.status === 409) {
+          toast("Sync already running");
+          poll();
+          return;
+        }
+        if (r.status === 422) {
+          toast(label + " is not connected");
+          return;
+        }
+        if (!r.ok) throw new Error("sync failed");
+        toast("Syncing " + label + "\u2026");
+        lastFetchAt = 0;
+        if (lastPayload) {
+          lastPayload.overall = "syncing";
+          if (lastPayload.providers && lastPayload.providers[label.toLowerCase()]) {
+            lastPayload.providers[label.toLowerCase()].ui_state = "syncing";
+            lastPayload.providers[label.toLowerCase()].ui_label = "Syncing\u2026";
+            lastPayload.providers[label.toLowerCase()].ui_action = null;
+          }
+          lastPayload.overall_label = "Settings \u00b7 syncing";
+          paint(lastPayload);
+        }
+        if (global.SyncPoller) global.SyncPoller.start();
+        poll();
+      })
+      .catch(function () { toast("Could not start " + label + " sync"); });
+  }
+
+  function startAll(providers) {
+    providers = providers || {};
+    ["strava", "stryd"].forEach(function (key) {
+      var p = providers[key] || {};
+      if (!p.connected) return;
+      if (p.ui_action === "reauth" || p.ui_action === "reconnect") return;
+      startSync(syncUrl(key), providerName(key));
+    });
+  }
+
+  function ensurePopover() {
+    var pop = document.getElementById("rv-sync-pop");
+    if (pop) return pop;
+    pop = document.createElement("div");
+    pop.id = "rv-sync-pop";
+    pop.className = "rv-sync-pop";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Sync status and settings");
+    pop.hidden = true;
+    document.body.appendChild(pop);
+    return pop;
+  }
+
+  function popFocusables(pop) {
+    return Array.prototype.filter.call(
+      pop.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+      function (el) { return !el.hidden && el.offsetParent !== null; }
+    );
+  }
+
+  function positionPopover() {
+    var pop = document.getElementById("rv-sync-pop");
+    var gear = document.getElementById("rv-sync-gear");
+    if (!pop || !gear || pop.hidden) return;
+    var rect = gear.getBoundingClientRect();
+    pop.style.position = "fixed";
+    pop.style.top = Math.round(rect.bottom + 8) + "px";
+    if (window.innerWidth <= 600) {
+      pop.style.left = "16px";
+      pop.style.right = "16px";
+      pop.style.width = "auto";
+      pop.style.maxWidth = "none";
+    } else {
+      pop.style.right = Math.max(8, Math.round(window.innerWidth - rect.right)) + "px";
+      pop.style.left = "auto";
+      pop.style.width = "";
+      pop.style.maxWidth = "";
+    }
+  }
+
+  function paintGear(detail) {
+    var btn = document.getElementById("rv-sync-gear");
+    if (!btn) return;
+    var overall = (detail && detail.overall) || "ok";
+    var label = (detail && detail.overall_label) || "Settings";
+    btn.className = "rv-tab rv-tab--util rv-sync-gear rv-sync-gear--" + overall +
+      (onSettingsPage() ? " on" : "");
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+    btn.setAttribute("aria-expanded", popOpen ? "true" : "false");
+  }
+
+  function paintPopover(detail) {
+    var pop = document.getElementById("rv-sync-pop");
+    if (!pop || pop.hidden) return;
+    var providers = (detail && detail.providers) || {};
+    var rows = ["strava", "stryd"].map(function (key) {
+      var p = providers[key] || {};
+      var state = p.ui_state || "ok";
+      var right;
+      if (p.ui_action === "reauth" || p.ui_action === "reconnect" ||
+          (key === "stryd" && global.StrydState && global.StrydState.isReauth(p))) {
+        right = '<a class="rv-sync-pop__action" href="/v2/settings#integrations">' +
+          esc(p.ui_label || (p.ui_action === "reauth" ? "Sign in again" : "Reconnect")) + "</a>";
+      } else if (p.ui_action === "retry") {
+        right = '<button type="button" class="rv-sync-pop__action rv-sync-pop__action-btn" data-sync-retry="' +
+          key + '">' + esc(p.ui_label || "Retry") + "</button>";
+      } else {
+        right = '<span class="rv-sync-pop__time">' + esc(p.ui_label || "") + "</span>";
+      }
+      return '<div class="rv-sync-pop__row">' +
+        '<span class="rv-sync-pop__dot rv-sync-pop__dot--' + esc(state) + '" aria-hidden="true"></span>' +
+        "<span class=\"rv-sync-pop__name\">" + esc(providerName(key)) + "</span>" +
+        right + "</div>";
+    }).join("");
+    var html = rows +
+      '<div class="rv-sync-pop__foot">' +
+      '<button type="button" class="rv-sync-pop__now" id="rv-sync-pop-now">Sync now</button>' +
+      '<a class="rv-sync-pop__settings" href="/v2/settings">Settings \u203a</a></div>';
+    if (html === lastPopHtml) return;
+    lastPopHtml = html;
+    pop.innerHTML = html;
+  }
+
+  function openPopover() {
+    var gear = document.getElementById("rv-sync-gear");
+    var pop = ensurePopover();
+    popOpener = document.activeElement;
+    popOpen = true;
+    lastPopHtml = "";
+    pop.hidden = false;
+    paintPopover(lastPayload);
+    positionPopover();
+    if (gear) gear.setAttribute("aria-expanded", "true");
+    var first = popFocusables(pop)[0];
+    if (first) first.focus();
+    if (!lastPayload) poll();
+  }
+
+  function closePopover() {
+    var pop = document.getElementById("rv-sync-pop");
+    var gear = document.getElementById("rv-sync-gear");
+    var wasOpen = popOpen;
+    popOpen = false;
+    lastPopHtml = "";
+    if (pop) pop.hidden = true;
+    if (gear) gear.setAttribute("aria-expanded", "false");
+    if (wasOpen && gear && gear.focus) gear.focus();
+  }
+
+  function togglePopover() {
+    if (popOpen) closePopover();
+    else openPopover();
+  }
+
+  function onDocClick(ev) {
+    var gear = ev.target.closest && ev.target.closest("#rv-sync-gear");
+    if (gear) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      togglePopover();
+      return;
+    }
+    var pop = document.getElementById("rv-sync-pop");
+    if (popOpen && pop && !pop.contains(ev.target)) closePopover();
+  }
+
+  function onDocKey(ev) {
+    if (!popOpen) return;
+    var pop = document.getElementById("rv-sync-pop");
+    if (!pop) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      closePopover();
+      return;
+    }
+    if (ev.key !== "Tab") return;
+    var nodes = popFocusables(pop);
+    if (!nodes.length) return;
+    var first = nodes[0], last = nodes[nodes.length - 1];
+    if (ev.shiftKey && document.activeElement === first) {
+      ev.preventDefault();
+      last.focus();
+    } else if (!ev.shiftKey && document.activeElement === last) {
+      ev.preventDefault();
+      first.focus();
+    }
+  }
+
+  function onPopClick(ev) {
+    var retry = ev.target.closest && ev.target.closest("[data-sync-retry]");
+    if (retry) {
+      var key = retry.getAttribute("data-sync-retry");
+      startSync(syncUrl(key), providerName(key));
+      return;
+    }
+    if (ev.target.id === "rv-sync-pop-now" || (ev.target.closest && ev.target.closest("#rv-sync-pop-now"))) {
+      startAll((lastPayload && lastPayload.providers) || {});
+    }
+  }
+
+  function bindUi() {
+    if (bound) return;
+    bound = true;
+    document.addEventListener("click", onDocClick);
+    document.addEventListener("keydown", onDocKey);
+    document.addEventListener("click", onPopClick);
+    window.addEventListener("resize", positionPopover);
+    window.addEventListener("scroll", positionPopover, true);
+    window.addEventListener("popstate", closePopover);
+  }
+
+  function paint(detail) {
+    lastPayload = detail || lastPayload;
+    paintGear(lastPayload);
+    paintPopover(lastPayload);
+  }
+
+  function emit(data) {
+    var detail = {
+      overall: (data && data.overall) || "ok",
+      overall_label: (data && data.overall_label) || "Settings",
+      status: (data && data.status) || "idle",
+      providers: (data && data.providers) || {},
+      raw: data,
+    };
+    lastPayload = detail;
+    paint(detail);
+    document.dispatchEvent(new CustomEvent("rv:sync-status", { detail: detail }));
+  }
+
+  function busy(detail) {
+    if (!detail) return false;
+    if (detail.overall === "syncing") return true;
+    var st = String(detail.status || "").toLowerCase();
+    return st === "running" || st === "pending";
+  }
+
+  function schedule() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (document.hidden) return;
+    var ms = busy(lastPayload) ? FAST_MS : SLOW_MS;
+    timer = setTimeout(poll, ms);
+  }
+
+  function poll() {
+    var now = Date.now();
+    if (lastPayload && lastFetchAt && (now - lastFetchAt) < REUSE_MS) {
+      paint(lastPayload);
+      schedule();
+      return Promise.resolve(lastPayload);
+    }
+    if (inflight) return inflight;
+    inflight = fetch("/api/sync/status", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        lastFetchAt = Date.now();
+        if (data) emit(data);
+        return lastPayload;
+      })
+      .catch(function () { return lastPayload; })
+      .then(function (detail) {
+        inflight = null;
+        schedule();
+        return detail;
+      });
+    return inflight;
+  }
+
+  function onVisibility() {
+    if (document.hidden) {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      return;
+    }
+    maybeFocusPoll();
+  }
+
+  function maybeFocusPoll() {
+    var now = Date.now();
+    if (lastFocusPollAt && (now - lastFocusPollAt) < FOCUS_MIN_MS) {
+      schedule();
+      return;
+    }
+    lastFocusPollAt = now;
+    poll();
+  }
+
+  function init() {
+    bindUi();
+    ensurePopover();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", function () {
+      if (!document.hidden) maybeFocusPoll();
+    });
+    lastFocusPollAt = Date.now();
+    poll();
+  }
+
+  global.V2SyncStatus = {
+    poll: poll,
+    paint: paint,
+    startSync: startSync,
+    startAll: startAll,
+    lastDetail: function () { return lastPayload; },
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})(window);
+;/* --- /js/lib/csrf-fetch.js --- */
+// CSRF-aware fetch + sendJSON + /api/auth/me (revamp pages; subset of nav.js).
+(function () {
+  "use strict";
+  if (window._csrfFetchPatched) return;
+  window._csrfFetchPatched = true;
+  var _origFetch = window.fetch.bind(window);
+  var _csrfBootstrap = null;
+
+  function _readCsrfCookie() {
+    var match = document.cookie.match(/(?:^|;\s*)csrf-token=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : null;
+  }
+
+  function _writeCsrfCookie(token) {
+    if (!token) return;
+    var secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie =
+      "csrf-token=" + encodeURIComponent(token) + "; Path=/; SameSite=Lax" + secure;
+  }
+
+  function _fetchCsrfToken() {
+    return _origFetch("/api/csrf-token", { credentials: "same-origin" })
+      .then(function (res) {
+        if (!res.ok) return _readCsrfCookie();
+        return res.json().then(function (body) {
+          var token = (body && body.csrf_token) || _readCsrfCookie();
+          if (token) _writeCsrfCookie(token);
+          return _readCsrfCookie();
+        });
+      })
+      .catch(function () {
+        return _readCsrfCookie();
+      });
+  }
+
+  function ensureCsrfReady() {
+    var cookie = _readCsrfCookie();
+    if (cookie) return Promise.resolve(cookie);
+    if (!_csrfBootstrap) {
+      _csrfBootstrap = _fetchCsrfToken().finally(function () {
+        _csrfBootstrap = null;
+      });
+    }
+    return _csrfBootstrap.then(function (token) {
+      return token || _readCsrfCookie();
+    });
+  }
+
+  function _attachCsrfHeader(opts, token) {
+    if (!token) return opts;
+    var headers = opts.headers || {};
+    if (headers instanceof Headers) {
+      headers = new Headers(headers);
+      headers.set("X-CSRF-Token", token);
+    } else {
+      headers = Object.assign({}, headers, { "X-CSRF-Token": token });
+    }
+    return Object.assign({}, opts, { headers: headers, credentials: "same-origin" });
+  }
+
+  window.fetch = function (url, opts) {
+    opts = opts || {};
+    var method = (opts.method || "GET").toUpperCase();
+    if (method === "POST" || method === "PATCH" || method === "DELETE" || method === "PUT") {
+      return ensureCsrfReady().then(function (token) {
+        return _origFetch(url, _attachCsrfHeader(opts, token || _readCsrfCookie()));
+      });
+    }
+    return _origFetch(url, opts);
+  };
+
+  window.ensureCsrfReady = ensureCsrfReady;
+  ensureCsrfReady().catch(function () {});
+
+  window.sendJSON = function (method, url, body) {
+    return fetch(url, {
+      method: method,
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: body == null ? undefined : JSON.stringify(body),
+    }).then(function (r) {
+      return r.json().then(function (data) {
+        if (!r.ok) {
+          var d = data && data.detail;
+          var msg = "HTTP " + r.status;
+          if (Array.isArray(d) && d.length) msg = d[0].msg || msg;
+          else if (d && typeof d === "object") msg = d.error || msg;
+          else if (d) msg = d;
+          throw new Error(msg);
+        }
+        return data;
+      });
+    });
+  };
+
+  var _currentUserPromise = null;
+  window.fetchCurrentUser = function () {
+    if (_currentUserPromise) return _currentUserPromise;
+    _currentUserPromise = ensureCsrfReady()
+      .then(function () {
+        return fetch("/api/auth/me", { credentials: "same-origin" });
+      })
+      .then(function (res) {
+        if (res.status === 401 || res.status === 403) return null;
+        if (!res.ok) throw new Error("auth/me error " + res.status);
+        return res.json();
+      });
+    return _currentUserPromise;
+  };
+})();
+;/* --- /js/lib/copy-for-claude.js --- */
+// Consult/check-in copy helper for revamp pages that do not load nav.js.
+(function () {
+  "use strict";
+  var CONSULT_ENDPOINT = "/api/coach/consult";
+
+  function copy(btn, opts) {
+    opts = opts || {};
+    var endpoint = opts.endpoint || CONSULT_ENDPOINT;
+    var toast = typeof opts.toast === "function" ? opts.toast : function () {};
+    var okMsg = opts.okMsg || "Check-in copied — paste it into Claude";
+    if (btn) btn.disabled = true;
+    toast("Building check-in…");
+    return fetch(endpoint, { credentials: "same-origin" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("export failed (" + r.status + ")");
+        return r.text();
+      })
+      .then(function (text) {
+        if (!text || !String(text).trim()) throw new Error("export was empty");
+        return navigator.clipboard.writeText(text);
+      })
+      .then(function () { toast(okMsg); })
+      .catch(function (e) { toast("Could not copy check-in: " + (e && e.message ? e.message : "error")); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
+  window.CopyForClaude = {
+    CONSULT_ENDPOINT: CONSULT_ENDPOINT,
+    copy: copy,
+  };
+})();
+;/* --- /js/revamp-ui.js --- */
+(function () {
+  "use strict";
+
+  var lastFocus = null;
+
+  function openDrawer(trigger) {
+    var backdrop = document.getElementById("rv-drawer-backdrop");
+    var drawer = document.getElementById("rv-drawer");
+    if (!backdrop || !drawer) return;
+    lastFocus = trigger || document.activeElement;
+    backdrop.classList.add("is-open");
+    drawer.classList.add("is-open");
+    drawer.setAttribute("aria-hidden", "false");
+    var closeBtn = drawer.querySelector("[data-rv-drawer-close]");
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closeDrawer() {
+    var backdrop = document.getElementById("rv-drawer-backdrop");
+    var drawer = document.getElementById("rv-drawer");
+    if (!backdrop || !drawer) return;
+    backdrop.classList.remove("is-open");
+    drawer.classList.remove("is-open");
+    drawer.setAttribute("aria-hidden", "true");
+    if (lastFocus && typeof lastFocus.focus === "function") {
+      lastFocus.focus();
+    }
+  }
+
+  function showToast(message) {
+    var el = document.getElementById("rv-toast");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.add("is-visible");
+    window.setTimeout(function () {
+      el.classList.remove("is-visible");
+    }, 2800);
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") {
+      closeDrawer();
+    }
+  });
+
+  document.addEventListener("click", function (ev) {
+    var openBtn = ev.target.closest("[data-rv-drawer-open]");
+    if (openBtn) {
+      ev.preventDefault();
+      openDrawer(openBtn);
+      return;
+    }
+    if (ev.target.closest("[data-rv-drawer-close]") || ev.target.id === "rv-drawer-backdrop") {
+      closeDrawer();
+    }
+    var toastBtn = ev.target.closest("[data-rv-toast]");
+    if (toastBtn) {
+      showToast(toastBtn.getAttribute("data-rv-toast") || "Saved");
+    }
+  });
+
+  function initAdminTab() {
+    var tab = document.getElementById("rv-admin-tab");
+    if (!tab) return;
+    if (tab.querySelector('[aria-current="page"]')) {
+      tab.hidden = false;
+      return;
+    }
+    var me = window.fetchCurrentUser
+      ? window.fetchCurrentUser()
+      : fetch("/api/auth/me", { credentials: "same-origin" }).then(function (r) {
+          return r.ok ? r.json() : null;
+        });
+    me.then(function (u) {
+      if (u && u.is_admin) tab.hidden = false;
+    }).catch(function () {});
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initAdminTab);
+  } else {
+    initAdminTab();
+  }
+
+  window.RevampUI = { openDrawer: openDrawer, closeDrawer: closeDrawer, showToast: showToast, initAdminTab: initAdminTab };
+})();
+;/* --- /js/v2-nav.js --- */
+// Shared primary nav for revamp pages + Settings gear with sync ring.
+(function () {
+  "use strict";
+
+  var GEAR_SVG =
+    '<svg class="rv-settings-gear" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+    '<path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.8"/>' +
+    '<path d="M19.4 13a7.8 7.8 0 0 0 .1-2l2-1.2-2-3.4-2.3.7a8 8 0 0 0-1.7-1L15 4h-4l-.5 2.1a8 8 0 0 0-1.7 1l-2.3-.7-2 3.4 2 1.2a7.8 7.8 0 0 0 0 2l-2 1.2 2 3.4 2.3-.7a8 8 0 0 0 1.7 1L11 20h4l.5-2.1a8 8 0 0 0 1.7-1l2.3.7 2-3.4-2-1.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>' +
+    "</svg>";
+
+  function currentArea() {
+    var p = window.location.pathname || "";
+    if (p.indexOf("/v2/home") === 0 || p === "/v2/home") return "home";
+    if (p.indexOf("/v2/training") === 0) return "training";
+    if (p.indexOf("/v2/performance") === 0) return "performance";
+    if (p.indexOf("/v2/settings") === 0) return "settings";
+    return "";
+  }
+
+  function renderNav(host) {
+    var invert = host.getAttribute("data-rv-nav-invert") != null;
+    var area = currentArea();
+    var ulClass = "rv-tabnav" + (invert ? " rv-tabnav--invert" : "");
+
+    function tab(href, label, key) {
+      var on = area === key;
+      return (
+        "<li><a class=\"rv-tab" + (on ? " on" : "") + "\" href=\"" + href + "\"" +
+        (on ? ' aria-current="page"' : "") + ">" + label + "</a></li>"
+      );
+    }
+
+    var settingsOn = area === "settings";
+    var html =
+      "<ul class=\"" + ulClass + "\">" +
+      tab("/v2/home", "Home", "home") +
+      tab("/v2/training/plan", "Training", "training") +
+      tab("/v2/performance", "Performance", "performance") +
+      '<li id="rv-admin-tab" hidden><a class="rv-tab" href="/v2/training/admin">Admin <span class="rv-admin-badge">ADMINS ONLY</span></a></li>' +
+      '<li class="rv-tabnav-divider" aria-hidden="true"></li>' +
+      '<li class="rv-nav-util">' +
+      '<button type="button" class="rv-tab rv-tab--util rv-sync-gear' + (settingsOn ? " on" : "") +
+      '" id="rv-sync-gear" aria-haspopup="dialog" aria-expanded="false" aria-controls="rv-sync-pop"' +
+      ' aria-label="Settings" title="Settings">' + GEAR_SVG + "</button></li>" +
+      "</ul>";
+
+    host.innerHTML = html;
+
+    if (window.V2SyncStatus) {
+      if (typeof window.V2SyncStatus.paint === "function" && window.V2SyncStatus.lastDetail()) {
+        window.V2SyncStatus.paint(window.V2SyncStatus.lastDetail());
+      } else if (typeof window.V2SyncStatus.poll === "function") {
+        window.V2SyncStatus.poll();
+      }
+    } else {
+      fetch("/api/sync/status", { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          var btn = document.getElementById("rv-sync-gear");
+          if (!btn || !data) return;
+          var overall = data.overall || "ok";
+          var label = data.overall_label || "Settings";
+          btn.className = "rv-tab rv-tab--util rv-sync-gear rv-sync-gear--" + overall +
+            (settingsOn ? " on" : "");
+          btn.setAttribute("aria-label", label);
+          btn.title = label;
+        })
+        .catch(function () {});
+    }
+
+    var adminTab = document.getElementById("rv-admin-tab");
+    if (adminTab && window.fetchCurrentUser) {
+      if (adminTab.querySelector('[aria-current="page"]')) {
+        adminTab.hidden = false;
+        return;
+      }
+      window.fetchCurrentUser()
+        .then(function (u) {
+          if (u && u.is_admin) adminTab.hidden = false;
+        })
+        .catch(function () {});
+    }
+  }
+
+  function ensurePwaMeta() {
+    if (!document.querySelector('link[rel="manifest"]')) {
+      var man = document.createElement("link");
+      man.rel = "manifest";
+      man.href = "/manifest.webmanifest";
+      document.head.appendChild(man);
+    }
+    if (!document.querySelector('meta[name="theme-color"]')) {
+      var theme = document.createElement("meta");
+      theme.name = "theme-color";
+      theme.content = "#1f3b8a";
+      document.head.appendChild(theme);
+    }
+    if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+      var icon = document.createElement("link");
+      icon.rel = "apple-touch-icon";
+      icon.href = "/icons/icon-192.png";
+      document.head.appendChild(icon);
+    }
+  }
+
+  function init() {
+    ensurePwaMeta();
+    var host = document.getElementById("rv-primary-nav");
+    if (host) renderNav(host);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
+;/* --- /js/lib/inline-confirm.js --- */
+/* #2114 Inline confirm row. Replaces window.confirm / window.prompt on the Training screens.
+   V2InlineConfirm.ask(host, { message, yes, no, input, danger }, onYes(value)) */
+(function () {
+  'use strict';
+  function css() {
+    if (document.getElementById('v2-inline-confirm-css')) return;
+    var st = document.createElement('style');
+    st.id = 'v2-inline-confirm-css';
+    st.textContent = '.v2-inline-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600;padding:8px 0;width:100%}';
+    document.head.appendChild(st);
+  }
+
+  function ask(host, opts, onYes) {
+    if (!host) return null;
+    css();
+    var old = host.querySelector('.v2-inline-confirm');
+    if (old) old.remove();
+    var row = document.createElement('div');
+    row.className = 'v2-inline-confirm';
+    row.setAttribute('role', 'alert');
+    var msg = document.createElement('span');
+    msg.textContent = opts.message || 'Are you sure?';
+    row.appendChild(msg);
+    var inp = null;
+    if (opts.input != null) {
+      inp = document.createElement('input');
+      inp.className = 'rv-input';
+      inp.setAttribute('aria-label', opts.message || 'Value');
+      inp.value = opts.input;
+      row.appendChild(inp);
+    }
+    var yes = document.createElement('button');
+    yes.type = 'button';
+    yes.className = 'rv-btn ' + (opts.danger === false ? 'rv-btn--primary' : 'rv-btn--danger');
+    yes.setAttribute('data-ic', 'yes');
+    yes.textContent = opts.yes || 'Yes';
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.className = 'rv-btn rv-btn--secondary';
+    no.setAttribute('data-ic', 'no');
+    no.textContent = opts.no || 'Keep';
+    row.appendChild(yes);
+    row.appendChild(no);
+    yes.onclick = function () { var v = inp ? inp.value.trim() : true; row.remove(); onYes(v); };
+    no.onclick = function () { row.remove(); if (opts.onNo) opts.onNo(); };
+    host.appendChild(row);
+    (inp || no).focus();
+    return row;
+  }
+  window.V2InlineConfirm = { ask: ask };
+})();
+;/* --- /js/lib/v2-feel-buttons.js --- */
+(function (global) {
+  'use strict';
+
+  var TYPE_OPTIONS = [
+    { key: 'easy', label: 'Easy', cls: 'is-easy', color: '#2d5e10' },
+    { key: 'longrun', label: 'Long', cls: 'is-long', color: '#1f3b8a' },
+    { key: 'tempo', label: 'Tempo', cls: 'is-tempo', color: '#7a3a10' },
+    { key: 'interval', label: 'Intervals', cls: 'is-interval', color: '#7a1a1a' },
+    { key: 'race', label: 'Race', cls: 'is-race', color: '#e4ff52' },
+  ];
+  var TYPE_BY_KEY = {};
+  TYPE_OPTIONS.forEach(function (t) { TYPE_BY_KEY[t.key] = t; });
+
+  var RPE_ANCHORS = {
+    1: 'very easy',
+    3: 'easy',
+    5: 'steady',
+    7: 'hard',
+    9: 'very hard',
+    10: 'max',
+  };
+
+  var openMenu = null;
+
+  function typeLabelFor(subtype) {
+    var t = TYPE_BY_KEY[subtype];
+    return t ? t.label : 'Type';
+  }
+
+  function rpeLabelFor(rpe) {
+    return rpe == null || rpe === '' ? 'RPE' : ('RPE ' + Number(rpe));
+  }
+
+  function rpeBand(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return '';
+    if (v <= 3) return 'easy';
+    if (v <= 6) return 'steady';
+    return 'hard';
+  }
+
+  function rpeColors(n) {
+    var band = rpeBand(n);
+    if (band === 'easy') return { bg: '#dff5d6', fg: '#2d5e10' };
+    if (band === 'steady') return { bg: '#fff1dc', fg: '#7a3a10' };
+    return { bg: '#fde8e8', fg: '#7a1a1a' };
+  }
+
+  function parseRpe(raw) {
+    if (raw == null || raw === '') return null;
+    var n = Number(raw);
+    if (!isFinite(n) || n < 1 || n > 10) return null;
+    return n;
+  }
+
+  function preview(opts) {
+    opts = opts || {};
+    var showType = !!opts.isRun;
+    var typeLabel = showType ? typeLabelFor(opts.runSubtype) : null;
+    var rpeLabel = rpeLabelFor(opts.rpe);
+    return {
+      showType: showType,
+      typeLabel: typeLabel,
+      typeText: showType ? (typeLabel + ' ▾') : null,
+      rpeLabel: rpeLabel,
+      rpeText: rpeLabel + ' ▾',
+    };
+  }
+
+  function closeOpenMenu() {
+    if (!openMenu) return;
+    if (openMenu.onDocClick) document.removeEventListener('mousedown', openMenu.onDocClick, true);
+    if (openMenu.onKey) document.removeEventListener('keydown', openMenu.onKey, true);
+    if (openMenu.el && openMenu.el.parentNode) openMenu.el.parentNode.removeChild(openMenu.el);
+    if (openMenu.pill) {
+      openMenu.pill.setAttribute('aria-expanded', 'false');
+      openMenu.pill.removeAttribute('aria-controls');
+    }
+    openMenu = null;
+  }
+
+  function positionMenu(menu, pill) {
+    var rect = pill.getBoundingClientRect();
+    var mw = menu.offsetWidth || 170;
+    var mh = menu.offsetHeight || 0;
+    var gap = 6;
+    var left = Math.round(rect.right - mw);
+    if (left < 8) left = 8;
+    if (left + mw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - mw - 8);
+    var below = rect.bottom + gap;
+    var above = rect.top - mh - gap;
+    var top = below;
+    if (below + mh > window.innerHeight - 8 && above > 8) top = above;
+    menu.style.left = left + 'px';
+    menu.style.top = Math.max(8, top) + 'px';
+  }
+
+  function patchFields(workoutId, body, onDone) {
+    return fetch('/api/workouts/' + encodeURIComponent(workoutId), {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then(function (json) {
+        if (onDone) onDone(json, false);
+      })
+      .catch(function () {
+        if (onDone) onDone(undefined, true);
+      });
+  }
+
+  function patchFeeling(workoutId, value, onDone) {
+    return patchFields(workoutId, { feeling: value }, function (body, err) {
+      if (err) {
+        if (onDone) onDone(undefined, true);
+        return;
+      }
+      var feeling = body && Object.prototype.hasOwnProperty.call(body, 'feeling')
+        ? body.feeling
+        : value;
+      if (onDone) onDone(feeling, false, body);
+    });
+  }
+
+  function showError(host, msg) {
+    var err = host.querySelector('.rv-tag-err');
+    if (!err) {
+      err = document.createElement('span');
+      err.className = 'rv-tag-err';
+      err.setAttribute('role', 'alert');
+      host.appendChild(err);
+    }
+    err.hidden = false;
+    err.textContent = msg || 'Could not save';
+  }
+
+  function hideError(host) {
+    var err = host.querySelector('.rv-tag-err');
+    if (err) {
+      err.hidden = true;
+      err.textContent = '';
+    }
+  }
+
+  function paintPills(host, state) {
+    var typeBtn = host.querySelector('[data-tag="type"]');
+    var rpeBtn = host.querySelector('[data-tag="rpe"]');
+    if (typeBtn) {
+      var t = TYPE_BY_KEY[state.runSubtype];
+      typeBtn.className = 'rv-tag-pill rv-tag-pill--type' + (t ? (' ' + t.cls) : '');
+      typeBtn.innerHTML = '<span class="rv-tag-label">' + (t ? t.label : 'Type') +
+        '</span><span class="rv-tag-caret" aria-hidden="true">▾</span>';
+    }
+    if (rpeBtn) {
+      var set = state.rpe != null;
+      var band = set ? rpeBand(state.rpe) : '';
+      rpeBtn.className = 'rv-tag-pill rv-tag-pill--rpe' + (band ? (' is-rpe-' + band) : '');
+      rpeBtn.innerHTML = '<span class="rv-tag-label">' + rpeLabelFor(state.rpe) +
+        '</span><span class="rv-tag-caret" aria-hidden="true">▾</span>';
+    }
+  }
+
+  function menuItem(opts) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rv-tag-item' + (opts.current ? ' is-current' : '') + (opts.clear ? ' rv-tag-item--clear' : '');
+    btn.setAttribute('role', opts.clear ? 'menuitem' : 'menuitemradio');
+    if (!opts.clear) btn.setAttribute('aria-checked', opts.current ? 'true' : 'false');
+    if (opts.html) btn.innerHTML = opts.html;
+    else btn.textContent = opts.label || '';
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (opts.onPick) opts.onPick();
+    });
+    return btn;
+  }
+
+  function focusItem(menu, index) {
+    var items = menu.querySelectorAll('[role="menuitemradio"], [role="menuitem"]');
+    if (!items.length) return;
+    var i = (index + items.length) % items.length;
+    items[i].focus();
+  }
+
+  function itemIndex(menu, el) {
+    var items = menu.querySelectorAll('[role="menuitemradio"], [role="menuitem"]');
+    for (var i = 0; i < items.length; i += 1) if (items[i] === el) return i;
+    return 0;
+  }
+
+  function openTypeMenu(host, pill, state, apply) {
+    closeOpenMenu();
+    var menu = document.createElement('div');
+    menu.className = 'rv-tag-menu rv-tag-menu--type';
+    menu.setAttribute('role', 'menu');
+    menu.id = 'rv-tag-menu-' + String(state.workoutId || 'x');
+    TYPE_OPTIONS.forEach(function (t) {
+      menu.appendChild(menuItem({
+        current: state.runSubtype === t.key,
+        html: '<span class="rv-tag-dot rv-tag-dot--' + t.key + '" style="background:' + t.color + '"></span>' +
+          '<span>' + t.label + '</span>',
+        onPick: function () { apply({ run_subtype: t.key }); },
+      }));
+    });
+    if (state.runSubtype) {
+      var div = document.createElement('div');
+      div.className = 'rv-tag-menu-div';
+      menu.appendChild(div);
+      menu.appendChild(menuItem({
+        clear: true,
+        label: 'Clear type',
+        onPick: function () { apply({ run_subtype: null }); },
+      }));
+    }
+    document.body.appendChild(menu);
+    pill.setAttribute('aria-expanded', 'true');
+    pill.setAttribute('aria-controls', menu.id);
+    positionMenu(menu, pill);
+    var current = menu.querySelector('.is-current') || menu.querySelector('[role="menuitemradio"]');
+    if (current) current.focus();
+    bindMenuChrome(menu, pill, null);
+  }
+
+  function openRpeMenu(host, pill, state, apply) {
+    closeOpenMenu();
+    var menu = document.createElement('div');
+    menu.className = 'rv-tag-menu rv-tag-menu--rpe';
+    menu.setAttribute('role', 'menu');
+    menu.id = 'rv-tag-menu-rpe-' + String(state.workoutId || 'x');
+    var n;
+    for (n = 1; n <= 10; n += 1) {
+      (function (val) {
+        var c = rpeColors(val);
+        var anchor = RPE_ANCHORS[val] || '';
+        menu.appendChild(menuItem({
+          current: Number(state.rpe) === val,
+          html: '<span class="rv-tag-sq" style="background:' + c.bg + ';color:' + c.fg + '">' + val + '</span>' +
+            '<span class="rv-tag-anchor">' + anchor + '</span>',
+          onPick: function () { apply({ session_effort: val }); },
+        }));
+      })(n);
+    }
+    if (state.rpe != null) {
+      var div = document.createElement('div');
+      div.className = 'rv-tag-menu-div';
+      menu.appendChild(div);
+      menu.appendChild(menuItem({
+        clear: true,
+        label: 'Clear RPE',
+        onPick: function () { apply({ session_effort: null }); },
+      }));
+    }
+    document.body.appendChild(menu);
+    pill.setAttribute('aria-expanded', 'true');
+    pill.setAttribute('aria-controls', menu.id);
+    positionMenu(menu, pill);
+    var current = menu.querySelector('.is-current');
+    if (current && current.scrollIntoView) {
+      current.scrollIntoView({ block: 'nearest' });
+      current.focus();
+    } else {
+      var first = menu.querySelector('[role="menuitemradio"]');
+      if (first) first.focus();
+    }
+    bindMenuChrome(menu, pill, function (key) {
+      if (key === '0') { apply({ session_effort: 10 }); return true; }
+      if (key >= '1' && key <= '9') { apply({ session_effort: Number(key) }); return true; }
+      return false;
+    });
+  }
+
+  function bindMenuChrome(menu, pill, onDigit) {
+    function onDocClick(e) {
+      if (menu.contains(e.target) || pill.contains(e.target)) return;
+      closeOpenMenu();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeOpenMenu();
+        pill.focus();
+        return;
+      }
+      if (onDigit && onDigit(e.key)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        var dir = e.key === 'ArrowDown' ? 1 : -1;
+        focusItem(menu, itemIndex(menu, document.activeElement) + dir);
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (document.activeElement && menu.contains(document.activeElement)) {
+          e.preventDefault();
+          e.stopPropagation();
+          document.activeElement.click();
+        }
+      }
+    }
+    document.addEventListener('mousedown', onDocClick, true);
+    document.addEventListener('keydown', onKey, true);
+    openMenu = { el: menu, pill: pill, onDocClick: onDocClick, onKey: onKey };
+  }
+
+  function mount(host, opts) {
+    if (!host) return null;
+    if (typeof opts !== 'object' || opts === null) return null;
+    var workoutId = opts.workoutId;
+    if (!workoutId) return null;
+    var state = {
+      workoutId: workoutId,
+      isRun: !!opts.isRun,
+      runSubtype: opts.runSubtype || null,
+      rpe: parseRpe(opts.rpe),
+    };
+    var onChange = opts.onChange;
+    closeOpenMenu();
+    host.classList.add('rv-feel', 'rv-session-tags');
+    host.setAttribute('role', 'group');
+    host.setAttribute('aria-label', 'Session type and RPE');
+    host.innerHTML = '';
+    if (!host._rvTagBound) {
+      host._rvTagBound = true;
+      host.addEventListener('click', function (e) { e.stopPropagation(); });
+      host.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      host.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    }
+
+    function apply(body) {
+      var prevSubtype = state.runSubtype;
+      var prevRpe = state.rpe;
+      hideError(host);
+      if (Object.prototype.hasOwnProperty.call(body, 'run_subtype')) {
+        state.runSubtype = body.run_subtype;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'session_effort')) {
+        state.rpe = body.session_effort;
+      }
+      paintPills(host, state);
+      closeOpenMenu();
+      patchFields(workoutId, body, function (json, err) {
+        if (err) {
+          state.runSubtype = prevSubtype;
+          state.rpe = prevRpe;
+          paintPills(host, state);
+          showError(host);
+          return;
+        }
+        if (json && Object.prototype.hasOwnProperty.call(json, 'run_subtype')) {
+          state.runSubtype = json.run_subtype;
+        }
+        if (json && Object.prototype.hasOwnProperty.call(json, 'session_effort')) {
+          state.rpe = json.session_effort;
+        }
+        paintPills(host, state);
+        if (onChange) {
+          onChange({
+            field: Object.prototype.hasOwnProperty.call(body, 'run_subtype') ? 'run_subtype' : 'session_effort',
+            runSubtype: state.runSubtype,
+            rpe: state.rpe,
+            tss: json && json.tss,
+            body: json,
+          });
+        }
+      });
+    }
+
+    if (state.isRun) {
+      var typeBtn = document.createElement('button');
+      typeBtn.type = 'button';
+      typeBtn.setAttribute('data-tag', 'type');
+      typeBtn.setAttribute('aria-haspopup', 'menu');
+      typeBtn.setAttribute('aria-expanded', 'false');
+      typeBtn.setAttribute('aria-label', 'Run type');
+      typeBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (openMenu && openMenu.pill === typeBtn) { closeOpenMenu(); return; }
+        openTypeMenu(host, typeBtn, state, apply);
+      });
+      host.appendChild(typeBtn);
+    }
+
+    var rpeBtn = document.createElement('button');
+    rpeBtn.type = 'button';
+    rpeBtn.setAttribute('data-tag', 'rpe');
+    rpeBtn.setAttribute('aria-haspopup', 'menu');
+    rpeBtn.setAttribute('aria-expanded', 'false');
+    rpeBtn.setAttribute('aria-label', 'Session RPE');
+    rpeBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (openMenu && openMenu.pill === rpeBtn) { closeOpenMenu(); return; }
+      openRpeMenu(host, rpeBtn, state, apply);
+    });
+    host.appendChild(rpeBtn);
+    paintPills(host, state);
+    return host;
+  }
+
+  function mountAlias(host, workoutIdOrOpts, current, onChange) {
+    if (workoutIdOrOpts && typeof workoutIdOrOpts === 'object') {
+      return mount(host, workoutIdOrOpts);
+    }
+    return mount(host, {
+      workoutId: workoutIdOrOpts,
+      isRun: !!(host && host.getAttribute('data-is-run') === '1'),
+      runSubtype: host ? (host.getAttribute('data-run-subtype') || null) : null,
+      rpe: host ? parseRpe(host.getAttribute('data-rpe')) : null,
+      onChange: onChange,
+    });
+  }
+
+  global.V2SessionTags = {
+    mount: mount,
+    preview: preview,
+    patch: patchFields,
+    typeLabelFor: typeLabelFor,
+    rpeLabelFor: rpeLabelFor,
+  };
+  global.V2FeelButtons = { mount: mountAlias, patch: patchFeeling };
+
+  var RUN_TYPES = [
+    { key: 'easy', label: 'Easy' },
+    { key: 'tempo', label: 'Tempo' },
+    { key: 'interval', label: 'Intervals' },
+    { key: 'longrun', label: 'Long run' },
+    { key: 'race', label: 'Race' },
+  ];
+  var RUN_TYPE_TOAST = {
+    easy: 'Marked as easy',
+    tempo: 'Marked as tempo',
+    interval: 'Marked as intervals',
+    longrun: 'Marked as long run',
+    race: 'Marked as race',
+  };
+
+  function patchRunType(workoutId, value, onDone) {
+    return fetch('/api/workouts/' + encodeURIComponent(workoutId), {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ run_subtype: value }),
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then(function (body) {
+        var subtype = body && Object.prototype.hasOwnProperty.call(body, 'run_subtype')
+          ? body.run_subtype
+          : value;
+        if (onDone) onDone(subtype, false, body);
+      })
+      .catch(function () {
+        if (onDone) onDone(undefined, true);
+      });
+  }
+
+  function paintTypeBadge(subtype) {
+    var group = document.querySelector('.rd4-typebadges');
+    if (!group) return;
+    var subLabel = null;
+    RUN_TYPES.forEach(function (t) {
+      if (t.key === subtype && t.key !== 'race') subLabel = t.label.toLowerCase();
+    });
+    group.innerHTML = subtype === 'race'
+      ? '<span class="rd4-typebadge rd4-typebadge--race">RACE</span>'
+      : '<span class="rd4-typebadge">RUN</span>' +
+        (subLabel
+          ? '<span class="rd4-typebadge rd4-subtypebadge">' + subLabel + '</span>'
+          : '');
+  }
+
+  function renderTypeButtons(wrap, workoutId, current, onChange) {
+    wrap.innerHTML = '';
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', 'Session type');
+    var lab = document.createElement('span');
+    lab.className = 'rd4-runtype-label';
+    lab.textContent = 'Type';
+    wrap.appendChild(lab);
+    RUN_TYPES.forEach(function (t) {
+      var on = current === t.key;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rv-feel-btn' + (t.key === 'race' ? ' rv-feel-btn--race' : '') + (on ? ' is-on' : '');
+      btn.textContent = t.label;
+      btn.title = on ? t.label + ' — tap to clear' : t.label;
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        patchRunType(workoutId, on ? null : t.key, function (val, err) {
+          if (err) return;
+          renderTypeButtons(wrap, workoutId, val, onChange);
+          paintTypeBadge(val);
+          if (onChange) onChange(val);
+          if (typeof window !== 'undefined' && window.dispatchEvent) {
+            window.dispatchEvent(new CustomEvent('v2:log-refresh'));
+          }
+        });
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function mountRunType(host, workoutId, current, onChange) {
+    if (!host || !workoutId) return null;
+    host.classList.add('rd4-runtype');
+    renderTypeButtons(host, workoutId, current, onChange);
+    return host;
+  }
+
+  global.V2RunTypeButtons = {
+    mount: mountRunType,
+    patch: patchRunType,
+    toast: RUN_TYPE_TOAST,
+  };
+})(window);
+;/* --- /js/lib/fitness-signal-table.js --- */
+/* Compact fitness signal table (#2105, SessionDrawer mock).
+ * Row 1: axis headings. Row 2: score today + what this session added.
+ * Reasons live in the tooltip (title) and in a tap-to-open bubble. */
+(function (global) {
+  'use strict';
+  var SHORT = { endurance: 'End', speed: 'Spd', economy: 'Eco', strength: 'Str', mobility: 'Mob', power_to_weight: 'Pow', durability: 'Dur' };
+  var FULL = { endurance: 'Endurance', speed: 'Speed', economy: 'Economy', strength: 'Strength', mobility: 'Mobility', power_to_weight: 'Power/wt', durability: 'Durability' };
+  var MOVED = { raised: 1, lowered: 1, first: 1 };
+
+  var FOOT_RUN = "Top: axis · bottom: score today and what this run added (· counted, no change; — didn't count). Hover for why.";
+  var FOOT_STRENGTH = "Hover or tap a score for why it moved or didn't.";
+
+  function esc(s) { return global.AppCommon.escapeHtml(String(s)); }
+
+  function deltaCell(row) {
+    var st = row.status || 'not_counted';
+    if (st === 'raised' || st === 'lowered' || st === 'first') {
+      var n = Math.round(Number(row.delta) || 0);
+      if (st === 'first' && !n) return { cls: 'flat', text: '·' };
+      if (n > 0) return { cls: 'up', text: '+' + n };
+      if (n < 0) return { cls: 'down', text: '−' + Math.abs(n) };
+      return { cls: 'flat', text: '·' };
+    }
+    if (st === 'counted') return { cls: 'flat', text: '·' };
+    return { cls: 'none', text: '—' };
+  }
+
+  function render(w, opts) {
+    var rows = (w && w.axis_signal) || [];
+    if (!rows.length) return '';
+    var summary = (w && w.axis_signal_summary) || {};
+    var moved = summary.moved != null ? summary.moved : rows.filter(function (r) { return MOVED[r.status]; }).length;
+    var heads = '', cells = '';
+    rows.forEach(function (r, i) {
+      var name = FULL[r.axis] || r.label || r.axis;
+      var d = deltaCell(r);
+      var on = !!MOVED[r.status];
+      var reason = name + ': ' + (r.reason || '');
+      heads += '<span class="fst-h" title="' + esc(name) + '">' + esc(SHORT[r.axis] || name.slice(0, 3)) + '</span>';
+      cells += '<span class="fst-c' + (on ? ' is-moved' : '') + '" tabindex="0" title="' + esc(reason) + '" aria-label="' + esc(reason) + '">' +
+        '<b class="fst-sc' + (r.score == null ? ' is-empty' : '') + '">' + (r.score == null ? '—' : esc(r.score)) + '</b>' +
+        '<span class="fst-d fst-d--' + d.cls + '">' + esc(d.text) + '</span>' +
+        '<span class="fst-bub" role="tooltip">' + esc(reason) + '</span></span>';
+    });
+    return '<section class="fst">' +
+      '<div class="fst-head"><span class="fst-lbl">Fitness signal · moved ' + moved + ' of 7</span>' +
+      '<a class="fst-go" href="/v2/performance">Performance ›</a></div>' +
+      '<div class="fst-grid" role="table">' + heads + cells + '</div>' +
+      '<span class="fst-foot">' + esc(opts && opts.kind === 'strength' ? FOOT_STRENGTH : FOOT_RUN) + '</span>' +
+      '</section>';
+  }
+
+  function wire(container) {
+    var card = container && container.querySelector ? container.querySelector('.fst') : null;
+    if (!card) return;
+    function closeAll(except) {
+      card.querySelectorAll('.fst-c.is-open').forEach(function (c) { if (c !== except) c.classList.remove('is-open'); });
+    }
+    card.addEventListener('click', function (e) {
+      var cell = e.target.closest ? e.target.closest('.fst-c') : null;
+      if (!cell) return;
+      var open = cell.classList.contains('is-open');
+      closeAll(cell);
+      if (open) cell.classList.remove('is-open'); else cell.classList.add('is-open');
+    });
+    if (global._fstOutside) document.removeEventListener('click', global._fstOutside);
+    global._fstOutside = function (e) {
+      if (!card.contains(e.target)) closeAll(null);
+    };
+    document.addEventListener('click', global._fstOutside);
+  }
+
+  global.FitnessSignalTable = { render: render, wire: wire };
+})(typeof window !== 'undefined' ? window : this);
+;/* --- /js/lib/run-detail-view.js --- */
+/* Run detail view v4 — Training > Log side panel (read-only runs).
+   Data: GET /api/workouts/{id}/full?streams=none
+   Exposed as window.RunDetailView */
+(function (win) {
+  "use strict";
+
+  var TF = win.TrainingFormat || {};
+
+  /** Run-subtype display labels for the header subtype tag (run_subtype column). */
+  var RD4_SUBTYPE_LABELS = {
+    interval: "interval",
+    longrun: "long run",
+    easy: "easy",
+    tempo: "tempo",
+    race: "race",
+  };
+
+  // Zone-2 HR band defaults — read from window.Zone2 (zone2-constants.js)
+  // so the same values and the same preference-fetch are shared with run-view
+  // and run-builder (issue #1603). Fallback to 130/155 if the lib hasn't
+  // loaded (defensive, should not happen in production).
+  var _Z2 = (win.Zone2 || { ZONE2_HR_MIN: 130, ZONE2_HR_MAX: 155 });
+
+  var BAND_COLORS = {
+    threshold: "#f97316",
+    tempo: "#fbbf24",
+    steady: "#22c55e",
+    easy: "#86efac",
+    hard: "#ef4444",
+    recovery: "#cbd5e1",
+    break: "#94a3b8",
+  };
+
+  // Delegates to the shared escaper (issue #1603). The local copies
+  // disagreed about the apostrophe, so identical content was safe on
+  // some pages and attribute-injectable on others.
+  function esc(s) {
+    return win.AppCommon.escapeHtml(s);
+  }
+
+  function dash(v) {
+    return v == null || v === "" ? "—" : String(v);
+  }
+
+  function pad(n) {
+    return n < 10 ? "0" + n : String(n);
+  }
+
+  function fmtPace(secPerKm) {
+    if (!secPerKm || !isFinite(secPerKm)) return "—";
+    return Math.floor(secPerKm / 60) + ":" + pad(Math.round(secPerKm % 60));
+  }
+
+  function fmtDuration(sec) {
+    if (sec == null || !isFinite(sec)) return "—";
+    sec = Math.round(sec);
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    if (h > 0) return h + ":" + pad(m) + ":" + pad(s);
+    return m + ":" + pad(s);
+  }
+
+  function fmtDateShort(iso) {
+    if (!iso) return "—";
+    var d = new Date(iso + (iso.length === 10 ? "T12:00:00" : ""));
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return null;
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return null;
+    return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function fmtSyncAt(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    var opts = {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    };
+    if (window.AppCommon && window.AppCommon.TIMEZONE) opts.timeZone = window.AppCommon.TIMEZONE;
+    return d.toLocaleString("en-GB", opts);
+  }
+
+  function median(nums) {
+    var a = nums.filter(function (v) {
+      return v != null && isFinite(v);
+    });
+    if (!a.length) return null;
+    a.sort(function (x, y) {
+      return x - y;
+    });
+    var mid = Math.floor(a.length / 2);
+    return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+  }
+
+  function percentile(nums, p) {
+    var a = nums.filter(function (v) { return v != null && isFinite(v); });
+    if (!a.length) return null;
+    a.sort(function (x, y) { return x - y; });
+    var i = (p / 100) * (a.length - 1);
+    var lo = Math.floor(i), hi = Math.ceil(i);
+    if (lo === hi) return a[lo];
+    return a[lo] + (i - lo) * (a[hi] - a[lo]);
+  }
+
+  function decodePolyline(encoded) {
+    if (!encoded) return [];
+    var coords = [];
+    var index = 0;
+    var lat = 0;
+    var lng = 0;
+    while (index < encoded.length) {
+      var b;
+      var shift = 0;
+      var result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      lat += result & 1 ? ~(result >> 1) : result >> 1;
+      shift = 0;
+      result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      lng += result & 1 ? ~(result >> 1) : result >> 1;
+      coords.push([lat / 1e5, lng / 1e5]);
+    }
+    return coords;
+  }
+
+  function polylineToSvgPath(coords, w, h, padPx) {
+    if (!coords.length) return "";
+    var lats = coords.map(function (c) {
+      return c[0];
+    });
+    var lngs = coords.map(function (c) {
+      return c[1];
+    });
+    var minLat = Math.min.apply(null, lats);
+    var maxLat = Math.max.apply(null, lats);
+    var minLng = Math.min.apply(null, lngs);
+    var maxLng = Math.max.apply(null, lngs);
+    var latR = maxLat - minLat || 0.001;
+    var lngR = maxLng - minLng || 0.001;
+    var innerW = w - padPx * 2;
+    var innerH = h - padPx * 2;
+    var scale = Math.min(innerW / lngR, innerH / latR);
+    var parts = coords.map(function (c, i) {
+      var x = padPx + (c[1] - minLng) * scale;
+      var y = padPx + (maxLat - c[0]) * scale;
+      return (i === 0 ? "M" : "L") + x.toFixed(1) + " " + y.toFixed(1);
+    });
+    return parts.join(" ");
+  }
+
+  function bandColor(band) {
+    return BAND_COLORS[band] || BAND_COLORS.steady;
+  }
+
+  function labelBand(label) {
+    var l = (label || "").toLowerCase();
+    if (l.indexOf("warm") >= 0 || l.indexOf("cool") >= 0) return "steady";
+    if (l.indexOf("tempo") >= 0) return "tempo";
+    if (l.indexOf("threshold") >= 0) return "threshold";
+    return "steady";
+  }
+
+  // Named-phase palette for the session-profile bars + zone brackets.
+  // (warm-up/cool-down share the "easy" band but get distinct colors here.)
+  var PHASE_NAME2 = { warmup: "Warm-up", steady: "Steady", tempo: "Tempo", threshold: "Threshold", cooldown: "Cool-down" };
+  var PHASE_COLOR2 = { warmup: "#3b82f6", steady: "#22c55e", tempo: "#f59e0b", threshold: "#f97316", cooldown: "#a78bfa" };
+
+  function phaseKey2(label, band) {
+    var s = (label || "").toLowerCase().replace(/[^a-z]/g, "");
+    if (s.indexOf("warm") === 0) return "warmup";
+    if (s.indexOf("cool") === 0) return "cooldown";
+    if (s.indexOf("tempo") === 0) return "tempo";
+    if (s.indexOf("threshold") === 0) return "threshold";
+    if (s.indexOf("steady") === 0 || s.indexOf("easy") === 0) return "steady";
+    var b = (band || "").toLowerCase();
+    if (b === "tempo") return "tempo";
+    if (b === "hard" || b === "race" || b === "threshold") return "threshold";
+    return "steady";
+  }
+
+  function fmtPaceSec2(sec) {
+    if (sec == null) return "—";
+    var mm = Math.floor(sec / 60), ss = Math.round(sec % 60);
+    return mm + ":" + (ss < 10 ? "0" : "") + ss;
+  }
+  function gridSpans2(n) { var s = ""; for (var i = 0; i < n; i++) s += "<span></span>"; return s; }
+
+  // Physiological intensity ranking — drives surge (up) vs dip (down) for
+  // deviations in the variable/race regime; never hardcoded per session.
+  var KEY_RANK2 = { cooldown: 0, warmup: 1, recovery: 0, easy: 1, steady: 2, tempo: 3, threshold: 4, hard: 5, race: 6 };
+  function keyRank2(k) { var r = KEY_RANK2[k]; return r == null ? 2 : r; }
+  function avg2(arr) {
+    var v = arr.filter(function (x) { return x != null && !isNaN(x); });
+    return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null;
+  }
+  function lapRange2(from1, to1) { return from1 === to1 ? "" + from1 : from1 + "–" + to1; }
+
+  function normalizeStravaMetricSplit(split, index) {
+    var row = normalizeStravaLap(
+      {
+        distance: split.distance,
+        moving_time: split.moving_time,
+        elapsed_time: split.elapsed_time,
+        average_heartrate: split.average_heartrate,
+        average_watts: split.average_watts,
+        average_cadence: split.average_cadence,
+        lap_index: split.split != null ? split.split : index + 1,
+      },
+      index
+    );
+    row.lap_type = "auto";
+    row._lapSource = "strava-km";
+    return row;
+  }
+
+  function normalizeStravaLap(lap, index) {
+    var distM = lap.distance;
+    var cad = lap.average_cadence;
+    var cadSpm =
+      cad != null ? (cad < 100 ? Math.round(cad * 2) : Math.round(cad)) : null;
+    return {
+      split_index: lap.lap_index != null ? lap.lap_index : index + 1,
+      distance_km: distM != null ? distM / 1000 : null,
+      duration_seconds:
+        lap.moving_time != null ? lap.moving_time : lap.elapsed_time,
+      avg_hr:
+        lap.average_heartrate != null
+          ? Math.round(lap.average_heartrate)
+          : null,
+      avg_power:
+        lap.average_watts != null ? Math.round(lap.average_watts) : null,
+      cadence_spm: cadSpm,
+      stride_length_m: null,
+      lap_type: "manual",
+      _lapSource: "strava",
+    };
+  }
+
+  function normalizeStrydLap(lap, index) {
+    var distKm =
+      lap.distance_km != null
+        ? +lap.distance_km
+        : lap.distance != null
+          ? lap.distance / 1000
+          : null;
+    var dur =
+      lap.duration_seconds ||
+      lap.moving_time ||
+      lap.elapsed_time ||
+      lap.duration ||
+      null;
+    return {
+      split_index:
+        lap.index != null
+          ? lap.index
+          : lap.lap_index != null
+            ? lap.lap_index
+            : index + 1,
+      distance_km: distKm,
+      duration_seconds: dur,
+      avg_hr:
+        lap.avg_hr != null
+          ? lap.avg_hr
+          : lap.average_heart_rate != null
+            ? Math.round(lap.average_heart_rate)
+            : null,
+      avg_power:
+        lap.avg_power != null
+          ? lap.avg_power
+          : lap.average_power != null
+            ? Math.round(lap.average_power)
+            : lap.avg_power_w != null
+              ? Math.round(lap.avg_power_w)
+              : null,
+      cadence_spm:
+        lap.cadence_spm != null
+          ? lap.cadence_spm
+          : lap.average_cadence != null
+            ? Math.round(lap.average_cadence)
+            : null,
+      stride_length_m:
+        lap.stride_length_m != null ? +lap.stride_length_m : null,
+      lap_type: "manual",
+      _lapSource: "stryd",
+    };
+  }
+
+  /** Manual/device laps: Stryd raw_payload.laps first, else Strava detail laps. */
+  function collectManualLapSplits(strava, stryd) {
+    var strydLaps =
+      stryd && Array.isArray(stryd.laps) && stryd.laps.length ? stryd.laps : [];
+    var stravaLaps =
+      strava && Array.isArray(strava.laps) && strava.laps.length
+        ? strava.laps
+        : [];
+    if (strydLaps.length) {
+      return strydLaps
+        .map(normalizeStrydLap)
+        .sort(function (a, b) {
+          return a.split_index - b.split_index;
+        });
+    }
+    if (stravaLaps.length) {
+      return stravaLaps
+        .map(normalizeStravaLap)
+        .sort(function (a, b) {
+          return a.split_index - b.split_index;
+        });
+    }
+    return [];
+  }
+
+  function tssSub(v) {
+    return String(v || "computed").replace(/[\s·.•]+$/, "") || "computed";
+  }
+
+  function buildTssOptions(full, w, strava, stryd) {
+    var computedTss = full.computed_tss;
+    var tssMethod = full.tss_method || w.tss_method || "computed";
+    var options = [];
+    if (computedTss != null) {
+      options.push({
+        id: "computed",
+        label: "Computed",
+        sublabel: tssMethod,
+        value: Math.round(computedTss),
+        isEffort: false,
+      });
+    }
+    if (stryd && stryd.tss != null) {
+      options.push({
+        id: "stryd",
+        label: "Stryd",
+        sublabel: "stress",
+        value: Math.round(stryd.tss),
+        isEffort: false,
+      });
+    }
+    if (strava && strava.suffer_score != null) {
+      options.push({
+        id: "strava",
+        label: "Strava",
+        sublabel: "relative effort",
+        value: Math.round(strava.suffer_score),
+        isEffort: true,
+      });
+    }
+    if (w.tss_source === "manual" && w.tss != null) {
+      options.push({
+        id: "manual",
+        label: "Manual",
+        sublabel: "user entry",
+        value: Math.round(w.tss),
+        isEffort: false,
+      });
+    }
+    return options;
+  }
+
+  function pickDefaultTssId(options, w) {
+    if (w && w.tss_source === "manual") {
+      for (var m = 0; m < options.length; m++) {
+        if (options[m].id === "manual") return "manual";
+      }
+    }
+    for (var i = 0; i < options.length; i++) {
+      if (options[i].id === "computed") return "computed";
+    }
+    return options.length ? options[0].id : null;
+  }
+
+  /** Share export always prefers app-computed TSS over Stryd/Strava stored values. */
+  function resolveShareTssValue(stats, full, w) {
+    if (full && full.computed_tss != null && isFinite(full.computed_tss)) {
+      return String(Math.round(full.computed_tss));
+    }
+    if (stats && stats.TSS) return stats.TSS;
+    if (w && w.tss != null) return String(Math.round(w.tss));
+    return dash(null);
+  }
+
+  function tssOptionById(options, id) {
+    for (var i = 0; i < options.length; i++) {
+      if (options[i].id === id) return options[i];
+    }
+    return options[0] || null;
+  }
+
+  function renderTssTile(options, activeId) {
+    var active = tssOptionById(options, activeId);
+    if (!active) {
+      return statTile("TSS", "—", "", { hero: true });
+    }
+    var lbl =
+      active.isEffort
+        ? "Relative effort · " + active.id
+        : active.id === "computed"
+          ? "TSS · " + tssSub(active.sublabel)
+          : "TSS · " + active.id;
+    var menu = options
+      .map(function (o) {
+        var cls =
+          "rd4-tss-opt" + (o.id === activeId ? " rd4-tss-opt--on" : "");
+        var line =
+          o.isEffort
+            ? o.label + " · " + o.sublabel
+            : o.label + (o.sublabel ? " · " + o.sublabel : "");
+        return (
+          '<button type="button" class="' +
+          cls +
+          '" data-tss-source="' +
+          esc(o.id) +
+          '"><span class="rd4-tss-opt-lbl">' +
+          esc(line) +
+          '</span><span class="rd4-tss-opt-val">' +
+          o.value +
+          "</span></button>"
+        );
+      })
+      .join("");
+    return (
+      '<div class="rd4-stat rd4-stat--hero rd4-stat--tss" id="rd4-tss-tile">' +
+      '<div class="rd4-stat-lbl">' +
+      esc(lbl) +
+      ' <span class="rd4-tss-chev" aria-hidden="true">▾</span></div>' +
+      '<div class="rd4-stat-val" id="rd4-tss-val">' +
+      active.value +
+      "</div>" +
+      '<div class="rd4-tss-menu" id="rd4-tss-menu" hidden>' +
+      menu +
+      "</div></div>"
+    );
+  }
+
+  function buildTssFootnote(options, activeId) {
+    var active = tssOptionById(options, activeId);
+    if (!active || active.id !== "computed") return "";
+    var stryd = null;
+    for (var i = 0; i < options.length; i++) {
+      if (options[i].id === "stryd") stryd = options[i];
+    }
+    if (!stryd || stryd.value === active.value) return "";
+    return (
+      '<div class="rd4-tss-note">Stryd reports <strong>' +
+      stryd.value +
+      "</strong>; " +
+      esc(tssSub(active.sublabel)) +
+      " method computes <strong>" +
+      active.value +
+      "</strong></div>"
+    );
+  }
+
+  function renderLapTableHead(withDuration) {
+    return (
+      "<th>Lap</th><th>Dist</th>" +
+      (withDuration ? "<th>Dur</th>" : "") +
+      "<th>Pace</th><th>HR</th><th>Pwr</th>" +
+      '<th class="rd4-lap-col-detail">Cad</th>' +
+      '<th class="rd4-lap-col-detail">Len</th>'
+    );
+  }
+
+  function renderLapTableRows(lapMeta, opts) {
+    opts = opts || {};
+    var withDuration = !!opts.withDuration;
+    // Are there multiple true sets? Governs "Set N" vs "S1·R3" wording.
+    var maxSet = 0;
+    lapMeta.forEach(function (m) { if (m.set && m.set > maxSet) maxSet = m.set; });
+    var multiSet = maxSet > 1;
+
+    return lapMeta
+      .map(function (m) {
+        var s = m.split || {};
+        var rowCls = "rd4-lap-row";
+        if (m.zone2) rowCls += " rd4-lap-row--z2";
+        if (m.anomaly) rowCls += " rd4-lap-row--break";
+        // Pair tint: alternate the background per work+rest pair so each
+        // numbered pair reads as one unit. Recovery rows also carry the linked
+        // class so a shared left accent brackets the pair.
+        var isWork = m.role === "work";
+        var isRec = m.role === "recovery";
+        if (isWork || isRec) {
+          rowCls += " rd4-lap-row--pair";
+          if (m.rep && m.rep % 2 === 0) rowCls += " rd4-lap-row--pair-alt";
+          if (isWork) rowCls += " rd4-lap-row--work";
+          if (isRec) rowCls += " rd4-lap-row--rest";
+        }
+
+        // The "break" pill is redundant now that paired recovery laps show
+        // "↳ rest"; the gray row tint (.rd4-lap-row--break) still dims rest laps.
+        // Set/rep badge in the LAP column.
+        var badge = "";
+        if (isWork) {
+          var lbl = multiSet ? ("S" + m.set + "·R" + m.rep) : ("Set " + m.rep);
+          badge = '<span class="rd4-set-badge" title="interval rep ' + m.rep + '">' + esc(lbl) + "</span>";
+        } else if (isRec) {
+          badge = '<span class="rd4-rest-badge" title="rest after rep ' + m.rep + '">&#8627; rest</span>';
+        }
+
+        var paceCls = m.fastest ? " rd4-fastest" : "";
+        return (
+          "<tr class=\"" +
+          rowCls +
+          '">' +
+          '<td class="rd4-lap-idcell">' +
+          "<span class=\"rd4-lap-num\">" + m.index + "</span>" +
+          badge +
+          "</td>" +
+          "<td>" +
+          (s.distance_km != null ? parseFloat(s.distance_km).toFixed(2) : "—") +
+          "</td>" +
+          (withDuration
+            ? "<td>" + fmtDuration(s.duration_seconds) + "</td>"
+            : "") +
+          '<td class="' +
+          paceCls +
+          '">' +
+          fmtPace(m.paceSec) +
+          "</td>" +
+          "<td>" +
+          dash(s.avg_hr) +
+          "</td>" +
+          "<td>" +
+          dash(s.avg_power) +
+          "</td>" +
+          '<td class="rd4-lap-col-detail">' +
+          dash(s.cadence_spm) +
+          "</td>" +
+          '<td class="rd4-lap-col-detail">' +
+          (s.stride_length_m != null ? (+s.stride_length_m).toFixed(2) : "—") +
+          "</td></tr>"
+        );
+      })
+      .join("");
+  }
+
+  function buildLapMeta(splits, z2min, z2max, lapRoles) {
+    var powers = splits.map(function (s) {
+      return s.avg_power != null ? +s.avg_power : null;
+    });
+    var cadences = splits.map(function (s) {
+      return s.cadence_spm != null ? +s.cadence_spm : null;
+    });
+    var medP = median(powers);
+    var medC = median(cadences);
+    var q3P = percentile(powers, 75);
+    var q3C = percentile(cadences, 75);
+    var paceSecs = splits.map(function (s) {
+      var d = parseFloat(s.distance_km);
+      return d && s.duration_seconds ? s.duration_seconds / d : null;
+    });
+    var minPace = paceSecs.filter(function (v) {
+      return v != null;
+    });
+    minPace = minPace.length ? Math.min.apply(null, minPace) : null;
+
+    var roles = lapRoles || null;
+    return splits.map(function (s, i) {
+      var d = parseFloat(s.distance_km);
+      var paceSec = d && s.duration_seconds ? s.duration_seconds / d : null;
+      var pwr = s.avg_power != null ? +s.avg_power : null;
+      var cad = s.cadence_spm != null ? +s.cadence_spm : null;
+      var stride = s.stride_length_m != null ? +s.stride_length_m : null;
+      // Primary: both clearly below median (handles obvious rest laps).
+      // Secondary OR: catches borderline rest laps in bimodal interval workouts
+      // where the median falls between the two power clusters.
+      var anomaly =
+        (medP != null && pwr != null && pwr < medP * 0.78 &&
+         medC != null && cad != null && cad < medC * 0.88) ||
+        (q3P != null && pwr != null && pwr < q3P * 0.65 &&
+         q3C != null && cad != null && cad < q3C * 0.86);
+      // Backend interval role for this lap (0-based index), when confident.
+      var role = roles ? roles[String(i)] : null;
+      return {
+        split: s,
+        index: s.split_index != null ? s.split_index : i + 1,
+        paceSec: paceSec,
+        zone2:
+          s.avg_hr != null && s.avg_hr >= z2min && s.avg_hr <= z2max,
+        anomaly: anomaly,
+        fastest: minPace != null && paceSec != null && paceSec <= minPace + 0.5,
+        power: pwr,
+        cadence: cad,
+        stride: stride,
+        // set/rep pairing from the backend (source of truth for numbering).
+        role: role ? role.role : null,
+        set: role ? role.set : null,
+        rep: role ? role.rep : null,
+      };
+    });
+  }
+
+  /** Work reps for the interval summary — prefer Stryd manual 2 km presses. */
+  function manualWorkLapsForInterval(manualLapMeta) {
+    if (!manualLapMeta || !manualLapMeta.length) return [];
+    var tagged = manualLapMeta.filter(function (m) {
+      return m.role === "work";
+    });
+    if (tagged.length >= 2) return tagged;
+    var byDist = manualLapMeta.filter(function (m) {
+      if (m.role === "recovery") return false;
+      var d =
+        m.split && m.split.distance_km != null ? +m.split.distance_km : 0;
+      return d >= 1.75 && !m.anomaly;
+    });
+    if (byDist.length >= 2) return byDist;
+    return [];
+  }
+
+  function renderIntervalBlock(workLaps, repsPerSet) {
+    if (!workLaps || !workLaps.length) return "";
+    function avg(arr) {
+      var vals = arr.filter(function (v) { return v != null && isFinite(v); });
+      return vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : null;
+    }
+    var avgDist = avg(workLaps.map(function (m) { return m.split.distance_km ? +m.split.distance_km : null; }));
+    var avgDur = avg(workLaps.map(function (m) { return m.split.duration_seconds ? +m.split.duration_seconds : null; }));
+    var avgPwr = avg(workLaps.map(function (m) { return m.power; }));
+    var avgHR = avg(workLaps.map(function (m) { return m.split.avg_hr ? +m.split.avg_hr : null; }));
+    var avgPace = avg(workLaps.map(function (m) { return m.paceSec; }));
+
+    // Numbering: rep count is the work-lap count. When the backend detected
+    // multiple sets, break it down (e.g. "Set 1: 4 reps · Set 2: 4 reps").
+    var multiSet = Array.isArray(repsPerSet) && repsPerSet.length > 1;
+    var summaryParts = [workLaps.length + " reps"];
+    if (multiSet) {
+      summaryParts.push(repsPerSet.map(function (n, i) { return "Set " + (i + 1) + ": " + n + " reps"; }).join(" · "));
+    }
+    if (avgDist != null) summaryParts.push("avg " + (avgDist * 1000).toFixed(0) + " m");
+    if (avgDur != null) {
+      var m = Math.floor(avgDur / 60), s = Math.round(avgDur % 60);
+      summaryParts.push(m + ":" + (s < 10 ? "0" : "") + s);
+    }
+    if (avgPwr != null) summaryParts.push(Math.round(avgPwr) + " W avg");
+
+    var rows = workLaps.map(function (m, ri) {
+      var d = m.split.distance_km ? (+(m.split.distance_km) * 1000).toFixed(0) + " m" : "—";
+      var dur = m.split.duration_seconds
+        ? (function () { var mn = Math.floor(m.split.duration_seconds / 60), sc = m.split.duration_seconds % 60; return mn + ":" + (sc < 10 ? "0" : "") + sc; })()
+        : "—";
+      var pace = m.paceSec ? (function () { var mn = Math.floor(m.paceSec / 60), sc = Math.round(m.paceSec % 60); return mn + ":" + (sc < 10 ? "0" : "") + sc; })() : "—";
+      var pwr = m.power != null ? Math.round(m.power) + " W" : "—";
+      var hr = m.split.avg_hr != null ? m.split.avg_hr + " bpm" : "—";
+      // Prefer the backend rep number; fall back to positional index.
+      var repNum = (m.rep != null) ? m.rep : (ri + 1);
+      var repLbl = (multiSet && m.set != null) ? ("S" + m.set + "·R" + repNum) : ("Set " + repNum);
+      return "<tr><td>" + esc(repLbl) + "</td><td>" + d + "</td><td>" + dur + "</td><td>" + pace + "</td><td>" + pwr + "</td><td>" + hr + "</td></tr>";
+    });
+
+    var avgRow = "<tr class=\"rd4-int-avg-row\"><td>avg</td>"
+      + "<td>" + (avgDist != null ? (avgDist * 1000).toFixed(0) + " m" : "—") + "</td>"
+      + "<td>" + (avgDur != null ? (function () { var mn = Math.floor(avgDur / 60), sc = Math.round(avgDur % 60); return mn + ":" + (sc < 10 ? "0" : "") + sc; })() : "—") + "</td>"
+      + "<td>" + (avgPace != null ? (function () { var mn = Math.floor(avgPace / 60), sc = Math.round(avgPace % 60); return mn + ":" + (sc < 10 ? "0" : "") + sc; })() : "—") + "</td>"
+      + "<td>" + (avgPwr != null ? Math.round(avgPwr) + " W" : "—") + "</td>"
+      + "<td>" + (avgHR != null ? Math.round(avgHR) + " bpm" : "—") + "</td></tr>";
+
+    return '<section class="rd4-card rd4-int-card">'
+      + '<h2 class="rd4-sec-title">Interval Set</h2>'
+      + '<p class="rd4-int-summary">' + esc(summaryParts.join(" · ")) + '</p>'
+      + '<div class="rd4-lap-scroll"><table class="rd4-lap-table rd4-int-table"><thead><tr>'
+      + '<th>Rep</th><th>Dist</th><th>Time</th><th>Pace</th><th>Pwr</th><th>HR</th>'
+      + '</tr></thead><tbody>'
+      + rows.join("") + avgRow
+      + '</tbody></table></div></section>';
+  }
+
+  function lapBandMap(detected, lapCount) {
+    var map = {};
+    if (!detected || !detected.confident || !detected.phases) return map;
+    detected.phases.forEach(function (ph) {
+      var band = ph.band || labelBand(ph.label);
+      (ph.lap_indexes || []).forEach(function (idx) {
+        map[idx + 1] = band;
+      });
+    });
+    return map;
+  }
+
+  function computeHalves(laps) {
+    var totalDur = laps.reduce(function (a, m) {
+      return a + (m.split.duration_seconds || 0);
+    }, 0);
+    if (!totalDur) return null;
+    var half = totalDur / 2;
+    var elapsed = 0;
+    var h1p = [],
+      h1h = [],
+      h2p = [],
+      h2h = [];
+    laps.forEach(function (m) {
+      var dur = (m.split && m.split.duration_seconds) || 0;
+      var mid = elapsed + dur / 2;
+      var p = m.power;
+      var hr = m.split.avg_hr;
+      if (mid <= half) {
+        if (p != null) h1p.push(p);
+        if (hr != null) h1h.push(hr);
+      } else {
+        if (p != null) h2p.push(p);
+        if (hr != null) h2h.push(hr);
+      }
+      elapsed += dur;
+    });
+    if (!h1p.length || !h2p.length || !h1h.length || !h2h.length) return null;
+    var avg = function (arr) {
+      return arr.reduce(function (a, b) {
+        return a + b;
+      }, 0) / arr.length;
+    };
+    var p1 = avg(h1p);
+    var p2 = avg(h2p);
+    var hr1 = avg(h1h);
+    var hr2 = avg(h2h);
+    var eff1 = p1 / hr1;
+    var eff2 = p2 / hr2;
+    if (!eff1) return null;
+    var decPct = Math.round((1 - eff2 / eff1) * 100);
+    return { eff1: eff1, eff2: eff2, p1: Math.round(p1), p2: Math.round(p2), hr1: Math.round(hr1), hr2: Math.round(hr2), decPct: decPct };
+  }
+
+  function sourcePill(src) {
+    if (src === "strava")
+      return '<span class="rd4-pill rd4-pill--strava">STRAVA</span>';
+    if (src === "stryd")
+      return '<span class="rd4-pill rd4-pill--stryd">STRYD</span>';
+    return "";
+  }
+
+  function statTile(label, value, unit, opts) {
+    opts = opts || {};
+    var cls = "rd4-stat" + (opts.hero ? " rd4-stat--hero" : "");
+    return (
+      '<div class="' +
+      cls +
+      '">' +
+      '<div class="rd4-stat-lbl">' +
+      esc(label) +
+      "</div>" +
+      (opts.pill ? '<div class="rd4-stat-pill">' + opts.pill + "</div>" : "") +
+      '<div class="rd4-stat-val">' +
+      esc(value) +
+      (unit ? '<span class="rd4-stat-unit">' + esc(unit) + "</span>" : "") +
+      "</div></div>"
+    );
+  }
+
+  function render(full, prefs, syncMeta) {
+    syncMeta = syncMeta || {};
+    var w = full.workout || {};
+    var unified = full.unified || {};
+    var strava = (full.sources && full.sources.strava) || null;
+    var stryd = (full.sources && full.sources.stryd) || null;
+    var detected = full.detected_profile || {};
+    var computed = full.computed || {};
+
+    var splits = (full.splits || [])
+      .slice()
+      .sort(function (a, b) {
+        var ai = a.split_index != null ? +a.split_index : 0;
+        var bi = b.split_index != null ? +b.split_index : 0;
+        return ai - bi;
+      });
+    if (
+      !splits.length &&
+      strava &&
+      Array.isArray(strava.splits_metric) &&
+      strava.splits_metric.length
+    ) {
+      splits = strava.splits_metric.map(normalizeStravaMetricSplit);
+    }
+    var manualSplits = collectManualLapSplits(strava, stryd);
+
+    var prefsRow = prefs && prefs.row ? prefs.row : {};
+    var z2min =
+      prefsRow.zone2_hr_min != null
+        ? prefsRow.zone2_hr_min
+        : _Z2.ZONE2_HR_MIN;
+    var z2max =
+      prefsRow.zone2_hr_max != null
+        ? prefsRow.zone2_hr_max
+        : _Z2.ZONE2_HR_MAX;
+
+    var srcStrava =
+      (w.source || "").indexOf("strava") >= 0 || !!(full.field_coverage && full.field_coverage.strava);
+    var srcStryd =
+      (w.source || "").indexOf("stryd") >= 0 || !!(full.field_coverage && full.field_coverage.stryd);
+
+    var elevation =
+      w.elevation_m != null ? w.elevation_m : unified.elevation_m;
+    var maxHr = w.max_hr != null ? w.max_hr : unified.max_hr;
+    var elevFromStrava = w.elevation_m == null && unified.elevation_m != null;
+    var maxHrFromStrava = w.max_hr == null && unified.max_hr != null;
+
+    var paceSec =
+      w.duration_seconds && w.distance_km
+        ? w.duration_seconds / w.distance_km
+        : null;
+
+    var startIso =
+      (stryd && stryd.start_time) ||
+      (strava && strava.start_time) ||
+      null;
+    var startTime = fmtTime(startIso);
+
+    var tssOptions = buildTssOptions(full, w, strava, stryd);
+    var defaultTssId = pickDefaultTssId(tssOptions, w);
+
+    // Backend per-lap interval roles: aligned by 0-based position with the lap
+    // set the backend ran detection on (detected.lap_source: "manual" laps for
+    // interval sessions, else the stored "splits").
+    var lapRoles =
+      detected && detected.confident && detected.lap_roles
+        ? detected.lap_roles
+        : null;
+    var profileLapSource =
+      detected && detected.lap_source ? detected.lap_source : "splits";
+    var rolesForManual = lapRoles && profileLapSource === "manual" ? lapRoles : null;
+    var rolesForSplits = lapRoles && profileLapSource !== "manual" ? lapRoles : null;
+    var distanceLapMeta = buildLapMeta(splits, z2min, z2max, rolesForSplits);
+    var manualLapMeta = manualSplits.length
+      ? buildLapMeta(manualSplits, z2min, z2max, rolesForManual)
+      : [];
+    var hasDistanceLaps = distanceLapMeta.length > 0;
+    var hasManualLaps = manualLapMeta.length > 0;
+    var defaultLapMode =
+      profileLapSource === "manual" && hasManualLaps
+        ? "manual"
+        : hasDistanceLaps
+          ? "distance"
+          : hasManualLaps
+            ? "manual"
+            : "distance";
+
+    var bandMap = lapBandMap(detected, distanceLapMeta.length);
+    var halves = computeHalves(distanceLapMeta);
+
+    var vi =
+      computed.variability_index != null
+        ? computed.variability_index
+        : w.np && w.avg_power
+          ? (w.np / w.avg_power).toFixed(2)
+          : null;
+
+    // ── 1 Header ──
+    var srcBadges =
+      (srcStrava
+        ? '<span class="rd4-srcbadge rd4-srcbadge--strava">Strava</span>'
+        : "") +
+      (srcStryd
+        ? '<span class="rd4-srcbadge rd4-srcbadge--stryd">Stryd</span>'
+        : "");
+
+    var header =
+      '<section class="rd4-card rd4-header">' +
+      '<div class="rd4-header-top">' +
+      // Type badge + optional run-subtype tag, grouped left: [RUN] [INTERVAL].
+      '<span class="rd4-typebadges">' +
+      ((w.run_subtype || "").toLowerCase() === "race"
+        ? '<span class="rd4-typebadge rd4-typebadge--race">RACE</span>'
+        : '<span class="rd4-typebadge">RUN</span>' +
+          (RD4_SUBTYPE_LABELS[(w.run_subtype || "").toLowerCase()]
+            ? '<span class="rd4-typebadge rd4-subtypebadge">' +
+              esc(RD4_SUBTYPE_LABELS[(w.run_subtype || "").toLowerCase()]) +
+              "</span>"
+            : "")) +
+      "</span>" +
+      '<div class="rd4-srcbadges">' +
+      srcBadges +
+      "</div></div>" +
+      '<div class="rd4-title-wrap">' +
+      '<h1 class="rd4-title" id="rd4-title">' +
+      esc(w.name || "Run") +
+      "</h1>" +
+      (w.id ? '<button type="button" class="rd4-name-edit" id="rd4-name-edit" aria-label="Edit workout name" title="Edit name">&#9998;</button>' : "") +
+      "</div>" +
+      "" +
+      '<div class="rd4-date">' +
+      esc(fmtDateShort(w.workout_date)) +
+      (startTime ? " · started " + esc(startTime) : "") +
+      "</div>" +
+      // Quick-tag effort feeling + session type — hosts; the Log tab mounts
+      // the interactive rows after render.
+      (w.id
+        ? '<div class="rd4-tags">' +
+          '<div class="rd4-feeling" id="rd4-feeling"></div>' +
+          '<div class="rd4-runtype" id="rd4-runtype"></div>' +
+          "</div>"
+        : "") +
+      buildHeroMetricsHtml(w, "rd4LiveDistGrad") +
+      "</section>";
+
+    // ── 2 Load & intensity ──
+    var loadGrid =
+      renderTssTile(tssOptions, defaultTssId) +
+      statTile("Zone 2", dash(w.zone2_minutes), w.zone2_minutes != null ? "min" : "") +
+      statTile(
+        "Cadence",
+        dash(w.avg_cadence_spm),
+        w.avg_cadence_spm != null ? "spm" : "",
+        { pill: w.avg_cadence_spm != null ? sourcePill("stryd") : "" },
+      ) +
+      statTile("Avg HR", dash(w.avg_hr), w.avg_hr != null ? "bpm" : "") +
+      statTile(
+        "NP",
+        dash(w.np),
+        w.np != null ? "W" : "",
+        { pill: w.np != null ? sourcePill("stryd") : "" },
+      ) +
+      statTile(
+        "Avg power",
+        dash(w.avg_power),
+        w.avg_power != null ? "W" : "",
+        { pill: w.avg_power != null ? sourcePill("stryd") : "" },
+      ) +
+      statTile(
+        "Max HR",
+        dash(maxHr),
+        maxHr != null ? "bpm" : "",
+        { pill: maxHrFromStrava ? sourcePill("strava") : "" },
+      ) +
+      statTile(
+        "Stride",
+        dash(w.avg_stride_m),
+        w.avg_stride_m != null ? "m" : "",
+        { pill: w.avg_stride_m != null ? sourcePill("stryd") : "" },
+      ) +
+      statTile(
+        "Elevation",
+        dash(elevation),
+        elevation != null ? "m" : "",
+        { pill: elevFromStrava ? sourcePill("strava") : "" },
+      );
+
+    var tssNote = buildTssFootnote(tssOptions, defaultTssId);
+
+    var load =
+      '<section class="rd4-card"><h2 class="rd4-sec-title">Load &amp; intensity</h2>' +
+      '<div class="rd4-stat-grid">' +
+      loadGrid +
+      "</div>" +
+      tssNote +
+      (vi != null
+        ? '<div class="rd4-foot">Variability index <strong>' + esc(String(vi)) + "</strong></div>"
+        : "") +
+      "</section>";
+
+    // ── 3 Power zones ──
+    var pzBlock = "";
+    var pz = (stryd && stryd.power_zones) || null;
+    if (
+      pz &&
+      Array.isArray(pz.zones) &&
+      pz.zones.length &&
+      Array.isArray(pz.seconds_in_zones)
+    ) {
+      var totalSec = pz.seconds_in_zones.reduce(function (a, b) {
+        return a + (b || 0);
+      }, 0);
+      var barSegs = "";
+      var rows = "";
+      var zoneColors = ["#86efac", "#bef264", "#fbbf24", "#fb923c", "#ef4444"];
+      pz.zones.forEach(function (z, i) {
+        var sec = pz.seconds_in_zones[i] || 0;
+        var pct = totalSec ? Math.round((sec / totalSec) * 100) : 0;
+        var mins = Math.round(sec / 60);
+        var lo = z.power_low != null ? Math.round(z.power_low) : "—";
+        var hi = z.power_high != null ? Math.round(z.power_high) : "—";
+        barSegs +=
+          '<div class="rd4-pz-seg" style="flex:' +
+          (sec || 1) +
+          " 1 0;background:" +
+          (zoneColors[i] || "#ccc") +
+          '" title="' +
+          esc(z.name || "Zone") +
+          '"></div>';
+        rows +=
+          '<div class="rd4-pz-row"><span class="rd4-pz-dot" style="background:' +
+          (zoneColors[i] || "#ccc") +
+          '"></span><span class="rd4-pz-name">' +
+          esc(z.name || "Zone " + (i + 1)) +
+          '</span><span class="rd4-pz-range">' +
+          lo +
+          "–" +
+          hi +
+          ' W</span><span class="rd4-pz-time">' +
+          mins +
+          'm</span><span class="rd4-pz-pct">' +
+          pct +
+          "%</span></div>";
+      });
+      pzBlock =
+        '<section class="rd4-card"><h2 class="rd4-sec-title">Time in power zones ' +
+        sourcePill("stryd") +
+        '</h2><div class="rd4-pz-bar">' +
+        barSegs +
+        '</div><div class="rd4-pz-table">' +
+        rows +
+        "</div>" +
+        (pz.ftp
+          ? '<div class="rd4-foot">CP ' + Math.round(pz.ftp || pz.cp) + " W</div>"
+          : "") +
+        "</section>";
+    }
+
+    // ── 4 Session profile ──
+    var profileBlock = "";
+    if (distanceLapMeta.length) {
+      var maxPow = Math.max.apply(null, distanceLapMeta.map(function (m) { return m.power || 0; }));
+      var hasPhases = !!(detected.confident && detected.phases && detected.phases.length);
+      var nLaps = distanceLapMeta.length;
+
+      // Per-lap phase (1-based lap → {key,name}) from detected.phases' lap_indexes.
+      var lapPhase2 = {};
+      if (hasPhases) {
+        detected.phases.forEach(function (ph) {
+          var key = phaseKey2(ph.label, ph.band);
+          (ph.lap_indexes || []).forEach(function (idx) {
+            lapPhase2[idx + 1] = { key: key, name: PHASE_NAME2[key] };
+          });
+        });
+      }
+
+      // Per-lap band key (array position i → key).
+      var keyOf = distanceLapMeta.map(function (m) {
+        var ph = lapPhase2[m.index];
+        return ph ? ph.key : phaseKey2(null, bandMap[m.index]);
+      });
+
+      // STEP 1 — smooth single-lap flickers between two same-band neighbours.
+      for (var sm = 1; sm < nLaps - 1; sm++) {
+        if (keyOf[sm] !== keyOf[sm - 1] && keyOf[sm - 1] === keyOf[sm + 1]) keyOf[sm] = "__dev:" + keyOf[sm];
+      }
+      var rawKey = keyOf.map(function (k) { return k.indexOf("__dev:") === 0 ? k.slice(6) : k; });
+      var smoothKey = keyOf.map(function (k, idx) { return k.indexOf("__dev:") === 0 ? rawKey[idx - 1] : k; });
+
+      function runsOf2(seq) {
+        var r = [], cur = null;
+        seq.forEach(function (k, idx) {
+          if (!cur || cur.key !== k) { cur = { key: k, from: idx, to: idx }; r.push(cur); } else cur.to = idx;
+        });
+        return r;
+      }
+      function lapW(i) { var m = distanceLapMeta[i]; return (m && m.split && m.split.distance_km) || 0.01; }
+      var paceVals = distanceLapMeta.map(function (m) { return m.paceSec; }).filter(function (x) { return x > 0; });
+      var paceRange = { min: Math.min.apply(null, paceVals), max: Math.max.apply(null, paceVals) };
+      function hpxOf(m) {
+        // No power: height follows pace (faster = taller) so zones read over time, not a flat bar.
+        var h = m.power && maxPow ? 25 + Math.round((m.power / maxPow) * 70)
+          : m.paceSec && paceRange.max > paceRange.min ? 25 + Math.round(((paceRange.max - m.paceSec) / (paceRange.max - paceRange.min)) * 70) : 20;
+        return Math.max(5, Math.round((h / 100) * 116));  // track is 120px (see .rd4-prof2-bars)
+      }
+
+      // STEP 2 — regime detection.
+      var counts = {};
+      rawKey.forEach(function (k) { counts[k] = (counts[k] || 0) + 1; });
+      var domKey = null, domN = 0;
+      Object.keys(counts).forEach(function (k) { if (counts[k] > domN) { domN = counts[k]; domKey = k; } });
+      var domShare = nLaps ? domN / nLaps : 0;
+      var devRuns = runsOf2(rawKey).filter(function (r) { return r.key !== domKey; });
+      var shortDev = devRuns.filter(function (r) { return r.to - r.from + 1 <= 2; });
+      // A low-intensity warm-up/cool-down bookend signals a deliberately
+      // structured arc (warm-up → work → cool-down) → keep the bracket view.
+      // Without one, a single dominant band is a *sustained* effort (a tempo
+      // race, a steady block) → the headline reads better than many brackets.
+      var LOW_BOOKEND = { warmup: 1, cooldown: 1, recovery: 1, easy: 1 };
+      var lowBookend = !!(LOW_BOOKEND[smoothKey[0]] || LOW_BOOKEND[smoothKey[nLaps - 1]]);
+      var variable = hasPhases && (
+        detected.reps_detected != null ||
+        domShare >= 0.65 ||
+        (domShare >= 0.5 && !lowBookend) ||
+        (shortDev.length >= 2 && domShare >= 0.45)
+      );
+
+      var head = '<section class="rd4-card"><h2 class="rd4-sec-title">Effort</h2>';
+
+      if (!variable) {
+        // ── STRUCTURED: lap bars only (phase brackets removed — crowded on mobile) ──
+        var sBars = distanceLapMeta.map(function (m, i) {
+          var k = smoothKey[i];
+          var col = m.anomaly ? "#94a3b8" : PHASE_COLOR2[k] || bandColor(bandMap[m.index] || "steady");
+          var z2 = m.zone2 ? " rd4-prof2-bar--z2" : "", brk = m.anomaly ? " rd4-prof2-bar--break" : "";
+          return '<div class="rd4-cell2" style="flex:' + lapW(i) + ' 0 0">' +
+            '<div class="rd4-prof2-bar' + z2 + brk + '" style="height:' + hpxOf(m) + "px;background:" + col + '"></div></div>';
+        }).join("");
+        profileBlock = head +
+          '<div class="rd4-prof2-chart"><div class="rd4-grid2">' + gridSpans2(4) + "</div>" +
+          '<div class="rd4-row2 rd4-prof2-bars">' + sBars + "</div></div>" +
+          "</section>";
+      } else {
+        // ── VARIABLE / RACE: dominant headline + deviation chips ──
+        var devDir = {};
+        devRuns.forEach(function (r) {
+          var dir = keyRank2(r.key) > keyRank2(domKey) ? "up" : "down";
+          for (var i = r.from; i <= r.to; i++) devDir[i] = dir;
+        });
+        var vBars = distanceLapMeta.map(function (m, i) {
+          var k = rawKey[i];
+          var col = m.anomaly ? "#94a3b8" : PHASE_COLOR2[k] || bandColor(bandMap[m.index] || "steady");
+          var mark = devDir[i] ? '<i class="rd4-dev-mark" style="color:' + col + '">' + (devDir[i] === "up" ? "▲" : "▼") + "</i>" : "";
+          return '<div class="rd4-cell2" style="flex:' + lapW(i) + ' 0 0">' + mark +
+            '<div class="rd4-prof2-bar" style="height:' + hpxOf(m) + "px;background:" + col + '"></div></div>';
+        }).join("");
+
+        var domIdx = [];
+        for (var d2 = 0; d2 < nLaps; d2++) if (rawKey[d2] === domKey) domIdx.push(d2);
+        var domPow = avg2(domIdx.map(function (i) { return distanceLapMeta[i].power; }));
+        var hlNum = "";
+        if (domPow != null) hlNum = '<div class="rd4-hl-num">' + Math.round(domPow) + '<span>W avg</span></div>';
+        else {
+          var domPace = avg2(domIdx.map(function (i) { return distanceLapMeta[i].paceSec; }));
+          if (domPace != null) hlNum = '<div class="rd4-hl-num">' + fmtPaceSec2(domPace) + '<span>/km avg</span></div>';
+        }
+        var headline = '<div class="rd4-headline"><span class="rd4-hl-sw" style="background:' + (PHASE_COLOR2[domKey] || "#22c55e") + '"></span>' +
+          '<div class="rd4-hl-t"><div class="rd4-hl-title">Sustained ' + esc(PHASE_NAME2[domKey] || domKey) + "</div>" +
+          '<div class="rd4-hl-sub">' + domN + " of " + nLaps + " laps</div></div>" + hlNum + "</div>";
+
+        var grp2 = {};
+        devRuns.forEach(function (r) {
+          var dir = keyRank2(r.key) > keyRank2(domKey) ? "up" : "down", gk = r.key + "|" + dir;
+          if (!grp2[gk]) grp2[gk] = { key: r.key, dir: dir, runs: [], laps: [] };
+          grp2[gk].runs.push(r);
+          for (var i = r.from; i <= r.to; i++) grp2[gk].laps.push(i);
+        });
+        var chips = Object.keys(grp2).sort(function (a, b) { return (grp2[b].dir === "up") - (grp2[a].dir === "up"); }).map(function (gk) {
+          var g = grp2[gk];
+          var ranges = g.runs.map(function (r) { return lapRange2(r.from + 1, r.to + 1); }).join(", ");
+          var gp = avg2(g.laps.map(function (i) { return distanceLapMeta[i].power; }));
+          var pw = gp != null ? Math.round(gp) + " W · " : "";
+          return '<span class="rd4-chip rd4-chip-' + g.dir + '"><span class="rd4-chip-ar">' + (g.dir === "up" ? "↑" : "↓") + "</span> " +
+            esc(PHASE_NAME2[g.key] || g.key) + " ×" + g.runs.length + " · " + pw + "lap " + ranges + "</span>";
+        }).join("");
+
+        profileBlock = head +
+          '<div class="rd4-prof2-chart"><div class="rd4-grid2">' + gridSpans2(4) + "</div>" +
+          '<div class="rd4-row2 rd4-prof2-bars">' + vBars + "</div></div>" +
+          headline + (chips ? '<div class="rd4-dev-chips">' + chips + "</div>" : "") + "</section>";
+      }
+    }
+
+    // ── 5 Laps ──
+    var lapsBlock = "";
+    var activeLapMeta =
+      defaultLapMode === "manual" && hasManualLaps
+        ? manualLapMeta
+        : hasDistanceLaps
+          ? distanceLapMeta
+          : manualLapMeta;
+    if (activeLapMeta.length) {
+      var lapTitle =
+        hasDistanceLaps && hasManualLaps
+          ? "Laps"
+          : hasManualLaps
+            ? "Laps · manual (" + manualLapMeta.length + ")"
+            : "Laps · 1 km splits (" + distanceLapMeta.length + ")";
+      var lapModeToggle =
+        hasDistanceLaps && hasManualLaps
+          ? '<div class="rd4-lapmode-toggle" id="rd4-lapmode-toggle">' +
+            '<button type="button" class="rd4-lm-btn' +
+            (defaultLapMode === "distance" ? " rd4-lm-btn--on" : "") +
+            '" data-lap-mode="distance">1 km</button>' +
+            '<button type="button" class="rd4-lm-btn' +
+            (defaultLapMode === "manual" ? " rd4-lm-btn--on" : "") +
+            '" data-lap-mode="manual">Manual</button>' +
+            "</div>"
+          : "";
+      var showDetailCols = typeof localStorage !== "undefined" && localStorage.getItem("rd4_lap_detail_cols") === "1";
+      var lapsCardClass = "rd4-card rd4-laps-card" + (showDetailCols ? "" : " rd4-hide-detail-cols");
+      var colToggleHtml = '<div class="rd4-lapmode-toggle" id="rd4-col-toggle">' +
+        '<button type="button" class="rd4-lm-btn' + (showDetailCols ? " rd4-lm-btn--on" : "") + '" id="rd4-col-toggle-btn">Cad · Len</button>' +
+        "</div>";
+
+      lapsBlock =
+        '<section class="' + lapsCardClass + '"><div class="rd4-laps-head">' +
+        '<h2 class="rd4-sec-title" id="rd4-laps-title">' +
+        esc(lapTitle) +
+        "</h2>" +
+        '<div class="rd4-laps-controls">' +
+        lapModeToggle +
+        // Toggle switches only the BAR metric; HR is always drawn as the line.
+        '<div class="rd4-metric-toggle" id="rd4-metric-toggle">' +
+        '<button type="button" class="rd4-mt-btn rd4-mt-btn--on" data-metric="pace">Pace</button>' +
+        '<button type="button" class="rd4-mt-btn" data-metric="power">Power</button>' +
+        "</div>" +
+        colToggleHtml +
+        "</div></div>" +
+        '<div class="rd4-chart2"><div class="rd4-grid2" id="rd4-lap-grid"></div>' +
+        '<div class="rd4-row2 rd4-chart2-bars" id="rd4-lap-chart"></div>' +
+        '<svg class="rd4-hr-svg" id="rd4-lap-hr" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>' +
+        '<div class="rd4-lap-tip" id="rd4-lap-tip" hidden></div></div>' +
+        '<div class="rd4-row2 rd4-axis2" id="rd4-lap-axis"></div>' +
+        '<div class="rd4-chart2-legend" id="rd4-lap-legend"></div>' +
+        '<div class="rv-z2-note rd4-z2-note"><span class="rd4-z2-swatch"></span> Zone 2 laps (HR ' +
+        z2min +
+        "–" +
+        z2max +
+        ") · grey = break / anomaly</div>" +
+        '<div class="rd4-lap-scroll"><table class="rd4-lap-table"><thead><tr>' +
+        renderLapTableHead(defaultLapMode === "manual") +
+        '</tr></thead><tbody id="rd4-lap-tbody">' +
+        renderLapTableRows(activeLapMeta, {
+          withDuration: defaultLapMode === "manual",
+        }) +
+        "</tbody></table></div></section>";
+    }
+
+    // ── 5b Interval set ──
+    var intervalsBlock = "";
+    var intervalLapMeta =
+      profileLapSource === "manual" && manualLapMeta.length
+        ? manualLapMeta
+        : hasManualLaps &&
+            manualLapMeta.some(function (m) { return m.role === "work"; })
+          ? manualLapMeta
+          : activeLapMeta;
+    var intervalWorkLaps = manualWorkLapsForInterval(manualLapMeta);
+    var intervalHasRoles = intervalWorkLaps.some(function (m) {
+      return m.role === "work";
+    });
+    // No auto-km fallback: aid-station walk km on a marathon look like
+    // interval rests to extractIntervalSet. Show the card only for real
+    // lap presses (2+ work laps) or a confident backend work-role profile.
+    if (
+      (!intervalWorkLaps || !intervalWorkLaps.length) &&
+      intervalLapMeta.length &&
+      detected &&
+      detected.confident
+    ) {
+      intervalHasRoles = intervalLapMeta.some(function (m) {
+        return m.role === "work";
+      });
+      if (intervalHasRoles) {
+        intervalWorkLaps = intervalLapMeta.filter(function (m) {
+          return m.role === "work";
+        });
+      }
+    }
+    if (intervalWorkLaps && intervalWorkLaps.length) {
+      var repsPerSet = detected && detected.confident ? detected.reps_per_set : null;
+      intervalsBlock = renderIntervalBlock(
+        intervalWorkLaps,
+        intervalHasRoles ? repsPerSet : null,
+      );
+    }
+
+    // ── 6 Aerobic decoupling ──
+    var decBlock = "";
+    if (halves && halves.decPct > 0) {
+      decBlock =
+        '<section class="rd4-card rd4-dec"><h2 class="rd4-sec-title">Aerobic decoupling · power vs HR</h2>' +
+        '<div class="rd4-dec-head"><span class="rd4-dec-pct">-' +
+        halves.decPct +
+        '%</span><p class="rd4-dec-copy">Efficiency dropped in the second half (HR ~' +
+        halves.hr1 +
+        " → " +
+        halves.hr2 +
+        " bpm, power " +
+        halves.p1 +
+        " → " +
+        halves.p2 +
+        " W).</p></div>" +
+        '<div class="rd4-dec-tiles">' +
+        '<div class="rd4-dec-tile"><div class="rd4-dec-val">' +
+        halves.eff1.toFixed(2) +
+        ' W/bpm</div><div class="rd4-dec-lbl">First half</div></div>' +
+        '<div class="rd4-dec-tile"><div class="rd4-dec-val">' +
+        halves.eff2.toFixed(2) +
+        ' W/bpm</div><div class="rd4-dec-lbl">Second half</div></div>' +
+        "</div></section>";
+    }
+
+    // ── 7 Efficiency snapshot ──
+    var effIdx =
+      w.avg_power && w.avg_hr ? (w.avg_power / w.avg_hr).toFixed(2) : null;
+    var strideCad =
+      w.avg_stride_m && w.avg_cadence_spm
+        ? ((w.avg_stride_m * w.avg_cadence_spm) / 60).toFixed(2)
+        : null;
+    var effSnap =
+      '<section class="rd4-card"><h2 class="rd4-sec-title">Efficiency snapshot</h2>' +
+      '<div class="rd4-eff-grid">' +
+      statTile("Power ÷ HR", dash(effIdx), effIdx ? "W/bpm" : "") +
+      statTile(
+        "Stride × cadence",
+        dash(strideCad),
+        strideCad ? "m/s" : "",
+      ) +
+      statTile("Variability index", dash(vi), "") +
+      "</div>";
+    var vo = stryd && stryd.vertical_oscillation_cm;
+    var gct = stryd && stryd.ground_contact_time_ms;
+    var lss = stryd && stryd.leg_spring_stiffness;
+    var formHidden =
+      srcStryd &&
+      (!vo || vo === 0) &&
+      (!gct || gct === 0) &&
+      (!lss || lss === 0);
+    if (formHidden) {
+      effSnap +=
+        '<p class="rd4-muted">Form dynamics (vertical oscillation, ground contact, leg-spring) came through as 0 from Stryd on this activity — hidden until populated.</p>';
+    }
+    effSnap += "</section>";
+
+    // ── 7b Session signal ──
+    var signalBlock = win.FitnessSignalTable ? win.FitnessSignalTable.render(w) : "";
+
+    // ── 8 Route ──
+    var routeBlock = "";
+    var poly =
+      unified.gps_polyline ||
+      (strava && strava.map_polyline) ||
+      null;
+    if (poly) {
+      var coords = decodePolyline(poly);
+      var pathD = polylineToSvgPath(coords, 320, 140, 12);
+      routeBlock =
+        '<section class="rd4-card"><h2 class="rd4-sec-title">Route</h2>' +
+        '<div class="rd4-map"><svg viewBox="0 0 320 140" class="rd4-map-svg" role="img" aria-label="Run route">' +
+        '<path d="' +
+        pathD +
+        '" fill="none" stroke="#1e3a8a" stroke-width="2.5" stroke-linecap="round"/>' +
+        "</svg>" +
+        '<span class="rd4-map-badge">from Strava polyline</span></div>' +
+        '<p class="rd4-muted">Elevation profile requires GPS stream (not stored).</p></section>';
+    } else {
+      routeBlock =
+        '<section class="rd4-card"><h2 class="rd4-sec-title">Route</h2>' +
+        '<div class="rd4-map-placeholder">No GPS polyline for this activity.</div></section>';
+    }
+
+    // ── 9 Source & sync ──
+    var syncParts = [];
+    if (syncMeta.stravaLatest && syncMeta.stravaLatest.synced_at) {
+      var stravaSyncAt = fmtSyncAt(syncMeta.stravaLatest.synced_at);
+      syncParts.push("Strava " + (stravaSyncAt || syncMeta.stravaLatest.synced_at));
+    }
+    if (syncMeta.strydLatest && syncMeta.strydLatest.synced_at) {
+      var strydLatestAt = fmtSyncAt(syncMeta.strydLatest.synced_at);
+      syncParts.push("Stryd " + (strydLatestAt || syncMeta.strydLatest.synced_at));
+    }
+    var ids = [];
+    if (strava && strava.strava_activity_id)
+      ids.push("Strava " + strava.strava_activity_id);
+    if (stryd && stryd.stryd_activity_id)
+      ids.push("Stryd " + stryd.stryd_activity_id);
+
+    var strydMissing = srcStrava && !srcStryd;
+    var strydSyncAt = fmtSyncAt(
+      (syncMeta.strydLatest && syncMeta.strydLatest.synced_at) || ""
+    );
+    // #2122: shared Stryd sync_state / status_reason (same as pill, gear, Training).
+    var strydState = syncMeta.strydSyncState || "";
+    var strydNeedsSignin = strydState === "needs_signin";
+    var strydReason = strydNeedsSignin
+      ? "Sign in again"
+      : strydState === "failed"
+        ? syncMeta.strydStatusReason || "Sync failed"
+        : "";
+    var missingNote = strydMissing
+      ? '<p class="rd4-src-missing">No Stryd data on this session' +
+        (strydReason ? " · Stryd: " + esc(strydReason) : "") +
+        (strydSyncAt ? " · last Stryd sync " + esc(strydSyncAt) : "") +
+        '. <a href="/v2/settings#integrations">Sync from Settings → Integrations</a></p>'
+      : "";
+    var srcBlock =
+      '<section class="rd4-card rd4-src"><h2 class="rd4-sec-title">Source &amp; sync</h2>' +
+      '<div class="rd4-src-row">' +
+      (w.strava_activity_url
+        ? '<a class="rd4-srcbtn rd4-srcbtn--strava" href="' +
+          esc(w.strava_activity_url) +
+          '" target="_blank" rel="noopener">View on Strava</a>'
+        : "") +
+      (srcStryd
+        ? '<span class="rd4-srcbtn rd4-srcbtn--stryd">Stryd · TSS ' +
+          dash(stryd && stryd.tss != null ? Math.round(stryd.tss) : (w.tss != null ? Math.round(w.tss) : null)) +
+          "</span>"
+        : strydMissing
+          ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">' +
+            (strydNeedsSignin ? "Sign in again" : "No Stryd on this session") +
+            "</a>"
+          : "") +
+      "</div>" +
+      missingNote +
+      '<p class="rd4-muted">Merged from ' +
+      ids.join(" · ") +
+      (syncParts.length ? " · last sync " + syncParts.join(", ") : "") +
+      "</p></section>";
+
+    return {
+      html:
+        '<div class="rd4-stack">' +
+        (syncMeta.skipHeader ? "" : header) +
+        (syncMeta.skipSignal ? "" : signalBlock) +
+        load +
+        pzBlock +
+        profileBlock +
+        lapsBlock +
+        intervalsBlock +
+        decBlock +
+        effSnap +
+        routeBlock +
+        srcBlock +
+        "</div>",
+      lapSets: {
+        distance: distanceLapMeta,
+        manual: manualLapMeta,
+      },
+      hasDistanceLaps: hasDistanceLaps,
+      hasManualLaps: hasManualLaps,
+      lapSource: profileLapSource,
+      defaultLapMode: defaultLapMode,
+      tssOptions: tssOptions,
+      defaultTssId: defaultTssId,
+      workout: w,
+    };
+  }
+
+  function wireInteractions(container, rendered) {
+    if (!container) return;
+    var w = rendered.workout;
+    var lapSets = rendered.lapSets || { distance: [], manual: [] };
+    var lapMode =
+      rendered.defaultLapMode ||
+      (rendered.hasDistanceLaps
+        ? "distance"
+        : rendered.hasManualLaps
+          ? "manual"
+          : "distance");
+    var metric = "pace";
+    var tssSource = rendered.defaultTssId;
+    var tssOptions = rendered.tssOptions || [];
+
+    function currentLaps() {
+      return lapMode === "manual" ? lapSets.manual : lapSets.distance;
+    }
+
+    function refreshLapsUi() {
+      var laps = currentLaps();
+      var withDur = lapMode === "manual";
+      var headRow = container.querySelector(".rd4-lap-table thead tr");
+      if (headRow) headRow.innerHTML = renderLapTableHead(withDur);
+      var tbody = container.querySelector("#rd4-lap-tbody");
+      if (tbody) tbody.innerHTML = renderLapTableRows(laps, { withDuration: withDur });
+      var title = container.querySelector("#rd4-laps-title");
+      if (title) {
+        if (lapMode === "manual") {
+          title.textContent =
+            "Laps · manual (" + lapSets.manual.length + ")";
+        } else {
+          title.textContent =
+            "Laps · 1 km splits (" + lapSets.distance.length + ")";
+        }
+      }
+      drawChart(metric);
+    }
+
+    function refreshTssUi() {
+      var tile = container.querySelector("#rd4-tss-tile");
+      if (!tile || !tssOptions.length) return;
+      var active = tssOptionById(tssOptions, tssSource);
+      if (!active) return;
+      var lblEl = tile.querySelector(".rd4-stat-lbl");
+      var valEl = container.querySelector("#rd4-tss-val");
+      var lbl =
+        active.isEffort
+          ? "Relative effort · " + active.id
+          : active.id === "computed"
+            ? "TSS · " + tssSub(active.sublabel)
+            : "TSS · " + active.id;
+      if (lblEl) {
+        lblEl.innerHTML =
+          esc(lbl) + ' <span class="rd4-tss-chev" aria-hidden="true">▾</span>';
+      }
+      if (valEl) valEl.textContent = String(active.value);
+      var note = container.querySelector(".rd4-tss-note");
+      var noteHtml = buildTssFootnote(tssOptions, tssSource);
+      if (noteHtml) {
+        if (note) note.outerHTML = noteHtml;
+        else {
+          var grid = container.querySelector(".rd4-stat-grid");
+          if (grid && grid.parentNode) {
+            grid.insertAdjacentHTML("afterend", noteHtml);
+          }
+        }
+      } else if (note) {
+        note.remove();
+      }
+      tile.querySelectorAll(".rd4-tss-opt").forEach(function (btn) {
+        btn.classList.toggle(
+          "rd4-tss-opt--on",
+          btn.getAttribute("data-tss-source") === tssSource,
+        );
+      });
+    }
+
+    function _copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(function () {
+          _copyTextFallback(text);
+        });
+      }
+      _copyTextFallback(text);
+      return Promise.resolve();
+    }
+
+    function _copyTextFallback(text) {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.cssText = "position:absolute;left:-9999px;top:0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch (_e) { /* no-op */ }
+    }
+
+    var cp = container.querySelector("#rd4-idcopy");
+    if (cp && w.id) {
+      cp.addEventListener("click", function () {
+        _copyText(w.id).then(function () {
+          cp.classList.add("rd4-idcopy--done");
+          cp.setAttribute("title", "Copied!");
+          cp.innerHTML = "✓";
+          setTimeout(function () {
+            cp.classList.remove("rd4-idcopy--done");
+            cp.setAttribute("title", "Copy workout ID");
+            cp.innerHTML = "&#x2398;";
+          }, 1400);
+        });
+      });
+    }
+
+    // Inline workout name editing
+    var nameEditBtn = container.querySelector("#rd4-name-edit");
+    var titleEl = container.querySelector("#rd4-title");
+    if (nameEditBtn && titleEl && w.id) {
+      nameEditBtn.addEventListener("click", function () {
+        var orig = titleEl.textContent;
+        var inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "rd4-title-inp";
+        inp.value = orig;
+        inp.maxLength = 200;
+        titleEl.style.display = "none";
+        nameEditBtn.style.display = "none";
+        titleEl.parentNode.insertBefore(inp, titleEl.nextSibling);
+        inp.focus();
+        inp.select();
+        var done = false;
+        function commit() {
+          if (done) return;
+          done = true;
+          var val = inp.value.trim();
+          if (!val || val === orig) { restore(orig); return; }
+          fetch("/api/workouts/" + w.id, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ name: val }),
+          })
+            .then(function (r) {
+              if (!r.ok) throw new Error("save failed");
+              return r.json();
+            })
+            .then(function (updated) {
+              var saved =
+                (updated && updated.name) ||
+                val;
+              w.name = saved;
+              restore(saved);
+              if (win.TrainingLog && win.TrainingLog.patchWorkoutFromDetail) {
+                win.TrainingLog.patchWorkoutFromDetail(updated || { id: w.id, name: saved });
+              } else {
+                var listRow = document.querySelector(
+                  '.entry-row[data-workout-id="' + w.id + '"]',
+                );
+                if (listRow) {
+                  var listTitle = listRow.querySelector(".ntitle");
+                  if (listTitle) listTitle.textContent = saved;
+                  listRow.dataset.workoutTitle = String(saved).toLowerCase();
+                }
+              }
+            })
+            .catch(function () {
+            restore(orig);
+          });
+        }
+        function restore(displayName) {
+          if (inp.parentNode) inp.parentNode.removeChild(inp);
+          titleEl.textContent = displayName;
+          titleEl.style.display = "";
+          nameEditBtn.style.display = "";
+        }
+        inp.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); commit(); }
+          if (e.key === "Escape") { done = true; restore(orig); }
+        });
+        inp.addEventListener("blur", function () { setTimeout(commit, 120); });
+      });
+    }
+
+    // One chart: bars for the chosen metric (pace|power) on their own scale +
+    // HR as a line on its own independent scale. Dotted gridlines, lap axis,
+    // and a legend giving each series' real range.
+    function drawChart(m) {
+      var chart = container.querySelector("#rd4-lap-chart");
+      if (!chart) return;
+      var barMetric = m === "power" ? "power" : "pace";
+      var barColor = barMetric === "power" ? "#8b5cf6" : "#2563eb";
+      var laps = currentLaps();
+
+      var vals = laps.map(function (lap) {
+        return barMetric === "power" ? lap.power : (lap.paceSec || null);
+      });
+      var nums = vals.filter(function (v) { return v != null && v > 0; });
+      var mn = nums.length ? Math.min.apply(null, nums) : 0;
+      var mx = nums.length ? Math.max.apply(null, nums) : 1;
+      var rng = mx - mn || 1;
+
+      // Multiple true sets? Governs the bar set-label wording.
+      var chMaxSet = 0;
+      laps.forEach(function (lap) { if (lap.set && lap.set > chMaxSet) chMaxSet = lap.set; });
+      var chMultiSet = chMaxSet > 1;
+
+      // (Set numbering lives on the table's "Set N" badges; the chart keeps
+      // per-bar rep numbers + paired work/recovery tinting only — no under-axis
+      // set chip, which overlapped the lap-number axis.)
+
+      // Pixel heights against the chart's measured height — no CSS %-resolution.
+      var CH = chart.clientHeight || 130;
+      var barDurWeights = lapDurationFlexWeights(
+        laps.map(function (lap) { return lapDurationSecondsFromMeta(lap); }),
+      );
+
+      chart.innerHTML = laps
+        .map(function (lap, i) {
+          var v = vals[i];
+          var flexW = barDurWeights[i] != null ? barDurWeights[i] : 1;
+          var cls = "rd4-cbar2";
+          if (lap.zone2) cls += " rd4-cbar2--z2";
+          if (lap.anomaly) cls += " rd4-cbar2--break";
+          // Interval-pair styling: alternate tint per work rep so the reps stay
+          // visually countable. Rep numbers are NOT drawn on the chart (they
+          // clutter it and overlap the axis) — the table's "Set N" badges own
+          // the numbering.
+          var cellCls = "rd4-cell2";
+          var repLbl = "";
+          if (lap.role === "work") {
+            cls += " rd4-cbar2--work";
+            cellCls += " rd4-cell2--work" + (lap.rep && lap.rep % 2 === 0 ? " rd4-cell2--work-alt" : "");
+          } else if (lap.role === "recovery") {
+            cls += " rd4-cbar2--rest";
+            cellCls += " rd4-cell2--rest";
+          }
+          if (v == null) {
+            return '<div class="' + cellCls + '" data-i="' + i + '" style="flex:' + flexW + ' 0 0">' + repLbl + '<div class="' + cls + '" style="height:' + Math.round(0.05 * CH) + 'px;background:#e2e8f0"></div></div>';
+          }
+          // Pace: faster (smaller sec/km) = taller → invert. Power: more = taller.
+          var norm = barMetric === "pace" ? 1 - (v - mn) / rng : (v - mn) / rng;
+          var hpx = Math.max(4, Math.round((10 + norm * 86) / 100 * CH));
+          return '<div class="' + cellCls + '" data-i="' + i + '" style="flex:' + flexW + ' 0 0">' + repLbl + '<div class="' + cls + '" style="height:' + hpx + "px;background:" + barColor + '"></div></div>';
+        })
+        .join("");
+
+      // Hover: frame the bar under the cursor and show its lap values in a tip.
+      var tip = container.querySelector("#rd4-lap-tip");
+      var chart2 = chart.parentNode;
+      function hideTip() {
+        if (tip) tip.hidden = true;
+        var hv = chart.querySelector(".rd4-cell2--hover");
+        if (hv) hv.classList.remove("rd4-cell2--hover");
+      }
+      chart.onmousemove = function (e) {
+        var cell = e.target.closest(".rd4-cell2");
+        if (!cell || !tip) { hideTip(); return; }
+        var li = +cell.getAttribute("data-i");
+        var lap = laps[li];
+        if (!lap) { hideTip(); return; }
+        var paceTxt = lap.paceSec ? fmtPaceSec2(lap.paceSec) + "/km" : "—";
+        var pwrTxt = lap.power != null ? lap.power + " W" : "—";
+        var hrTxt = lap.split && lap.split.avg_hr != null ? lap.split.avg_hr + " bpm" : "—";
+        tip.innerHTML =
+          '<span class="rd4-lap-tip-h">Lap ' + lap.index + "</span>" +
+          "<span>" + paceTxt + "</span><span>" + pwrTxt + "</span><span>" + hrTxt + "</span>";
+        tip.hidden = false;
+        var r2 = chart2.getBoundingClientRect();
+        var x = e.clientX - r2.left;
+        tip.style.left = Math.max(4, Math.min(x, r2.width - tip.offsetWidth - 4)) + "px";
+        var cur = chart.querySelector(".rd4-cell2--hover");
+        if (cur && cur !== cell) cur.classList.remove("rd4-cell2--hover");
+        cell.classList.add("rd4-cell2--hover");
+      };
+      chart.onmouseleave = hideTip;
+
+      // Labeled value gridlines: exactly 5 ticks from min→max (hard cap), placed
+      // with the same normalization as the bars so lines and bar-tops share one
+      // scale. Labels are rounded (nearest 5s / 5W) and de-duped.
+      var gridEl = container.querySelector("#rd4-lap-grid");
+      if (gridEl) {
+        if (!nums.length) {
+          gridEl.innerHTML = gridSpans2(4);
+        } else {
+          var GLINES = 5;
+          var gridHtml = "";
+          var seenLbl = {};
+          for (var gi = 0; gi < GLINES; gi++) {
+            var frac = gi / (GLINES - 1);            // 0 (=min value) … 1 (=max value)
+            var tv = mn + frac * rng;
+            var gnorm = barMetric === "pace" ? 1 - (tv - mn) / rng : (tv - mn) / rng;
+            var top = 100 - (10 + gnorm * 86);
+            var rounded = Math.round(tv / 5) * 5;    // nearest 5s (pace) / 5W (power)
+            var glbl = barMetric === "power" ? rounded : fmtPaceSec2(rounded);
+            if (seenLbl[glbl]) continue;             // drop duplicate labels when range is tiny
+            seenLbl[glbl] = 1;
+            gridHtml += '<div class="rd4-gl" style="top:' + top.toFixed(1) + '%"><span class="rd4-gl-lbl">' + glbl + "</span></div>";
+          }
+          gridEl.innerHTML = gridHtml;
+        }
+      }
+      var axisEl = container.querySelector("#rd4-lap-axis");
+      if (axisEl) {
+        axisEl.innerHTML = laps.map(function (lap, i) {
+          var flexW = barDurWeights[i] != null ? barDurWeights[i] : 1;
+          return '<div class="rd4-cell2" style="flex:' + flexW + ' 0 0">' + lap.index + "</div>";
+        }).join("");
+      }
+
+      // HR line — independent scale; missing laps omit a point (no fabrication)
+      // but still occupy their bar width so later dots stay on the matching km.
+      var hrs = laps.map(function (lap) { return lap.split && lap.split.avg_hr; });
+      var hValid = hrs.filter(function (v) { return v != null && v > 0; });
+      var hmin = hValid.length ? Math.min.apply(null, hValid) : 0;
+      var hmax = hValid.length ? Math.max.apply(null, hValid) : 0;
+      var svg = container.querySelector("#rd4-lap-hr");
+      if (svg) svg.innerHTML = hrOverlayInner(hrs, barDurWeights);
+
+      // legend with real ranges
+      var legendEl = container.querySelector("#rd4-lap-legend");
+      if (legendEl) {
+        var barLabel = barMetric === "power"
+          ? "Power (" + (nums.length ? mn + "–" + mx : "—") + " W)"
+          : "Pace (" + (nums.length ? fmtPaceSec2(mn) + "–" + fmtPaceSec2(mx) : "—") + "/km)";
+        var hrLabel = "HR (" + (hValid.length ? hmin + "–" + hmax : "—") + " bpm)";
+        legendEl.innerHTML =
+          '<span><i class="rd4-swatch2" style="background:' + barColor + '"></i>' + barLabel + "</span>" +
+          '<span><i class="rd4-hr-key2"></i>' + hrLabel + "</span>";
+      }
+    }
+
+    refreshLapsUi();
+
+    var lapModeToggle = container.querySelector("#rd4-lapmode-toggle");
+    if (lapModeToggle) {
+      lapModeToggle.addEventListener("click", function (e) {
+        var btn = e.target.closest(".rd4-lm-btn");
+        if (!btn) return;
+        lapMode = btn.getAttribute("data-lap-mode");
+        lapModeToggle.querySelectorAll(".rd4-lm-btn").forEach(function (b) {
+          b.classList.toggle("rd4-lm-btn--on", b === btn);
+        });
+        refreshLapsUi();
+      });
+    }
+
+    if (win.FitnessSignalTable) win.FitnessSignalTable.wire(container);
+
+    var toggle = container.querySelector("#rd4-metric-toggle");
+    if (toggle) {
+      toggle.addEventListener("click", function (e) {
+        var btn = e.target.closest(".rd4-mt-btn");
+        if (!btn) return;
+        metric = btn.getAttribute("data-metric");
+        toggle.querySelectorAll(".rd4-mt-btn").forEach(function (b) {
+          b.classList.remove("rd4-mt-btn--on");
+        });
+        btn.classList.add("rd4-mt-btn--on");
+        drawChart(metric);
+      });
+    }
+
+    var colToggleBtn = container.querySelector("#rd4-col-toggle-btn");
+    var lapsCardEl = container.querySelector(".rd4-laps-card");
+    if (colToggleBtn && lapsCardEl) {
+      colToggleBtn.addEventListener("click", function () {
+        var hiding = lapsCardEl.classList.toggle("rd4-hide-detail-cols");
+        colToggleBtn.classList.toggle("rd4-lm-btn--on", !hiding);
+        try { localStorage.setItem("rd4_lap_detail_cols", hiding ? "0" : "1"); } catch (e) {}
+      });
+    }
+
+    var tssTile = container.querySelector("#rd4-tss-tile");
+    var tssMenu = container.querySelector("#rd4-tss-menu");
+    if (tssTile && tssMenu) {
+      tssTile.addEventListener("click", function (e) {
+        if (e.target.closest(".rd4-tss-opt")) return;
+        var open = !tssMenu.hidden;
+        tssMenu.hidden = open;
+        tssTile.classList.toggle("rd4-stat--tss-open", !open);
+      });
+      tssMenu.addEventListener("click", function (e) {
+        var btn = e.target.closest(".rd4-tss-opt");
+        if (!btn) return;
+        tssSource = btn.getAttribute("data-tss-source");
+        tssMenu.hidden = true;
+        tssTile.classList.remove("rd4-stat--tss-open");
+        refreshTssUi();
+      });
+      document.addEventListener("click", function (e) {
+        if (!tssTile.contains(e.target)) {
+          tssMenu.hidden = true;
+          tssTile.classList.remove("rd4-stat--tss-open");
+        }
+      });
+    }
+  }
+
+  // ── Share-card export (landscape screenshot) ─────────────────────────────
+  // Purpose-built DOM for the camera button — not a clone of the live panel.
+  // Left: title + 3 heroes + metric grid. Right: painted lap chart + truncated table.
+
+  var SHARE_FEELINGS = [
+    { key: "hard", icon: "😩" },
+    { key: "ok", icon: "😐" },
+    { key: "easy", icon: "😊" },
+  ];
+
+  function shareHeroTile(valueHtml, label) {
+    return (
+      '<div class="rd4-share-hero-tile"><div class="rd4-share-hero-val">' +
+      valueHtml +
+      '</div><div class="rd4-share-hero-lbl">' +
+      esc(label) +
+      "</div></div>"
+    );
+  }
+
+  /**
+   * Distance ring + Duration + Avg pace — shared by the live detail header
+   * and the advanced share-card export.
+   *
+   * Note: .rd4-share-heroes / .rd4-share-hero-tile (run-detail-v4.css)
+   * intentionally restate the hero-metric typography independently from
+   * .rd4-stat--hero rather than sharing a base class, because this markup
+   * also gets captured by html2canvas for the share image — see the CSS
+   * comment above .rd4-share-heroes before consolidating the two.
+   */
+  function buildHeroMetricsHtml(w, gradId) {
+    gradId = gradId || "rd4DistGrad";
+    var distNum =
+      w.distance_km != null
+        ? String(parseFloat((+w.distance_km).toFixed(2)))
+        : "—";
+    var fill =
+      w.distance_km != null
+        ? Math.max(0.28, Math.min(0.92, (+w.distance_km) / 10))
+        : 0.75;
+    var r = 42;
+    var c = 2 * Math.PI * r;
+    var dash = (fill * c).toFixed(2);
+    var gap = (c - fill * c).toFixed(2);
+
+    var ring =
+      '<div class="rd4-share-dist">' +
+      '<svg class="rd4-share-dist-svg" viewBox="0 0 100 100" aria-hidden="true">' +
+      "<defs>" +
+      '<linearGradient id="' +
+      esc(gradId) +
+      '" x1="0%" y1="0%" x2="100%" y2="100%">' +
+      '<stop offset="0%" stop-color="#c4b5fd"/>' +
+      '<stop offset="55%" stop-color="#8b5cf6"/>' +
+      '<stop offset="100%" stop-color="#6d28d9"/>' +
+      "</linearGradient>" +
+      "</defs>" +
+      '<circle class="rd4-share-dist-track" cx="50" cy="50" r="' +
+      r +
+      '"/>' +
+      '<circle class="rd4-share-dist-arc" cx="50" cy="50" r="' +
+      r +
+      '" stroke="url(#' +
+      esc(gradId) +
+      ')" ' +
+      'stroke-dasharray="' +
+      dash +
+      " " +
+      gap +
+      '" ' +
+      'transform="rotate(-90 50 50)"/>' +
+      "</svg>" +
+      '<div class="rd4-share-dist-inner">' +
+      '<div class="rd4-share-dist-num">' +
+      esc(distNum) +
+      "</div>" +
+      (w.distance_km != null
+        ? '<div class="rd4-share-dist-unit">km</div>'
+        : "") +
+      '<div class="rd4-share-dist-lbl">Distance</div>' +
+      "</div></div>";
+
+    var dur = fmtDuration(w.duration_seconds);
+    var paceSec =
+      w.duration_seconds && w.distance_km
+        ? w.duration_seconds / w.distance_km
+        : null;
+    var pace =
+      fmtPace(paceSec) +
+      (paceSec != null
+        ? '<span class="rd4-share-hero-unit">/km</span>'
+        : "");
+
+    return (
+      '<div class="rd4-share-heroes">' +
+      ring +
+      shareHeroTile(dur, "Duration") +
+      shareHeroTile(pace, "Avg pace") +
+      "</div>"
+    );
+  }
+
+  function buildShareFeeling(feeling) {
+    var row = document.createElement("div");
+    row.className = "feel-row rd4-share-feel";
+    SHARE_FEELINGS.forEach(function (f) {
+      var span = document.createElement("span");
+      span.className = "feel-btn" + (feeling === f.key ? " is-on" : "");
+      span.textContent = f.icon;
+      span.setAttribute("aria-hidden", "true");
+      row.appendChild(span);
+    });
+    return row;
+  }
+
+  function buildShareHeroes(w) {
+    var wrap = document.createElement("div");
+    wrap.innerHTML = buildHeroMetricsHtml(w, "rd4ShareDistGrad");
+    // buildHeroMetricsHtml already wraps in .rd4-share-heroes — unwrap once.
+    var inner = wrap.firstElementChild;
+    return inner || wrap;
+  }
+
+  function findCardByTitle(stack, pattern) {
+    var cards = stack.querySelectorAll(".rd4-card");
+    for (var i = 0; i < cards.length; i++) {
+      var title = cards[i].querySelector(".rd4-sec-title");
+      if (!title) continue;
+      if (pattern.test(title.textContent.replace(/\s+/g, " ").trim())) {
+        return cards[i];
+      }
+    }
+    return null;
+  }
+
+  function findLoadCard(stack) {
+    return findCardByTitle(stack, /^load\s*&\s*intensity$/i);
+  }
+
+  function findPowerZonesCard(stack) {
+    return findCardByTitle(stack, /^time in power zones/i);
+  }
+
+  function stripCloneIds(root) {
+    root.querySelectorAll("[id]").forEach(function (el) {
+      el.removeAttribute("id");
+    });
+  }
+
+  function buildShareMetrics(loadCard) {
+    if (!loadCard) return null;
+    var gridSrc = loadCard.querySelector(".rd4-stat-grid");
+    if (!gridSrc) return null;
+
+    var card = document.createElement("section");
+    card.className = "rd4-card rd4-share-metrics";
+    var grid = gridSrc.cloneNode(true);
+    grid.querySelectorAll(".rd4-tss-chev, .rd4-tss-menu").forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    var tssTile = grid.querySelector(".rd4-stat--tss");
+    if (tssTile) {
+      tssTile.classList.remove("rd4-stat--tss", "rd4-stat--tss-open");
+      tssTile.removeAttribute("id");
+    }
+
+    stripCloneIds(grid);
+    card.appendChild(grid);
+    return card;
+  }
+
+  function buildSharePowerZones(stack) {
+    var src = findPowerZonesCard(stack);
+    if (!src) return null;
+    var card = src.cloneNode(true);
+    card.classList.add("rd4-share-pz");
+
+    var rows = card.querySelectorAll(".rd4-pz-row");
+    var segs = card.querySelectorAll(".rd4-pz-seg");
+    for (var i = 0; i < segs.length; i++) {
+      var pctEl = rows[i] && rows[i].querySelector(".rd4-pz-pct");
+      var pctTxt = pctEl ? pctEl.textContent.trim() : "";
+      var pctNum = parseInt(pctTxt, 10);
+      // Only label segments wide enough to read; tiny slivers stay unlabeled.
+      if (pctTxt && isFinite(pctNum) && pctNum >= 4) {
+        var label = document.createElement("span");
+        label.className = "rd4-pz-seg-pct";
+        label.textContent = pctTxt.indexOf("%") >= 0 ? pctTxt : pctTxt + "%";
+        segs[i].appendChild(label);
+      }
+    }
+
+    var table = card.querySelector(".rd4-pz-table");
+    if (table && table.parentNode) table.parentNode.removeChild(table);
+
+    stripCloneIds(card);
+    return card;
+  }
+
+  /**
+   * html2canvas mishandles .rd4-hr-svg's left:42px + calc(100%-42px) when the
+   * chart is wider than the live panel — dots drift right of the bars. Nest the
+   * SVG inside the bars row so it shares that box at 0/0/100%/100%.
+   */
+  function realignShareHrSvg(lapsCard) {
+    var bars = lapsCard.querySelector(".rd4-chart2-bars");
+    var svg = lapsCard.querySelector(".rd4-hr-svg");
+    if (!bars || !svg) return;
+    bars.appendChild(svg);
+    svg.style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%;z-index:2;" +
+      "overflow:visible;pointer-events:none;";
+  }
+
+  function buildShareLaps(stack) {
+    var lapsSrc = stack.querySelector(".rd4-laps-card");
+    if (!lapsSrc) return null;
+
+    var laps = lapsSrc.cloneNode(true);
+    laps.classList.add("rd4-hide-detail-cols", "rd4-share-laps");
+
+    var controls = laps.querySelector(".rd4-laps-controls");
+    if (controls && controls.parentNode) controls.parentNode.removeChild(controls);
+    var tip = laps.querySelector(".rd4-lap-tip");
+    if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
+
+    var title = laps.querySelector(".rd4-sec-title");
+    if (title) {
+      title.textContent = title.textContent
+        .replace(/\s*·\s*/g, " — ")
+        .replace(/^Laps/i, "LAPS")
+        .toUpperCase();
+    }
+
+    var head = laps.querySelector(".rd4-laps-head");
+    var liveSrc = stack.querySelector(".rd4-srcbadges");
+    if (head && liveSrc) {
+      var stryd = liveSrc.querySelector(".rd4-srcbadge--stryd");
+      var strava = liveSrc.querySelector(".rd4-srcbadge--strava");
+      var badge = stryd || strava;
+      if (badge) {
+        var wrap = document.createElement("div");
+        wrap.className = "rd4-share-laps-src";
+        wrap.appendChild(badge.cloneNode(true));
+        head.appendChild(wrap);
+      }
+    }
+
+    realignShareHrSvg(laps);
+    stripCloneIds(laps);
+    return laps;
+  }
+
+  function paceSecFromDisplay(paceTxt) {
+    if (!paceTxt || paceTxt === "—") return null;
+    var parts = String(paceTxt).trim().split(":");
+    if (parts.length !== 2) return null;
+    var m = parseInt(parts[0], 10);
+    var s = parseInt(parts[1], 10);
+    if (!isFinite(m) || !isFinite(s)) return null;
+    return m * 60 + s;
+  }
+
+  function durationSecFromDisplay(durTxt) {
+    if (!durTxt || durTxt === "—") return null;
+    var parts = String(durTxt).trim().split(":");
+    if (parts.length === 2) {
+      var mm = parseInt(parts[0], 10);
+      var ss = parseInt(parts[1], 10);
+      if (!isFinite(mm) || !isFinite(ss)) return null;
+      return mm * 60 + ss;
+    }
+    if (parts.length === 3) {
+      var hh = parseInt(parts[0], 10);
+      mm = parseInt(parts[1], 10);
+      ss = parseInt(parts[2], 10);
+      if (!isFinite(hh) || !isFinite(mm) || !isFinite(ss)) return null;
+      return hh * 3600 + mm * 60 + ss;
+    }
+    return null;
+  }
+
+  /**
+   * HR overlay SVG markup (viewBox 0..100). Missing/zero HR omits a point
+   * (no fabrication) but still advances x so remaining dots sit on the
+   * matching bars. Contiguous valid laps share one polyline; a hole starts
+   * a new segment instead of a diagonal across empty km.
+   *
+   * Vertical band is 19..81 (span 62): the old 8..88 scale slammed the
+   * lowest lap onto the baseline — a warm-up min-HR read like a dropped
+   * zero — and jammed the mid-run plateau against the ceiling.
+   */
+  function hrOverlayInner(hrValues, weights) {
+    if (!hrValues || !hrValues.length) return "";
+    var n = hrValues.length;
+    var hValid = [];
+    var i;
+    for (i = 0; i < n; i++) {
+      var v = hrValues[i];
+      if (v != null && v > 0) hValid.push(v);
+    }
+    if (!hValid.length) return "";
+    var hmin = Math.min.apply(null, hValid);
+    var hmax = Math.max.apply(null, hValid);
+    var hrng = hmax - hmin || 1;
+    var HR_PAD = 19;
+    var HR_SPAN = 100 - 2 * HR_PAD;
+    var segs = [];
+    var cur = [];
+    var cum = 0;
+    for (i = 0; i < n; i++) {
+      var w = weights && weights[i] != null ? weights[i] : 1 / n;
+      var hv = hrValues[i];
+      if (hv != null && hv > 0) {
+        var x = (cum + w / 2) * 100;
+        var y = 100 - (((hv - hmin) / hrng) * HR_SPAN + HR_PAD);
+        cur.push(x.toFixed(2) + "," + y.toFixed(2));
+      } else if (cur.length) {
+        segs.push(cur);
+        cur = [];
+      }
+      cum += w;
+    }
+    if (cur.length) segs.push(cur);
+    var inner = "";
+    segs.forEach(function (seg) {
+      if (seg.length >= 2) {
+        inner +=
+          '<polyline points="' + seg.join(" ") +
+          '" fill="none" stroke="#ef4444" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+      }
+      // Round-cap zero-length dots: constant pixel size (non-scaling stroke),
+      // so they stay round instead of stretching with the non-uniform viewBox.
+      seg.forEach(function (p) {
+        var xy = p.split(",");
+        inner +=
+          '<path d="M' + xy[0] + " " + xy[1] +
+          'l0 0" stroke="#ef4444" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+      });
+    });
+    return inner;
+  }
+
+  /** Flex weights from lap durations (seconds); falls back to equal width. */
+  function lapDurationFlexWeights(durationSecs) {
+    if (!durationSecs || !durationSecs.length) return [];
+    var durs = durationSecs.map(function (d) {
+      return d != null && d > 0 ? d : null;
+    });
+    var known = durs.filter(function (d) { return d != null; });
+    if (!known.length) {
+      return durs.map(function () { return 1; });
+    }
+    var fallback = known.reduce(function (a, b) { return a + b; }, 0) / known.length;
+    durs = durs.map(function (d) { return d != null && d > 0 ? d : fallback; });
+    var total = durs.reduce(function (a, b) { return a + b; }, 0) || 1;
+    return durs.map(function (d) { return d / total; });
+  }
+
+  function lapDurationSecondsFromMeta(lap) {
+    if (!lap || !lap.split) return null;
+    var d = lap.split.duration_seconds;
+    return d != null && d > 0 ? d : null;
+  }
+
+  var SOCIAL_REST_BAR = "#94a3b8";
+
+  /** Pace bar colour tiers — share-card legend; teal when faster than run avg. */
+  function socialPaceBarColor(paceSec, estPaceSec, isRest) {
+    if (isRest) return SOCIAL_REST_BAR;
+    if (paceSec == null) return "#64748b";
+    if (estPaceSec != null && paceSec < estPaceSec - 0.5) return "#14b8a6";
+    if (paceSec <= 375) return "#f97316"; /* ≤ 6:15 */
+    if (paceSec <= 400) return "#d97706"; /* ≤ 6:40 */
+    return "#ef4444"; /* slower */
+  }
+
+  function socialPaceBarWidth(paceSec, minSec, maxSec) {
+    if (paceSec == null || minSec == null || maxSec == null) return 8;
+    var rng = maxSec - minSec || 1;
+    var norm = 1 - (paceSec - minSec) / rng;
+    return Math.max(12, Math.round(18 + norm * 72));
+  }
+
+  function parseSocialStatGrid(stack) {
+    var loadCard = findLoadCard(stack);
+    var out = {};
+    if (!loadCard) return out;
+    loadCard.querySelectorAll(".rd4-stat").forEach(function (tile) {
+      var lblEl = tile.querySelector(".rd4-stat-lbl");
+      var valEl = tile.querySelector(".rd4-stat-val");
+      if (!lblEl || !valEl) return;
+      var lbl = lblEl.textContent.replace(/\s+/g, " ").trim();
+      var txt = "";
+      valEl.childNodes.forEach(function (n) {
+        if (n.nodeType === 3) txt += n.textContent;
+      });
+      txt = txt.replace(/\s+/g, " ").trim();
+      var unitEl = valEl.querySelector(".rd4-stat-unit");
+      var unit = unitEl ? unitEl.textContent.replace(/\s+/g, " ").trim() : "";
+      if (!txt) txt = valEl.textContent.replace(/\s+/g, " ").trim();
+      else if (unit) txt = txt + " " + unit;
+      out[lbl] = txt;
+    });
+    var tssVal = loadCard.querySelector("#rd4-tss-val");
+    if (tssVal) out.TSS = tssVal.textContent.trim();
+    return out;
+  }
+
+  function shareLapTable(stack) {
+    return (
+      stack.querySelector(".rd4-laps-card .rd4-lap-table:not(.rd4-int-table)") ||
+      stack.querySelector(".rd4-lap-table:not(.rd4-int-table)")
+    );
+  }
+
+  function lapTableColumnIndex(stack) {
+    var table = shareLapTable(stack);
+    var map = {};
+    if (!table) return map;
+    table.querySelectorAll("thead th").forEach(function (th, i) {
+      var key = th.textContent.replace(/\s+/g, " ").trim().toLowerCase();
+      if (key) map[key] = i;
+    });
+    return map;
+  }
+
+  /** Share-card lap rows from the same lap meta the chart/table render uses. */
+  function lapMetaToSocialRows(lapMeta) {
+    if (!lapMeta || !lapMeta.length) return [];
+    return lapMeta.map(function (m) {
+      var s = m.split || {};
+      var distKmRaw = s.distance_km != null ? parseFloat(s.distance_km) : null;
+      var distTxt =
+        distKmRaw != null && isFinite(distKmRaw) ? distKmRaw.toFixed(2) : "—";
+      var durationSec =
+        s.duration_seconds != null && isFinite(s.duration_seconds)
+          ? s.duration_seconds
+          : null;
+      var durationTxt = fmtDuration(durationSec);
+      var paceSec =
+        m.paceSec != null && isFinite(m.paceSec)
+          ? m.paceSec
+          : distKmRaw && durationSec
+            ? durationSec / distKmRaw
+            : null;
+      var paceTxt = fmtPace(paceSec);
+      var hrVal = s.avg_hr != null ? s.avg_hr : null;
+      var hrTxt = hrVal != null ? String(Math.round(hrVal)) : "—";
+      var pwrVal =
+        s.avg_power != null
+          ? s.avg_power
+          : m.power != null
+            ? m.power
+            : null;
+      var pwrTxt = pwrVal != null ? String(Math.round(pwrVal)) : "—";
+      return {
+        index: String(m.index),
+        dist: distTxt,
+        duration: durationTxt,
+        durationSec: durationSec,
+        pace: paceTxt,
+        hr: hrTxt,
+        hrNum: hrVal != null ? parseInt(hrVal, 10) : NaN,
+        power: pwrTxt,
+        zone2: !!m.zone2,
+        isRest: m.role === "recovery" || !!m.anomaly,
+        paceSec: paceSec,
+      };
+    });
+  }
+
+  function resolveShareLapRows(stack, opts) {
+    opts = opts || {};
+    var lapSets = opts.lapSets;
+    var lapMode = opts.lapMode;
+    if (lapSets) {
+      var useManual =
+        lapMode === "manual" &&
+        lapSets.manual &&
+        lapSets.manual.length;
+      var useDistance =
+        !useManual &&
+        lapSets.distance &&
+        lapSets.distance.length;
+      if (useManual) return lapMetaToSocialRows(lapSets.manual);
+      if (useDistance) return lapMetaToSocialRows(lapSets.distance);
+      if (lapSets.manual && lapSets.manual.length) {
+        return lapMetaToSocialRows(lapSets.manual);
+      }
+      if (lapSets.distance && lapSets.distance.length) {
+        return lapMetaToSocialRows(lapSets.distance);
+      }
+    }
+    return parseSocialLapRows(stack);
+  }
+
+  function parseSocialLapRows(stack) {
+    var table = shareLapTable(stack);
+    var tbody = table && table.querySelector("tbody");
+    if (!tbody) return [];
+    var col = lapTableColumnIndex(stack);
+    var distIdx = col.dist != null ? col.dist : 1;
+    var durIdx =
+      col.dur != null ? col.dur : col.time != null ? col.time : -1;
+    var hasDur = durIdx >= 0;
+    var paceIdx = col.pace != null ? col.pace : hasDur ? 3 : 2;
+    var hrIdx = col.hr != null ? col.hr : hasDur ? 4 : 3;
+    var pwrIdx = col.pwr != null ? col.pwr : hasDur ? 5 : 4;
+
+    var rows = [];
+    tbody.querySelectorAll("tr").forEach(function (tr) {
+      var cells = tr.querySelectorAll("td");
+      if (cells.length < 5) return;
+      var lapNum = cells[0].querySelector(".rd4-lap-num");
+      var distTxt =
+        cells[distIdx] != null ? cells[distIdx].textContent.trim() : "—";
+      var distKm = parseFloat(distTxt);
+      var paceTxt =
+        cells[paceIdx] != null ? cells[paceIdx].textContent.trim() : "—";
+      var paceSec = paceSecFromDisplay(paceTxt);
+      var durationTxt = durIdx >= 0 ? cells[durIdx].textContent.trim() : "—";
+      var durationSec = durationSecFromDisplay(durationTxt);
+      if (durationSec == null && paceSec != null && isFinite(distKm) && distKm > 0) {
+        durationSec = Math.round(paceSec * distKm);
+        durationTxt = fmtDuration(durationSec);
+      }
+      if (paceSec == null && durationSec != null && isFinite(distKm) && distKm > 0) {
+        paceSec = durationSec / distKm;
+        paceTxt = fmtPaceSec2(paceSec);
+      }
+      var hrTxt =
+        cells[hrIdx] != null ? cells[hrIdx].textContent.trim() : "—";
+      var pwrTxt =
+        cells[pwrIdx] != null ? cells[pwrIdx].textContent.trim() : "—";
+      rows.push({
+        index: lapNum ? lapNum.textContent.trim() : cells[0].textContent.trim(),
+        dist: distTxt,
+        duration: durationTxt || "—",
+        durationSec: durationSec,
+        pace: paceTxt,
+        hr: hrTxt,
+        hrNum: parseInt(hrTxt, 10),
+        power: pwrTxt,
+        zone2: tr.classList.contains("rd4-lap-row--z2"),
+        isRest:
+          tr.classList.contains("rd4-lap-row--break") ||
+          tr.classList.contains("rd4-lap-row--rest"),
+        paceSec: paceSec,
+      });
+    });
+    return rows;
+  }
+
+  function socialLapModeLabel(stack) {
+    var title = stack.querySelector("#rd4-laps-title");
+    if (!title) return "LAPS";
+    var t = title.textContent.toLowerCase();
+    if (t.indexOf("manual") >= 0) return "manual";
+    if (t.indexOf("1 km") >= 0 || t.indexOf("splits") >= 0) return "lap1km";
+    return "laps";
+  }
+
+  function buildSocialLapColumn(rows, estPaceSec) {
+    if (!rows.length) return "";
+    var paceSecs = rows
+      .filter(function (r) { return !r.isRest; })
+      .map(function (r) { return r.paceSec; })
+      .filter(function (v) { return v != null; });
+    var minP = paceSecs.length ? Math.min.apply(null, paceSecs) : null;
+    var maxP = paceSecs.length ? Math.max.apply(null, paceSecs) : null;
+
+    var html =
+      '<div class="rd4-social-lap-head">' +
+      '<span>LAP</span><span>DIST</span><span>TIME</span><span>PACE</span><span></span><span>HR</span><span>W</span>' +
+      "</div>";
+
+    rows.forEach(function (row) {
+      var isRest = !!row.isRest;
+      var barW = isRest ? 10 : socialPaceBarWidth(row.paceSec, minP, maxP);
+      var barC = socialPaceBarColor(row.paceSec, estPaceSec, isRest);
+      var rowCls = "rd4-social-lap-row";
+      if (isRest) rowCls += " rd4-social-lap-row--rest";
+      else if (row.zone2) rowCls += " rd4-social-lap-row--z2";
+      html +=
+        '<div class="' + rowCls + '">' +
+        '<span class="rd4-social-lap-km">' + esc(row.index) + "</span>" +
+        '<span class="rd4-social-lap-dist">' + esc(row.dist || "—") + "</span>" +
+        '<span class="rd4-social-lap-time">' + esc(row.duration || "—") + "</span>" +
+        '<span class="rd4-social-lap-pace">' + esc(row.pace) + "</span>" +
+        '<span class="rd4-social-lap-bar"><i style="width:' + barW + "px;background:" + barC + '"></i></span>' +
+        '<span class="rd4-social-lap-hr">' + esc(row.hr) + "</span>" +
+        '<span class="rd4-social-lap-pwr">' + esc(row.power) + "</span>" +
+        "</div>";
+    });
+    return html;
+  }
+
+  function applyDurationFlexToChart(chartRoot, durationSecs, hrValues) {
+    var weights = lapDurationFlexWeights(durationSecs);
+    if (!weights.length) return;
+    var barRow = chartRoot.querySelector(".rd4-chart2-bars");
+    if (barRow) {
+      var barCells = barRow.querySelectorAll(".rd4-cell2");
+      barCells.forEach(function (cell, i) {
+        if (i >= weights.length) return;
+        cell.style.flex = weights[i] + " 0 0";
+      });
+    }
+    var axisRow = chartRoot.querySelector(".rd4-axis2");
+    if (axisRow) {
+      var axisCells = axisRow.querySelectorAll(".rd4-cell2");
+      axisCells.forEach(function (cell, i) {
+        if (i >= weights.length) return;
+        cell.style.flex = weights[i] + " 0 0";
+      });
+    }
+    var svg = chartRoot.querySelector(".rd4-hr-svg");
+    if (!svg || !hrValues || !hrValues.length) return;
+    svg.innerHTML = hrOverlayInner(hrValues, weights);
+  }
+
+  function buildSocialPowerZones(stack) {
+    var pzCard = findPowerZonesCard(stack);
+    if (!pzCard) return "";
+    var bar = pzCard.querySelector(".rd4-pz-bar");
+    if (!bar) return "";
+    var segs = bar.querySelectorAll(".rd4-pz-seg");
+    var rows = pzCard.querySelectorAll(".rd4-pz-row");
+    var barHtml = "";
+    segs.forEach(function (seg, i) {
+      var pctEl = rows[i] && rows[i].querySelector(".rd4-pz-pct");
+      var pct = pctEl ? pctEl.textContent.trim() : "";
+      var bg = seg.style.background || "#64748b";
+      var flex = seg.style.flex || "1 1 0";
+      barHtml +=
+        '<div class="rd4-social-pz-seg" style="flex:' + flex + ";background:" + bg + '">' +
+        (pct && parseInt(pct, 10) >= 4 ? "<span>" + esc(pct) + "</span>" : "") +
+        "</div>";
+    });
+    var ftp = "";
+    var foot = pzCard.querySelector(".rd4-foot");
+    if (foot) {
+      var m = foot.textContent.match(/FTP\s+(\d+)/i);
+      if (m) ftp = m[1];
+    }
+    return (
+      '<div class="rd4-social-pz">' +
+      '<div class="rd4-social-pz-head">' +
+      '<span>TIME IN POWER ZONES</span>' +
+      (ftp ? '<span class="rd4-social-pz-ftp">CP ' + esc(ftp) + " W</span>" : "") +
+      "</div>" +
+      '<div class="rd4-social-pz-bar">' + barHtml + "</div>" +
+      "</div>"
+    );
+  }
+
+  function fmtSocialDate(iso) {
+    if (!iso) return "—";
+    var d = new Date(iso + (iso.length === 10 ? "T12:00:00" : ""));
+    if (isNaN(d.getTime())) return iso;
+    var dd = pad(d.getDate());
+    var mm = pad(d.getMonth() + 1);
+    var yy = String(d.getFullYear()).slice(-2);
+    return dd + "." + mm + "." + yy;
+  }
+
+  /** Pace/power lap chart for the portrait social card (cloned from live DOM). */
+  function buildSocialLapChart(stack, lapRows) {
+    var lapsSrc = stack.querySelector(".rd4-laps-card");
+    if (!lapsSrc) return null;
+    var chart = lapsSrc.querySelector(".rd4-chart2");
+    if (!chart) return null;
+
+    var wrap = document.createElement("div");
+    wrap.className = "rd4-social-chart";
+
+    wrap.appendChild(chart.cloneNode(true));
+    var tip = wrap.querySelector(".rd4-lap-tip");
+    if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
+
+    var axis = lapsSrc.querySelector(".rd4-axis2");
+    if (axis) wrap.appendChild(axis.cloneNode(true));
+
+    var legend = lapsSrc.querySelector(".rd4-chart2-legend");
+    if (legend) wrap.appendChild(legend.cloneNode(true));
+
+    realignShareHrSvg(wrap);
+    stripCloneIds(wrap);
+
+    lapRows = lapRows || parseSocialLapRows(stack);
+    if (lapRows.length) {
+      applyDurationFlexToChart(
+        wrap,
+        lapRows.map(function (r) { return r.durationSec; }),
+        lapRows.map(function (r) {
+          return isFinite(r.hrNum) ? r.hrNum : null;
+        }),
+      );
+    }
+    return wrap;
+  }
+
+  /**
+   * Portrait social share card (IG / FB stories) — dark or light theme.
+   * opts.theme: "dark" | "light"; opts.includeGraph adds the pace/HR lap chart.
+   * Returns null when the panel is not an rd4 run view (caller falls back).
+   */
+  function buildShareCard(contentEl, opts) {
+    opts = opts || {};
+    if (!contentEl) return null;
+    var stack = contentEl.querySelector(".rd4-stack");
+    if (!stack) return null;
+
+    var theme = opts.theme === "light" ? "light" : "dark";
+    var includeGraph = !!opts.includeGraph;
+
+    var w = opts.workout || {};
+    var stats = parseSocialStatGrid(stack);
+    var fullPayload = opts.full || null;
+    var shareTss = resolveShareTssValue(stats, fullPayload, w);
+    var lapRows = resolveShareLapRows(stack, {
+      lapSets: opts.lapSets,
+      lapMode: opts.lapMode,
+    });
+    var lapLabel =
+      opts.lapMode === "manual"
+        ? "manual"
+        : opts.lapMode === "distance"
+          ? "lap1km"
+          : socialLapModeLabel(stack);
+
+    var titleEl = stack.querySelector(".rd4-title");
+    var title = titleEl ? titleEl.textContent.trim() : w.name || "Run";
+
+    var subtypeEl = stack.querySelector(".rd4-subtypebadge");
+    var typeLine = (subtypeEl ? subtypeEl.textContent.trim().toUpperCase() : "RUN");
+
+    var dateEl = stack.querySelector(".rd4-date");
+    var dateTxt = w.workout_date ? fmtSocialDate(w.workout_date) : "—";
+    var startTxt = "";
+    if (dateEl) {
+      var m = dateEl.textContent.match(/started\s+(\d{1,2}:\d{2})/i);
+      if (m) startTxt = m[1];
+    }
+
+    var heroTime = fmtDuration(w.duration_seconds);
+    var dist =
+      w.distance_km != null
+        ? parseFloat((+w.distance_km).toFixed(2)) + " KM"
+        : "—";
+    var paceSec =
+      w.duration_seconds && w.distance_km
+        ? w.duration_seconds / w.distance_km
+        : null;
+    var pace = paceSec != null ? fmtPace(paceSec) + " /KM" : "—";
+    var avgHr = w.avg_hr != null ? Math.round(w.avg_hr) + " BPM" : dash(w.avg_hr);
+
+    var mid = Math.ceil(lapRows.length / 2);
+    var colA = lapRows.slice(0, mid);
+    var colB = lapRows.slice(mid);
+
+    var z2min = _Z2.ZONE2_HR_MIN;
+    var z2max = _Z2.ZONE2_HR_MAX;
+
+    var root = document.createElement("div");
+    root.className =
+      "rd4-social" + (theme === "light" ? " rd4-social--light" : "");
+    root.innerHTML =
+      '<div class="rd4-social-top">' +
+      '<div class="rd4-social-event">' + esc(title) + "</div>" +
+      "</div>" +
+      '<div class="rd4-social-meta">' +
+      esc(typeLine) +
+      " · FINISH · " +
+      esc(dateTxt) +
+      (startTxt ? " · " + esc(startTxt) : "") +
+      "</div>" +
+      '<div class="rd4-social-hero-time">' + esc(heroTime) + "</div>" +
+      '<div class="rd4-social-hero-row">' +
+      "<span>" + esc(dist) + "</span>" +
+      "<span>" + esc(pace) + "</span>" +
+      "<span>" + esc(avgHr) + "</span>" +
+      "</div>";
+
+    var estPaceLabel =
+      paceSec != null ? fmtPaceSec2(paceSec) + "/km avg" : "run avg";
+
+    if (includeGraph) {
+      var chartEl = buildSocialLapChart(stack, lapRows);
+      if (chartEl) root.appendChild(chartEl);
+    }
+
+    if (lapRows.length) {
+      var lapsFrag = document.createElement("div");
+      lapsFrag.innerHTML =
+        '<div class="rd4-social-laps-title">' + esc(lapLabel) + "</div>" +
+        '<div class="rd4-social-laps">' +
+        '<div class="rd4-social-lap-col">' + buildSocialLapColumn(colA, paceSec) + "</div>" +
+        '<div class="rd4-social-lap-col">' + buildSocialLapColumn(colB, paceSec) + "</div>" +
+        "</div>" +
+        '<div class="rd4-social-legend">' +
+        '<span><i class="rd4-social-leg rd4-social-leg--rest"></i> Rest / recovery lap</span>' +
+        '<span><i class="rd4-social-leg rd4-social-leg--z2"></i> HR zone 2 (' +
+        z2min + "–" + z2max +
+        ")</span>" +
+        '<span><i class="rd4-social-leg rd4-social-leg--ahead"></i> faster than ' +
+        esc(estPaceLabel) +
+        "</span>" +
+        '<span><i class="rd4-social-leg rd4-social-leg--fast"></i> ≤ 6:15</span>' +
+        '<span><i class="rd4-social-leg rd4-social-leg--mid"></i> ≤ 6:40</span>' +
+        '<span><i class="rd4-social-leg rd4-social-leg--slow"></i> slower</span>' +
+        "</div>";
+      while (lapsFrag.firstChild) root.appendChild(lapsFrag.firstChild);
+    }
+
+    var statsEl = document.createElement("div");
+    statsEl.className = "rd4-social-stats";
+    statsEl.innerHTML =
+      statSocialTile("TSS", shareTss) +
+      statSocialTile("NP", stats.NP || dash(w.np)) +
+      statSocialTile("AVG PWR", stats["Avg power"] || dash(w.avg_power)) +
+      statSocialTile("CADENCE", stats.Cadence || dash(w.avg_cadence_spm)) +
+      statSocialTile("STRIDE", stats.Stride || dash(w.avg_stride_m)) +
+      statSocialTile("ZONE 2", stats["Zone 2"] || dash(w.zone2_minutes));
+    root.appendChild(statsEl);
+
+    var pzHtml = buildSocialPowerZones(stack);
+    if (pzHtml) {
+      var pzFrag = document.createElement("div");
+      pzFrag.innerHTML = pzHtml;
+      while (pzFrag.firstChild) root.appendChild(pzFrag.firstChild);
+    }
+
+    return root;
+
+    function statSocialTile(lbl, val) {
+      return (
+        '<div class="rd4-social-stat">' +
+        '<div class="rd4-social-stat-val">' + esc(val) + "</div>" +
+        '<div class="rd4-social-stat-lbl">' + esc(lbl) + "</div>" +
+        "</div>"
+      );
+    }
+  }
+
+  // ── Simple overlay share card (transparent, for compositing on photos) ──
+
+  var SIMPLE_ICON_PIN =
+    '<svg class="rd4-simple-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f97316" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>';
+  var SIMPLE_ICON_TIMER =
+    '<svg class="rd4-simple-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f97316" d="M15 1H9v2h6V1zm-3 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 16a7 7 0 1 1 0-14 7 7 0 0 1 0 14zm.5-10.5H11v5l4.2 2.5.8-1.3-3.5-2.1V10.5z"/></svg>';
+  var SIMPLE_ICON_RUN =
+    '<svg class="rd4-simple-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f97316" d="M13.5 5.5a2 2 0 1 1 0-4 2 2 0 0 1 0 4zM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 17 12v-2a5.5 5.5 0 0 1-4.3-1.8l-1.3-1.4a2.1 2.1 0 0 0-1.6-.7c-.5 0-.9.1-1.3.4L5 9.3l1.1 1.3 2.7-1.7z"/></svg>';
+
+  function buildSimpleMiniGraph(stack) {
+    var lapsSrc = stack.querySelector(".rd4-laps-card");
+    if (!lapsSrc) return null;
+    var chart = lapsSrc.querySelector(".rd4-chart2");
+    if (!chart) return null;
+
+    var wrap = document.createElement("div");
+    wrap.className = "rd4-simple-graph";
+
+    // Explicit top spacer — padding alone was still flush under html2canvas /
+    // absolute chart overlays; a real block guarantees breathing room.
+    var pad = document.createElement("div");
+    pad.className = "rd4-simple-graph-pad";
+    pad.setAttribute("aria-hidden", "true");
+    wrap.appendChild(pad);
+
+    var chartClone = chart.cloneNode(true);
+    chartClone.classList.add("rd4-simple-chart");
+    var tip = chartClone.querySelector(".rd4-lap-tip");
+    if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
+    // Drop y-axis pace labels — chart only, no text axis on the overlay.
+    chartClone.querySelectorAll(".rd4-gl-lbl").forEach(function (n) {
+      if (n.parentNode) n.parentNode.removeChild(n);
+    });
+    wrap.appendChild(chartClone);
+    // No x-axis (1…N) either — keeps the mini chart clean for photo overlay.
+    realignShareHrSvg(wrap);
+    stripCloneIds(wrap);
+    return wrap;
+  }
+
+  /**
+   * Compact transparent overlay card for dropping onto a photo.
+   * Metrics always stack like the no-graph card; opts.includeGraph adds a
+   * mini lap chart on the RIGHT of that same stack.
+   */
+  function buildSimpleShareCard(contentEl, opts) {
+    opts = opts || {};
+    if (!contentEl) return null;
+    var stack = contentEl.querySelector(".rd4-stack");
+    if (!stack) return null;
+
+    var w = opts.workout || {};
+    var includeGraph = !!opts.includeGraph;
+
+    var dist =
+      w.distance_km != null
+        ? parseFloat((+w.distance_km).toFixed(2)) + " km"
+        : "—";
+    var dur = fmtDuration(w.duration_seconds);
+    var paceSec =
+      w.duration_seconds && w.distance_km
+        ? w.duration_seconds / w.distance_km
+        : null;
+    var pace = paceSec != null ? fmtPace(paceSec) + "/km" : "—";
+    var name = w.name || "Run";
+
+    var root = document.createElement("div");
+    root.className =
+      "rd4-simple" + (includeGraph ? " rd4-simple--graph" : " rd4-simple--compact");
+
+    function metricRow(icon, value) {
+      return (
+        '<div class="rd4-simple-row">' +
+        icon +
+        '<div class="rd4-simple-line">' +
+        esc(value) +
+        "</div></div>"
+      );
+    }
+
+    var metrics = document.createElement("div");
+    metrics.className = "rd4-simple-metrics";
+    metrics.innerHTML =
+      metricRow(SIMPLE_ICON_PIN, dist) +
+      metricRow(SIMPLE_ICON_TIMER, dur) +
+      metricRow(SIMPLE_ICON_RUN, pace) +
+      '<div class="rd4-simple-row rd4-simple-row--name">' +
+      '<div class="rd4-simple-line">' +
+      esc(name) +
+      "</div></div>";
+
+    if (includeGraph) {
+      var g = buildSimpleMiniGraph(stack);
+      if (g) {
+        root.appendChild(metrics);
+        root.appendChild(g);
+        return root;
+      }
+      root.classList.remove("rd4-simple--graph");
+      root.classList.add("rd4-simple--compact");
+    }
+
+    root.appendChild(metrics);
+    return root;
+  }
+
+  win.RunDetailView = {
+    buildShareCard: buildShareCard,
+    buildSimpleShareCard: buildSimpleShareCard,
+    _lastLapSets: null,
+    render: function (contentEl, full, prefs, syncMeta) {
+      if (!contentEl) return false;
+      try {
+        var out = render(full, prefs, syncMeta || {});
+        contentEl.innerHTML = out.html || "";
+        win.RunDetailView._lastLapSets = out.lapSets || null;
+        try {
+          wireInteractions(contentEl, out);
+        } catch (wireErr) {
+          console.warn("run detail interactions failed", wireErr);
+        }
+        return (
+          !!(out.html && out.html.length > 10) ||
+          contentEl.childElementCount > 0
+        );
+      } catch (err) {
+        console.error("run detail render failed", err);
+        contentEl.innerHTML = "";
+        return false;
+      }
+    },
+  };
+})(window);
+;/* --- /js/lib/run-screenshot.js --- */
+/**
+ * Run session screenshot picker — same modal as v1 training-log:
+ * Theme (Dark | Light), Graph (With graph | No graph), Laps (Manual | 1 km).
+ */
+(function (global) {
+  "use strict";
+
+  var _busy = false;
+  var _ctx = { workout: {}, full: null, toast: null };
+
+  function notify(msg) {
+    if (_ctx.toast) {
+      _ctx.toast(msg);
+      return;
+    }
+    if (global.RevampUI && global.RevampUI.showToast) {
+      global.RevampUI.showToast(msg);
+    }
+  }
+
+  function loadHtml2Canvas() {
+    if (typeof global.html2canvas === "function") {
+      return Promise.resolve(global.html2canvas);
+    }
+    if (global._html2canvasPromise) return global._html2canvasPromise;
+    global._html2canvasPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = "/js/lib/html2canvas.min.js";
+      s.onload = function () {
+        if (typeof global.html2canvas === "function") resolve(global.html2canvas);
+        else reject(new Error("html2canvas missing"));
+      };
+      s.onerror = function () {
+        reject(new Error("html2canvas failed"));
+      };
+      document.head.appendChild(s);
+    });
+    return global._html2canvasPromise;
+  }
+
+  function slugifyScreenshotName(name) {
+    return (
+      String(name || "workout")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60) || "workout"
+    );
+  }
+
+  function screenshotFilename() {
+    var w = _ctx.workout || {};
+    var parts = [slugifyScreenshotName(w.name)];
+    if (w.workout_date) parts.push(w.workout_date);
+    return parts.join("-") + ".png";
+  }
+
+  function expandScreenshotOverflow(root) {
+    var touched = [];
+    if (!root) return touched;
+    root.querySelectorAll("*").forEach(function (el) {
+      var cs = window.getComputedStyle(el);
+      var patch = {};
+      if (
+        cs.overflow === "auto" ||
+        cs.overflow === "scroll" ||
+        cs.overflow === "hidden"
+      ) {
+        patch.overflow = el.style.overflow;
+        el.style.overflow = "visible";
+      }
+      if (cs.maxHeight && cs.maxHeight !== "none") {
+        patch.maxHeight = el.style.maxHeight;
+        el.style.maxHeight = "none";
+      }
+      if (Object.keys(patch).length) touched.push({ el: el, patch: patch });
+    });
+    return touched;
+  }
+
+  function restoreScreenshotOverflow(touched) {
+    touched.forEach(function (item) {
+      Object.keys(item.patch).forEach(function (key) {
+        item.el.style[key] = item.patch[key];
+      });
+    });
+  }
+
+  function buildScreenshotClone(contentEl) {
+    var stack = contentEl.querySelector(".rd4-stack");
+    if (!stack) return contentEl.cloneNode(true);
+
+    var out = document.createElement("div");
+    out.className = "rd4-stack";
+
+    var header = stack.querySelector(".rd4-header");
+    if (header) out.appendChild(header.cloneNode(true));
+
+    stack.querySelectorAll(".rd4-card").forEach(function (card) {
+      if (
+        card.classList.contains("rd4-header") ||
+        card.classList.contains("rd4-laps-card")
+      )
+        return;
+      var title = card.querySelector(".rd4-sec-title");
+      if (!title) return;
+      var label = title.textContent.replace(/\s+/g, " ").trim();
+      if (/^load\s*&\s*intensity$/i.test(label)) {
+        out.appendChild(card.cloneNode(true));
+      }
+    });
+
+    var laps = stack.querySelector(".rd4-laps-card");
+    if (laps) out.appendChild(laps.cloneNode(true));
+
+    return out.childElementCount ? out : contentEl.cloneNode(true);
+  }
+
+  function applyScreenshotLapMode(contentEl, lapMode) {
+    if (!contentEl || !lapMode) return;
+    var toggle = contentEl.querySelector("#rd4-lapmode-toggle");
+    if (!toggle) return;
+    var target = toggle.querySelector(
+      '.rd4-lm-btn[data-lap-mode="' + lapMode + '"]'
+    );
+    if (target && !target.classList.contains("rd4-lm-btn--on")) target.click();
+  }
+
+  function buildDetailCaptureRoot(contentEl, shotOpts) {
+    shotOpts = shotOpts || {};
+    applyScreenshotLapMode(contentEl, shotOpts.lapMode);
+    var RD = global.RunDetailView;
+    if (!RD) return buildScreenshotClone(contentEl);
+
+    if (
+      shotOpts.style === "simple" &&
+      typeof RD.buildSimpleShareCard === "function"
+    ) {
+      var simple = RD.buildSimpleShareCard(contentEl, {
+        workout: _ctx.workout || {},
+        includeGraph: !!shotOpts.includeGraph,
+      });
+      if (simple) return simple;
+    }
+
+    if (typeof RD.buildShareCard === "function") {
+      var share = RD.buildShareCard(contentEl, {
+        workout: _ctx.workout || {},
+        full: _ctx.full || null,
+        lapSets: RD._lastLapSets || null,
+        lapMode: shotOpts.lapMode || null,
+        theme: shotOpts.theme === "light" ? "light" : "dark",
+        includeGraph: !!shotOpts.includeGraph,
+      });
+      if (share) return share;
+    }
+    return buildScreenshotClone(contentEl);
+  }
+
+  /**
+   * Single screenshot modal with live preview:
+   *   Theme — Dark | Light
+   *   Graph — With graph | No graph (pace/HR lap chart above the lap table)
+   *   Laps  — Manual | 1 km (when both exist)
+   * Resolves { style, theme, includeGraph, lapMode } or null if cancelled.
+   */
+  function promptScreenshotOptions(contentEl) {
+    return new Promise(function (resolve) {
+      var toggle = contentEl.querySelector("#rd4-lapmode-toggle");
+      var hasLapChoice = !!(
+        toggle && toggle.querySelectorAll(".rd4-lm-btn").length >= 2
+      );
+
+      var theme = "dark";
+      var includeGraph = false;
+      var lastLap = "manual";
+      try {
+        theme = localStorage.getItem("rd4_shot_theme") || "dark";
+        if (theme !== "light") theme = "dark";
+        if (localStorage.getItem("rd4_shot_graph") != null) {
+          includeGraph = localStorage.getItem("rd4_shot_graph") !== "0";
+        } else {
+          var oldCard = localStorage.getItem("rd4_shot_card");
+          includeGraph = oldCard === "simple_graph";
+        }
+        lastLap = localStorage.getItem("rd4_shot_lap") || "manual";
+      } catch (e) {}
+
+      var activeBtn =
+        toggle &&
+        (toggle.querySelector(".rd4-lm-btn--on") ||
+          toggle.querySelector(".rd4-lm-btn"));
+      var liveLap = activeBtn
+        ? activeBtn.getAttribute("data-lap-mode")
+        : "distance";
+      if (lastLap !== "manual" && lastLap !== "distance")
+        lastLap = liveLap || "manual";
+
+      var lapMode = lastLap;
+
+      var _shotModalReturnFocus = document.activeElement;
+      function _restoreShotFocus() {
+        var el = _shotModalReturnFocus;
+        _shotModalReturnFocus = null;
+        if (el && typeof el.focus === "function" && document.contains(el))
+          el.focus();
+      }
+
+      var overlay = document.createElement("div");
+      overlay.setAttribute("data-rd4-shot-modal", "1");
+      overlay.style.cssText =
+        "position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;" +
+        "display:flex;align-items:center;justify-content:center;padding:16px;" +
+        "box-sizing:border-box;" +
+        "--surface:#ffffff;--surface-2:#f9fafb;--text:#111827;--text-sub:#6b7280;" +
+        "--border:#e5e7eb;--primary-dark:#2563eb;--ink:#0b1530;";
+
+      var box = document.createElement("div");
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-label", "Screenshot options");
+      box.style.cssText =
+        "position:relative;background:var(--surface);border-radius:16px;padding:20px;max-width:760px;" +
+        "width:100%;max-height:min(92vh,900px);overflow:auto;" +
+        "box-shadow:0 12px 40px rgba(0,0,0,0.22);" +
+        "display:grid;grid-template-columns:minmax(220px,260px) minmax(0,1fr);" +
+        "gap:18px;align-items:start;font-family:'Inter Tight',system-ui,sans-serif;color:var(--text);";
+
+      function closeModal() {
+        if (!overlay.parentNode) return;
+        document.body.removeChild(overlay);
+        document.removeEventListener("keydown", onKey);
+        _restoreShotFocus();
+        resolve(null);
+      }
+
+      function onKey(e) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeModal();
+        }
+      }
+
+      var closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.setAttribute("aria-label", "Close");
+      closeBtn.textContent = "✕";
+      closeBtn.style.cssText =
+        "position:absolute;top:10px;right:10px;z-index:2;" +
+        "width:32px;height:32px;border:0;border-radius:8px;" +
+        "background:transparent;color:var(--text-sub);cursor:pointer;" +
+        "font-size:16px;line-height:1;display:flex;align-items:center;" +
+        "justify-content:center;";
+      closeBtn.addEventListener("mouseenter", function () {
+        closeBtn.style.background = "var(--surface-2)";
+        closeBtn.style.color = "var(--text)";
+      });
+      closeBtn.addEventListener("mouseleave", function () {
+        closeBtn.style.background = "transparent";
+        closeBtn.style.color = "var(--text-sub)";
+      });
+      closeBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        closeModal();
+      });
+      box.appendChild(closeBtn);
+
+      var controls = document.createElement("div");
+      var previewCol = document.createElement("div");
+      previewCol.style.cssText = "min-width:0;";
+
+      function sectionTitle(text) {
+        var p = document.createElement("p");
+        p.textContent = text;
+        p.style.cssText =
+          "margin:0 0 10px;font-size:12px;font-weight:800;letter-spacing:.06em;" +
+          "text-transform:uppercase;color:var(--text-sub);";
+        return p;
+      }
+
+      function choiceBtn(group, label, value, getSel, setSel, onChange) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        b.setAttribute("data-shot-group", group);
+        b.setAttribute("data-shot-val", value);
+        function paint() {
+          var on = getSel() === value;
+          var disabled = b.disabled;
+          b.style.cssText =
+            "display:block;width:100%;padding:11px;margin-bottom:8px;cursor:" +
+            (disabled ? "default" : "pointer") +
+            ";" +
+            "border-radius:9px;font-size:14px;font-weight:600;" +
+            "border:1.5px solid " +
+            (on ? "var(--primary-dark)" : "var(--border)") +
+            ";" +
+            "background:" +
+            (on ? "var(--primary-dark)" : "var(--surface)") +
+            ";" +
+            "color:" +
+            (on ? "var(--surface)" : "var(--text)") +
+            ";" +
+            "opacity:" +
+            (disabled ? "0.45" : "1") +
+            ";";
+        }
+        paint();
+        b._paint = paint;
+        b.addEventListener("click", function () {
+          if (b.disabled) return;
+          setSel(value);
+          Array.prototype.forEach.call(
+            controls.querySelectorAll('[data-shot-group="' + group + '"]'),
+            function (el) {
+              el._paint && el._paint();
+            }
+          );
+          if (onChange) onChange();
+        });
+        return b;
+      }
+
+      function cardNeedsLaps() {
+        return true;
+      }
+
+      function applyLapModeIfNeeded() {
+        if (!hasLapChoice || !cardNeedsLaps() || !toggle) return;
+        var target = toggle.querySelector(
+          '.rd4-lm-btn[data-lap-mode="' + lapMode + '"]'
+        );
+        if (target && !target.classList.contains("rd4-lm-btn--on"))
+          target.click();
+      }
+
+      var previewLabel = sectionTitle("Preview");
+      var previewStage = document.createElement("div");
+      previewStage.className = "dp-shot-preview-stage";
+      previewStage.style.cssText =
+        "position:relative;border-radius:12px;overflow:hidden;" +
+        "border:1px solid #e5e8ef;min-height:160px;" +
+        "background-color:#f4f6fa;" +
+        "background-image:linear-gradient(45deg,#e8ecf2 25%,transparent 25%)," +
+        "linear-gradient(-45deg,#e8ecf2 25%,transparent 25%)," +
+        "linear-gradient(45deg,transparent 75%,#e8ecf2 75%)," +
+        "linear-gradient(-45deg,transparent 75%,#e8ecf2 75%);" +
+        "background-size:16px 16px;" +
+        "background-position:0 0,0 8px,8px -8px,-8px 0;";
+
+      var previewHint = document.createElement("div");
+      previewHint.style.cssText =
+        "margin-top:8px;font-size:12px;color:var(--text-sub);font-weight:500;";
+      previewHint.textContent = "Checkerboard shows transparency";
+
+      function refreshPreview() {
+        applyLapModeIfNeeded();
+        previewStage.innerHTML =
+          '<div style="padding:24px;text-align:center;color:var(--text-sub);font-size:13px;">Updating…</div>';
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            var opts = {
+              style: "full",
+              theme: theme,
+              includeGraph: includeGraph,
+              lapMode: lapMode,
+            };
+            var node = buildDetailCaptureRoot(contentEl, opts);
+            previewStage.innerHTML = "";
+            if (!node) {
+              previewStage.innerHTML =
+                '<div style="padding:28px;text-align:center;color:var(--text-sub);font-size:13px;">Nothing to preview</div>';
+              return;
+            }
+
+            var isSocial = node.classList.contains("rd4-social");
+            var isSimple = node.classList.contains("rd4-simple");
+            var naturalW = isSocial ? 1080 : isSimple ? 360 : 200;
+            if (isSocial) node.style.width = "1080px";
+            else node.style.width = "max-content";
+
+            var scaleWrap = document.createElement("div");
+            scaleWrap.style.cssText =
+              "transform-origin:top left;will-change:transform;margin:8px;" +
+              "display:inline-block;";
+            scaleWrap.appendChild(node);
+            previewStage.appendChild(scaleWrap);
+
+            var measured =
+              Math.ceil(node.offsetWidth) ||
+              Math.ceil(node.getBoundingClientRect().width) ||
+              naturalW;
+            var measuredH =
+              Math.ceil(node.offsetHeight) ||
+              Math.ceil(node.getBoundingClientRect().height) ||
+              200;
+
+            if (isSimple) {
+              previewStage.style.width = measured + 16 + "px";
+              previewStage.style.maxWidth = "100%";
+              previewStage.style.height = measuredH + 16 + "px";
+              scaleWrap.style.transform = "none";
+              scaleWrap.style.width = measured + "px";
+            } else if (isSocial) {
+              previewStage.style.width = "";
+              previewStage.style.maxWidth = "100%";
+              previewStage.style.backgroundColor =
+                theme === "light" ? "#f4f6fa" : "#1a1a1a";
+              var stageW = previewStage.clientWidth || 400;
+              var scale = Math.min(1, (stageW - 16) / measured);
+              scaleWrap.style.transform = "scale(" + scale + ")";
+              scaleWrap.style.width = measured + "px";
+              previewStage.style.height =
+                Math.max(160, Math.ceil(measuredH * scale) + 16) + "px";
+            } else {
+              previewStage.style.width = "";
+              previewStage.style.maxWidth = "";
+              var stageW2 = previewStage.clientWidth || 400;
+              var scale2 = Math.min(1, (stageW2 - 16) / measured);
+              scaleWrap.style.transform = "scale(" + scale2 + ")";
+              scaleWrap.style.width = measured + "px";
+              previewStage.style.height =
+                Math.max(120, Math.ceil(measuredH * scale2) + 16) + "px";
+            }
+
+            previewHint.style.display = "none";
+          });
+        });
+      }
+
+      function onOptionsChange() {
+        syncLapSection();
+        refreshPreview();
+      }
+
+      controls.appendChild(sectionTitle("Theme"));
+      controls.appendChild(
+        choiceBtn(
+          "theme",
+          "Dark",
+          "dark",
+          function () {
+            return theme;
+          },
+          function (v) {
+            theme = v;
+          },
+          onOptionsChange
+        )
+      );
+      controls.appendChild(
+        choiceBtn(
+          "theme",
+          "Light",
+          "light",
+          function () {
+            return theme;
+          },
+          function (v) {
+            theme = v;
+          },
+          onOptionsChange
+        )
+      );
+
+      var graphWrap = document.createElement("div");
+      graphWrap.style.cssText = "margin-top:8px;";
+      graphWrap.appendChild(sectionTitle("Graph"));
+      graphWrap.appendChild(
+        choiceBtn(
+          "graph",
+          "With graph",
+          "1",
+          function () {
+            return includeGraph ? "1" : "0";
+          },
+          function (v) {
+            includeGraph = v === "1";
+          },
+          onOptionsChange
+        )
+      );
+      graphWrap.appendChild(
+        choiceBtn(
+          "graph",
+          "No graph",
+          "0",
+          function () {
+            return includeGraph ? "1" : "0";
+          },
+          function (v) {
+            includeGraph = v === "1";
+          },
+          onOptionsChange
+        )
+      );
+      controls.appendChild(graphWrap);
+
+      var lapsWrap = document.createElement("div");
+      lapsWrap.style.cssText = "margin-top:8px;";
+      lapsWrap.appendChild(sectionTitle("Laps"));
+      var lapManual = choiceBtn(
+        "lap",
+        "Manual",
+        "manual",
+        function () {
+          return lapMode;
+        },
+        function (v) {
+          lapMode = v;
+        },
+        refreshPreview
+      );
+      var lapKm = choiceBtn(
+        "lap",
+        "1 km",
+        "distance",
+        function () {
+          return lapMode;
+        },
+        function (v) {
+          lapMode = v;
+        },
+        refreshPreview
+      );
+      lapsWrap.appendChild(lapManual);
+      lapsWrap.appendChild(lapKm);
+      controls.appendChild(lapsWrap);
+
+      function syncLapSection() {
+        var show = hasLapChoice;
+        lapsWrap.style.display = show ? "" : "none";
+        var need = cardNeedsLaps();
+        [lapManual, lapKm].forEach(function (b) {
+          b.disabled = !need;
+          b._paint();
+        });
+        lapsWrap.style.opacity = need ? "1" : "0.55";
+      }
+      syncLapSection();
+
+      var go = document.createElement("button");
+      go.type = "button";
+      go.textContent = "Save image";
+      go.style.cssText =
+        "display:block;width:100%;padding:12px;margin-top:14px;cursor:pointer;" +
+        "border-radius:9px;font-size:14px;font-weight:700;border:0;" +
+        "background:var(--ink);color:var(--surface);";
+      go.addEventListener("click", function () {
+        try {
+          localStorage.setItem("rd4_shot_theme", theme);
+          localStorage.setItem("rd4_shot_graph", includeGraph ? "1" : "0");
+          localStorage.setItem("rd4_shot_lap", lapMode);
+        } catch (e) {}
+        applyLapModeIfNeeded();
+        document.removeEventListener("keydown", onKey);
+        document.body.removeChild(overlay);
+        _restoreShotFocus();
+        resolve({
+          style: "full",
+          theme: theme,
+          includeGraph: includeGraph,
+          lapMode: lapMode,
+        });
+      });
+      controls.appendChild(go);
+
+      previewCol.appendChild(previewLabel);
+      previewCol.appendChild(previewStage);
+      previewCol.appendChild(previewHint);
+
+      box.appendChild(controls);
+      box.appendChild(previewCol);
+
+      var mq = window.matchMedia("(max-width: 640px)");
+      function layoutModal() {
+        if (mq.matches) {
+          box.style.gridTemplateColumns = "1fr";
+        } else {
+          box.style.gridTemplateColumns = "minmax(220px,260px) minmax(0,1fr)";
+        }
+      }
+      layoutModal();
+      if (mq.addEventListener) mq.addEventListener("change", layoutModal);
+
+      overlay.appendChild(box);
+      overlay.addEventListener("click", function (e) {
+        if (e.target === overlay) closeModal();
+      });
+      document.addEventListener("keydown", onKey);
+      document.body.appendChild(overlay);
+      closeBtn.focus();
+      refreshPreview();
+    });
+  }
+
+  function runCapture(contentEl, shotOpts) {
+    return loadHtml2Canvas().then(function (h2c) {
+      var clone = buildDetailCaptureRoot(contentEl, shotOpts);
+      var isSocial = !!(
+        clone &&
+        clone.classList &&
+        clone.classList.contains("rd4-social")
+      );
+      var isSimple = !!(
+        clone &&
+        clone.classList &&
+        clone.classList.contains("rd4-simple")
+      );
+      var captureWidth = isSocial ? 1080 : isSimple ? 360 : 540;
+      var bg = isSimple
+        ? null
+        : isSocial
+          ? shotOpts.theme === "light"
+            ? "#f8f6f1"
+            : "#0a0a0a"
+          : "#ffffff";
+
+      var host = document.createElement("div");
+      host.className =
+        "dp-screenshot-capture" +
+        (isSocial ? " dp-screenshot-capture--share" : "") +
+        (isSimple ? " dp-screenshot-capture--simple" : "");
+      host.setAttribute("aria-hidden", "true");
+      host.style.cssText =
+        "position:fixed;left:-10000px;top:0;width:" +
+        (isSimple ? "max-content" : captureWidth + "px") +
+        ";background:transparent;padding:0;box-sizing:border-box;pointer-events:none;";
+
+      host.appendChild(clone);
+      document.body.appendChild(host);
+
+      if (isSimple) {
+        var fitted = Math.ceil(clone.getBoundingClientRect().width);
+        if (fitted > 40) {
+          captureWidth = fitted + 4;
+          host.style.width = captureWidth + "px";
+        }
+      }
+
+      var overflowPatches = expandScreenshotOverflow(clone);
+
+      return h2c(host, {
+        backgroundColor: bg,
+        scale: 2,
+        logging: false,
+        useCORS: true,
+        width: captureWidth,
+        windowWidth: captureWidth,
+      })
+        .then(function (canvas) {
+          return new Promise(function (resolve, reject) {
+            canvas.toBlob(function (blob) {
+              if (!blob) {
+                reject(new Error("empty blob"));
+                return;
+              }
+              resolve(blob);
+            }, "image/png");
+          });
+        })
+        .then(function (blob) {
+          var url = URL.createObjectURL(blob);
+          var link = document.createElement("a");
+          link.href = url;
+          link.download = screenshotFilename();
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          URL.revokeObjectURL(url);
+          notify("Workout saved as image");
+        })
+        .finally(function () {
+          restoreScreenshotOverflow(overflowPatches);
+          if (host.parentNode) host.parentNode.removeChild(host);
+        });
+    });
+  }
+
+  function capture(contentEl, opts) {
+    opts = opts || {};
+    if (_busy) return;
+    if (!contentEl || !contentEl.querySelector(".rd4-stack")) {
+      notify("Nothing to capture yet.");
+      return;
+    }
+    _busy = true;
+    _ctx.workout = opts.workout || {};
+    _ctx.full = opts.full || null;
+    _ctx.toast = opts.toast || null;
+
+    promptScreenshotOptions(contentEl)
+      .then(function (shotOpts) {
+        if (!shotOpts) {
+          _busy = false;
+          return;
+        }
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            runCapture(contentEl, shotOpts)
+              .catch(function (err) {
+                console.error("detail screenshot failed", err);
+                notify("Could not save image. Try again.");
+              })
+              .finally(function () {
+                _busy = false;
+              });
+          });
+        });
+      })
+      .catch(function () {
+        _busy = false;
+      });
+  }
+
+  global.RunScreenshot = { capture: capture };
+})(window);
+;/* --- /js/v2-strength-drawer.js --- */
+(function (global) {
+  'use strict';
+
+  var esc = global.AppCommon ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
+  // Kept so the planned-session editor can detect that logged edits delegate here.
+  var MODE_KEY = 'v2-strength-editor-mode';
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var RPE_LABELS = { 1: 'Very easy', 2: 'Easy', 3: 'Light', 4: 'Moderate', 5: 'Steady', 6: 'Firm', 7: 'Hard', 8: 'Very hard', 9: 'Near max', 10: 'Max' };
+  var dryTimer = null;
+  var dirty = false;
+  var state = {
+    workout: null,
+    detail: null,
+    exercises: [],     // [{name, section_id, section_format, sets:[{reps, kg, rest}]}]
+    advanced: false,
+    jsonText: '[]',
+    jsonError: null,
+    dry: null,
+    versions: [],
+    viewOnly: false,
+    plannedId: null,
+    library: [],
+    suggestion: [],
+    loading: false,
+  };
+
+  // ── helpers ────────────────────────────────────────────────────────────────
+  function els() {
+    return {
+      backdrop: document.getElementById('v2-drawer-backdrop'),
+      drawer: document.getElementById('v2-drawer'),
+      body: document.getElementById('v2-drawer-body'),
+    };
+  }
+
+  function toast(msg) {
+    var el = document.getElementById('v2-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-visible');
+    setTimeout(function () { el.classList.remove('is-visible'); }, 2800);
+  }
+
+  function fmtDate(iso) {
+    var p = String(iso || '').split('-');
+    if (p.length !== 3) return iso || '';
+    return parseInt(p[2], 10) + ' ' + MONTHS[+p[1] - 1] + ' ' + p[0];
+  }
+
+  function parseDate(txt) {
+    var t = String(txt || '').trim();
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+    if (m) return t;
+    m = /^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(t);
+    if (!m) return null;
+    var mi = MONTHS.indexOf(m[2].charAt(0).toUpperCase() + m[2].slice(1, 3).toLowerCase());
+    if (mi < 0) return null;
+    return m[3] + '-' + ('0' + (mi + 1)).slice(-2) + '-' + ('0' + parseInt(m[1], 10)).slice(-2);
+  }
+
+  function fmtDur(sec) {
+    if (!sec) return '—';
+    return Math.round(sec / 60) + ' min';
+  }
+
+  function fmtKg(n) {
+    if (n == null || isNaN(n)) return '—';
+    return Math.round(Number(n)).toLocaleString('en-US') + ' kg';
+  }
+
+  function skeleton() {
+    return '<div class="v3-str-skel" aria-busy="true" aria-label="Loading session">' +
+      '<div class="v3-str-skel-bar" style="width:55%"></div>' +
+      '<div class="v3-str-skel-tiles"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="v3-str-skel-bar"></div><div class="v3-str-skel-bar"></div></div>';
+  }
+
+  function showDrawer() {
+    var e = els();
+    if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); }
+    if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open'); }
+    document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+  }
+
+  var discardOk = false;
+
+  function close() {
+    if (dirty && !discardOk) {
+      var fb = document.querySelector('.rv-drawer-foot');
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Discard unsaved changes?', yes: 'Discard', no: 'Keep editing' }, function () { discardOk = true; close(); discardOk = false; });
+        return;
+      }
+    }
+    var e = els();
+    if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
+    if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
+    document.removeEventListener('keydown', onKey);
+    dirty = false;
+  }
+
+  function onKey(ev) { if (ev.key === 'Escape') close(); }
+
+  function markDirty() {
+    dirty = true;
+    var save = document.getElementById('v2-str-save');
+    if (save) save.disabled = !canSave();
+  }
+
+  // ── exercise model ─────────────────────────────────────────────────────────
+  function toModel(list) {
+    return (list || []).map(function (ex) {
+      var sets = Array.isArray(ex.sets) ? ex.sets : [];
+      return {
+        name: ex.name || '',
+        section_id: ex.section_id != null ? ex.section_id : null,
+        section_format: ex.section_format || null,
+        pair_label: ex.pair_label || null,
+        sets: sets.map(function (s) {
+          return { reps: s.reps != null ? s.reps : '', kg: s.kg != null ? s.kg : (s.weight != null ? s.weight : (s.weight_kg != null ? s.weight_kg : '')), rest: s.rest != null ? s.rest : '' };
+        }),
+      };
+    });
+  }
+
+  function toPayload() {
+    var out = [];
+    state.exercises.forEach(function (ex) {
+      var name = (ex.name || '').trim();
+      if (!name) return;
+      var o = { name: name, sets: [] };
+      if (ex.section_id != null && ex.section_format) {
+        o.section_id = ex.section_id; o.section_format = ex.section_format;
+        if (ex.pair_label) o.pair_label = ex.pair_label;
+      }
+      ex.sets.forEach(function (s) {
+        var reps = String(s.reps).trim();
+        if (reps === '') return;
+        var set = { reps: /^\d+$/.test(reps) ? parseInt(reps, 10) : reps };
+        var kg = s.kg === '' || s.kg == null ? 0 : Number(s.kg);
+        set = { kg: isNaN(kg) ? 0 : kg, reps: set.reps };
+        if (s.rest !== '' && s.rest != null && !isNaN(Number(s.rest))) set.rest = Math.round(Number(s.rest));
+        o.sets.push(set);
+      });
+      out.push(o);
+    });
+    return out;
+  }
+
+  function canSave() {
+    if (!dirty) return false;
+    var w = state.workout || {};
+    if (!(w.name || '').trim()) return false;
+    if (state.advanced && state.jsonError) return false;
+    return true;
+  }
+
+  function renumberSections() {
+    // Contiguous exercises that share a section_id are a superset; singles are straight.
+    var counts = {};
+    state.exercises.forEach(function (ex) { if (ex.section_id != null) counts[ex.section_id] = (counts[ex.section_id] || 0) + 1; });
+    var pair = {};
+    state.exercises.forEach(function (ex) {
+      if (ex.section_id != null && counts[ex.section_id] < 2) { ex.section_id = null; ex.section_format = null; ex.pair_label = null; }
+    });
+    state.exercises.forEach(function (ex) {
+      if (ex.section_id == null) return;
+      pair[ex.section_id] = (pair[ex.section_id] || 0) + 1;
+      ex.pair_label = 'A' + pair[ex.section_id];
+    });
+  }
+
+  function groupWithPrevious(i) {
+    if (i < 1) return;
+    var a = state.exercises[i - 1], b = state.exercises[i];
+    if (b.section_id != null && b.section_id === a.section_id) {
+      // Ungroup this one.
+      b.section_id = null; b.section_format = null;
+    } else {
+      var sid = a.section_id != null ? a.section_id : (Date.now() % 100000);
+      a.section_id = sid; a.section_format = 'superset';
+      b.section_id = sid; b.section_format = 'superset';
+    }
+    renumberSections();
+  }
+
+  // ── live TSS preview ───────────────────────────────────────────────────────
+  function scheduleDry() {
+    if (dryTimer) clearTimeout(dryTimer);
+    dryTimer = setTimeout(runDry, 350);
+  }
+
+  function runDry() {
+    var w = state.workout || {};
+    var ex = toPayload();
+    if (!ex.length) { state.dry = null; paintPreview(); return Promise.resolve(); }
+    var body = {
+      exercises: ex,
+      duration_seconds: w.duration_seconds || null,
+      session_effort: w.session_effort || null,
+      strength_tss_method: w.strength_tss_method || null,
+    };
+    if (w.id) body.workout_id = w.id; else body.workout_date = w.workout_date;
+    return fetch('/api/sessions/dry-run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify(body),
+    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      state.dry = d; paintPreview();
+    }).catch(function () { state.dry = null; paintPreview(); });
+  }
+
+  function previewHtml() {
+    var d = state.dry, w = state.workout || {};
+    if (!d) return '<span class="v3-str-prev-muted">Add a set to preview TSS</span>';
+    var old = w.tss != null ? Math.round(w.tss) : null;
+    var nu = d.session_tss != null ? Math.round(d.session_tss) : '—';
+    return '<span>TSS' + (old != null && old !== nu ? ' <s>' + esc(String(old)) + '</s> →' : '') +
+      ' <strong>' + esc(String(nu)) + '</strong></span>' +
+      (d.week_tss_total != null ? '<span class="v3-str-prev-muted">Week ' + esc(String(Math.round(d.week_tss_total))) +
+        (d.week_target_tss != null ? ' / ' + esc(String(Math.round(d.week_target_tss))) : '') + '</span>' : '');
+  }
+
+  function paintPreview() {
+    var host = document.getElementById('v2-str-preview');
+    if (host) host.innerHTML = previewHtml();
+  }
+
+  // ── editor ─────────────────────────────────────────────────────────────────
+  function setRow(ei, si, s) {
+    return '<div class="v3-str-set" data-ei="' + ei + '" data-si="' + si + '">' +
+      '<span class="v3-str-set-n">' + (si + 1) + '</span>' +
+      '<label><span>Reps</span><input inputmode="numeric" data-f="reps" value="' + esc(String(s.reps)) + '"></label>' +
+      '<label><span>kg</span><input inputmode="decimal" data-f="kg" value="' + esc(String(s.kg)) + '"></label>' +
+      '<label><span>Rest s</span><input inputmode="numeric" data-f="rest" value="' + esc(String(s.rest)) + '"></label>' +
+      '<button type="button" class="v3-str-x" data-rm-set aria-label="Remove set ' + (si + 1) + '">×</button></div>';
+  }
+
+  function exerciseCard(ex, ei) {
+    var grouped = ex.section_id != null && ex.section_format === 'superset';
+    return '<div class="v3-str-excard' + (grouped ? ' is-superset' : '') + '" draggable="true" data-ei="' + ei + '">' +
+      '<div class="v3-str-exhead"><span class="v3-str-grip" aria-hidden="true">⋮⋮</span>' +
+      (grouped ? '<span class="v3-str-superset-tag">' + esc(ex.pair_label || 'Superset') + '</span>' : '') +
+      '<strong>' + esc(ex.name) + '</strong><span class="v3-str-spacer"></span>' +
+      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
+      '<button type="button" class="v3-str-x" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '">×</button></div>' +
+      ex.sets.map(function (s, si) { return setRow(ei, si, s); }).join('') +
+      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-add-set="' + ei + '">Add set</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
+  }
+
+  function renderEdit() {
+    var w = state.workout || {};
+    var cur = w.session_effort || 7;
+    var rpeOpts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
+      return '<option value="' + n + '"' + (n === cur ? ' selected' : '') + '>' + n + ' · ' + RPE_LABELS[n] + '</option>';
+    }).join('');
+    var advanced = state.advanced
+      ? '<textarea id="v2-str-json" class="rv-json-editor" rows="12" spellcheck="false">' + esc(state.jsonText) + '</textarea>' +
+        (state.jsonError ? '<p class="rv-section-state" role="alert">' + esc(state.jsonError) + '</p>' : '')
+      : '';
+    return (
+      '<header class="rv-drawer-head"><h2 id="v2-drawer-title">' + esc(w.id ? 'Edit session' : 'New strength session') + '</h2>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-close">Close</button></header>' +
+      '<div class="v3-str-preview" id="v2-str-preview">' + previewHtml() + '</div>' +
+      '<section class="v3-str-card v3-str-fields">' +
+      '<label class="v3-str-field v3-str-field--wide"><span>Name</span><input id="v2-str-name" value="' + esc(w.name || 'Strength session') + '"></label>' +
+      '<label class="v3-str-field"><span>Date</span><input id="v2-str-date" value="' + esc(fmtDate(w.workout_date)) + '" placeholder="1 Dec 2026"></label>' +
+      '<label class="v3-str-field"><span>Duration (min)</span><input id="v2-str-dur" inputmode="numeric" value="' + esc(String(w.duration_seconds ? Math.round(w.duration_seconds / 60) : 52)) + '"></label>' +
+      '<label class="v3-str-field"><span>RPE</span><select id="v2-str-rpe" class="v3-str-pill">' + rpeOpts + '</select></label>' +
+      '</section>' +
+      '<section class="v3-str-card"><h3>Exercises</h3>' +
+      (state.suggestion.length && !state.exercises.length
+        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--small" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
+      '<div id="v2-str-exlist">' + state.exercises.map(exerciseCard).join('') + '</div>' +
+      '<div class="v3-str-picker"><input id="v2-str-lib-q" placeholder="Search exercise library" autocomplete="off" role="combobox" aria-expanded="false">' +
+      '<ul id="v2-str-lib-list" class="v3-str-lib" role="listbox" hidden></ul></div></section>' +
+      '<label class="v3-str-card v3-str-field v3-str-field--wide"><span>Notes</span><textarea id="v2-str-notes" rows="2">' + esc(w.remarks || '') + '</textarea></label>' +
+      '<details class="v3-str-card"' + (state.advanced ? ' open' : '') + ' id="v2-str-adv"><summary>Advanced</summary>' +
+      '<p class="v3-str-sub">Raw exercise JSON. Edits here replace the form above.</p>' + advanced + '</details>' +
+      '<footer class="rv-drawer-foot">' +
+      '<button type="button" class="rv-btn rv-btn--primary" id="v2-str-save"' + (canSave() ? '' : ' disabled') + '>Save</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-cancel">Cancel</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="v2-str-template"' + (state.exercises.length ? '' : ' disabled') + '>Save as template</button>' +
+      (w.id ? '<button type="button" class="rv-btn rv-btn--danger" id="v2-str-del">Delete</button>' : '') +
+      '</footer>'
+    );
+  }
+
+  function syncJson() {
+    state.jsonText = JSON.stringify(toPayload(), null, 2);
+    state.jsonError = null;
+  }
+
+  function readFields() {
+    var w = state.workout || (state.workout = {});
+    var n = document.getElementById('v2-str-name');
+    var d = document.getElementById('v2-str-date');
+    var u = document.getElementById('v2-str-dur');
+    var r = document.getElementById('v2-str-rpe');
+    var no = document.getElementById('v2-str-notes');
+    if (n) w.name = n.value;
+    if (d) { var iso = parseDate(d.value); if (iso) w.workout_date = iso; }
+    if (u) w.duration_seconds = (parseInt(u.value, 10) || 0) * 60;
+    if (r) w.session_effort = parseInt(r.value, 10);
+    if (no) w.remarks = no.value;
+  }
+
+  function rerenderEdit() {
+    readFields();
+    syncJson();
+    var e = els();
+    e.body.innerHTML = renderEdit();
+    bindEdit();
+    scheduleDry();
+  }
+
+  function bindEdit() {
+    var e = els();
+    var b = e.body;
+    b.querySelector('#v2-str-close').onclick = close;
+    b.querySelector('#v2-str-cancel').onclick = close;
+    ['#v2-str-name', '#v2-str-date', '#v2-str-dur', '#v2-str-rpe', '#v2-str-notes'].forEach(function (sel) {
+      var el = b.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('input', function () { readFields(); markDirty(); scheduleDry(); });
+      el.addEventListener('change', function () {
+        readFields(); markDirty(); scheduleDry();
+        if (sel === '#v2-str-date') el.value = fmtDate((state.workout || {}).workout_date);
+      });
+    });
+    b.querySelectorAll('.v3-str-set input').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        var row = inp.closest('.v3-str-set');
+        state.exercises[+row.getAttribute('data-ei')].sets[+row.getAttribute('data-si')][inp.getAttribute('data-f')] = inp.value;
+        syncJson(); markDirty(); scheduleDry();
+      });
+    });
+    function act(attr, fn) {
+      b.querySelectorAll('[' + attr + ']').forEach(function (btn) {
+        btn.onclick = function () { fn(parseInt(btn.getAttribute(attr), 10), btn); markDirty(); rerenderEdit(); markDirty(); };
+      });
+    }
+    act('data-add-set', function (ei) { state.exercises[ei].sets.push({ reps: '', kg: '', rest: '' }); });
+    act('data-dup-set', function (ei) {
+      var s = state.exercises[ei].sets; if (s.length) s.push(Object.assign({}, s[s.length - 1]));
+    });
+    act('data-rm-set', function () {});
+    b.querySelectorAll('[data-rm-set]').forEach(function (btn) {
+      btn.onclick = function () {
+        var row = btn.closest('.v3-str-set');
+        state.exercises[+row.getAttribute('data-ei')].sets.splice(+row.getAttribute('data-si'), 1);
+        rerenderEdit(); markDirty();
+      };
+    });
+    act('data-rm-ex', function (ei) { state.exercises.splice(ei, 1); renumberSections(); });
+    act('data-group', function (ei) { groupWithPrevious(ei); });
+
+    // Drag to reorder / group: dropping a card onto another joins its superset.
+    var dragFrom = null;
+    b.querySelectorAll('.v3-str-excard').forEach(function (card) {
+      card.addEventListener('dragstart', function (ev) {
+        dragFrom = +card.getAttribute('data-ei');
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(dragFrom)); }
+      });
+      card.addEventListener('dragover', function (ev) { ev.preventDefault(); });
+      card.addEventListener('drop', function (ev) {
+        ev.preventDefault();
+        var to = +card.getAttribute('data-ei');
+        if (dragFrom == null || dragFrom === to) return;
+        var moved = state.exercises.splice(dragFrom, 1)[0];
+        state.exercises.splice(to, 0, moved);
+        dragFrom = null;
+        renumberSections();
+        rerenderEdit(); markDirty();
+      });
+    });
+
+    // Library picker with search.
+    var q = b.querySelector('#v2-str-lib-q');
+    var list = b.querySelector('#v2-str-lib-list');
+    var searchTimer = null;
+    function addExercise(name) {
+      state.exercises.push({ name: name, section_id: null, section_format: null, sets: [{ reps: '', kg: '', rest: '' }] });
+      rerenderEdit(); markDirty();
+    }
+    function paintLib(rows, term) {
+      var items = rows.map(function (r) {
+        return '<li role="option" data-name="' + esc(r.name) + '">' + esc(r.name) + '</li>';
+      });
+      if (term && !rows.some(function (r) { return r.name.toLowerCase() === term.toLowerCase(); })) {
+        items.push('<li role="option" data-name="' + esc(term) + '" class="v3-str-lib-custom">Add “' + esc(term) + '”</li>');
+      }
+      list.innerHTML = items.join('');
+      list.hidden = !items.length;
+      q.setAttribute('aria-expanded', items.length ? 'true' : 'false');
+      list.querySelectorAll('li').forEach(function (li) {
+        li.onmousedown = function (ev) { ev.preventDefault(); addExercise(li.getAttribute('data-name')); };
+      });
+    }
+    if (q) {
+      q.addEventListener('input', function () {
+        var term = q.value.trim();
+        if (searchTimer) clearTimeout(searchTimer);
+        if (!term) { list.hidden = true; return; }
+        searchTimer = setTimeout(function () {
+          fetch('/api/exercises/library-search?q=' + encodeURIComponent(term), { credentials: 'include' })
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (rows) { paintLib(rows, term); })
+            .catch(function () { paintLib([], term); });
+        }, 150);
+      });
+      q.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && q.value.trim()) {
+          ev.preventDefault();
+          var first = list.querySelector('li');
+          addExercise(first ? first.getAttribute('data-name') : q.value.trim());
+        }
+      });
+    }
+
+    // Advanced JSON toggle.
+    var adv = b.querySelector('#v2-str-adv');
+    if (adv) adv.addEventListener('toggle', function () {
+      if (adv.open === state.advanced) return;
+      state.advanced = adv.open;
+      rerenderEdit();
+    });
+    var ta = b.querySelector('#v2-str-json');
+    if (ta) ta.addEventListener('input', function () {
+      state.jsonText = ta.value;
+      try {
+        var parsed = JSON.parse(ta.value);
+        if (!Array.isArray(parsed)) throw new Error('Root must be a list of exercises.');
+        state.exercises = toModel(parsed);
+        state.jsonError = null;
+        validateAdvanced(ta.value);
+        scheduleDry();
+      } catch (err) {
+        state.jsonError = 'That isn’t valid exercise JSON yet.';
+      }
+      markDirty();
+      var save = document.getElementById('v2-str-save');
+      if (save) save.disabled = !canSave();
+    });
+
+    var bf = b.querySelector('#v2-str-backfill');
+    if (bf) bf.onclick = applyBackfill;
+    var save = b.querySelector('#v2-str-save');
+    if (save) save.onclick = saveWorkout;
+    var tmpl = b.querySelector('#v2-str-template');
+    if (tmpl) tmpl.onclick = saveAsTemplate;
+    var del = b.querySelector('#v2-str-del');
+    if (del) del.onclick = deleteWorkout;
+  }
+
+  // Server-side check of hand-edited JSON (limits, set shapes) — Advanced only.
+  var validateTimer = null;
+  function validateAdvanced(text) {
+    if (validateTimer) clearTimeout(validateTimer);
+    validateTimer = setTimeout(function () {
+      fetch('/api/sessions/validate-exercises', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ text: text }),
+      }).then(function (r) { return r.json(); }).then(function (p) {
+        if (!state.advanced || state.jsonText !== text) return;
+        state.jsonError = p.valid ? null : ((p.errors && p.errors[0] && p.errors[0].message) || 'Invalid exercises');
+        var save = document.getElementById('v2-str-save');
+        if (save) save.disabled = !canSave();
+        var host = document.getElementById('v2-str-adv');
+        var old = host && host.querySelector('[role=alert]');
+        if (old) old.remove();
+        if (state.jsonError && host) host.insertAdjacentHTML('beforeend', '<p class="rv-section-state" role="alert">' + esc(state.jsonError) + '</p>');
+      }).catch(function () {});
+    }, 400);
+  }
+
+  function applyBackfill() {
+    if (!state.suggestion.length) return;
+    state.exercises = state.suggestion.map(function (n) {
+      return { name: n, section_id: null, section_format: null, sets: [{ reps: '', kg: '', rest: '' }] };
+    });
+    if (state.viewOnly) { state.viewOnly = false; }
+    dirty = true;
+    state.suggestion = [];
+    showDrawer();
+    rerenderEdit();
+    markDirty();
+  }
+
+  function render() {
+    var e = els();
+    if (!e.body) return;
+    e.body.innerHTML = renderEdit();
+    bindEdit();
+    scheduleDry();
+  }
+
+  function bindEdit() {
+    var e = els();
+    var b = e.body;
+    b.querySelector('#v2-str-close').onclick = close;
+    b.querySelector('#v2-str-cancel').onclick = close;
+    ['#v2-str-name', '#v2-str-date', '#v2-str-dur', '#v2-str-rpe', '#v2-str-notes'].forEach(function (sel) {
+      var el = b.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('input', function () { readFields(); markDirty(); scheduleDry(); });
+      el.addEventListener('change', function () {
+        readFields(); markDirty(); scheduleDry();
+        if (sel === '#v2-str-date') el.value = fmtDate((state.workout || {}).workout_date);
+      });
+    });
+    b.querySelectorAll('.v3-str-set input').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        var row = inp.closest('.v3-str-set');
+        state.exercises[+row.getAttribute('data-ei')].sets[+row.getAttribute('data-si')][inp.getAttribute('data-f')] = inp.value;
+        syncJson(); markDirty(); scheduleDry();
+      });
+    });
+    function act(attr, fn) {
+      b.querySelectorAll('[' + attr + ']').forEach(function (btn) {
+        btn.onclick = function () { fn(parseInt(btn.getAttribute(attr), 10), btn); markDirty(); rerenderEdit(); markDirty(); };
+      });
+    }
+    act('data-add-set', function (ei) { state.exercises[ei].sets.push({ reps: '', kg: '', rest: '' }); });
+    act('data-dup-set', function (ei) {
+      var s = state.exercises[ei].sets; if (s.length) s.push(Object.assign({}, s[s.length - 1]));
+    });
+    act('data-rm-set', function () {});
+    b.querySelectorAll('[data-rm-set]').forEach(function (btn) {
+      btn.onclick = function () {
+        var row = btn.closest('.v3-str-set');
+        state.exercises[+row.getAttribute('data-ei')].sets.splice(+row.getAttribute('data-si'), 1);
+        rerenderEdit(); markDirty();
+      };
+    });
+    act('data-rm-ex', function (ei) { state.exercises.splice(ei, 1); renumberSections(); });
+    act('data-group', function (ei) { groupWithPrevious(ei); });
+
+    // Drag to reorder / group: dropping a card onto another joins its superset.
+    var dragFrom = null;
+    b.querySelectorAll('.v3-str-excard').forEach(function (card) {
+      card.addEventListener('dragstart', function (ev) {
+        dragFrom = +card.getAttribute('data-ei');
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(dragFrom)); }
+      });
+      card.addEventListener('dragover', function (ev) { ev.preventDefault(); });
+      card.addEventListener('drop', function (ev) {
+        ev.preventDefault();
+        var to = +card.getAttribute('data-ei');
+        if (dragFrom == null || dragFrom === to) return;
+        var moved = state.exercises.splice(dragFrom, 1)[0];
+        state.exercises.splice(to, 0, moved);
+        dragFrom = null;
+        renumberSections();
+        rerenderEdit(); markDirty();
+      });
+    });
+
+    // Library picker with search.
+    var q = b.querySelector('#v2-str-lib-q');
+    var list = b.querySelector('#v2-str-lib-list');
+    var searchTimer = null;
+    function addExercise(name) {
+      state.exercises.push({ name: name, section_id: null, section_format: null, sets: [{ reps: '', kg: '', rest: '' }] });
+      rerenderEdit(); markDirty();
+    }
+    function paintLib(rows, term) {
+      var items = rows.map(function (r) {
+        return '<li role="option" data-name="' + esc(r.name) + '">' + esc(r.name) + '</li>';
+      });
+      if (term && !rows.some(function (r) { return r.name.toLowerCase() === term.toLowerCase(); })) {
+        items.push('<li role="option" data-name="' + esc(term) + '" class="v3-str-lib-custom">Add “' + esc(term) + '”</li>');
+      }
+      list.innerHTML = items.join('');
+      list.hidden = !items.length;
+      q.setAttribute('aria-expanded', items.length ? 'true' : 'false');
+      list.querySelectorAll('li').forEach(function (li) {
+        li.onmousedown = function (ev) { ev.preventDefault(); addExercise(li.getAttribute('data-name')); };
+      });
+    }
+    if (q) {
+      q.addEventListener('input', function () {
+        var term = q.value.trim();
+        if (searchTimer) clearTimeout(searchTimer);
+        if (!term) { list.hidden = true; return; }
+        searchTimer = setTimeout(function () {
+          fetch('/api/exercises/library-search?q=' + encodeURIComponent(term), { credentials: 'include' })
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (rows) { paintLib(rows, term); })
+            .catch(function () { paintLib([], term); });
+        }, 150);
+      });
+      q.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && q.value.trim()) {
+          ev.preventDefault();
+          var first = list.querySelector('li');
+          addExercise(first ? first.getAttribute('data-name') : q.value.trim());
+        }
+      });
+    }
+
+    // Advanced JSON toggle.
+    var adv = b.querySelector('#v2-str-adv');
+    if (adv) adv.addEventListener('toggle', function () {
+      if (adv.open === state.advanced) return;
+      state.advanced = adv.open;
+      rerenderEdit();
+    });
+    var ta = b.querySelector('#v2-str-json');
+    if (ta) ta.addEventListener('input', function () {
+      state.jsonText = ta.value;
+      try {
+        var parsed = JSON.parse(ta.value);
+        if (!Array.isArray(parsed)) throw new Error('Root must be a list of exercises.');
+        state.exercises = toModel(parsed);
+        state.jsonError = null;
+        validateAdvanced(ta.value);
+        scheduleDry();
+      } catch (err) {
+        state.jsonError = 'That isn’t valid exercise JSON yet.';
+      }
+      markDirty();
+      var save = document.getElementById('v2-str-save');
+      if (save) save.disabled = !canSave();
+    });
+
+    var bf = b.querySelector('#v2-str-backfill');
+    if (bf) bf.onclick = applyBackfill;
+    var save = b.querySelector('#v2-str-save');
+    if (save) save.onclick = saveWorkout;
+    var tmpl = b.querySelector('#v2-str-template');
+    if (tmpl) tmpl.onclick = saveAsTemplate;
+    var del = b.querySelector('#v2-str-del');
+    if (del) del.onclick = deleteWorkout;
+  }
+
+  // Server-side check of hand-edited JSON (limits, set shapes) — Advanced only.
+  var validateTimer = null;
+  function validateAdvanced(text) {
+    if (validateTimer) clearTimeout(validateTimer);
+    validateTimer = setTimeout(function () {
+      fetch('/api/sessions/validate-exercises', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ text: text }),
+      }).then(function (r) { return r.json(); }).then(function (p) {
+        if (!state.advanced || state.jsonText !== text) return;
+        state.jsonError = p.valid ? null : ((p.errors && p.errors[0] && p.errors[0].message) || 'Invalid exercises');
+        var save = document.getElementById('v2-str-save');
+        if (save) save.disabled = !canSave();
+        var host = document.getElementById('v2-str-adv');
+        var old = host && host.querySelector('[role=alert]');
+        if (old) old.remove();
+        if (state.jsonError && host) host.insertAdjacentHTML('beforeend', '<p class="rv-section-state" role="alert">' + esc(state.jsonError) + '</p>');
+      }).catch(function () {});
+    }, 400);
+  }
+
+  function applyBackfill() {
+    if (!state.suggestion.length) return;
+    state.exercises = state.suggestion.map(function (n) {
+      return { name: n, section_id: null, section_format: null, sets: [{ reps: '', kg: '', rest: '' }] };
+    });
+    if (state.viewOnly) { state.viewOnly = false; }
+    dirty = true;
+    state.suggestion = [];
+    showDrawer();
+    rerenderEdit();
+    markDirty();
+  }
+
+  function render() {
+    var e = els();
+    if (!e.body) return;
+    e.body.innerHTML = renderEdit();
+    bindEdit();
+  }
+
+  // ── persistence ────────────────────────────────────────────────────────────
+  function saveAsTemplate() {
+    readFields();
+    if (!state.exercises.length) return;
+    var w = state.workout || {};
+    var fb = document.querySelector('.rv-drawer-foot');
+    if (!state.templateName) {
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Template name', input: w.name || 'My template', yes: 'Save', no: 'Cancel', danger: false }, function (v) {
+          if (!v) return;
+          state.templateName = v; saveAsTemplate(); state.templateName = null;
+        });
+      }
+      return;
+    }
+    var name = state.templateName;
+    if (!name) return;
+    var csrf = global.AppCommon && global.AppCommon.fetchWithCsrf ? global.AppCommon.fetchWithCsrf : fetch;
+    csrf('/api/workout-templates', {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, exercises: toPayload(), session_type: 'strength', tss_estimate: w.tss != null ? w.tss : null }),
+    }).then(function (r) { if (!r.ok) throw new Error('fail'); return r.json(); })
+      .then(function (data) {
+        if (data && data.id) {
+          csrf('/api/workout-templates/' + encodeURIComponent(data.id) + '/touch', { method: 'POST', credentials: 'include' }).catch(function () {});
+        }
+        toast('Template saved');
+      }).catch(function () { toast('Could not save template'); });
+  }
+
+  function patchBody() {
+    var w = state.workout || {};
+    return {
+      name: (w.name || '').trim(),
+      duration_seconds: w.duration_seconds || 0,
+      session_effort: w.session_effort,
+      remarks: w.remarks || '',
+      exercises_json: toPayload(),
+    };
+  }
+
+  function saveWorkout() {
+    readFields();
+    if (!canSave()) return;
+    var w = state.workout || {};
+    var isNew = !w.id;
+    var saveBtn = document.getElementById('v2-str-save');
+    if (saveBtn) saveBtn.disabled = true;
+    if (isNew) {
+      var postBody = patchBody();
+      postBody.workout_date = w.workout_date;
+      postBody.workout_type = w.workout_type || 'strength';
+      var plannedId = state.plannedId || w.planned_id;
+      return fetch('/api/workouts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify(postBody),
+      }).then(function (r) { if (!r.ok) throw new Error('Save failed'); return r.json(); })
+        .then(function (nw) {
+          if (!plannedId) return nw;
+          return fetch('/api/planned-sessions/' + encodeURIComponent(plannedId) + '/match', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+            body: JSON.stringify({ workout_id: nw.id }),
+          }).then(function () { return nw; });
+        }).then(function (nw) {
+          dirty = false; state.plannedId = null;
+          toast('Saved');
+          close();
+          if (global.V2TrainingLogReload) global.V2TrainingLogReload();
+          showSaved(nw.id);
+        }).catch(function () { toast('Save failed'); if (saveBtn) saveBtn.disabled = false; });
+    }
+    return fetch('/api/workouts/' + w.id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify(patchBody()),
+    }).then(function (r) { if (!r.ok) throw new Error('Save failed'); return r.json(); })
+      .then(function (nw) {
+        dirty = false;
+        toast('Saved');
+        if (global.V2TrainingLogReload) global.V2TrainingLogReload();
+        showSaved(nw.id);
+      }).catch(function () { toast('Save failed'); if (saveBtn) saveBtn.disabled = false; });
+  }
+
+  function deleteWorkout() {
+    if (!state.workout || !state.workout.id) return;
+    if (!state.deleteOk) {
+      var fb = document.querySelector('.rv-drawer-foot');
+      if (fb && global.V2InlineConfirm) {
+        global.V2InlineConfirm.ask(fb, { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () { state.deleteOk = true; deleteWorkout(); state.deleteOk = false; });
+      }
+      return;
+    }
+    fetch('/api/workouts/' + state.workout.id, { method: 'DELETE', credentials: 'include' }).then(function () {
+      dirty = false;
+      close();
+      if (global.V2TrainingLogReload) global.V2TrainingLogReload();
+    });
+  }
+
+  function loadWorkout(id) {
+    return fetch('/api/workouts/' + id, { credentials: 'include' }).then(function (r) {
+      if (!r.ok) throw new Error('load');
+      return r.json();
+    });
+  }
+
+  // After a save, hand back to the one session drawer (#2102).
+  function showSaved(id) {
+    if (global.V2SessionDrawer) global.V2SessionDrawer.open({ workoutId: id, kind: 'strength' });
+  }
+
+  function openEdit(idOrNull, defaults) {
+    state.viewOnly = false;
+    dirty = false;
+    state.plannedId = null;
+    state.advanced = false;
+    state.dry = null;
+    state.suggestion = [];
+    showDrawer();
+    var e = els();
+    if (e.body) e.body.innerHTML = skeleton();
+    if (idOrNull) {
+      return loadWorkout(idOrNull).then(function (w) {
+        state.workout = w;
+        state.detail = w.strength_detail || null;
+        state.suggestion = w.notes_exercise_suggestion || [];
+        state.viewOnly = false;
+        var src = (w.exercises_json && w.exercises_json.length) ? w.exercises_json
+          : ((state.detail && state.detail.groups) || []).reduce(function (acc, g) {
+            return acc.concat(g.exercises.map(function (c) { return { name: c.name, sets: c.sets, section_id: c.section_id, section_format: c.section_format, pair_label: c.pair_label }; }));
+          }, []);
+        state.exercises = toModel(src);
+        syncJson();
+        render();
+        scheduleDry();
+      }).catch(function () { toast('Could not load this session'); close(); });
+    }
+    state.workout = defaults || { name: 'Strength session', workout_date: global.AppCommon.todayISO(), session_effort: 7, duration_seconds: 52 * 60 };
+    state.plannedId = defaults && defaults.planned_id ? defaults.planned_id : null;
+    state.exercises = toModel(defaults && defaults.exercises_json ? defaults.exercises_json : []);
+    syncJson();
+    render();
+    scheduleDry();
+    return Promise.resolve();
+  }
+
+  global.V2StrengthDrawer = {
+    openEdit: openEdit,
+    close: close,
+    MODE_KEY: MODE_KEY,
+    isStrengthType: function (t) {
+      t = (t || '').toLowerCase();
+      return t.indexOf('strength') >= 0 || t.indexOf('lift') >= 0 || t.indexOf('plyo') >= 0 || t.indexOf('mobility') >= 0;
+    },
+    // Exposed for tests / the phone Gym tab so both build the same structure.
+    _toPayload: function (exercises) { state.exercises = toModel(exercises); return toPayload(); },
+  };
+})(window);
+;/* --- /js/lib/session-card.js --- */
+/* #2099 one session card for Training > Week, the Log calendar and the phone Week tab.
+   Mock: docs/revamp/mocks/v3/TrainingWeekStates.dc.html (section 1).
+   States: done | partial | planned | draft | race | missed | skipped | unplanned | instead_of. */
+(function (global) {
+  'use strict';
+  function esc(s) { return global.AppCommon.escapeHtml(s == null ? '' : s); }
+  var SRC = {
+    coach: ['Coach', 'Coach plan'], mine: ['Mine', 'My plan'], user: ['Mine', 'My plan'],
+    strava: ['Strava', 'Synced from Strava'], stryd: ['Stryd', 'Synced from Stryd'],
+    season: ['from Season', 'Race from Season']
+  };
+  var DONE = { done: 1, done_auto: 1, done_manual: 1, partial: 1, unplanned: 1, instead_of: 1 };
+
+  function typeLabel(kind, subtype, name) {
+    kind = String(kind || '').toLowerCase();
+    if (kind === 'race') return 'Race';
+    if (kind === 'strength' || kind === 'support') return 'Strength';
+    if (kind === 'plyo') return 'Plyo';
+    if (kind === 'mobility') return 'Mobility';
+    var hay = (String(subtype || '') + ' ' + String(name || '')).toLowerCase();
+    if (/interval|repeat|vo2|fartlek/.test(hay)) return 'Intervals';
+    if (/tempo|threshold/.test(hay)) return 'Tempo';
+    if (/long/.test(hay)) return 'Long';
+    return kind === 'quality_run' ? 'Tempo' : 'Easy';
+  }
+  function typeClass(label) {
+    return { Easy: 't-easy', Long: 't-easy', Intervals: 't-q', Tempo: 't-q', Strength: 't-str',
+      Plyo: 't-str', Mobility: 't-str', Race: 't-race' }[label] || 't-easy';
+  }
+  function shortDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso + 'T12:00:00');
+    return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  }
+  function weekday(iso) {
+    return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' }) : '';
+  }
+  /* "40 min · 4.6 km · 36 TSS" — one mono line; TSS integer. */
+  function metaLine(c) {
+    var p = [];
+    if (c.durationMin) p.push(Math.round(c.durationMin) + ' min');
+    if (c.distanceKm != null) p.push((Math.round(c.distanceKm * 10) / 10) + ' km');
+    if (c.rpe != null) p.push('RPE ' + c.rpe);
+    if (c.tss != null) p.push((c.approx ? '~' : '') + Math.round(c.tss) + ' TSS');
+    return p.join(' · ');
+  }
+  /* #2134: icons only (names in the tooltip); the group never wraps or clips at the card edge. */
+  var ICON = { Coach: 'C', Mine: 'M', Strava: 'S', Stryd: 'D', 'from Season': 'R' };
+  function sourceHtml(c) {
+    /* #2112: done cards show the activity's own source(s); a plan source only appears in the note line. */
+    var keys = (c.sources && c.sources.length) ? c.sources : [c.source];
+    var seen = {};
+    var out = keys.map(function (k) {
+      var key = String(k || '').toLowerCase();
+      var s = SRC[key];
+      if (!s || seen[s[0]]) return '';
+      seen[s[0]] = 1;
+      var tip = s[1];
+      return '<span class="sc-src-i sc-src-i--' + esc(key === 'user' ? 'mine' : key) + '" role="img" title="' + esc(tip) +
+        '" aria-label="' + esc(tip) + '">' + esc(ICON[s[0]] || s[0].charAt(0)) + '</span>';
+    }).join('');
+    return out ? '<span class="sc-src">' + out + '</span>' : '';
+  }
+  function noteHtml(c) {
+    var parts = [];
+    if (c.planName && c.state !== 'instead_of') {
+      parts.push('counts for ' + c.planName + (c.planSource === 'coach' ? ' (coach)' : '') + (c.movedFrom ? ' · moved from ' + c.movedFrom : ''));
+    } else if (c.planName && c.state === 'instead_of') {
+      parts.push('instead of ' + c.planName);
+    } else if (c.movedFrom) {
+      parts.push('moved from ' + c.movedFrom);
+    }
+    if (c.plannedNote) parts.push('planned: ' + c.plannedNote);
+    return parts.length ? '<span class="sc-note">' + esc(parts.join(' · ')) + '</span>' : '';
+  }
+  function dataAttrs(c) {
+    return ' data-sc-state="' + esc(c.state) + '"' +
+      (c.plannedId ? ' data-id="' + esc(c.plannedId) + '" data-planned-id="' + esc(c.plannedId) + '"' : '') +
+      (c.workoutId ? ' data-workout-id="' + esc(c.workoutId) + '"' : '') +
+      ' data-date="' + esc(c.date || '') + '" data-session-kind="' + esc(c.kind || '') + '"' +
+      (c.raceId ? ' data-race-id="' + esc(c.raceId) + '"' : '');
+  }
+
+  /* c: {state, kind, name, date, plannedId, workoutId, raceId, subtype, source, durationMin, distanceKm,
+         tss, approx, rpe, percent, planName, movedFrom, plannedNote, skipReason, priority, draggable} */
+  function html(c) {
+    var label = c.typeLabel || typeLabel(c.kind, c.subtype, c.name);
+    var st = c.state || 'planned';
+    var cls = 'sc sc--' + st.replace('_', '-');
+    var ty = '<span class="sc-ty ' + typeClass(label) + '">' + esc(label + (st === 'race' && c.priority ? ' · ' + c.priority : '')) + '</span>';
+    var top, tail = '';
+    if (st === 'draft') {
+      top = ty + '<span class="sc-chip sc-chip--draft">Draft</span>';
+      tail = '<span class="sc-actions">' +
+        '<button type="button" class="sc-mini sc-mini--keep" data-sc-act="keep">Keep</button>' +
+        '<button type="button" class="sc-mini" data-sc-act="edit">Edit</button>' +
+        '<button type="button" class="sc-mini" data-sc-act="discard" aria-label="Discard draft">✕</button></span>';
+    } else if (st === 'missed') {
+      top = ty + '<span class="sc-chip sc-chip--missed">Missed</span>';
+      tail = '<span class="sc-actions">' +
+        '<button type="button" class="sc-mini" data-sc-act="log">Log it</button>' +
+        '<button type="button" class="sc-mini" data-sc-act="move">Move</button>' +
+        '<button type="button" class="sc-mini" data-sc-act="skip">Skip</button></span>';
+    } else if (st === 'skipped') {
+      top = ty + '<span class="sc-chip sc-chip--skipped">' + esc('Skipped' + (c.skipReason ? ' · ' + String(c.skipReason).replace(/_/g, ' ') : '')) + '</span>';
+    } else if (st === 'partial') {
+      top = ty + '<span class="sc-chip sc-chip--partial">' + esc(c.percent) + '%</span>';
+      tail = '<span class="sc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + esc(c.percent) + '"><i style="width:' + Math.max(0, Math.min(100, c.percent || 0)) + '%"></i></span>';
+    } else {
+      top = ty + sourceHtml(c);
+    }
+    var inner = '<span class="sc-top">' + top + '</span>' +
+      '<span class="sc-name">' + esc(c.name) + '</span>' +
+      (metaLine(c) ? '<span class="sc-meta">' + esc(metaLine(c)) + '</span>' : '') +
+      noteHtml(c) + tail;
+    var drag = c.draggable ? ' draggable="true"' : '';
+    // Draft/missed carry nested buttons, so the card is a div[role=button]; the rest are real buttons.
+    if (st === 'draft' || st === 'missed') {
+      return '<div class="' + cls + '" role="button" tabindex="0"' + drag + dataAttrs(c) + '>' + inner + '</div>';
+    }
+    return '<button type="button" class="' + cls + '"' + drag + dataAttrs(c) + '>' + inner + '</button>';
+  }
+  function ghostHtml(g) {
+    return '<div class="sc sc--ghost" aria-hidden="true" data-planned-id="' + esc(g.planned_id || '') + '">' + esc(g.label || '') + '</div>';
+  }
+  function emptyDayHtml(date, restLabel) {
+    return '<button type="button" class="sc-empty" data-add-date="' + esc(date) + '">' + esc(restLabel || 'Free day') + ' · +</button>';
+  }
+
+  /* Every card opens the one session drawer (V2SessionDrawer). Done -> run/strength; planned/draft -> planned;
+     race -> race page in Season. */
+  function open(el, ctx) {
+    ctx = ctx || {};
+    var wid = el.getAttribute('data-workout-id');
+    var pid = el.getAttribute('data-planned-id');
+    var kind = el.getAttribute('data-session-kind') || '';
+    var race = el.getAttribute('data-race-id');
+    if (ctx.open) { ctx.open({ workoutId: wid, plannedId: pid, kind: kind, raceId: race, date: el.getAttribute('data-date') }); return; }
+    if (race && !wid) { global.location.href = '/v2/performance?tab=season&race=' + encodeURIComponent(race); return; }
+    if ((wid || pid) && global.V2SessionDrawer) {
+      global.V2SessionDrawer.open({ workoutId: wid, plannedId: pid, kind: kind, date: el.getAttribute('data-date'), runIds: ctx.runIds || [],
+        weekStart: ctx.weekStart, onSaved: ctx.onSaved, card: el });
+      return;
+    }
+    if (pid && global.V2SessionEditor && global.V2SessionEditor.openPlanned) {
+      global.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: el.getAttribute('data-date'), weekStart: ctx.weekStart, onSaved: ctx.onSaved });
+    }
+  }
+  /* ctx.act(name, el) handles Keep/Edit/Discard/Log it/Move/Skip. */
+  function bind(root, ctx) {
+    ctx = ctx || {};
+    root.querySelectorAll('.sc[data-sc-state]').forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-sc-act]');
+        if (b && el.contains(b)) { ev.stopPropagation(); if (ctx.act) ctx.act(b.getAttribute('data-sc-act'), el); return; }
+        open(el, ctx);
+      });
+      el.addEventListener('keydown', function (ev) {
+        if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); open(el, ctx); }
+      });
+    });
+  }
+  global.SessionCard = { html: html, ghostHtml: ghostHtml, emptyDayHtml: emptyDayHtml, bind: bind, open: open,
+    typeLabel: typeLabel, shortDate: shortDate, weekday: weekday, metaLine: metaLine };
+})(typeof window !== 'undefined' ? window : this);
+;/* --- /js/lib/session-drawer-view.js --- */
+/* #2102 Session drawer view: pure HTML builders for the one drawer (planned / done run / done strength).
+   Mock: docs/revamp/mocks/v3/SessionDrawer.dc.html. No DOM, no fetches — the controller (v2-session-drawer.js) owns those. */
+(function (global) {
+  'use strict';
+  var esc = global.AppCommon && global.AppCommon.escapeHtml ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* "Thu 10 Dec" */
+  function fmtDay(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (!m) return '';
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return DOW[d.getUTCDay()] + ' ' + (+m[3]) + ' ' + MON[+m[2] - 1];
+  }
+  /* "Wed 16" */
+  function fmtDayShort(iso) { return fmtDay(iso).replace(/ [A-Z][a-z]{2}$/, ''); }
+  /* h:mm:ss, or m:ss under an hour */
+  function fmtDur(sec) {
+    if (sec == null || !isFinite(sec) || sec <= 0) return '—';
+    sec = Math.round(sec);
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s);
+  }
+  /* "7:56 /km" */
+  function fmtPace(sec) {
+    if (!sec || !isFinite(sec)) return '—';
+    var t = Math.round(sec);
+    return Math.floor(t / 60) + ':' + pad(t % 60) + ' /km';
+  }
+  function int(n) { return n == null || !isFinite(n) ? '—' : String(Math.round(n)); }
+  function num(n) { return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+  var CHIP = {
+    Intervals: 'background:#fde4e4;color:#8a1c1c', Tempo: 'background:#fde4e4;color:#8a1c1c',
+    Strength: 'background:#f1eaff;color:#5b21b6', Plyo: 'background:#f1eaff;color:#5b21b6', Mobility: 'background:#f1eaff;color:#5b21b6',
+    Race: 'background:#f4ffb8;color:#4a5a00',
+  };
+  function chip(text, style) { return '<span class="sd-chip" style="' + (style || 'background:#eef2fb;color:#33405e') + '">' + esc(text) + '</span>'; }
+
+  var ICON_CHAT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  var ICON_CAM = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
+
+  /* pager: {index, total} for the Log, null for the Week. */
+  function header(pager) {
+    var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
+    if (pager && pager.total > 1) {
+      left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
+        '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
+        '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
+    }
+    return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
+      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult" title="Consult: ask the coach about this session">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera" title="Camera: add a photo">' + ICON_CAM + '</button></span></div>';
+  }
+
+  function tile(label, valueHtml, sub) {
+    return '<div class="sd-tile"><i>' + esc(label) + '</i><b>' + valueHtml + '</b>' + (sub ? '<span class="sd-sp" title="' + esc(sub) + '">' + esc(sub) + '</span>' : '') + '</div>';
+  }
+
+  function titleBlock(d, variant) {
+    var chips = '';
+    if (variant === 'planned') {
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned');
+    } else {
+      /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
+      chips = variant === 'run' ? (d.source ? chip(d.source) : '')
+        : chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') + (d.source ? chip(d.source) : '');
+    }
+    var edit = variant !== 'planned' && d.workoutId
+      ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
+    var when = fmtDay(d.date) + (variant === 'planned' ? (d.hint === false ? '' : ' · drag the card to move it') : (d.startTime ? ' · started ' + d.startTime : ''));
+    return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
+      '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.name || 'Session') + '</span>' + edit + '</span>' +
+      '<span class="sd-sub">' + esc(when) + '</span></div>';
+  }
+
+  function dayTile(d) {
+    var opts = (d.dayOptions && d.dayOptions.length ? d.dayOptions : [{ value: d.date, label: d.dayLabel || fmtDayShort(d.date) }]);
+    return '<label class="sd-daysel"><b>' + esc(d.dayLabel || fmtDayShort(d.date)) + ' ▾</b>' +
+      '<select data-sd-field="day" aria-label="Day">' + opts.map(function (o) {
+        return '<option value="' + esc(o.value) + '"' + (o.value === d.date ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select></label>';
+  }
+
+  function sectionCard(s) {
+    var badge = s.badgeStyle || 'background:#e3f6dc;color:#2d5e10';
+    var head = '<div class="sd-sech"><span class="sd-sect"><span class="sd-badge" style="' + badge + '">' + esc(s.badge || 'RUN') + '</span>' +
+      '<span class="sd-sn">' + esc(s.name || '') + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
+    var rows = (s.rows || []).map(function (r) {
+      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + '"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + '</span>' +
+        (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '<span></span>') +
+        '</div>';
+    }).join('');
+    return '<div class="sd-sec">' + head + rows + '</div>';
+  }
+
+  /* #2103 run sections: one card per section, plan target in the header, one Done chip.
+     list: [{name, target, kind, done: {elapsed, distance_km, avg_pace, avg_hr, under_plan} | null}] */
+  function runSections(list) {
+    list = list || [];
+    if (!list.length) return '';
+    var out = '<span class="sd-lbl">Sections · plan vs done</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
+    list.forEach(function (s) {
+      var reps = s.kind === 'interval';
+      var badge = reps ? { b: 'REPS', st: 'background:#fde4e4;color:#8a1c1c' } : { b: 'RUN', st: 'background:#e3f6dc;color:#2d5e10' };
+      var rows = [];
+      if (s.done) {
+        var dn = s.done;
+        var txt = [dn.elapsed, dn.distance_km != null ? parseFloat((+dn.distance_km).toFixed(2)) + ' km' : '', dn.avg_pace || '', dn.avg_hr ? dn.avg_hr + ' bpm' : '']
+          .filter(Boolean).join(' · ');
+        rows.push({ label: '', name: 'Done', sets: [{ text: txt, cls: dn.under_plan ? 'low' : 'ok' }], done: true });
+      }
+      out += sectionCard({ badge: badge.b, badgeStyle: badge.st, name: s.name, sub: s.target, rows: rows });
+    });
+    return out;
+  }
+
+  /* #2104 strength breakdown. Board: StrengthSession.dc.html.
+     board: {tiles:[{label,value,sub}], sections:[{badge,badgeStyle,name,meta,rows:[{label,name,chips:[{text,status}]}]}], last3:{title,line}|null} */
+  /* #2131: "29 min" / "3,410 kg" render as number + small unit on one line; "27 / 28" stays whole. */
+  function tileValue(v) {
+    var m = /^([\d,.]+)\s+([A-Za-z]+)$/.exec(String(v == null ? '' : v));
+    return m ? '<span class="sd-num">' + esc(m[1]) + '</span><span class="sd-unit">' + esc(m[2]) + '</span>' : esc(v);
+  }
+  function strengthTiles(tiles) {
+    return '<div class="sd-tiles sd-tiles5">' + (tiles || []).map(function (t) { return tile(t.label, tileValue(t.value), t.sub); }).join('') + '</div>';
+  }
+  function strengthSectionList(sections, state) {
+    if (state === 'empty' || !sections || !sections.length) {
+      return '<div class="sd-card sd-empty"><span class="sd-sub">No sets logged</span> · <a href="#" data-sd-act="log-sets">Log sets</a></div>';
+    }
+    if (state === 'planned') {
+      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="sd-btn sd-btnp" data-sd-act="log-sets">Log sets</button></div>';
+      sections.forEach(function (s) {
+        pl += sectionCard({
+          badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
+          rows: (s.rows || []).map(function (r) {
+            return { label: r.label, name: r.name, done: false, sets: (r.chips || []).map(function (c) { return { text: c.text, cls: '' }; }) };
+          }),
+        });
+      });
+      return pl;
+    }
+    var legend = '<span class="sd-legend"><span class="sd-set ok">done</span><span class="sd-set low">under plan</span><span class="sd-set">planned</span></span>';
+    var out = '<div class="sd-sechead"><span class="sd-lbl">Sections</span>' + legend + '</div>';
+    sections.forEach(function (s) {
+      out += sectionCard({
+        badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
+        rows: (s.rows || []).map(function (r) {
+          return { label: r.label, name: r.name, done: true, sets: (r.chips || []).map(function (c) { return { text: c.text, cls: c.status === 'planned' ? '' : c.status }; }) };
+        }),
+      });
+    });
+    return out;
+  }
+  function lastThree(l) {
+    if (!l) return '';
+    return '<div class="sd-card"><span class="sd-lbl">' + esc(l.title) + '</span><span class="sd-mono">' + esc(l.line) + '</span></div>';
+  }
+  /* Sections, then the fitness signal (HTML from the caller), then the anchor lift history. */
+  function strengthBoard(board, signalHtml) {
+    board = board || {};
+    return strengthSectionList(board.sections, board.state) + (signalHtml || '') + lastThree(board.last3);
+  }
+
+  /* #2108 plan vs done actions. Board: WeekScenarios.dc.html (drawers 1-3, cases 4-5).
+     a = GET /api/planned-sessions/{id}/drawer payload. */
+  function planLine(d, variant) {
+    if (variant === 'planned') {
+      return d.coachNote ? '<div class="sd-plan"><b>Coach note</b> · ' + esc(d.coachNote) + '</div>' : '';
+    }
+    if (!d.plannedId) {
+      return '<div class="sd-plan">Unplanned · <a href="#" data-sd-act="match">Match another plan…</a></div>';
+    }
+    var a = d.action || {};
+    var s = '<b>Counts for</b> ' + esc(d.planName || a.name || 'plan');
+    if (a.moved && a.plan_label) s += ' planned <b>' + esc(fmtDay(a.planned_date)) + '</b>.';
+    if (d.plannedBy) s += ' · planned by ' + esc(d.plannedBy);
+    if (d.movedFrom && !(a.moved && a.plan_label)) s += ' · moved from ' + esc(d.movedFrom);
+    var reason = a.moved && a.match_reason ? '<br><span class="sd-sub">' + esc(a.match_reason) + '</span>' : '';
+    var links = ' · <a href="#" data-sd-act="unlink">' + (a.moved ? 'Not this plan · unlink' : 'unlink') + '</a> · <a href="#" data-sd-act="match">Match another plan…</a>';
+    return '<div class="sd-plan">' + s + reason + links + '</div>' + partialBlock(a) + insteadBlock(a);
+  }
+
+  /* Partial: plan vs done total, optional Why cut short?, three actions. */
+  function partialBlock(a) {
+    if (a.state !== 'partial' || !a.total) return '';
+    var opts = '<option value="">Why cut short? (optional)</option>' + (a.short_reasons || []).map(function (r) {
+      return '<option value="' + esc(r) + '"' + (a.short_reason === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+    }).join('');
+    return '<div class="sd-plan sd-act-block"><span class="sd-between"><span>Total</span><b class="sd-mono">' + esc(a.total.text) + '</b></span>' +
+      '<select class="sd-btn sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
+      '<span class="sd-row sd-end"><a href="#" class="sd-link" data-sd-act="count-done">Count as done</a>' +
+      '<button type="button" class="sd-btn" data-sd-act="unlink">Unlink</button>' +
+      '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep-partial">Keep as partial</button></span></div>';
+  }
+
+  /* Instead-of: move the planned session, or say it was a separate one. */
+  function insteadBlock(a) {
+    if (a.state !== 'instead_of') return '';
+    return '<div class="sd-plan sd-act-block"><span class="sd-row sd-wrap">' +
+      '<button type="button" class="sd-btn" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
+      '<button type="button" class="sd-btn" data-sd-act="separate">It was a separate session</button></span></div>';
+  }
+
+  /* Missed: three choices, each with its week effect before confirming. a.days = [{date,label,tss}]. */
+  function missedBlock(a) {
+    if (!a || a.state !== 'missed') return '';
+    var fx = a.effects || {};
+    var days = (a.days || []).map(function (x) {
+      return '<option value="' + esc(x.date) + '">' + esc(x.label) + ' · ' + (x.tss > 0 ? int(x.tss) + ' TSS' : 'free') + '</option>';
+    }).join('');
+    var skip = (a.skip_reasons || []).map(function (r) { return '<option value="' + esc(r) + '">' + esc(String(r).replace('_', ' ')) + '</option>'; }).join('');
+    return '<div class="sd-plan sd-rules">' +
+      '<div class="sd-rule"><b>Log it</b><span>I did it but it didn\'t sync. Opens the session form prefilled from the plan.<span class="sd-sub sd-fx"> ' + esc(fx.log || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Move to…</b><span><select class="sd-btn" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Skip…</b><span><select class="sd-btn" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
+      '<span class="sd-row sd-end"><button type="button" class="sd-btn" data-sd-act="skip-plan">Skip…</button>' +
+      '<button type="button" class="sd-btn" data-sd-act="move-day">Move to…</button>' +
+      '<button type="button" class="sd-btn sd-btnp" data-sd-act="log-it">Log it</button></span>';
+  }
+
+  /* #2118 planned strength: section cards, exercise names only. */
+  function strengthPlanned(sections) {
+    if (!sections || !sections.length) return '';
+    return '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
+      return sectionCard({ badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
+        rows: (s.rows || []).map(function (r) { return { label: r.label, name: r.name }; }) });
+    }).join('');
+  }
+
+  /* variant: 'planned' | 'run' | 'strength'. */
+  function body(variant, d) {
+    d = d || {};
+    var h = titleBlock(d, variant);
+    var tiles;
+    if (variant === 'planned') {
+      var ed = d.editable !== false;
+      tiles = tile('Day', dayTile(d)) +
+        tile('Duration', ed ? '<input class="sd-in" type="number" min="0" inputmode="numeric" data-sd-field="duration" aria-label="Duration in minutes" value="' + esc(d.durationMin != null ? Math.round(d.durationMin) : '') + '"> min'
+          : (d.durationMin != null ? Math.round(d.durationMin) + ' min' : '—')) +
+        tile('TSS', '<span class="sd-tss" id="sd-tss" data-sd-tss-base="' + esc(d.tss != null ? d.tss : '') + '" data-sd-dur-base="' + esc(d.durationMin != null ? d.durationMin : '') + '">~' + int(d.tss) + '</span> TSS');
+    } else {
+      h += '<div class="sd-pills" id="sd-pills"></div>';
+      if (variant === 'run') {
+        tiles = tile('Distance', '<span class="sd-km">' + (d.distanceKm != null ? String(parseFloat((+d.distanceKm).toFixed(2))) : '—') + '</span>' + (d.distanceKm != null ? ' km' : '')) +
+          tile('Duration', esc(fmtDur(d.durationSec))) +
+          tile('Avg pace', esc(d.paceSec ? fmtPace(d.paceSec) : '—'));
+      } else {
+        tiles = null;
+      }
+    }
+    h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
+    if (variant === 'planned') {
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections);
+    } else if (variant === 'strength') {
+      h += (d.sectionsHtml || '');
+    } else {
+      h += runSections(d.sections) + '<div id="sd-run-sections"></div>';
+    }
+    return h;
+  }
+
+  function footer(variant) {
+    if (variant === 'planned') {
+      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link" data-sd-act="skip">Skip…</a>' +
+        '<a href="#" class="sd-link sd-danger" data-sd-act="delete">Delete</a></span><span class="sd-row">' +
+        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="sd-btn sd-btnp" data-sd-act="done">Done</button></span></div>';
+    }
+    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
+      '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
+  }
+
+  /* #2168 copy ids for debugging. ids: {session, workout, race, date}; missing ones are left out. */
+  function idsText(ids) {
+    ids = ids || {};
+    return [['session', ids.session], ['workout', ids.workout], ['race', ids.race], ['date', ids.date]]
+      .filter(function (p) { return p[1]; }).map(function (p) { return p[0] + '=' + p[1]; }).join(' ');
+  }
+  function idsFooter(ids) {
+    ids = ids || {};
+    var primary = ids.session || ids.workout || ids.race;
+    if (!primary) return '';
+    return '<div class="sd-ids"><span class="sd-ids-id">' + esc(String(primary).slice(0, 8)) + '…</span>' +
+      '<button type="button" class="sd-ids-copy" data-sd-act="copy-ids" aria-label="Copy ids" title="Copy ids">copy</button></div>';
+  }
+  /* Clipboard with a hidden-textarea fallback for non-secure contexts (plain HTTP .local). Returns a promise of success. */
+  function copyText(text) {
+    var nav = global.navigator, doc = global.document;
+    function fallback() {
+      try {
+        var ta = doc.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        doc.body.appendChild(ta); ta.select();
+        var ok = doc.execCommand('copy');
+        doc.body.removeChild(ta);
+        return ok !== false;
+      } catch (e) { return false; }
+    }
+    if (nav && nav.clipboard && nav.clipboard.writeText) {
+      return nav.clipboard.writeText(text).then(function () { return true; }, function () { return fallback(); });
+    }
+    return Promise.resolve(fallback());
+  }
+  function copyIds(ids, toast) {
+    var t = idsText(ids);
+    if (!t) return Promise.resolve(false);
+    return copyText(t).then(function (ok) { if (toast) toast(ok ? 'Copied' : 'Could not copy'); return ok; });
+  }
+
+  global.SessionDrawerView = {
+    idsText: idsText, idsFooter: idsFooter, copyText: copyText, copyIds: copyIds,
+    header: header, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
+    fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
+  };
+})(typeof window !== 'undefined' ? window : this);
+;/* --- /js/v2-session-drawer.js --- */
+/* #2102 One session drawer for Week and Log. Replaces v2-run-drawer.js, the strength view drawer and the Week quick drawer.
+   open({workoutId, plannedId, kind, date, runIds, weekStart, onSaved, card}). Markup comes from lib/session-drawer-view.js. */
+(function (global) {
+  'use strict';
+  var V = global.SessionDrawerView;
+  var esc = global.AppCommon ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
+  var S = { ids: [], index: 0, ctx: {}, variant: null, data: null, lastFocus: null, seq: 0, edits: {}, payload: null, planned: null, cardEl: null };
+  var prefsCache = null, shoesCache = null, prefsInflight = null, shoesInflight = null;
+
+  function fetchPrefs() {
+    if (prefsCache) return Promise.resolve(prefsCache);
+    if (prefsInflight) return prefsInflight;
+    prefsInflight = fetch('/api/user-preferences', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : { row: {} }; }).catch(function () { return { row: {} }; })
+      .then(function (d) { prefsCache = d; prefsInflight = null; return d; });
+    return prefsInflight;
+  }
+  function fetchShoes() {
+    if (shoesCache) return Promise.resolve(shoesCache);
+    if (shoesInflight) return shoesInflight;
+    shoesInflight = fetch('/api/athlete-shoes', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : { shoes: [], default_shoe_id: null }; }).catch(function () { return { shoes: [], default_shoe_id: null }; })
+      .then(function (d) { shoesCache = d; shoesInflight = null; return d; });
+    return shoesInflight;
+  }
+  function clearLookups() { prefsCache = null; shoesCache = null; prefsInflight = null; shoesInflight = null; }
+
+  function els() {
+    return { backdrop: document.getElementById('v2-drawer-backdrop'), drawer: document.getElementById('v2-drawer'), body: document.getElementById('v2-drawer-body') };
+  }
+  function toast(msg) {
+    if (global.RevampUI && global.RevampUI.showToast) { global.RevampUI.showToast(msg); return; }
+    var el = document.getElementById('v2-toast') || document.getElementById('rv-toast');
+    if (!el) return;
+    el.textContent = msg; el.classList.add('is-visible');
+    setTimeout(function () { el.classList.remove('is-visible'); }, 3200);
+  }
+  function send(url, opts) {
+    opts = Object.assign({ credentials: 'same-origin' }, opts || {});
+    var f = global.AppCommon && global.AppCommon.fetchWithCsrf ? global.AppCommon.fetchWithCsrf : fetch;
+    return f(url, opts);
+  }
+  function json(url, method, body) {
+    return send(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: body == null ? undefined : JSON.stringify(body) });
+  }
+
+  function isStrength(kind) { return !!(global.V2StrengthDrawer && global.V2StrengthDrawer.isStrengthType(kind)); }
+
+  function show() {
+    var e = els();
+    if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); e.backdrop.onclick = close; }
+    if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open', 'sd-drawer'); }
+    document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+    document.removeEventListener('dragstart', close, true);
+    document.addEventListener('dragstart', close, true);
+  }
+  function close() {
+    var e = els();
+    if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
+    if (e.backdrop) { e.backdrop.classList.remove('is-open', 'sd-pass'); e.backdrop.hidden = true; }
+    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('dragstart', close, true);
+    if (S.cardEl) { S.cardEl.classList.remove('sc--open'); S.cardEl = null; }
+    if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus();
+    S.seq += 1;
+  }
+  function onKey(ev) { if (ev.key === 'Escape') close(); }
+
+  function open(opts) {
+    opts = opts || {};
+    S.ctx = opts;
+    S.ids = opts.runIds || [];
+    S.index = opts.workoutId ? S.ids.indexOf(opts.workoutId) : -1;
+    S.lastFocus = document.activeElement;
+    if (S.cardEl) S.cardEl.classList.remove('sc--open');
+    S.cardEl = opts.card || null;
+    if (S.cardEl) S.cardEl.classList.add('sc--open');
+    S.edits = {};
+    show();
+    if (els().backdrop) els().backdrop.classList.remove('sd-pass');
+    load(opts);
+  }
+
+  function pager() { return S.index >= 0 && S.ids.length > 1 ? { index: S.index, total: S.ids.length } : null; }
+  /* #2167: other items of the same day, each a link (race -> season tab, session -> this drawer). */
+  function sameDay() {
+    var l = (S.ctx && S.ctx.sameDay) || [];
+    if (!l.length) return '';
+    return '<p class="sd-sub sd-sameday">Same day: ' + l.map(function (o, i) {
+      return '<a href="#" data-sd-same="' + i + '">' + esc(o.label || 'Session') + '</a>';
+    }).join(' · ') + '</p>';
+  }
+  function bindSameDay() {
+    els().body.querySelectorAll('[data-sd-same]').forEach(function (a) {
+      a.onclick = function (ev) {
+        ev.preventDefault();
+        var o = S.ctx.sameDay[+a.getAttribute('data-sd-same')];
+        if (o.raceId) window.location.href = '/v2/performance?tab=season&race=' + encodeURIComponent(o.raceId);
+        else open({ workoutId: o.workoutId, plannedId: o.plannedId, date: o.date, kind: o.kind, sameDay: o.sameDay });
+      };
+    });
+  }
+  /* #2168 ids for the debug line; only ones that exist. */
+  function currentIds() {
+    var c = S.ctx || {}, d = S.data || {};
+    return { session: d.plannedId || (S.planned && S.planned.id) || c.plannedId, workout: d.workoutId || c.workoutId, race: c.raceId, date: d.date || c.date };
+  }
+  function toastCopied(m) { if (global.V2Toast) global.V2Toast.show(m, { ms: 2000 }); else toast(m); }
+  function frame(variant, bodyHtml) {
+    var e = els();
+    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
+      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.idsFooter(currentIds()) + V.footer(variant)) + '</div>';
+    bindChrome();
+    bindSameDay();
+  }
+  function loading() { frame('loading', '<p class="sd-sub">Loading session…</p>'); }
+  function failed(msg) { frame('loading', '<p class="sd-sub" role="alert">' + esc(msg) + '</p>'); }
+
+  function load(opts) {
+    var seq = ++S.seq;
+    loading();
+    var p;
+    if (opts.workoutId) {
+      if (isStrength(opts.kind)) p = loadStrength(opts.workoutId);
+      else p = loadRun(opts.workoutId);
+    } else if (opts.plannedId) p = loadPlanned(opts);
+    else p = Promise.reject(new Error('nothing to open'));
+    p.then(function (fn) { if (seq === S.seq) fn(); })
+      .catch(function () { if (seq === S.seq) failed('Could not load session.'); });
+  }
+
+  // ── planned ────────────────────────────────────────────────────────────────
+  function weekOptions(date, weekStart) {
+    var base = weekStart || date; if (!base) return [];
+    var d0 = new Date(base + 'T12:00:00'); var back = (d0.getDay() + 6) % 7; d0.setDate(d0.getDate() - back);
+    var out = [];
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(d0.getTime()); d.setDate(d.getDate() + i);
+      var iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      out.push({ value: iso, label: V.fmtDay(iso) });
+    }
+    return out;
+  }
+  /* #2108: moved / partial / missed / instead-of payload for a plan; never blocks the drawer. */
+  function fetchAction(pid) {
+    if (!pid) return Promise.resolve(null);
+    return fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/drawer', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  function loadPlanned(opts) {
+    var date = opts.date || '';
+    return fetch('/api/planned-sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date), { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('planned'); return r.json(); })
+      .then(function (data) { return fetchAction(opts.plannedId).then(function (a) { return [data, a]; }); })
+      .then(function (pair) {
+        var data = pair[0], action = pair[1];
+        var row = null;
+        (data.days || []).forEach(function (d) { (d.planned || []).forEach(function (s) { if (String(s.id) === String(opts.plannedId)) row = s; }); });
+        if (!row) throw new Error('missing');
+        return function () { paintPlanned(row, opts, action); };
+      });
+  }
+  function paintPlanned(row, opts, action) {
+    var st = row.structure || {};
+    var coach = (row.plan_source || '').toLowerCase() === 'coach';
+    var SC = global.SessionCard;
+    var label = SC && SC.typeLabel ? SC.typeLabel(row.session_type, st.run_subtype, row.name) : 'Session';
+    var dur = st.duration_minutes || st.duration_min || row.estimated_duration_min || null;
+    var tss = st.target_tss != null ? st.target_tss : (row.estimated_tss != null ? row.estimated_tss : row.planned_tss);
+    var d = {
+      typeLabel: label, sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
+      dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
+      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], editable: !coach, action: action,
+    };
+    S.variant = 'planned'; S.planned = row; S.data = d;
+    var bd = els().backdrop; if (bd) bd.classList.add('sd-pass');
+    frame('planned', V.body('planned', d));
+    bindActionFields();
+    var b = document.getElementById('sd-body');
+    b.querySelectorAll('[data-sd-field]').forEach(function (el) {
+      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
+    });
+    /* #2118 TSS is derived: it follows the duration, never typed. */
+    var dur = b.querySelector('[data-sd-field="duration"]'), tssEl = document.getElementById('sd-tss');
+    if (dur && tssEl) dur.addEventListener('input', function () {
+      var t0 = parseFloat(tssEl.getAttribute('data-sd-tss-base')), d0 = parseFloat(tssEl.getAttribute('data-sd-dur-base')), d1 = parseFloat(dur.value);
+      if (isFinite(t0) && isFinite(d0) && d0 > 0 && isFinite(d1) && d1 >= 0) tssEl.textContent = '~' + Math.round(t0 * d1 / d0);
+    });
+  }
+  function bindActionFields() {
+    var b = document.getElementById('sd-body'); if (!b) return;
+    b.querySelectorAll('[data-sd-field="short_reason"],[data-sd-field="move_day"],[data-sd-field="skip_reason"]').forEach(function (el) {
+      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
+    });
+  }
+  function fieldVal(name) { var el = document.querySelector('#sd-body [data-sd-field="' + name + '"]'); return el ? el.value : (S.edits[name] || ''); }
+  /* After any plan action the Week and Log refresh without a reload. */
+  function changed() {
+    saved();
+    try { document.dispatchEvent(new CustomEvent('plan:changed')); } catch (e) { /* ignore */ }
+  }
+  function planAction(url, body, okMsg, failMsg, keepOpen) {
+    return json(url, 'POST', body || {}).then(function (r) {
+      if (!r.ok) throw new Error();
+      toast(okMsg); changed();
+      if (keepOpen) load(S.ctx); else close();
+    }).catch(function () { toast(failMsg); });
+  }
+  function saveEdits() {
+    var row = S.planned; var ed = S.edits;
+    if (!row || !Object.keys(ed).length) return Promise.resolve(true);
+    var body = {};
+    if (ed.day && ed.day !== row.planned_date) body.planned_date = ed.day;
+    if (ed.duration != null) {
+      var st = Object.assign({}, row.structure || {});
+      if (ed.duration != null && ed.duration !== '') st.duration_minutes = Number(ed.duration);
+      body.structure = st;
+    }
+    if (!Object.keys(body).length) return Promise.resolve(true);
+    return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r) {
+      if (r.status === 409) {
+        return r.json().then(function (j) {
+          var det = j && j.detail;
+          if (det && det.needs_confirm) {
+            var why = det.message || (det.plan_rules && det.plan_rules[0] && det.plan_rules[0].message) || '';
+            if (why) toast(why);
+            body.confirm_warnings = true;
+            return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r2) { return r2.ok; });
+          }
+          toast((det && (det.message || det)) || 'Could not save'); return false;
+        }).catch(function () { return false; });
+      }
+      if (!r.ok) { toast('Could not save changes'); return false; }
+      return true;
+    });
+  }
+
+  // ── done run ───────────────────────────────────────────────────────────────
+  function normalizeRun(full) {
+    full = full || {};
+    var w = Object.assign({}, full.workout || {});
+    var splits = Array.isArray(full.splits) ? full.splits : [];
+    var sources = full.sources || {};
+    var src = (w.source || '').toLowerCase();
+    var hasStrava = !!sources.strava || src.indexOf('strava') >= 0 || !!w.strava_activity_pk || !!w.strava_activity_url;
+    var hasStryd = !!sources.stryd || src.indexOf('stryd') >= 0 || !!w.stryd_activity_pk;
+    if (hasStrava && !sources.strava) sources.strava = {};
+    return {
+      workout: w, splits: splits, sources: { strava: sources.strava || null, stryd: sources.stryd || null },
+      unified: full.unified || {}, run_sections: full.run_sections || [], computed: full.computed || {},
+      field_coverage: full.field_coverage || { strava: hasStrava, stryd: hasStryd, has_splits: splits.length > 0 },
+      detected_profile: full.detected_profile || {}, computed_tss: full.computed_tss != null ? full.computed_tss : null,
+      tss_method: full.tss_method || w.tss_method || 'none', tss: full.tss != null ? full.tss : w.tss, tss_partial: !!full.tss_partial,
+      tss_block: full.tss_block, plan_match: full.plan_match, plan_vs_actual: full.plan_vs_actual, session_signal: full.session_signal,
+      aerobic_decoupling: full.aerobic_decoupling, intensity_zones: full.intensity_zones, form: full.form,
+    };
+  }
+  function clock(iso) {
+    if (!iso) return '';
+    var d = new Date(iso); if (isNaN(d.getTime())) return '';
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  function loadRun(id) {
+    return Promise.all([
+      fetch('/api/workouts/' + encodeURIComponent(id) + '/full?streams=none', { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('full'); return r.json(); }),
+      fetchPrefs(), fetchShoes(),
+    ]).then(function (res) {
+      var pm = (res[0].plan_match || {}).planned_id;
+      return fetchAction(pm).then(function (a) { return function () { paintRun(normalizeRun(res[0]), res[1], a); }; });
+    });
+  }
+  function paintRun(payload, prefs, action) {
+    var w = payload.workout || {};
+    var pm = payload.plan_match || {};
+    var sub = (w.run_subtype || '').toLowerCase();
+    var d = {
+      workoutId: w.id, typeLabel: sub === 'race' ? 'RACE' : 'RUN', subLabel: sub && sub !== 'race' ? sub.replace('longrun', 'long run').toUpperCase() : '',
+      source: payload.sources.strava ? 'Strava' : payload.sources.stryd ? 'Stryd' : (w.source || ''),
+      name: w.name || 'Run', date: w.workout_date, startTime: clock(w.start_time), distanceKm: w.distance_km, durationSec: w.duration_seconds,
+      paceSec: w.duration_seconds && w.distance_km ? w.duration_seconds / w.distance_km : null,
+      sections: payload.run_sections || [],
+      plannedId: pm.planned_id || null, action: action, planName: pm.planned_name || '', movedFrom: pm.moved_from ? V.fmtDay(pm.moved_from) : '',
+    };
+    S.variant = 'run'; S.data = d; S.payload = payload;
+    frame('run', V.body('run', d));
+    bindActionFields();
+    mountTags(w, true);
+    var host = document.getElementById('sd-run-sections');
+    var detailHost = document.createElement('div');
+    detailHost.id = 'v2-rd4-host'; detailHost.className = 'rd4-drawer-host';
+    host.appendChild(detailHost);
+    var syncMeta = { skipHeader: true };
+    if (global.V2SyncStatus && typeof global.V2SyncStatus.lastDetail === 'function') {
+      var det = global.V2SyncStatus.lastDetail(); var prov = (det && det.providers) || {};
+      if (prov.strava) syncMeta.stravaLatest = { synced_at: prov.strava.last_success_at };
+      if (prov.stryd) { syncMeta.strydLatest = { synced_at: prov.stryd.last_success_at }; syncMeta.strydConnected = prov.stryd.connected !== false; syncMeta.strydSyncState = prov.stryd.sync_state || ''; syncMeta.strydStatusReason = prov.stryd.status_reason || ''; }
+    }
+    if (!global.RunDetailView || !global.RunDetailView.render) { detailHost.innerHTML = '<p class="sd-sub">Run detail module failed to load. Refresh the page.</p>'; return; }
+    if (!global.RunDetailView.render(detailHost, payload, prefs, syncMeta)) {
+      detailHost.innerHTML = '<p class="sd-sub">Could not render run detail.</p>'; return;
+    }
+    appendRunExtras(detailHost, payload, w);
+  }
+  function appendRunExtras(host, payload, w) {
+    var extra = document.createElement('div');
+    extra.className = 'sd-extra';
+    var against = payload.plan_vs_actual || payload.plan_match || {};
+    extra.innerHTML =
+      '<section class="rd4-card"><label class="sd-lbl" for="sd-run-notes">Notes</label><textarea class="sd-ta" id="sd-run-notes" rows="2">' + esc(w.remarks || w.notes || '') + '</textarea>' +
+      '<div class="sd-kv"><span>TSS</span><b>' + esc(payload.tss != null ? Math.round(payload.tss) + ' TSS' : '—') + '</b></div></section>' +
+      '<section class="rd4-card"><span class="sd-lbl">Planned vs Done</span><p>' +
+      esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
+      '</p></section>';
+    host.appendChild(extra);
+    var notes = document.getElementById('sd-run-notes');
+    if (notes && w.id) notes.addEventListener('change', function () { json('/api/workouts/' + encodeURIComponent(w.id), 'PATCH', { remarks: notes.value }); });
+  }
+  function mountTags(w, isRun) {
+    var host = document.getElementById('sd-pills');
+    var api = global.V2SessionTags || global.V2FeelButtons;
+    if (host && api && w.id) api.mount(host, { workoutId: w.id, isRun: !!isRun, runSubtype: w.run_subtype, rpe: w.session_effort });
+    /* #2131: strength gets a Strength / Plyo / Mobility type pill beside RPE, no empty slot. */
+    if (host && !isRun && w.id && !host.querySelector('.sd-typepill')) {
+      var t = /^plyo/i.test(w.workout_type || '') ? 'Plyo' : /^mobility/i.test(w.workout_type || '') ? 'Mobility' : 'Strength';
+      var pill = document.createElement('span');
+      pill.className = 'sd-typepill';
+      pill.textContent = t;
+      host.insertBefore(pill, host.firstChild);
+    }
+  }
+
+  // ── done strength ──────────────────────────────────────────────────────────
+  function loadStrength(id) {
+    return fetch('/api/workouts/' + encodeURIComponent(id), { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('w'); return r.json(); })
+      .then(function (w) { return function () { paintStrength(w); }; });
+  }
+  function paintStrength(w) {
+    var board = w.strength_board || { tiles: [], sections: [] };
+    var pm = w.plan_match || {};
+    var d = {
+      workoutId: w.id, typeLabel: /^plyo/i.test(w.workout_type || '') ? 'Plyo' : /^mobility/i.test(w.workout_type || '') ? 'Mobility' : 'Strength',
+      source: w.source ? (/strava|stryd/i.test(w.source) ? w.source.charAt(0).toUpperCase() + w.source.slice(1).toLowerCase() : 'Logged on phone') : 'Logged',
+      name: w.name || 'Strength', date: w.workout_date, startTime: clock(w.start_time),
+      tiles: board.tiles || [],
+      plannedId: pm.planned_id || null, planName: pm.planned_name || '', plannedBy: pm.source === 'coach' || pm.source === 'support' ? 'Coach' : '',
+      sectionsHtml: V.strengthBoard(board, signalHtml(w)),
+    };
+    S.variant = 'strength'; S.data = d; S.payload = { workout: w };
+    frame('strength', V.body('strength', d));
+    mountTags(w, false);
+    if (global.FitnessSignalTable) global.FitnessSignalTable.wire(document.getElementById('sd-body'));
+    var seq = S.seq;
+    fetch('/api/workouts/' + encodeURIComponent(w.id) + '/session-versions', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : { versions: [] }; })
+      .then(function (p) {
+        var vs = p.versions || [];
+        var b = document.getElementById('sd-body');
+        if (seq !== S.seq || !vs.length || !b) return;
+        var li = vs.map(function (v) {
+          return '<li>' + esc(V.fmtDay(String(v.saved_at || '').slice(0, 10))) + ' — ' + esc(v.summary_line || '') + ' (TSS ' + esc(String(Math.round(v.tss || 0))) + ')</li>';
+        }).join('');
+        b.insertAdjacentHTML('beforeend', '<details class="sd-acc"><summary><span>Edits to this session</span><span class="sd-sp">▾</span></summary><div class="sd-acc-in"><ul class="sd-hist">' + li + '</ul></div></details>');
+      }).catch(function () {});
+  }
+  function signalHtml(w) {
+    return global.FitnessSignalTable ? global.FitnessSignalTable.render(w, { kind: 'strength' }) : '';
+  }
+
+  // ── chrome + actions ───────────────────────────────────────────────────────
+  function bindChrome() {
+    var q = function (id) { return document.getElementById(id); };
+    if (q('sd-close')) q('sd-close').onclick = close;
+    if (q('sd-prev')) q('sd-prev').onclick = function () { step(-1); };
+    if (q('sd-next')) q('sd-next').onclick = function () { step(1); };
+    if (q('sd-consult')) q('sd-consult').onclick = consult;
+    if (q('sd-camera')) q('sd-camera').onclick = camera;
+    if (q('sd-name-edit')) q('sd-name-edit').onclick = editName;
+    var root = els().body;
+    root.querySelectorAll('[data-sd-act]').forEach(function (a) {
+      a.onclick = function (ev) { ev.preventDefault(); act(a.getAttribute('data-sd-act'), a); };
+    });
+  }
+  function step(dir) {
+    var i = S.index + dir;
+    if (i < 0 || i >= S.ids.length) return;
+    S.index = i;
+    var o = Object.assign({}, S.ctx, { workoutId: S.ids[i], kind: '' });
+    S.ctx = o; S.edits = {};
+    load(o);
+  }
+  function consult() {
+    var id = (S.data && S.data.workoutId) || (S.planned && S.planned.id);
+    if (!id) return;
+    fetch('/api/sessions/' + encodeURIComponent(id) + '/consult-prompt', { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+      .then(function (data) {
+        var label = data.kind === 'race' ? 'race debrief' : 'session review';
+        var msg = 'Copied · ' + label + ' · ' + (data.chars || 0).toLocaleString() + ' chars' + (data.missing && data.missing.length ? ' · Not available: ' + data.missing.join(', ') : '');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(data.prompt || '').then(function () { toast(msg); }).catch(function () { toast('Could not copy'); });
+        else toast('Copy unavailable');
+      }).catch(function () { toast('Could not build consult prompt'); });
+  }
+  function camera() {
+    var host = document.getElementById('v2-rd4-host') || document.getElementById('sd-body');
+    if (!host || !global.RunScreenshot || !global.RunScreenshot.capture) { toast('Screenshot picker failed to load. Refresh the page.'); return; }
+    global.RunScreenshot.capture(host, { workout: (S.payload && S.payload.workout) || {}, full: S.payload, toast: toast });
+  }
+  function editName() {
+    var el = document.getElementById('sd-name'); var w = S.data;
+    if (!el || !w || !w.workoutId) return;
+    var inp = document.createElement('input');
+    inp.type = 'text'; inp.className = 'sd-in sd-name-in'; inp.value = el.textContent; inp.maxLength = 200;
+    el.style.display = 'none'; el.parentNode.insertBefore(inp, el.nextSibling); inp.focus(); inp.select();
+    var done = false;
+    function restore(v) { if (inp.parentNode) inp.parentNode.removeChild(inp); el.textContent = v; el.style.display = ''; }
+    function commit() {
+      if (done) return; done = true;
+      var v = inp.value.trim();
+      if (!v || v === el.textContent) { restore(el.textContent); return; }
+      json('/api/workouts/' + encodeURIComponent(w.workoutId), 'PATCH', { name: v }).then(function (r) {
+        if (!r.ok) throw new Error(); return r.json();
+      }).then(function (u) {
+        restore((u && u.name) || v);
+        if (global.TrainingLog && global.TrainingLog.patchWorkoutFromDetail) global.TrainingLog.patchWorkoutFromDetail(u || { id: w.workoutId, name: v });
+        if (S.ctx.onSaved) S.ctx.onSaved();
+      }).catch(function () { restore(el.textContent); toast('Could not rename'); });
+    }
+    inp.addEventListener('blur', commit);
+    inp.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+      if (ev.key === 'Escape') { ev.stopPropagation(); done = true; restore(el.textContent); }
+    });
+  }
+  function saved() { if (S.ctx.onSaved) S.ctx.onSaved(); }
+  function act(name, el) {
+    if (name === 'copy-ids') { V.copyIds(currentIds(), toastCopied); return; }
+    var pid = S.planned ? S.planned.id : (S.data && S.data.plannedId);
+    if (pid && S.data && S.data.action) {
+      var A = S.data.action;
+      if (name === 'keep-partial') { planAction('/api/planned-sessions/' + encodeURIComponent(pid) + '/partial', { action: 'keep', short_reason: fieldVal('short_reason') || null }, 'Kept as partial', 'Could not save', true); return; }
+      if (name === 'count-done') { planAction('/api/planned-sessions/' + encodeURIComponent(pid) + '/partial', { action: 'count_as_done', short_reason: fieldVal('short_reason') || null }, 'Counted as done', 'Could not save', true); return; }
+      if (name === 'separate') { planAction('/api/planned-sessions/' + encodeURIComponent(pid) + '/separate', {}, 'Marked as a separate session', 'Could not save', false); return; }
+      if (name === 'skip-plan') { planAction('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', { reason: fieldVal('skip_reason') || 'other' }, 'Skipped', 'Could not skip session', false); return; }
+      if (name === 'move-day' || name === 'move-plan') {
+        var day = name === 'move-day' ? fieldVal('move_day') : '';
+        if (!day) { var o2 = S.ctx; close(); if (global.V2SessionEditor && global.V2SessionEditor.openPlanned) global.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: A.planned_date, weekStart: o2.weekStart, onSaved: changed }); return; }
+        json('/api/planned-sessions/' + encodeURIComponent(pid), 'PATCH', { planned_date: day, confirm_warnings: true }).then(function (r) {
+          if (!r.ok) throw new Error(); toast('Moved to ' + V.fmtDay(day)); changed(); close();
+        }).catch(function () { toast('Could not move session'); });
+        return;
+      }
+      if (name === 'log-it') {
+        var o = S.ctx; close();
+        if (global.V2SessionEditor && global.V2SessionEditor.openLogged && A.workout_id) { global.V2SessionEditor.openLogged({ workoutId: A.workout_id, onSaved: changed }); return; }
+        // The Log page owns "Log it late" (prefill + match on save); elsewhere open the plan in the editor.
+        var ev = new CustomEvent('plan:log-it', { cancelable: true, detail: { plannedId: pid, date: A.planned_date } });
+        if (document.dispatchEvent(ev) && global.V2SessionEditor && global.V2SessionEditor.openPlanned) {
+          global.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: A.planned_date, weekStart: o.weekStart, onSaved: changed });
+        }
+        return;
+      }
+    }
+    if (S.variant === 'planned') {
+      if (name === 'done') { saveEdits().then(function (ok) { if (ok) { close(); saved(); } }); return; }
+      if (name === 'skip') {
+        json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); toast('Skipped'); close(); saved(); }).catch(function () { toast('Could not skip session'); });
+        return;
+      }
+      if (name === 'delete') {
+        if (!global.V2InlineConfirm) return;
+        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () {
+          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); }).catch(function () { toast('Could not delete session'); });
+        });
+        return;
+      }
+      if (name === 'edit') {
+        var o = S.ctx; close();
+        if (global.V2SessionEditor && global.V2SessionEditor.openPlanned) global.V2SessionEditor.openPlanned({ row: S.planned, sessionId: pid, plannedDate: S.planned.planned_date, weekStart: o.weekStart, onSaved: o.onSaved });
+        return;
+      }
+      return;
+    }
+    if (name === 'edit') {
+      if (S.variant === 'strength' && global.V2SessionEditor && global.V2SessionEditor.openLogged) { var oe = S.ctx || {}; close(); global.V2SessionEditor.openLogged({ workoutId: S.data.workoutId, onSaved: oe.onSaved }); return; }
+      if (S.variant === 'strength' && global.V2StrengthDrawer) { global.V2StrengthDrawer.openEdit(S.data.workoutId); return; }
+      editName(); return;
+    }
+    if (name === 'log-sets' && S.variant === 'strength' && global.V2SessionEditor && global.V2SessionEditor.openLogged) { var ol = S.ctx || {}; close(); global.V2SessionEditor.openLogged({ workoutId: S.data.workoutId, onSaved: ol.onSaved, focusSection: 0 }); return; }
+    if (name === 'unlink' && pid) {
+      send('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Unlinked'); changed(); load(S.ctx); }).catch(function () { toast('Could not unlink session'); });
+      return;
+    }
+    if (name === 'match') { toast('Pick the plan from the Week board, then use Log it.'); return; }
+    if (name === 'more') {
+      var wid = S.data && S.data.workoutId; if (!wid) return;
+      send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
+    }
+  }
+
+  global.V2SessionDrawer = { currentIds: currentIds, open: open, close: close, clearLookups: clearLookups, _state: S };
+})(window);
+;/* --- /js/v2-session-editor.js --- */
+/* #2106 Strength editor: JSON first, section cards beside it, live sync.
+   Board: docs/revamp/mocks/v3/StrengthEditor.dc.html. One JSON (schema_version 2) is the
+   source of truth; the cards, estimate and Form tab are all views of it.
+   Used for planned sessions (Week drawer Edit) and logged sessions (Log drawer Edit). */
+(function (global) {
+  'use strict';
+
+  /** @type {'planned'|'logged'} */
+  var SESSION_EDITOR_MODE_PLANNED = 'planned';
+  var SESSION_EDITOR_MODE_LOGGED = 'logged';
+  var LOGGED_DELEGATE_MARKER = 'v2-strength-editor-mode';
+
+  var esc = global.AppCommon.escapeHtml.bind(global.AppCommon);
+  var S = null; // live editor state, one per open drawer
+  var prevFocus = null;
+
+  // ── section vocabulary (matches backend/services/strength_sections.py) ──────
+  var BADGE = {
+    warmup: ['WARM-UP', 'background:#e3f6dc;color:#2d5e10'],
+    straight: ['STRAIGHT SETS', 'background:#0b1530;color:#e4ff52'],
+    superset: ['SUPERSET', 'background:#ece8fb;color:#4b2a9a'],
+    circuit: ['CIRCUIT', 'background:#ece8fb;color:#4b2a9a'],
+    interval: ['INTERVAL', 'background:#fde4e4;color:#8a1c1c'],
+    emom: ['INTERVAL', 'background:#fde4e4;color:#8a1c1c'],
+    cooldown: ['COOL-DOWN', 'background:#dff0ff;color:#0f4c81'],
+  };
+  var LETTERED = { superset: 1, circuit: 1, interval: 1, emom: 1 };
+  var TYPES = ['warmup', 'straight', 'superset', 'interval', 'emom', 'circuit', 'cooldown'];
+  var LEGACY_TYPE = { hold: 'straight' };
+
+  var SNIPPETS = [
+    { key: 'warmup', label: 'Warm-up', sec: { type: 'warmup', name: 'Warm-up', params: { minutes: 6 }, exercises: [{ name: 'Arm circles + band pull-apart', sets: [{ reps: 15 }, { reps: 15 }] }] } },
+    { key: 'straight', label: 'Straight sets', sec: { type: 'straight', name: 'Straight sets', params: { rest_s: 120 }, exercises: [{ name: 'Back squat', sets: [{ reps: 5, kg: 60 }, { reps: 5, kg: 60 }, { reps: 5, kg: 60 }] }] } },
+    { key: 'superset', label: 'Superset', sec: { type: 'superset', name: 'Superset', params: { rounds: 3, rest_s: 90 }, exercises: [{ name: 'Exercise A', sets: [{ reps: 8 }] }, { name: 'Exercise B', sets: [{ reps: 8 }] }] } },
+    { key: 'interval', label: 'Interval (40/20)', sec: { type: 'interval', name: '40/20', params: { rounds: 6, work_s: 40, rest_s: 20 }, exercises: [{ name: 'Exercise A' }, { name: 'Exercise B' }] } },
+    { key: 'emom', label: 'EMOM', sec: { type: 'emom', name: 'EMOM', params: { rounds: 10, work_s: 40, rest_s: 20 }, exercises: [{ name: 'Exercise A' }, { name: 'Exercise B' }] } },
+    { key: 'circuit', label: 'Circuit', sec: { type: 'circuit', name: 'Circuit', params: { rounds: 3, rest_s: 60 }, exercises: [{ name: 'Exercise A', sets: [{ reps: 10 }] }, { name: 'Exercise B', sets: [{ reps: 10 }] }, { name: 'Exercise C', sets: [{ reps: 10 }] }] } },
+    { key: 'cooldown', label: 'Cool-down', sec: { type: 'cooldown', name: 'Cool-down', params: { minutes: 5 }, exercises: [{ name: 'Calf stretch', sets: [{ time_s: 30, side: 'each' }] }] } },
+  ];
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function fmt(obj) { return JSON.stringify(obj, null, 2); }
+
+  // ── pure model helpers (also exposed for tests) ─────────────────────────────
+  function ensureBlocks(structure) {
+    var out = Object.assign({}, structure || {});
+    if (!Array.isArray(out.sections) || !out.sections.length) {
+      out.sections = [{ type: 'straight', params: {}, exercises: out.exercises || [] }];
+      delete out.exercises;
+    }
+    out.sections = out.sections.map(function (s) {
+      var t = LEGACY_TYPE[s.type] || s.type || 'straight';
+      return Object.assign({}, s, { type: t, params: s.params || {}, exercises: s.exercises || [] });
+    });
+    if (!out.schema_version) out.schema_version = 2;
+    if (!out.kind) out.kind = 'strength';
+    return out;
+  }
+
+  /** Start/end line (1-based) of every object in the top-level "sections" array. Tolerates broken JSON. */
+  function sectionLines(text) {
+    var out = [], stack = [], line = 1, i = 0, n = text.length;
+    while (i < n) {
+      var c = text[i];
+      if (c === '\n') { line++; i++; continue; }
+      if (c === '"') {
+        var j = i + 1, s = '';
+        while (j < n && text[j] !== '"') {
+          if (text[j] === '\\') { s += text[j + 1] || ''; j += 2; continue; }
+          if (text[j] === '\n') break;
+          s += text[j++];
+        }
+        var k = j + 1;
+        while (k < n && /\s/.test(text[k]) && text[k] !== '\n') k++;
+        if (stack.length && text[k] === ':') stack[stack.length - 1].key = s;
+        i = j + 1;
+        continue;
+      }
+      if (c === '{' || c === '[') {
+        var top = stack[stack.length - 1];
+        var frame = { ch: c, parentKey: top ? top.key : null, sec: false };
+        if (c === '{' && top && top.ch === '[' && top.parentKey === 'sections' && stack.length === 2) {
+          frame.sec = true;
+          out.push({ start: line, end: null });
+        }
+        stack.push(frame);
+      } else if (c === '}' || c === ']') {
+        var f = stack.pop();
+        if (f && f.sec) out[out.length - 1].end = line;
+      }
+      i++;
+    }
+    var last = line;
+    out.forEach(function (r) { if (r.end == null) r.end = last; });
+    return out;
+  }
+
+  function parseErrorLine(err, text) {
+    var m = /line (\d+)/.exec(err.message || '');
+    if (m) return parseInt(m[1], 10);
+    m = /position (\d+)/.exec(err.message || '');
+    if (m) return text.slice(0, parseInt(m[1], 10)).split('\n').length;
+    return 1;
+  }
+
+  function sectionAtLine(ranges, line) {
+    var idx = -1;
+    ranges.forEach(function (r, i) { if (r.start <= line) idx = i; });
+    return idx;
+  }
+
+  /** Apply the current text to the state: parse, remember the last valid object. */
+  function applyText(st, text) {
+    st.text = text;
+    st.syntax = null;
+    try {
+      var obj = JSON.parse(text);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new SyntaxError('session must be an object');
+      st.lastValid = obj;
+    } catch (err) {
+      st.syntax = { line: parseErrorLine(err, text), message: String(err.message || 'invalid JSON').replace(/ in JSON.*$/, '') };
+    }
+    return st;
+  }
+
+  /** Errors from POST /api/sessions/validate: [{path, line, message}] */
+  function setSchemaErrors(st, errors) {
+    st.schema = errors && errors.length ? errors : null;
+  }
+
+  function errorFor(st, si) {
+    if (st.syntax) {
+      var ranges = sectionLines(st.text);
+      var at = sectionAtLine(ranges, st.syntax.line);
+      if (at < 0 && st.lastValid && st.lastValid.sections && st.lastValid.sections.length) at = 0;
+      if (at === si) return { line: st.syntax.line, message: st.syntax.message };
+      return null;
+    }
+    if (st.schema) {
+      for (var i = 0; i < st.schema.length; i++) {
+        var m = /^sections\[(\d+)\]/.exec(st.schema[i].path || '');
+        if (m && parseInt(m[1], 10) === si) {
+          var ranges2 = sectionLines(st.text);
+          var pretty = st.text === fmt(st.lastValid);
+          var line = pretty && st.schema[i].line ? st.schema[i].line : (ranges2[si] ? ranges2[si].start : 1);
+          return { line: line, message: st.schema[i].message };
+        }
+      }
+    }
+    return null;
+  }
+
+  function canSave(st) {
+    return !!(st && st.lastValid && !st.syntax && !st.schema && Array.isArray(st.lastValid.sections));
+  }
+
+  function metaText(sec) {
+    var p = sec.params || {};
+    var t = sec.type;
+    if ((t === 'warmup' || t === 'cooldown') && p.minutes) return p.minutes + ' min';
+    if (LETTERED[t] && p.rounds) return p.rounds + (p.rounds === 1 ? ' round' : ' rounds');
+    if (t === 'straight' && p.rest_s) return 'rest ' + Math.floor(p.rest_s / 60) + ':' + ('0' + (p.rest_s % 60)).slice(-2);
+    if (p.minutes) return p.minutes + ' min';
+    return '';
+  }
+
+  function doneChip(set) {
+    var reps = set.done_reps, kg = set.done_kg, t = set.done_time_s;
+    if (reps == null && kg == null && t == null) return null;
+    var parts = [];
+    if (reps != null) parts.push(String(reps));
+    if (kg != null) parts.push((parts.length ? '× ' : '') + kg + ' kg');
+    if (t != null) parts.push(t + ' s');
+    return parts.join(' ');
+  }
+
+  function cardRows(sec, letter) {
+    return (sec.exercises || []).map(function (ex, ei) {
+      var done = (ex.sets || []).map(doneChip).filter(Boolean);
+      return {
+        label: (letter || '') + (ei + 1),
+        name: ex.name || '',
+        done: done.length > 0,
+        sets: done.length ? [{ text: done.join(' · '), cls: 'ok' }] : null,
+      };
+    });
+  }
+
+  /** Right column: one card per section, exercise names only. The last valid cards stay while the text is broken. */
+  function renderBlocks(st) {
+    var obj = st.lastValid ? ensureBlocks(st.lastValid) : null;
+    if (!obj) return '';
+    var V = global.SessionDrawerView;
+    var letter = 0;
+    return obj.sections.map(function (sec, si) {
+      var b = BADGE[sec.type] || BADGE.straight;
+      var ch = LETTERED[sec.type] ? String.fromCharCode(65 + (letter++ % 26)) : '';
+      var card = {
+        badge: b[0], badgeStyle: b[1], name: sec.name || b[0].charAt(0) + b[0].slice(1).toLowerCase(),
+        sub: metaText(sec), rows: cardRows(sec, ch),
+      };
+      var inner = V && V.sectionCard ? V.sectionCard(card) : '<div class="sd-sec"><b>' + esc(card.name) + '</b></div>';
+      var err = errorFor(st, si);
+      var cls = 'se-card' + (err ? ' is-err' : '') + (st.hlIdx === si ? ' is-hl' : '');
+      return '<div class="' + cls + '" data-si="' + si + '" role="button" tabindex="0" aria-label="Jump to ' + esc(card.name) + ' in the JSON">' +
+        inner + (err ? '<div class="se-err">Line ' + err.line + ' · ' + esc(err.message) + '</div>' : '') + '</div>';
+    }).join('');
+  }
+
+  // ── DOM plumbing ────────────────────────────────────────────────────────────
+  function els() {
+    return {
+      backdrop: document.getElementById('v2-session-editor-backdrop'),
+      drawer: document.getElementById('v2-session-editor'),
+      body: document.getElementById('v2-session-editor-body'),
+      closeBtn: document.getElementById('v2-session-editor-close'),
+    };
+  }
+  function $(sel) { var e = els(); return e.body ? e.body.querySelector(sel) : null; }
+
+  function showDrawer() {
+    var e = els();
+    if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); }
+    if (e.drawer) {
+      e.drawer.hidden = false;
+      e.drawer.classList.add('is-open');
+      e.drawer.classList.add('se-drawer');
+      // z-index comes from the shared scale (--z-sheet); geometry lives in session-editor.css
+    }
+    if (e.closeBtn) e.closeBtn.style.display = 'none'; // the header carries its own ✕
+    document.addEventListener('keydown', onKey);
+    if (e.backdrop) e.backdrop.onclick = requestClose;
+  }
+
+  /** #2135: unsaved edits => inline "Discard changes?" bar in the footer; no edits => close at once. */
+  function isDirty() {
+    return !!(S && S.orig && (S.text !== S.orig.text || (S.name || '') !== S.orig.name || (S.day || '') !== S.orig.day));
+  }
+  function requestClose() {
+    if (!isDirty()) { close(); return; }
+    var foot = document.querySelector('#v2-session-editor .se-foot');
+    if (!foot || !global.V2InlineConfirm) { close(); return; }
+    if (foot.querySelector('.v2-inline-confirm')) return;
+    global.V2InlineConfirm.ask(foot, { message: 'Discard changes?', yes: 'Discard', no: 'Keep editing' }, function () { close(); });
+  }
+
+  function close() {
+    var e = els();
+    if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
+    if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
+    document.removeEventListener('keydown', onKey);
+    var prev = prevFocus;
+    S = null;
+    prevFocus = null;
+    if (prev && prev.focus) { try { prev.focus(); } catch (err) { /* ignore */ } }
+  }
+
+  function onKey(ev) {
+    if (ev.key === 'Escape') { ev.preventDefault(); var m = $('.se-menu'); if (m && !m.hidden) { m.hidden = true; return; } requestClose(); }
+  }
+
+  function toast(msg) {
+    if (global.RevampUI && global.RevampUI.showToast) global.RevampUI.showToast(msg);
+  }
+
+  function fetchJson(url, opts) {
+    var o = Object.assign({ credentials: 'include' }, opts || {});
+    if (o.body && typeof o.body !== 'string') {
+      o.body = JSON.stringify(o.body);
+      o.headers = Object.assign({ 'Content-Type': 'application/json' }, o.headers || {});
+    }
+    var f = global.AppCommon && global.AppCommon.fetchWithCsrf ? global.AppCommon.fetchWithCsrf : fetch;
+    return f(url, o);
+  }
+
+  // ── date / chips ───────────────────────────────────────────────────────────
+  function fmtDay(iso) {
+    var p = String(iso || '').split('-');
+    if (p.length !== 3) return iso || '';
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()];
+    return wd + ' ' + parseInt(p[2], 10) + ' ' + months[+p[1] - 1];
+  }
+  function weekDays(weekStart) {
+    var out = [], p = String(weekStart || '').split('-');
+    if (p.length !== 3) return out;
+    var t = Date.UTC(+p[0], +p[1] - 1, +p[2]);
+    for (var i = 0; i < 7; i++) {
+      var iso = new Date(t + i * 86400000).toISOString().slice(0, 10);
+      out.push({ iso: iso, label: fmtDay(iso) });
+    }
+    return out;
+  }
+
+  function estimateText(st) {
+    if (!st.est) return '~— min · ~— TSS';
+    return '~' + Math.round(st.est.minutes || 0) + ' min · ~' + Math.round(st.est.tss || 0) + ' TSS';
+  }
+
+  function fmtRange(ws) {
+    var p = String(ws || '').split('-');
+    if (p.length !== 3) return '';
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var a = Date.UTC(+p[0], +p[1] - 1, +p[2]), b = new Date(a + 6 * 86400000);
+    var m = months[b.getUTCMonth()], ma = months[+p[1] - 1];
+    return parseInt(p[2], 10) + (ma !== m ? ' ' + ma : '') + '-' + b.getUTCDate() + ' ' + m;
+  }
+
+  /** Estimate block: one row per section, total, method, week effect. Greyed when the JSON is invalid. */
+  function estimateBlockHtml(st) {
+    var est = st.est;
+    if (!est || !est.sections) return '';
+    var stale = !!(st.syntax || st.schema);
+    var rows = (est.sections || []).map(function (x) {
+      var mid = x.rounds ? x.rounds + ' rounds · ' : '';
+      return '<div class="se-estrow"><span>' + esc(x.name) + '</span><span class="se-estv">' + mid + Math.round(x.minutes || 0) + ' min · ' + Math.round(x.tss || 0) + ' TSS</span></div>';
+    }).join('');
+    var week = '';
+    var t = st.ctx && st.ctx.tiles;
+    if (t && t.week_planned != null) {
+      var before = Math.round(t.week_planned);
+      var base = t.week_planned - (st.ctx.session_id && t.session_tss != null ? t.session_tss : 0);
+      var after = Math.round(base + (est.tss || 0));
+      var lo = Math.min(before, after), hi = Math.max(before, after);
+      var tgt = t.week_target != null ? Math.round(t.week_target) : null;
+      var over = tgt != null && hi > tgt;
+      week = '<div class="se-estweek' + (over ? ' is-over' : '') + '">Week ' + esc(fmtRange(st.ctx.week_start)) + ' · ' +
+        (lo === hi ? lo : lo + ' to ' + hi) + ' TSS' + (tgt != null ? ' of ' + tgt + ' target' : '') + '</div>';
+    }
+    return '<span class="sd-lbl">Estimate</span>' + rows +
+      '<div class="se-estrow se-esttot"><span>Total</span><span class="se-estv">~' + Math.round(est.minutes || 0) + ' min · ~' + Math.round(est.tss || 0) + ' TSS</span></div>' +
+      '<div class="se-estmeth">' + esc(est.method || 'Time × RPE factor, plus per-exercise weight where set in admin.') + '</div>' + week;
+  }
+
+  function warnings(st) {
+    var rules = (st.ctx && st.ctx.rules && st.ctx.rules.results) || [];
+    return rules.filter(function (r) { return r.level === 'block' || r.level === 'warn'; });
+  }
+
+  // ── render ─────────────────────────────────────────────────────────────────
+  function gutterHtml(text) {
+    var n = text.split('\n').length, out = [];
+    for (var i = 1; i <= n; i++) out.push(i);
+    return out.join('\n');
+  }
+
+  function statusHtml(st) {
+    if (st.syntax) return '<span class="se-bad">✕ Line ' + st.syntax.line + ' · ' + esc(st.syntax.message) + ' · Save is off until this is fixed</span>';
+    if (st.schema) {
+      var e0 = st.schema[0];
+      return '<span class="se-bad">✕ Line ' + (e0.line || 1) + ' · ' + esc(e0.message) + ' · Save is off until this is fixed</span>';
+    }
+    return '<span class="se-ok">✓ Valid · saves to the phone too</span>';
+  }
+
+  function daySelect(st) {
+    var days = weekDays(st.ctx.week_start || st.ctx.planned_date);
+    var cur = st.day;
+    if (cur && !days.some(function (d) { return d.iso === cur; })) days.unshift({ iso: cur, label: fmtDay(cur) });
+    var opts = '<option value="">Pick a day</option>' + days.map(function (d) {
+      return '<option value="' + esc(d.iso) + '"' + (d.iso === cur ? ' selected' : '') + '>' + esc(d.label) + '</option>';
+    }).join('');
+    var w = warnings(st);
+    var dot = w.length ? '<span class="se-dot" title="' + esc(w.map(function (r) { return r.message || r.rule_id; }).join(' · ')) + '"></span>' : '';
+    return '<span class="se-chipsel">' + dot + '<span class="se-chiplbl" id="se-day-lbl">' + esc(cur ? fmtDay(cur) : 'Pick a day') + ' ▾</span>' +
+      '<select id="v2-se-day" aria-label="Day">' + opts + '</select></span>';
+  }
+
+  function rpeSelect(st) {
+    var cur = st.lastValid && st.lastValid.target_rpe != null ? st.lastValid.target_rpe : '';
+    var opts = '<option value="">RPE</option>';
+    for (var r = 1; r <= 10; r++) opts += '<option value="' + r + '"' + (Number(cur) === r ? ' selected' : '') + '>RPE ' + r + '</option>';
+    return '<span class="se-chipsel"><span class="se-chiplbl" id="se-rpe-lbl">' + (cur !== '' ? 'RPE ' + esc(cur) : 'RPE') + ' ▾</span>' +
+      '<select id="v2-se-rpe" aria-label="RPE">' + opts + '</select></span>';
+  }
+
+  function formHtml(st) {
+    var obj = st.lastValid ? ensureBlocks(st.lastValid) : null;
+    if (!obj) return '<p class="se-note">Fix the JSON to use the form.</p>';
+    return obj.sections.map(function (sec, si) {
+      var p = sec.params || {};
+      function num(key, label, attr) {
+        return '<label class="se-f">' + label + '<input class="se-in" type="number" min="0" ' + (attr || '') + ' data-f-param="' + si + ':' + key + '" value="' + (p[key] != null ? esc(p[key]) : '') + '"></label>';
+      }
+      var typeSel = '<select class="se-in" data-f-type="' + si + '">' + TYPES.map(function (t) { return '<option value="' + t + '"' + (t === sec.type ? ' selected' : '') + '>' + (BADGE[t][0]) + '</option>'; }).join('') + '</select>';
+      var exs = (sec.exercises || []).map(function (x, xi) {
+        return '<div class="se-exrow"><input class="se-in" data-f-ex="' + si + ':' + xi + '" value="' + esc(x.name || '') + '" aria-label="Exercise name">' +
+          '<button type="button" class="sd-btn" data-f-rm="' + si + ':' + xi + '">Remove</button></div>';
+      }).join('');
+      return '<div class="se-formsec" data-fsi="' + si + '"><div class="se-formhead">' +
+        '<label class="se-f">Name<input class="se-in" data-f-name="' + si + '" value="' + esc(sec.name || '') + '"></label>' +
+        '<label class="se-f">Type' + typeSel + '</label>' +
+        num('rounds', 'Rounds', 'data-int-reps="' + si + '"') + num('minutes', 'Minutes') + num('work_s', 'Work s') + num('rest_s', 'Rest s') + '</div>' +
+        exs + '<button type="button" class="sd-btn" data-f-add="' + si + '">+ Exercise</button></div>';
+    }).join('');
+  }
+
+  function moreMenu(st) {
+    return '<div class="se-menu" role="menu" hidden>' +
+      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
+      '<button type="button" role="menuitem" data-more="duplicate">Duplicate</button>' +
+      '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button>' +
+      '<button type="button" role="menuitem" data-more="schema">JSON schema</button>' +
+      '<button type="button" role="menuitem" data-more="format">Format</button></div>';
+  }
+
+  function render() {
+    var e = els();
+    if (!e.body || !S) return;
+    var st = S;
+    var phoneHref = st.sessionId && st.mode === SESSION_EDITOR_MODE_PLANNED ? '/m/gym/' + encodeURIComponent(st.sessionId) : '';
+    e.body.innerHTML =
+      '<div class="se" data-mode="' + st.mode + '">' +
+      '<header class="se-head"><input class="se-name" id="v2-se-name" aria-label="Session name" value="' + esc(st.name || '') + '" placeholder="Name this session">' +
+      '<span class="se-chips">' + daySelect(st) + rpeSelect(st) +
+      '<span class="se-est" id="se-est">' + esc(estimateText(st)) + '</span>' +
+      '<button type="button" class="sd-btn se-x" id="v2-se-close" aria-label="Close">✕</button></span></header>' +
+      '<div class="se-cols">' +
+      '<div class="se-left"><div class="se-bar"><span class="se-seg" role="tablist">' +
+      '<button type="button" role="tab" data-tab="json" class="' + (st.tab === 'json' ? 'on' : '') + '" aria-selected="' + (st.tab === 'json') + '">JSON</button>' +
+      '<button type="button" role="tab" data-tab="form" class="' + (st.tab === 'form' ? 'on' : '') + '" aria-selected="' + (st.tab === 'form') + '">Form</button></span>' +
+      '<span class="se-bar-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-add-sec" aria-haspopup="menu">+ Section ▾</button>' +
+      '<div class="se-menu" id="se-sec-menu" role="menu" hidden>' + SNIPPETS.map(function (s) { return '<button type="button" role="menuitem" data-snip="' + s.key + '">' + esc(s.label) + '</button>'; }).join('') + '</div></span>' +
+      '<span class="se-pop"><button type="button" class="sd-btn" id="se-add-ex">+ Exercise</button>' +
+      '</span></span></div>' +
+      '<div class="se-menu se-lib se-picker" id="se-picker" role="dialog" aria-label="Exercise picker" hidden><input class="se-in" id="se-pk-q" placeholder="Search exercises" aria-label="Search exercises" role="combobox" aria-expanded="true" aria-controls="se-pk-list" autocomplete="off"><div id="se-pk-list" role="listbox"></div></div>' +
+      '<div class="se-json" id="se-json-wrap"' + (st.tab === 'json' ? '' : ' hidden') + '><div class="se-hl" id="se-hl" hidden></div><pre class="se-gutter" id="se-gutter" aria-hidden="true">' + gutterHtml(st.text) + '</pre>' +
+      '<textarea id="v2-se-json" class="se-ta" spellcheck="false" aria-label="Session JSON">' + esc(st.text) + '</textarea></div>' +
+      '<div class="se-form" id="se-form"' + (st.tab === 'form' ? '' : ' hidden') + '>' + (st.tab === 'form' ? formHtml(st) : '') + '</div></div>' +
+      '<div class="se-right"><span class="sd-lbl">Sections · click to jump to the JSON</span><div id="se-cards" class="se-cards">' + renderBlocks(st) + '</div>' +
+      '<div class="se-estblock' + ((st.syntax || st.schema) ? ' is-stale' : '') + '" id="se-estblock">' + estimateBlockHtml(st) + '</div>' +
+      '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + '</div>' +
+      (phoneHref ? '<a class="se-prev" href="' + esc(phoneHref) + '" target="_blank" rel="noopener">Preview as the phone runs it ›</a>'
+        : '<span class="se-prev is-off" title="Save the session first">Preview as the phone runs it ›</span>') +
+      '</div></div>' +
+      '<footer class="se-foot"><span class="se-pop"><button type="button" class="sd-btn" id="se-more" aria-haspopup="menu">⋯ More</button>' + moreMenu(st) + '</span>' +
+      '<span class="se-foot-r"><button type="button" class="sd-btn" id="v2-se-cancel">Cancel</button>' +
+      '<button type="button" class="sd-btn sd-btnp" id="v2-se-save"' + (canSave(st) ? '' : ' disabled') + '>Save</button></span></footer></div>';
+    wire();
+  }
+
+  /** Redraw only what depends on the JSON (keeps the cursor in the textarea). */
+  function refresh() {
+    var st = S;
+    if (!st) return;
+    var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st);
+    var stat = $('#se-status'); if (stat) stat.innerHTML = statusHtml(st);
+    var save = $('#v2-se-save'); if (save) save.disabled = !canSave(st);
+    var est = $('#se-est'); if (est) est.textContent = estimateText(st);
+    var eb = $('#se-estblock');
+    if (eb) { eb.innerHTML = estimateBlockHtml(st); eb.classList.toggle('is-stale', !!(st.syntax || st.schema)); }
+    var g = $('#se-gutter'); if (g) g.textContent = gutterHtml(st.text);
+    var rpe = $('#v2-se-rpe');
+    if (rpe && st.lastValid) {
+      rpe.value = st.lastValid.target_rpe != null ? String(st.lastValid.target_rpe) : '';
+      var l = $('#se-rpe-lbl'); if (l) l.textContent = (rpe.value ? 'RPE ' + rpe.value : 'RPE') + ' ▾';
+    }
+    if (st.tab === 'form') { var f = $('#se-form'); if (f) f.innerHTML = formHtml(st); }
+  }
+
+  // ── validation (server is the source of truth for the schema) ───────────────
+  var vTimer = null, vSeq = 0;
+  function scheduleValidate(immediate) {
+    clearTimeout(vTimer);
+    var st = S;
+    if (!st || st.syntax) return;
+    var run = function () {
+      var seq = ++vSeq, text = st.text;
+      fetchJson('/api/sessions/validate', { method: 'POST', body: { text: text } })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (!S || seq !== vSeq || S.text !== text) return;
+          setSchemaErrors(S, res.ok ? null : res.errors);
+          S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss, sections: res.sections || [], method: res.method } : S.est;
+          refresh();
+          if (res.ok && !S.addedOnly) scheduleRules(S);
+          S.addedOnly = false;
+        })
+        .catch(function () { /* offline: keep the last verdict; save re-validates server side */ });
+    };
+    if (immediate) run(); else vTimer = setTimeout(run, 250);
+  }
+
+  // ── rule evaluation: once on open (background), then 400 ms after valid changes ──
+  var rTimer = null, rSeq = 0;
+  function rulePayload(st, exercises) {
+    var c = st.ctx || {};
+    if (!c.planned_date) return null;
+    var structure = { exercises: exercises };
+    if (st.est && st.est.tss != null) structure.target_tss = st.est.tss;
+    return { action: c.session_id ? 'edit' : 'create', session_id: c.session_id || null, planned_date: c.planned_date,
+      session_type: c.session_type || 'strength', structure: structure, source: c.plan_source || 'support',
+      estimated_tss: st.est && st.est.tss != null ? st.est.tss : null };
+  }
+  function runRules(st, exercises, added) {
+    var body = rulePayload(st, exercises);
+    if (!body) return;
+    var seq = ++rSeq;
+    fetchJson('/api/plan/rule-evaluate', { method: 'POST', body: body })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        if (!res || S !== st || seq !== rSeq) return;
+        var keep = added ? (((st.ctx.rules && st.ctx.rules.results) || [])) : [];
+        st.ctx.rules = { level: res.level, results: added ? keep.concat(res.results || []) : (res.results || []) };
+      }).catch(function () { /* hints are optional */ });
+  }
+  function scheduleRules(st) {
+    clearTimeout(rTimer);
+    if (!st || st.syntax || st.schema) return;
+    rTimer = setTimeout(function () {
+      if (S !== st || st.syntax || st.schema) return;
+      runRules(st, flatExercises(), false);
+    }, 400);
+  }
+
+  function setText(text, opts) {
+    var st = S;
+    applyText(st, text);
+    if (!st.syntax) st.schema = null; // a stale verdict must not block a text that parses; re-checked below
+    st.hlIdx = null;
+    refresh();
+    if (!st.syntax) scheduleValidate(opts && opts.immediate);
+  }
+
+  function mutate(fn) {
+    var st = S;
+    if (!st || st.syntax || !st.lastValid) { toast('Fix the JSON first'); return false; }
+    var obj = ensureBlocks(clone(st.lastValid));
+    fn(obj);
+    var ta = $('#v2-se-json');
+    var text = fmt(obj);
+    if (ta) ta.value = text;
+    setText(text, { immediate: true });
+    return true;
+  }
+
+  // ── cursor helpers ──────────────────────────────────────────────────────────
+  function cursorLine() {
+    var ta = $('#v2-se-json');
+    if (!ta || S.tab !== 'json') return null;
+    return ta.value.slice(0, ta.selectionStart || 0).split('\n').length;
+  }
+  function sectionAtCursor() {
+    var line = cursorLine();
+    var ranges = sectionLines(S.text);
+    if (line == null) return ranges.length - 1;
+    var i = ranges.findIndex(function (r) { return line >= r.start && line <= r.end; });
+    return i >= 0 ? i : sectionAtLine(ranges, line);
+  }
+
+  function jumpTo(si) {
+    var st = S, ta = $('#v2-se-json');
+    var ranges = sectionLines(st.text);
+    var r = ranges[si];
+    if (!r || !ta) return;
+    if (st.tab !== 'json') switchTab('json');
+    ta = $('#v2-se-json');
+    var lines = ta.value.split('\n'), off = 0;
+    for (var i = 0; i < r.start - 1; i++) off += lines[i].length + 1;
+    var lh = parseFloat(global.getComputedStyle(ta).lineHeight) || 20;
+    ta.scrollTop = Math.max(0, (r.start - 2) * lh);
+    ta.focus();
+    ta.setSelectionRange(off, off);
+    var hl = $('#se-hl');
+    if (hl) {
+      hl.style.top = ((r.start - 1) * lh + 12 - ta.scrollTop) + 'px';
+      hl.style.height = ((r.end - r.start + 1) * lh) + 'px';
+      hl.hidden = false;
+    }
+    st.hlIdx = si;
+    var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st);
+  }
+
+  function switchTab(tab) {
+    S.tab = tab;
+    var json = $('#se-json-wrap'), form = $('#se-form');
+    if (json) json.hidden = tab !== 'json';
+    if (form) { form.hidden = tab !== 'form'; if (tab === 'form') form.innerHTML = formHtml(S); }
+    var tabs = els().body.querySelectorAll('[data-tab]');
+    Array.prototype.forEach.call(tabs, function (b) {
+      var on = b.getAttribute('data-tab') === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  // ── actions ─────────────────────────────────────────────────────────────────
+  function flatExercises() {
+    var out = [];
+    ((S.lastValid && S.lastValid.sections) || []).forEach(function (sec) {
+      (sec.exercises || []).forEach(function (ex) {
+        var sets = ex.sets || [], s0 = sets[0] || {};
+        out.push({ name: ex.name, sets: sets.length || 1, reps: s0.reps != null ? String(s0.reps) : null, weight_kg: s0.kg != null ? s0.kg : null });
+      });
+    });
+    return out;
+  }
+
+  // ── exercise picker (shared by JSON tab, Form tab and name autocomplete) ─────
+  var SUGGEST_GROUPS = {
+    warmup: ['warmup'],
+    straight: ['heavy_compound', 'standalone', 'accessories'],
+    superset: ['superset', 'accessories'],
+    interval: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    emom: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    circuit: ['plyo', 'emom', 'bodyweight', 'isometric'],
+    cooldown: ['cooldown', 'stretch'],
+  };
+  var P = null; // { si, q, items, idx, auto, input }
+
+  function sessionFocus() {
+    var c = (S && S.ctx) || {};
+    var re = /\b(lower|upper|full|core)\b/, m = null;
+    [c.focus, c.pattern_focus, S && S.name, c.name].some(function (v) { m = String(v || '').toLowerCase().match(re); return !!m; });
+    return m ? m[1] : '';
+  }
+
+  function sectionOf(si) {
+    var secs = (S && S.lastValid && S.lastValid.sections) || [];
+    return secs[si] || null;
+  }
+
+  function defaultsText(x) {
+    var sets = x.default_sets || 3, reps = x.default_reps != null ? String(x.default_reps) : '8';
+    var load = x.default_load ? String(x.default_load) : '';
+    var tm = reps.match(/^(\d+)\s*s(ec)?$/i);
+    var t = tm ? sets + ' × ' + tm[1] + ' s' : sets + ' × ' + reps;
+    if (load && /\d/.test(load)) t += ' @ ' + load.replace(/\s*kg$/i, '') + ' kg';
+    return t;
+  }
+
+  function pickerItems(si, q) {
+    q = (q || '').trim().toLowerCase();
+    var lib = (S && S.ctx && S.ctx.library) || [];
+    var sec = sectionOf(si), type = sec ? sec.type : 'straight';
+    var want = SUGGEST_GROUPS[type] || [];
+    var have = {};
+    ((sec && sec.exercises) || []).forEach(function (e) { have[String(e.name || '').toLowerCase()] = 1; });
+    var focus = sessionFocus();
+    var match = function (x) { return !q || String(x.name || '').toLowerCase().indexOf(q) >= 0; };
+    var sugg = lib.filter(function (x) {
+      return match(x) && !have[String(x.name || '').toLowerCase()] && (x.groups || []).some(function (g) { return want.indexOf(g) >= 0; });
+    });
+    var fr = function (x) { return focus && (x.focus_tags || []).indexOf(focus) >= 0 ? 0 : 1; };
+    sugg.sort(function (a, b) { return fr(a) - fr(b) || String(a.name).localeCompare(String(b.name)); });
+    var inS = {}; sugg.forEach(function (x) { inS[x.name] = 1; });
+    var rest = lib.filter(function (x) { return match(x) && !inS[x.name]; });
+    return { sugg: sugg, rest: rest, type: type, name: sec ? (sec.name || '') : '' };
+  }
+
+  function pickerItemHtml(x, i, raceWeek) {
+    var note = raceWeek && x.race_week_safe === false ? '<span class="se-pk-note">race week</span>' : '';
+    return '<button type="button" role="option" class="se-pk-item" id="se-pk-' + i + '" data-pk="' + i + '" aria-selected="false">' +
+      '<span class="se-pk-n">' + esc(x.name) + note + '</span><span class="se-pk-d">' + esc(defaultsText(x)) + '</span></button>';
+  }
+
+  function pickerRender() {
+    var list = $('#se-pk-list'); if (!list || !P) return;
+    var g = pickerItems(P.si, P.q), rw = !!(S.ctx && S.ctx.race_week);
+    var html = '', items = [];
+    var add = function (arr, title) {
+      if (!arr.length) return;
+      html += '<div class="se-pk-h" role="presentation">' + esc(title) + '</div>';
+      arr.forEach(function (x) { html += pickerItemHtml(x, items.length, rw); items.push(x); });
+    };
+    add(g.sugg, 'Suggested for ' + (g.name || BADGE[g.type] && BADGE[g.type][0].toLowerCase() || 'this section'));
+    add(g.rest, 'All exercises');
+    var q = (P.q || '').trim();
+    if (q && !items.concat([]).some(function (x) { return String(x.name).toLowerCase() === q.toLowerCase(); })) {
+      html += '<button type="button" role="option" class="se-pk-item se-pk-add" id="se-pk-' + items.length + '" data-pk="' + items.length + '" aria-selected="false"><span class="se-pk-n">Add “' + esc(q) + '”</span></button>';
+      items.push({ name: q, custom: true });
+    }
+    P.items = items;
+    if (P.idx >= items.length) P.idx = items.length - 1;
+    if (P.idx < 0) P.idx = 0;
+    list.innerHTML = html || '<p class="se-note">Type an exercise name.</p>';
+    pickerMark();
+  }
+
+  function pickerMark() {
+    var list = $('#se-pk-list'); if (!list) return;
+    Array.prototype.forEach.call(list.querySelectorAll('[data-pk]'), function (b) {
+      var on = +b.getAttribute('data-pk') === P.idx;
+      b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on));
+      if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
+    });
+    var q = $('#se-pk-q'); if (q && P.items && P.items.length) q.setAttribute('aria-activedescendant', 'se-pk-' + P.idx);
+  }
+
+  function pickerClose() {
+    var pk = $('#se-picker'); if (pk) pk.hidden = true;
+    P = null;
+  }
+
+  function pickerOpen(si, anchor, opts) {
+    var pk = $('#se-picker'); if (!pk) return;
+    opts = opts || {};
+    closeMenus(pk);
+    P = { si: si, q: opts.q || '', items: [], idx: 0, auto: !!opts.auto, input: opts.input || null };
+    var qi = $('#se-pk-q');
+    qi.hidden = P.auto; qi.value = P.q;
+    var host = pk.offsetParent && pk.offsetParent.getBoundingClientRect ? pk.offsetParent : els().body;
+    var hr = host.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+    pk.style.left = Math.max(8, Math.min(ar.left - hr.left, hr.width - 308)) + 'px';
+    pk.style.top = (ar.bottom - hr.top + 4) + 'px';
+    pk.hidden = false;
+    pickerRender();
+    if (!P.auto) qi.focus();
+  }
+
+  function pickerChoose(i) {
+    if (!P || !P.items[i]) return;
+    var x = P.items[i], si = P.si, input = P.input, auto = P.auto;
+    pickerClose();
+    if (auto && input) {
+      var p = (input.getAttribute('data-f-ex') || '').split(':');
+      mutate(function (o) { o.sections[+p[0]].exercises[+p[1]].name = x.name; });
+      return;
+    }
+    insertExercise(x, si);
+  }
+
+  function pickerKey(ev) {
+    if (!P) return;
+    var n = (P.items || []).length;
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); if (n) { P.idx = (P.idx + 1) % n; pickerMark(); } }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (n) { P.idx = (P.idx - 1 + n) % n; pickerMark(); } }
+    else if (ev.key === 'Enter') { if (n) { ev.preventDefault(); pickerChoose(P.idx); } }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); var a = P.input; pickerClose(); if (a) a.focus(); }
+  }
+
+  /** Pool defaults → set objects (reps / time_s / kg). */
+  function setsFromDefaults(x) {
+    var n = Math.max(1, parseInt(x.default_sets, 10) || 3);
+    var reps = x.default_reps != null ? String(x.default_reps) : '8';
+    var set = {}, tm = reps.match(/^(\d+)\s*s(ec)?$/i);
+    if (tm) set.time_s = +tm[1]; else set.reps = parseInt(reps, 10) || 8;
+    var lm = String(x.default_load || '').match(/(\d+(?:\.\d+)?)\s*kg/i);
+    if (lm) set.kg = +lm[1];
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(clone(set));
+    return out;
+  }
+
+  function insertExercise(x, si) {
+    if (typeof x === 'string') x = { name: x, custom: true };
+    if (si == null) si = sectionAtCursor();
+    var ex = { name: x.name, sets: x.custom ? [{ reps: 8 }, { reps: 8 }, { reps: 8 }] : setsFromDefaults(x) };
+    // only the picked exercise is evaluated (no full re-run of the session)
+    if (S && S.ctx) { S.addedOnly = true; clearTimeout(rTimer); runRules(S, [{ name: x.name, sets: ex.sets.length, reps: String(ex.sets[0].reps || ex.sets[0].time_s || 8) }], true); }
+    mutate(function (obj) {
+      if (si < 0 || si >= obj.sections.length) si = obj.sections.length - 1;
+      obj.sections[si].exercises.push(ex);
+    });
+  }
+
+  function insertSnippet(key) {
+    var snip = SNIPPETS.filter(function (s) { return s.key === key; })[0];
+    if (!snip) return;
+    var at = sectionAtCursor();
+    var newIdx = -1;
+    mutate(function (obj) {
+      newIdx = at < 0 ? obj.sections.length : at + 1;
+      obj.sections.splice(newIdx, 0, clone(snip.sec));
+    });
+    if (newIdx >= 0) jumpTo(newIdx);
+  }
+
+  function doFormat() {
+    if (S.syntax || !S.lastValid) { toast('Fix the JSON first'); return; }
+    var text = fmt(S.lastValid);
+    var ta = $('#v2-se-json'); if (ta) ta.value = text;
+    setText(text, { immediate: true });
+  }
+
+  function schemaPanel() {
+    var panel = document.createElement('div');
+    panel.className = 'se-schema';
+    panel.innerHTML = '<div class="se-schema-card" role="dialog" aria-label="JSON schema"><div class="se-schema-h"><b>JSON schema</b><button type="button" class="sd-btn" data-x>✕</button></div><pre>' + esc(
+      '{\n  "sections": [\n    {\n      "type": "warmup | straight | superset | interval | emom | circuit | cooldown",\n' +
+      '      "name": "text",\n      "params": { "minutes": n, "rounds": n, "rest_s": n, "work_s": n },\n' +
+      '      "exercises": [ { "name": "text", "sets": [ { "reps": n, "kg": n, "time_s": n, "side": "each" } ] } ]\n    }\n  ],\n' +
+      '  "target_rpe": 0-10,\n  "notes": "text"\n}\n\nA set needs reps or time_s. Done fields (done_reps, done_kg, done_time_s) are written by the log.') + '</pre></div>';
+    panel.onclick = function (ev) { if (ev.target === panel || ev.target.hasAttribute('data-x')) panel.remove(); };
+    els().body.appendChild(panel);
+  }
+
+  function more(action) {
+    var st = S;
+    if (action === 'format') return doFormat();
+    if (action === 'schema') return schemaPanel();
+    if (action === 'template') {
+      if (!flatExercises().length) { toast('Add an exercise first'); return; }
+      if (!canSave(st)) { toast('Fix the JSON first'); return; }
+      if (!global.V2InlineConfirm) return;
+      var nm0 = (($('#v2-se-name') || {}).value || st.name || '').trim() || 'My template';
+      global.V2InlineConfirm.ask(document.querySelector('.se-foot'), { message: 'Template name', input: nm0, yes: 'Save', no: 'Cancel', danger: false }, function (nm) {
+        if (!nm) { toast('Name the template first'); return; }
+        return fetchJson('/api/workout-templates', { method: 'POST', body: { name: nm, exercises: flatExercises(), session_type: 'strength' } })
+          .then(function (r) { toast(r.ok ? 'Saved as template' : 'Could not save template'); });
+      });
+      return;
+    }
+    if (action === 'duplicate') {
+      if (!st.sessionId) { toast('Save the session first'); return; }
+      var req = st.mode === SESSION_EDITOR_MODE_PLANNED
+        ? fetchJson('/api/planned-sessions/' + encodeURIComponent(st.sessionId) + '/duplicate', { method: 'POST', body: { planned_date: st.day || st.ctx.planned_date } })
+        : fetchJson('/api/workouts/' + encodeURIComponent(st.sessionId) + '/duplicate', { method: 'POST', body: { workout_date: st.day } });
+      return req.then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); if (st.onSaved) st.onSaved(); })
+        .catch(function () { toast('Could not duplicate'); });
+    }
+    if (action === 'delete') {
+      if (!st.sessionId) { close(); return; }
+      var url = (st.mode === SESSION_EDITOR_MODE_PLANNED ? '/api/planned-sessions/' : '/api/workouts/') + encodeURIComponent(st.sessionId);
+      var doDel = function () {
+        return fetchJson(url, { method: 'DELETE' }).then(function (r) {
+          if (!r.ok) throw new Error();
+          var cb = st.onSaved; close(); if (cb) cb();
+        }).catch(function () { toast('Could not delete'); });
+      };
+      if (!global.V2InlineConfirm) return;
+      global.V2InlineConfirm.ask(document.querySelector('.se-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, doDel);
+      return;
+    }
+  }
+
+  function save() {
+    var st = S;
+    if (!st || !canSave(st)) return;
+    doFormat(); // Format also runs on save
+    var obj = ensureBlocks(clone(st.lastValid));
+    var name = (($('#v2-se-name') || {}).value || '').trim() || st.name || 'Strength session';
+    var day = st.day;
+    if (!day) {
+      var al = document.createElement('p');
+      al.className = 'se-bad'; al.setAttribute('role', 'alert'); al.textContent = 'Pick a day before saving.';
+      var stat = $('#se-status'); if (stat) stat.appendChild(al);
+      return;
+    }
+    var planned = st.mode === SESSION_EDITOR_MODE_PLANNED;
+    var url, method, payload;
+    if (planned) {
+      payload = { planned_date: day, session_type: st.ctx.session_type || 'strength', name: name, notes: obj.notes || st.ctx.notes || null, session_v2: obj };
+      if (st.sessionId) { url = '/api/planned-sessions/' + encodeURIComponent(st.sessionId); method = 'PATCH'; }
+      else { url = '/api/planned-sessions'; method = 'POST'; payload.plan_source = st.ctx.plan_source === 'coach' ? 'coach' : 'user'; }
+    } else {
+      url = '/api/workouts/' + encodeURIComponent(st.sessionId); method = 'PATCH';
+      payload = { name: name, workout_date: day, session_v2: obj };
+    }
+    var btn = $('#v2-se-save'); if (btn) btn.disabled = true;
+    fetchJson(url, { method: method, body: payload }).then(function (r) {
+      if (r.ok) return r.json();
+      return r.json().catch(function () { return {}; }).then(function (b) {
+        var d = b && b.detail;
+        if (d && d.errors) { setSchemaErrors(S, d.errors); refresh(); throw new Error('Not saved: the session has errors'); }
+        throw new Error('Could not save (' + r.status + ')');
+      });
+    }).then(function () {
+      var cb = st.onSaved; close(); if (cb) cb();
+      try { global.dispatchEvent(new CustomEvent('plan:changed')); } catch (err) { /* ignore */ }
+    }).catch(function (err) {
+      if (btn) btn.disabled = !canSave(S);
+      var stat = $('#se-status');
+      if (stat) stat.insertAdjacentHTML('beforeend', '<p class="se-bad" role="alert">' + esc(err.message || 'Could not save') + '</p>');
+    });
+  }
+
+  // ── event wiring ────────────────────────────────────────────────────────────
+  function closeMenus(except) {
+    var ms = els().body.querySelectorAll('.se-menu');
+    Array.prototype.forEach.call(ms, function (m) { if (m !== except) m.hidden = true; });
+  }
+
+  function wire() {
+    var e = els(), st = S;
+    var ta = $('#v2-se-json');
+    $('#v2-se-close').onclick = requestClose;
+    $('#v2-se-cancel').onclick = requestClose;
+    $('#v2-se-save').onclick = save;
+    ta.oninput = function () { setText(ta.value); };
+    ta.onscroll = function () {
+      var g = $('#se-gutter'); if (g) g.style.transform = 'translateY(' + (-ta.scrollTop) + 'px)';
+      var hl = $('#se-hl'); if (hl) hl.hidden = true;
+    };
+    var name = $('#v2-se-name');
+    name.oninput = function () { st.name = name.value; };
+    var day = $('#v2-se-day');
+    day.onchange = function () { st.day = day.value; var l = $('#se-day-lbl'); if (l) l.textContent = (day.value ? fmtDay(day.value) : 'Pick a day') + ' ▾'; };
+    var rpe = $('#v2-se-rpe');
+    rpe.onchange = function () {
+      mutate(function (obj) { if (rpe.value) obj.target_rpe = Number(rpe.value); else delete obj.target_rpe; });
+    };
+    Array.prototype.forEach.call(e.body.querySelectorAll('[data-tab]'), function (b) {
+      b.onclick = function () { switchTab(b.getAttribute('data-tab')); if (b.getAttribute('data-tab') === 'form') { var f = $('#se-form'); f.innerHTML = formHtml(S); } };
+    });
+    $('#se-add-sec').onclick = function () { var m = $('#se-sec-menu'); closeMenus(m); m.hidden = !m.hidden; };
+    $('#se-sec-menu').onclick = function (ev) {
+      var b = ev.target.closest('[data-snip]'); if (!b) return;
+      $('#se-sec-menu').hidden = true; insertSnippet(b.getAttribute('data-snip'));
+    };
+    $('#se-add-ex').onclick = function () {
+      var m = $('#se-picker');
+      if (!m.hidden) { pickerClose(); return; }
+      pickerOpen(sectionAtCursor(), this);
+    };
+    $('#se-pk-q').oninput = function () { if (P) { P.q = this.value; P.idx = 0; pickerRender(); } };
+    $('#se-pk-q').onkeydown = pickerKey;
+    $('#se-pk-list').onmousedown = function (ev) { ev.preventDefault(); };
+    $('#se-pk-list').onclick = function (ev) {
+      var b = ev.target.closest('[data-pk]'); if (b) pickerChoose(+b.getAttribute('data-pk'));
+    };
+    $('#se-more').onclick = function () { var m = e.body.querySelector('.se-foot .se-menu'); closeMenus(m); m.hidden = !m.hidden; };
+    e.body.querySelector('.se-foot .se-menu').onclick = function (ev) {
+      var b = ev.target.closest('[data-more]'); if (!b) return;
+      this.hidden = true; more(b.getAttribute('data-more'));
+    };
+    var cards = $('#se-cards');
+    cards.onclick = function (ev) { var c = ev.target.closest('.se-card'); if (c) jumpTo(parseInt(c.getAttribute('data-si'), 10)); };
+    cards.onkeydown = function (ev) {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      var c = ev.target.closest('.se-card'); if (c) { ev.preventDefault(); jumpTo(parseInt(c.getAttribute('data-si'), 10)); }
+    };
+    wireForm();
+  }
+
+  function wireForm() {
+    var form = $('#se-form');
+    if (!form) return;
+    form.onchange = function (ev) {
+      var t = ev.target;
+      var v;
+      if ((v = t.getAttribute('data-f-name')) != null) return mutate(function (o) { o.sections[+v].name = t.value; });
+      if ((v = t.getAttribute('data-f-type')) != null) return mutate(function (o) { o.sections[+v].type = t.value; });
+      if ((v = t.getAttribute('data-f-param')) != null) {
+        var p = v.split(':');
+        return mutate(function (o) {
+          var params = o.sections[+p[0]].params = o.sections[+p[0]].params || {};
+          if (t.value === '') delete params[p[1]]; else params[p[1]] = Number(t.value);
+        });
+      }
+      if ((v = t.getAttribute('data-f-ex')) != null) { var q = v.split(':'); return mutate(function (o) { o.sections[+q[0]].exercises[+q[1]].name = t.value; }); }
+    };
+    form.onclick = function (ev) {
+      var b = ev.target.closest('button'); if (!b) return;
+      var rm = b.getAttribute('data-f-rm'), add = b.getAttribute('data-f-add');
+      if (rm) { var q = rm.split(':'); mutate(function (o) { o.sections[+q[0]].exercises.splice(+q[1], 1); }); }
+      if (add != null) pickerOpen(+add, b);
+    };
+    form.oninput = function (ev) {
+      var t = ev.target, v = t.getAttribute && t.getAttribute('data-f-ex');
+      if (v == null) return;
+      if (!t.value.trim()) { pickerClose(); return; }
+      pickerOpen(+v.split(':')[0], t, { q: t.value, auto: true, input: t });
+    };
+    form.onkeydown = function (ev) {
+      if (P && P.auto && ev.target.getAttribute && ev.target.getAttribute('data-f-ex') != null) pickerKey(ev);
+    };
+  }
+
+  // ── open ────────────────────────────────────────────────────────────────────
+  function startState(mode, ctx, session, opts) {
+    var obj = ensureBlocks(session || {});
+    var text = fmt(obj);
+    var st = {
+      mode: mode, ctx: ctx, onSaved: opts.onSaved || null, sessionId: opts.sessionId || null,
+      name: ctx.name || '', day: ctx.planned_date || '', tab: 'json', text: text, lastValid: obj, syntax: null, schema: null,
+      est: ctx.estimate && ctx.estimate.minutes != null ? ctx.estimate : null, hlIdx: null,
+      orig: { text: text, name: ctx.name || '', day: ctx.planned_date || '' },
+    };
+    S = st;
+    showDrawer();
+    render();
+    // real values on the session line stay until the first edit; then derived values take over
+    scheduleValidate(true);
+    if (opts.focusSection != null) jumpTo(opts.focusSection);
+  }
+
+  function loadingHtml(msg) {
+    return '<div class="se"><div class="se-loading" role="status" aria-live="polite">' + esc(msg || 'Loading session') + '</div></div>';
+  }
+
+  function failHtml(msg, retry) {
+    var e = els();
+    if (!e.body) return;
+    e.body.innerHTML = '<div class="se"><div class="se-loading"><p class="se-bad" role="alert">' + esc(msg) + '</p>' +
+      '<span class="se-foot-r"><button type="button" class="sd-btn sd-btnp" id="se-retry">Retry</button><button type="button" class="sd-btn" id="se-fail-close">Close</button></span></div></div>';
+    $('#se-retry').onclick = retry;
+    $('#se-fail-close').onclick = close;
+  }
+
+  function openPlanned(opts) {
+    prevFocus = document.activeElement;
+    var e0 = els();
+    if (e0.body && !opts.row) e0.body.innerHTML = loadingHtml();
+    showDrawer();
+    var planned = opts.plannedDate || opts.weekStart || '';
+    var q = '?planned_date=' + encodeURIComponent(planned) + '&week_start=' + encodeURIComponent(opts.weekStart || planned);
+    if (opts.sessionId) q += '&session_id=' + encodeURIComponent(opts.sessionId);
+    var row = opts.row || null;
+    if (row && (row.session_v2 || row.structure)) {
+      // render first from data the drawer already has; context fills in rule hints afterwards
+      var est0 = row.estimated_tss != null ? { minutes: row.estimated_duration_min != null ? row.estimated_duration_min : null, tss: row.estimated_tss } : null;
+      var ctx0 = { name: row.name || '', planned_date: planned, week_start: opts.weekStart || planned, session_type: row.session_type || 'strength',
+        session_id: opts.sessionId || row.id || null, estimate: est0 && est0.minutes != null ? est0 : null, library: [], rules: null };
+      startState(SESSION_EDITOR_MODE_PLANNED, ctx0, row.session_v2 || row.structure, { onSaved: opts.onSaved, sessionId: ctx0.session_id });
+      var mine = S;
+      fetchJson('/api/exercises/library').then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (lib) { if (lib && S === mine) mine.ctx.library = lib; }).catch(function () {});
+      fetchJson('/api/plan/revamp-planned-editor/context' + q)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (c) {
+          if (!c || S !== mine) return;
+          mine.ctx.rules = c.rules; mine.ctx.tiles = c.tiles; mine.ctx.race_week = c.race_week;
+          if (!(mine.ctx.library && mine.ctx.library.length)) mine.ctx.library = c.library || [];
+          if (mine.est == null && c.estimate) mine.est = c.estimate;
+          var w = warnings(mine), lbl = document.getElementById('se-day-lbl');
+          if (w.length && lbl && lbl.parentNode && !lbl.parentNode.querySelector('.se-dot')) {
+            var dot = document.createElement('span'); dot.className = 'se-dot';
+            dot.title = w.map(function (r) { return r.message || r.rule_id; }).join(' · ');
+            lbl.parentNode.insertBefore(dot, lbl);
+          }
+        }).catch(function () { /* hints are optional */ });
+      return;
+    }
+    fetchJson('/api/plan/revamp-planned-editor/context' + q)
+      .then(function (r) { if (!r.ok) throw new Error('Could not open editor (' + r.status + ')'); return r.json(); })
+      .then(function (ctx) {
+        ctx.week_start = ctx.week_start || opts.weekStart;
+        if (!opts.plannedDate) ctx.planned_date = ctx.planned_date || '';
+        ctx.session_type = 'strength' === ctx.session_type || !ctx.session_id ? 'strength' : ctx.session_type;
+        startState(SESSION_EDITOR_MODE_PLANNED, ctx, ctx.session_v2 || ctx.structure, { onSaved: opts.onSaved, sessionId: ctx.session_id || opts.sessionId });
+      })
+      .catch(function (err) { failHtml(err.message || 'Could not open session editor', function () { openPlanned(opts); }); });
+  }
+
+  function openLogged(opts) {
+    if (!els().body) { // page without the editor drawer: fall back to the older form drawer
+      if (global.V2StrengthDrawer && global.V2StrengthDrawer.openEdit) { global.V2StrengthDrawer.openEdit(opts.workoutId); return; }
+      if (global.V2SessionDrawer) global.V2SessionDrawer.open({ workoutId: opts.workoutId, kind: 'strength' });
+      return;
+    }
+    prevFocus = document.activeElement;
+    els().body.innerHTML = loadingHtml();
+    showDrawer();
+    fetchJson('/api/workouts/' + encodeURIComponent(opts.workoutId))
+      .then(function (r) { if (!r.ok) throw new Error('Could not open editor (' + r.status + ')'); return r.json(); })
+      .then(function (w) {
+        var pf = w.editor_prefill || null;
+        var ctx = { name: w.name || '', planned_date: w.workout_date || '', week_start: w.workout_date || '', session_type: 'strength', library: [], rules: null };
+        if (pf && pf.minutes != null && pf.tss != null) { ctx.estimate = { minutes: pf.minutes, tss: pf.tss }; ctx.real_values = true; }
+        startState(SESSION_EDITOR_MODE_LOGGED, ctx, (pf && pf.session_v2) || w.session_v2 || { sections: [] }, { onSaved: opts.onSaved, sessionId: w.id || opts.workoutId, focusSection: opts.focusSection });
+        // exercise library for + Exercise (planned-editor context carries it)
+        fetchJson('/api/plan/revamp-planned-editor/context?planned_date=' + encodeURIComponent(w.workout_date || ''))
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (c) { if (c && S) S.ctx.library = c.library || []; })
+          .catch(function () { /* free-text entry still works */ });
+      })
+      .catch(function (err) { failHtml(err.message || 'Could not open session editor', function () { openLogged(opts); }); });
+  }
+
+  global.V2SessionEditor = {
+    MODES: { PLANNED: SESSION_EDITOR_MODE_PLANNED, LOGGED: SESSION_EDITOR_MODE_LOGGED },
+    LOGGED_DELEGATE_MARKER: LOGGED_DELEGATE_MARKER,
+    openPlanned: openPlanned,
+    openLogged: openLogged,
+    close: close,
+    // pure helpers, used by tests
+    _core: {
+      ensureBlocks: ensureBlocks, sectionLines: sectionLines, applyText: applyText, setSchemaErrors: setSchemaErrors,
+      renderBlocks: renderBlocks, canSave: canSave, errorFor: errorFor, snippets: SNIPPETS, format: fmt, metaText: metaText,
+    },
+  };
+})(typeof window !== 'undefined' ? window : this);
+;/* --- /js/v2-toast.js --- */
+/* #2101 Toast with an action (Undo). Mock: WeekClick (B) — dark pill, lime underlined action. */
+(function () {
+  'use strict';
+  var timer = null;
+
+  function show(message, opts) {
+    opts = opts || {};
+    var el = document.getElementById('v2-toast-action');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'v2-toast-action';
+      el.className = 'v2-toast-action';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    if (timer) window.clearTimeout(timer);
+    el.textContent = '';
+    el.appendChild(document.createTextNode(message));
+    if (opts.actionLabel && opts.onAction) {
+      el.appendChild(document.createTextNode(' · '));
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'v2-toast-action-btn';
+      b.textContent = opts.actionLabel;
+      b.onclick = function () { hide(); opts.onAction(); };
+      el.appendChild(b);
+    }
+    el.classList.add('is-visible');
+    timer = window.setTimeout(hide, opts.ms || 8000);
+  }
+
+  function hide() {
+    var el = document.getElementById('v2-toast-action');
+    if (el) el.classList.remove('is-visible');
+    if (timer) { window.clearTimeout(timer); timer = null; }
+  }
+
+  window.V2Toast = { show: show, hide: hide };
+})();
+;/* --- /js/home-v4-days.js --- */
+/* Home v4 "Your days" (#2149): renders your_days as given. Type/RPE pills are the shared V2SessionTags. */
+(function () {
+  "use strict";
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
+  var host = null, onChanged = null, ctx = { runIds: [] };
+
+  function pills(it, review) {
+    var id = it.workout_id || (review ? it.id : null);
+    if (!id) return "";
+    var strength = /strength|plyo|lift|mobility/i.test(it.kind || it.type || "");
+    return '<span class="h4-pills" data-feel-id="' + esc(id) + '" data-is-run="' + (strength ? 0 : 1) + '" data-run-subtype="' +
+      esc(it.run_subtype || "") + '" data-rpe="' + esc(it.session_effort == null ? "" : it.session_effort) + '"></span>';
+  }
+  function when(it) {
+    if (!it.start_label) return "";
+    return '<span class="h4-sm h4-when">' + (it.is_night ? "Night run · " : "") + esc(it.start_label) + "</span>";
+  }
+  /* #2168 low-key copy-ids button; ids come from the row as given. */
+  function copyBtn(it) {
+    var o = { session: it.planned_id || (it.workout_id ? "" : (it.kind === "race" ? "" : it.id)), workout: it.workout_id, race: it.race_id, date: it.date };
+    return '<button type="button" class="h4-ids" data-copy-ids="' + esc(JSON.stringify(o)) + '" aria-label="Copy ids" title="Copy ids">⋯</button>';
+  }
+  function raceCard(it) {
+    return '<div class="h4-q h4-q--dark" data-race-item="' + esc(it.race_id || "") + '"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race</span>' +
+      '<div class="h4-qt"><b>' + esc(it.name || "Race") + "</b>" + when(it) + '<span class="h4-sm">' + esc(it.metrics_line || "") + "</span></div>" +
+      (it.tss_label ? '<b class="h4-mono">' + esc(it.tss_label) + "</b>" : "") +
+      '<button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button>' + copyBtn(it) + '</div>';
+  }
+  function row(it, review) {
+    var strength = /strength|plyo|lift|mobility/i.test(it.kind || it.type || "");
+    var sub = [it.metrics_line, it.counts_for].filter(Boolean).join(" · ");
+    var id = it.workout_id || it.id;
+    return '<div class="h4-q' + (review ? " h4-q--rev" : "") + '" data-wid="' + esc(id) + '"' + (it.workout_id ? ' data-open-wid="' + esc(it.workout_id) + '"' : "") + '><div class="h4-qt"><b>' + esc(it.name || "Session") +
+      (review ? ' <span class="h4-tag">to review</span>' : "") + '</b><span class="h4-sm">' + esc(sub) + "</span>" + when(it) + "</div>" + pills(it, review) +
+      (strength ? '<button type="button" class="h4-btn" data-logsets="' + esc(id) + '">Log sets</button>' :
+        '<b class="h4-tss">' + esc(it.tss_label ? it.tss_label.replace(" TSS", "") : "") + ' <span class="h4-sm">' + (it.tss_label ? "TSS" : "") + "</span></b>") + copyBtn(it) + "</div>";
+  }
+  function node(cls, head, sub, body) {
+    return '<div class="h4-tl' + cls + '"><div class="h4-tlh"><b>' + esc(head) + '</b><span class="h4-sm">' + esc(sub) + '</span></div><div class="h4-tlb">' + body + "</div></div>";
+  }
+  function today(g) {
+    var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
+    if (window.HomeV4Checkin) window.HomeV4Checkin.set(c);
+    var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
+    var fr = g.freshness, ft = fr != null && typeof fr === "object" ? (fr.line != null ? fr.line : fr.value) : fr;
+    var f = ft != null && ft !== "" ? " · " + esc(ft) : "";
+    return node(" h4-tl--cur", g.label, "today",
+      '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
+      '<input class="h4-inp" id="h4-d-weight" data-ck-weight inputmode="decimal" aria-label="Weight kg" placeholder="' + esc(c.weight_kg == null ? "kg" : c.weight_kg + " kg") +
+      '" value="' + esc(c.weight_kg == null ? "" : c.weight_kg) + '">' +
+      '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span>' +
+      '<span class="h4-seg" role="group" aria-label="Feet numbness 0 to 3">' + [0, 1, 2, 3].map(function (n) {
+        return '<button type="button" data-feet="' + n + '" class="' + (c.feet === n ? "on" : "") + '" aria-pressed="' + (c.feet === n ? "true" : "false") + '">' + n + "</button>";
+      }).join("") + "</span></div>" +
+      items.map(function (i) { return i.kind === "race" ? raceCard(i) : row(i, false); }).join(""));
+  }
+  function tomorrow(g) {
+    var r = g.race, it = (g.items || [])[0] || {};
+    if (!r) return node("", g.label, "tomorrow", row(it, false));
+    var p = r.panel || {};
+    return node("", g.label, "tomorrow", '<div class="h4-q h4-q--dark"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race' + (r.priority ? " · " + esc(r.priority) : "") +
+      '</span><div class="h4-qt"><b>' + esc(it.name || p.race_name) + '</b><span class="h4-sm">' + esc(r.line || "") + '</span></div><b class="h4-mono">' + esc(r.est_label || "") +
+      '</b><button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(p.race_id || "") + '">Race plan</button></div>');
+  }
+  function render(d) {
+    var gs = (d && d.groups) || [], out = "", ids = [];
+    gs.forEach(function (g) {
+      (g.items || []).forEach(function (i) { if (i.workout_id || g.kind === "to_review") ids.push(i.workout_id || i.id); });
+      if (g.kind === "last_done" && (g.items || []).length) out += node("", g.label, "done", g.items.map(function (i) { return row(i, false); }).join(""));
+      else if (g.kind === "to_review") (g.days || []).forEach(function (dy) { out += node("", dy.label, "still to review", dy.items.map(function (i) { return row(i, true); }).join("")); });
+      else if (g.kind === "today") out += today(g);
+      else if (g.kind === "tomorrow") out += tomorrow(g);
+      else if (g.kind === "next_week" && (g.items || []).length) {
+        out += node("", "Next week", "drafts", '<div class="h4-drafts">' + g.items.map(function (i) {
+          return '<button type="button" class="h4-dr" data-draft="' + esc(i.planned_id || i.id) + '" data-date="' + esc(i.date) + '"><b>' + esc(i.date_label || i.date) + "</b>" + esc(i.name) +
+            '<span class="h4-sm">' + esc(i.tss_label ? "~" + i.tss_label : "") + " · " + esc(i.state || "draft") + "</span></button>";
+        }).join("") + "</div>");
+      }
+    });
+    ctx.runIds = ids;
+    var tg = gs.filter(function (g) { return g.kind === "today"; })[0];
+    ctx.todayItems = tg ? tg.items || [] : [];
+    host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Your days</span><span class="h4-sm">done · today · next — review and log right here</span></div>' + out;
+    mount();
+  }
+  function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
+  function sameDayFor(wid) {
+    var items = ctx.todayItems || [], out = [];
+    if (items.length < 2) return out;
+    items.forEach(function (i) {
+      if (i.workout_id === wid) return;
+      out.push({ label: i.name, workoutId: i.workout_id || null, plannedId: i.planned_id || null, raceId: i.kind === "race" ? i.race_id : null, date: i.date, kind: i.kind });
+    });
+    return out;
+  }
+  function mount() {
+    var tags = window.V2SessionTags;
+    if (tags) host.querySelectorAll("[data-feel-id]").forEach(function (h) {
+      tags.mount(h, { workoutId: h.getAttribute("data-feel-id"), isRun: h.getAttribute("data-is-run") === "1",
+        runSubtype: h.getAttribute("data-run-subtype") || null, rpe: h.getAttribute("data-rpe"),
+        onChange: function () { if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); } });
+    });
+    host.querySelectorAll("[data-race-item]").forEach(function (c) {
+      c.addEventListener("click", function (e) {
+        if (e.target.closest("[data-raceplan],[data-copy-ids]")) return;
+        var id = c.getAttribute("data-race-item");
+        window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+      });
+    });
+    host.querySelectorAll("[data-copy-ids]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var ids = {};
+        try { ids = JSON.parse(b.getAttribute("data-copy-ids")); } catch (x) {}
+        if (window.SessionDrawerView) window.SessionDrawerView.copyIds(ids, toast);
+      });
+    });
+    host.querySelectorAll("[data-open-wid]").forEach(function (c) {
+      c.addEventListener("click", function (e) {
+        if (e.target.closest("button,input,a,.h4-pills")) return;
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ workoutId: c.getAttribute("data-open-wid"), runIds: ctx.runIds, sameDay: sameDayFor(c.getAttribute("data-open-wid")) });
+      });
+    });
+    host.querySelectorAll("[data-logsets]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ workoutId: b.getAttribute("data-logsets"), kind: "strength", runIds: ctx.runIds });
+      });
+    });
+    host.querySelectorAll("[data-draft]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ plannedId: b.getAttribute("data-draft"), date: b.getAttribute("data-date") });
+      });
+    });
+    host.querySelectorAll("[data-raceplan]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-raceplan");
+        window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+      });
+    });
+    if (window.HomeV4Checkin) window.HomeV4Checkin.sync();
+  }
+  window.HomeV4Days = {
+    init: function (el, refresh) { host = el; onChanged = refresh; },
+    render: function (d) { if (host) render(d); }
+  };
+})();
+;/* --- /js/home-v4-race.js --- */
+/* Home v4 Next goal race (#2150): renders payload next_race as given. No calculation here. */
+(function () {
+  "use strict";
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
+  var COL = { A: "#0b1530", B: "#b45309", C: "#0f766e" };
+  var host = null;
+
+  function head() {
+    return '<div class="h4-hrow"><span class="h4-lbl">Next goal race</span><button type="button" class="h4-link" data-race-open>Season ›</button></div>';
+  }
+  function ring(r) {
+    var off = 327 * (1 - (r.ring_pct || 0) / 100);
+    return '<div class="h4-cd"><svg viewBox="0 0 120 120" width="96" height="96" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#fde7d3" stroke-width="10"/>' +
+      '<circle class="h4-ring" cx="60" cy="60" r="52" fill="none" stroke="#b45309" stroke-width="10" style="--off:' + off.toFixed(1) + '"/></svg>' +
+      '<span class="h4-cdn"><span class="h4-big h4-tick" style="--h4n:' + esc(r.days_to_race || 0) + ';font-size:30px;color:#b45309"></span><span class="h4-sm">days</span></span></div>';
+  }
+  function title(r) {
+    var meta = [r.date_long, r.start_time, r.distance_label ? r.distance_label + " km" : null].filter(Boolean).join(" · ");
+    return '<div class="h4-rt"><span class="h4-badge" style="background:' + (COL[r.priority] || COL.A) + '">' + esc(r.priority) +
+      (r.role_label ? " · " + esc(r.role_label) : "") + "</span>" + (r.note ? '<span class="h4-sm">' + esc(r.note) + "</span>" : "") +
+      '<span class="h4-rn">' + esc(r.name) + '</span><span class="h4-sm">' + esc(meta) + "</span></div>";
+  }
+  function gap(r) {
+    var b = r.gap_bar;
+    if (!b || !r.goal_label) return "";
+    return '<div class="h4-col"><div class="h4-hrow"><span class="h4-sm">Goal gap</span><span class="h4-mono h4-warn">' + esc(r.goal_gap_label || "") + "</span></div>" +
+      '<div class="h4-gap"><div class="h4-gap-fill h4-bar" style="left:' + b.from_pct + "%;width:" + (b.to_pct - b.from_pct) + '%"></div>' +
+      '<span class="h4-gp" style="left:' + b.goal_pct + '%"><b class="h4-mono">' + esc(r.goal_label) + "</b><span>goal · " + esc(r.goal_pace_label || "") + "</span></span>" +
+      (r.estimate_label ? '<span class="h4-gp h4-gp2" style="left:' + b.est_pct + '%"><b class="h4-mono">' + esc(r.estimate_label) + "</b><span>est · " + esc(r.estimate_pace_label || "") + "</span></span>" : "") + "</div></div>";
+  }
+  function splits(r) {
+    var s = r.goal_splits || [];
+    if (!s.length) return "";
+    var n = r.splits_note, full = n ? s.slice(0, -1) : s;
+    return '<div class="h4-col"><div class="h4-hrow"><span class="h4-sm">Goal splits · every 5 km</span>' +
+      (n ? '<span class="h4-sm">last ' + esc(n.km.toFixed(1)) + " km " + esc(n.label) + "</span>" : "") + '</div><div class="h4-splits">' +
+      full.map(function (x) { return "<span>" + esc(x.label) + "</span>"; }).join("") + "</div></div>";
+  }
+  function trend(r) {
+    var t = r.same_distance_trend || {}, l = t.last_race;
+    if (!l || !r.estimate_label) return "";
+    return '<div class="h4-hrow h4-trend"><span class="h4-sm">' + esc(r.distance_name) + ' trend</span><span><b class="h4-mono">' + esc(l.actual_label) +
+      '</b> <span class="h4-sm">' + esc(l.name) + " · " + esc(l.date_label) + '</span> → <b class="h4-mono h4-warn">' + esc(r.estimate_label) + '</b> <span class="h4-sm">now</span></span></div>';
+  }
+  function checklist(r) {
+    var c = r.checklist || [];
+    if (!c.length) return "";
+    return '<div class="h4-ck">' + c.map(function (x) { return "<span>" + (x.state === "done" ? "✓" : "◦") + " " + esc(x.text) + "</span>"; }).join("") + "</div>";
+  }
+  function season(r) {
+    var stops = '<div class="h4-st"><span class="h4-sb" style="background:#1f3b8a">•</span><span class="h4-stt"><b>Today</b><br>' + esc(r.season_today) + "</span></div>" +
+      (r.season_line || []).map(function (x) {
+        return '<div class="h4-st"><span class="h4-sb" style="background:' + (COL[x.priority] || COL.A) + '">' + esc(x.priority) + '</span><span class="h4-stt"><b>' +
+          esc(x.name) + "</b><br>" + esc(x.date_label) + " · " + esc(x.days_to_race) + " d</span></div>";
+      }).join("");
+    return '<div class="h4-season"><span class="h4-sm">Season</span><div class="h4-stops" style="--n:' + ((r.season_line || []).length + 1) + '">' + stops + "</div></div>";
+  }
+  function render(r) {
+    if (!host) return;
+    if (!r || !r.available) {
+      host.innerHTML = head() + '<span class="h4-sm">No A or B race set. Add one in Season.</span>';
+      return;
+    }
+    host.dataset.raceId = r.id;
+    host.innerHTML = head() + '<div class="h4-rtop">' + ring(r) + title(r) + "</div>" + gap(r) + splits(r) + trend(r) + checklist(r) + season(r);
+    host.classList.remove("h4-slot");
+    var t = window.HomeV4Motion;
+    if (t) t.tickerFallback(host);
+  }
+  window.HomeV4Race = {
+    init: function (el) {
+      host = el;
+      el.addEventListener("click", function (e) {
+        if (e.target.closest("a, input")) return;
+        location.href = "/v2/performance?tab=season" + (el.dataset.raceId ? "&race=" + encodeURIComponent(el.dataset.raceId) : "");
+      });
+    },
+    render: render
+  };
+})();
+;/* --- /js/home-v4-week.js --- */
+/* Home v4 This week strip (#2151): renders payload week_strip as given. No calculation here. */
+(function () {
+  "use strict";
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
+  var DOT = { easy: "#2d8a3e", quality: "#dc2626", strength: "#7c3aed", race: "#0b1530" };
+  var host = null;
+
+  function weekHref(date) { return "/v2/training/plan?week=" + encodeURIComponent(date); }
+  function session(s) {
+    var race = s.color === "race";
+    return '<button type="button" class="h4-wi' + (race ? " h4-wi--race" : "") + '" data-wk-session="' + esc(s.id) + '"' +
+      (s.workout_id ? ' data-wid="' + esc(s.workout_id) + '"' : "") + (s.planned_id ? ' data-pid="' + esc(s.planned_id) + '"' : "") +
+      (s.race_id ? ' data-race="' + esc(s.race_id) + '"' : "") + ' data-date="' + esc(s.date) + '"><i style="background:' + (DOT[s.color] || DOT.easy) + '"></i><span class="h4-win">' + (s.is_night ? "Night · " : "") + esc(s.label) +
+      '</span><b class="h4-mono">' + (s.tss == null ? "–" : esc(s.tss)) + "</b></button>";
+  }
+  function day(d) {
+    var body = d.sessions.length ? d.sessions.map(session).join("") :
+      '<span class="h4-dash">' + (d.today ? "today" : "—") + "</span>";
+    return '<div class="h4-wd' + (d.today ? " h4-wd--today" : "") + '"><button type="button" class="h4-wdh" data-wk-day="' + esc(d.date) +
+      '" aria-label="Open week board on ' + esc(d.dow + " " + d.day) + '">' + esc(d.dow) + " <b>" + esc(d.day) + "</b></button>" + body + "</div>";
+  }
+  function render(w) {
+    if (!host) return;
+    if (!w || !w.days || !w.days.length) return;
+    host.__days = w.days;
+    var meta = '<b class="h4-mono">' + esc(w.done_tss == null ? "–" : w.done_tss) + '</b> <span class="h4-sm">/ ' + esc(w.target_tss == null ? "–" : w.target_tss) +
+      " TSS</span>" + (w.km != null ? ' · <b class="h4-mono">' + esc(w.km.toFixed(1)) + '</b> <span class="h4-sm">km</span>' : "") +
+      (w.race_apart ? ' · <span class="h4-sm">race ' + esc(w.race_apart) + " apart</span>" : "");
+    host.innerHTML = '<div class="h4-hrow h4-wkh"><span class="h4-wkt"><span class="h4-lbl">This week · ' + esc(w.range_label) + '</span><span class="h4-wkm">' + meta +
+      '</span></span><a class="h4-open" href="' + weekHref(w.week_start) + '">Open week ›</a></div>' +
+      '<div class="h4-pbar h4-wkbar h4-bar"><i style="--w:' + esc(w.pct || 0) + '%"></i></div>' +
+      '<div class="h4-wk">' + w.days.map(day).join("") + "</div>" +
+      '<div class="h4-sm h4-wkkey">' + (w.key || []).map(function (k) { return '<span><i class="h4-lg" style="background:' + (DOT[k.id] || DOT.easy) + '"></i>' + esc(k.label) + "</span>"; }).join("") + "</div>";
+    host.classList.remove("h4-slot");
+  }
+  function init(el) {
+    host = el;
+    el.addEventListener("click", function (e) {
+      var s = e.target.closest("[data-wk-session]"), d = e.target.closest("[data-wk-day]");
+      if (s) {
+        var wid = s.getAttribute("data-wid"), pid = s.getAttribute("data-pid"), rid = s.getAttribute("data-race");
+        if (rid) { location.href = "/v2/performance?tab=season&race=" + encodeURIComponent(rid); }
+        else if ((wid || pid) && window.V2SessionDrawer) {
+          var date = s.getAttribute("data-date"), same = [];
+          (host.__days || []).forEach(function (d) { if (d.date === date && d.sessions.length > 1) d.sessions.forEach(function (o) {
+            if (o.id !== s.getAttribute("data-wk-session")) same.push({ label: o.label, workoutId: o.workout_id, plannedId: o.planned_id, raceId: o.race_id, date: o.date, kind: o.kind });
+          }); });
+          window.V2SessionDrawer.open(wid ? { workoutId: wid, sameDay: same } : { plannedId: pid, date: date, sameDay: same });
+        } else { location.href = weekHref(s.getAttribute("data-date")); }
+      } else if (d) { location.href = weekHref(d.getAttribute("data-wk-day")); }
+    });
+  }
+  window.HomeV4Week = { init: init, render: render };
+})();
+;/* --- /js/home-v4-checkin.js --- */
+/* Home v4 Daily check-in (#2152): one state object shared with the inline check-in in Your days.
+   Renders payload checkin as given; saves each field alone via PATCH /api/body-log. No calculation here. */
+(function () {
+  "use strict";
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
+  var state = { weight_kg: null, lunch_rule: null, feet: null, steps: null };
+  var host = null, onChanged = null, timer = 0, pending = null;
+
+  function set(daily) {
+    daily = daily || {};
+    ["weight_kg", "lunch_rule", "feet", "steps"].forEach(function (k) { if (daily[k] !== undefined) state[k] = daily[k]; });
+  }
+  function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
+  function points(vals) { // series -> SVG coordinates only
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), span = hi - lo || 1;
+    return vals.map(function (v, i) {
+      return [(vals.length > 1 ? 260 * i / (vals.length - 1) : 260).toFixed(1), (5 + 30 * (1 - (v - lo) / span)).toFixed(1)];
+    });
+  }
+  function spark(trend) {
+    var vals = (trend || []).map(function (t) { return t.value; }).filter(function (v) { return v != null; });
+    if (vals.length < 2) return '<svg width="100%" height="40" viewBox="0 0 260 40" aria-hidden="true"></svg>';
+    var p = points(vals), line = p.map(function (q) { return q.join(","); }).join(" "), last = p[p.length - 1], c = "#0f766e";
+    return '<svg width="100%" height="40" viewBox="0 0 260 40" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,40 ' + line +
+      ' 260,40" fill="' + c + '" opacity="0.08"/><polyline class="h4-draw" points="' + line + '" fill="none" stroke="' + c +
+      '" stroke-width="2.2" vector-effect="non-scaling-stroke"/><circle cx="' + last[0] + '" cy="' + last[1] + '" r="3.5" fill="' + c + '"/></svg>';
+  }
+  function seg(attr, cur, opts) {
+    return '<div class="h4-seg" role="group">' + opts.map(function (o) {
+      var on = cur === o[0];
+      return '<button type="button" ' + attr + '="' + o[1] + '" class="' + (on ? "on" : "") + '" aria-pressed="' + (on ? "true" : "false") + '">' + o[2] + "</button>";
+    }).join("") + "</div>";
+  }
+  var OPT = ' <span class="h4-opt">OPTIONAL</span>';
+
+  function render(d) {
+    if (!host) return;
+    d = d || {};
+    if (!d.daily_basics) return;
+    set(d.daily_basics);
+    var c = d.card || {}, wk = d.weekly || {}, typing = document.activeElement && document.activeElement.hasAttribute("data-ck-weight");
+    if (typing) { sync(); return; }
+    host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Daily check-in</span><span class="h4-sm">all optional · under 10 s</span></div>' +
+      '<div class="h4-ckg"><div class="h4-fld"><span>Morning weight' + OPT + '</span><div class="h4-ckw"><input class="h4-inp" data-ck-weight inputmode="decimal" aria-label="Morning weight kg" placeholder="' +
+      esc(state.weight_kg == null ? "68.3" : state.weight_kg) + '" value="' + esc(state.weight_kg == null ? "" : state.weight_kg) + '"><span class="h4-sm">kg</span></div>' +
+      spark(c.trend14) + '<span class="h4-sm">' + (c.weekly_change ? '<b class="h4-ckd">' + esc(c.weekly_change) + "</b> this week · 14-day trend" : "14-day trend") + "</span></div>" +
+      '<div class="h4-ckr"><div class="h4-fld"><span>Lunch rule' + OPT + "</span>" + seg("data-ck-lunch", state.lunch_rule, [[true, "yes", "Yes"], [false, "no", "No"]]) + "</div>" +
+      '<div class="h4-fld"><span>Feet numbness' + OPT + "</span>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div>" +
+      '<div class="h4-fld"><span>Steps</span><span class="h4-mono h4-ckst">' + esc(c.steps_label == null ? "–" : c.steps_label) +
+      ' <span class="h4-sm">' + (c.steps_label == null ? "no watch data yet" : "from the watch") + "</span></span></div></div></div>" +
+      (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="h4-btn h4-btn--navy" data-ck-weekly href="' +
+        esc(c.weekly_href) + '">Do check-in</a></div>' : "");
+    host.classList.remove("h4-slot");
+  }
+  /* Push the single state into every field on the page (this card and Your days). */
+  function sync() {
+    document.querySelectorAll("[data-ck-weight]").forEach(function (i) {
+      if (document.activeElement !== i) i.value = state.weight_kg == null ? "" : state.weight_kg;
+    });
+    document.querySelectorAll("[data-ck-lunch]").forEach(function (b) {
+      var v = b.getAttribute("data-ck-lunch"), on = v === "toggle" ? state.lunch_rule === true : (v === "yes") === state.lunch_rule && state.lunch_rule != null;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    document.querySelectorAll("[data-feet]").forEach(function (b) {
+      var on = state.feet === parseInt(b.getAttribute("data-feet"), 10);
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function save(body) {
+    set(body); sync();
+    return (window.AppCommon.fetchWithCsrf || fetch)("/api/body-log?date=" + encodeURIComponent(window.AppCommon.todayISO()), {
+      method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    }).then(function (r) { if (!r.ok) throw new Error(); if (onChanged) onChanged(); })
+      .catch(function () { toast("Could not save check-in"); });
+  }
+  function flushWeight(input) {
+    clearTimeout(timer); timer = 0;
+    var v = parseFloat(input.value);
+    if (isNaN(v) || v === state.weight_kg) return;
+    save({ weight_kg: v });
+  }
+  function init(el, refresh) {
+    host = el; onChanged = refresh;
+    var root = document.getElementById("h4-grid") || document;
+    root.addEventListener("input", function (e) {
+      var w = e.target.closest && e.target.closest("[data-ck-weight]");
+      if (!w) return;
+      clearTimeout(timer);
+      timer = setTimeout(function () { flushWeight(w); }, 600);
+    });
+    root.addEventListener("change", function (e) {
+      var w = e.target.closest && e.target.closest("[data-ck-weight]");
+      if (w) flushWeight(w);
+    });
+    root.addEventListener("click", function (e) {
+      var l = e.target.closest("[data-ck-lunch]"), f = e.target.closest("[data-feet]");
+      if (l) {
+        var v = l.getAttribute("data-ck-lunch");
+        save({ lunch_rule: v === "toggle" ? !state.lunch_rule : v === "yes" });
+      } else if (f) { save({ feet: parseInt(f.getAttribute("data-feet"), 10) }); }
+    });
+  }
+  window.HomeV4Checkin = { init: init, render: render, state: state, set: set, sync: sync };
+})();
+;/* --- /js/home-v4-lower.js --- */
+/* Home v4 lower cards (#2153): radar, load balance, last 8 weeks, strength anchors, season results.
+   Renders payload lower_cards as given. Only turns series into SVG points; no calculation here. */
+(function () {
+  "use strict";
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
+  var $ = function (id) { return document.getElementById(id); };
+  var CX = 160, CY = 165, R = 108;
+
+  function head(label, href, text) {
+    return '<div class="h4-hrow"><span class="h4-lbl">' + label + '</span><a class="h4-open" href="' + href + '">' + text + "</a></div>";
+  }
+  function at(i, n, r) {
+    var a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    return [CX + r * Math.cos(a), CY + r * Math.sin(a)];
+  }
+  function pt(p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }
+  function shape(axes, key, dashed) { // axes with no data stay off the shape
+    var pts = axes.map(function (a, i) { return a[key] == null ? null : pt(at(i, axes.length, R * a[key] / 100)); }).filter(Boolean);
+    if (pts.length < 2) return "";
+    return dashed ? '<polygon points="' + pts.join(" ") + '" fill="none" stroke="#9aa6c2" stroke-width="1.6" stroke-dasharray="4 3"/>' :
+      '<polygon class="h4-rfill" points="' + pts.join(" ") + '" fill="rgba(31,59,138,.16)" stroke="#1f3b8a" stroke-width="2.2"/>';
+  }
+  function radar(s) {
+    var axes = s.axes || [], n = axes.length;
+    if (!n) return "";
+    var g = "", i;
+    [0.25, 0.5, 0.75, 1].forEach(function (f) {
+      g += '<polygon points="' + axes.map(function (_, k) { return pt(at(k, n, R * f)); }).join(" ") + '" fill="none" stroke="#e6ebf5"/>';
+    });
+    axes.forEach(function (_, k) { var p = at(k, n, R); g += '<line x1="' + CX + '" y1="' + CY + '" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) + '" stroke="#e6ebf5"/>'; });
+    g += shape(axes, "last", true) + shape(axes, "now", false);
+    var dots = "", labs = "";
+    for (i = 0; i < n; i++) {
+      var a = axes[i], col = a.focus ? "#b45309" : (a.moved ? "#2d8a3e" : "#33405e");
+      if (a.now != null) {
+        var p = at(i, n, R * a.now / 100);
+        dots += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + (a.focus || a.moved ? 5 : 3.5) + '" fill="' + (a.focus ? "#b45309" : a.moved ? "#2d8a3e" : "#1f3b8a") + '" stroke="#fff" stroke-width="1.5"/>';
+      }
+      var l = at(i, n, R + 30), name = a.label + (a.focus ? " · focus" : a.moved ? " " + a.moved : "");
+      labs += '<text x="' + l[0].toFixed(1) + '" y="' + (l[1] - 2).toFixed(1) + '" text-anchor="middle" class="h4-rl" fill="' + col + '">' + esc(name) + "</text>" +
+        '<text x="' + l[0].toFixed(1) + '" y="' + (l[1] + 15).toFixed(1) + '" text-anchor="middle" class="h4-rv">' + (a.now == null ? "–" : esc(a.now)) + "</text>";
+    }
+    return '<svg viewBox="0 0 320 330" width="100%" class="h4-radar" role="img" aria-label="Fitness signal radar">' + g + dots + labs + "</svg>";
+  }
+  function signal(s) {
+    var f = s.focus, mv = (s.moved || []).map(function (m) { return "<b class=\"h4-up\">" + esc(m.label + " " + m.delta) + "</b>"; }).join(", ");
+    $("signal").innerHTML = head("Fitness signal", "/v2/performance", "Status ›") + '<div class="h4-rwrap">' + radar(s) + "</div>" +
+      '<div class="h4-hrow h4-leg"><span><i class="h4-sq"></i> now</span><span><i class="h4-ds"></i> last week</span>' +
+      (s.no_data && s.no_data.length ? "<span>" + esc(s.no_data.join(", ")) + ": no data yet</span>" : "") + "</div>" +
+      (f ? '<div class="h4-adv"><span class="h4-advt">Focus · ' + esc(f.label) + (f.score != null ? ' <span class="h4-mono h4-warn">' + esc(f.score) + "</span>" : "") +
+        (mv ? ' <span class="h4-sm">· moved this week: ' + mv + "</span>" : "") + "</span>" + (f.advice ? '<span class="h4-sm h4-advs">' + esc(f.advice) + "</span>" : "") + "</div>" : "");
+  }
+  function line(vals, color, w, h, pad) { // series -> SVG points only
+    if (!vals || vals.length < 2) return "";
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), span = hi - lo || 1;
+    var p = vals.map(function (v, i) { return [(w * i / (vals.length - 1)).toFixed(1), (pad + (h - 2 * pad) * (1 - (v - lo) / span)).toFixed(1)]; });
+    var s = p.map(function (q) { return q.join(","); }).join(" "), last = p[p.length - 1];
+    return '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,' + h + " " + s + " " + w + "," + h +
+      '" fill="' + color + '" opacity="0.08"/><polyline class="h4-draw" points="' + s + '" fill="none" stroke="' + color + '" stroke-width="2.2" vector-effect="non-scaling-stroke"/><circle cx="' +
+      last[0] + '" cy="' + last[1] + '" r="3.5" fill="' + color + '"/></svg>';
+  }
+  function load(l) {
+    var sg = l.seg, sc = l.scale || [];
+    $("load").innerHTML = head("Load balance", "/v2/training/trends", "›") +
+      '<div class="h4-val"><span class="h4-bigd">' + (l.ratio_label == null ? "–" : esc(l.ratio_label)) + '</span><span class="h4-sm">fatigue ÷ fitness</span></div>' +
+      '<div class="h4-gauge"><i class="h4-g1" style="width:' + (sg ? sg.low : 0) + '%"></i><i class="h4-g2" style="left:' + (sg ? sg.low : 0) + "%;width:" + (sg ? sg.safe_to - sg.low : 0) + '%"></i><i class="h4-g3" style="left:' +
+      (sg ? sg.safe_to : 0) + "%;width:" + (sg ? 100 - sg.safe_to : 0) + '%"></i>' + (l.marker_pct != null ? '<b class="h4-mk" style="left:' + l.marker_pct + '%"></b>' : "") + "</div>" +
+      '<div class="h4-hrow h4-sm"><span>' + esc(sc[0]) + "</span><span>" + esc(sc[1]) + "</span><span>" + esc(sc[2]) + "</span></div>" +
+      '<div class="h4-fill"><span class="h4-sm">last 8 weeks</span>' + line(l.trend, "#1f3b8a", 260, 60, 6) + "</div>" +
+      '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span>" : "") +
+      (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>";
+  }
+  function bars(rows, rc) {
+    return '<div class="h4-bars">' + rows.map(function (b, i) {
+      return '<div class="' + (b.race && rc ? "h4-rc" : b.cur ? "h4-cur" : "") + '" style="height:' + b.pct + "%;animation-delay:" + (0.3 + i * 0.06).toFixed(2) + 's" title="' + esc(b.title) + '"></div>';
+    }).join("") + '</div><div class="h4-xl">' + rows.map(function (b) { return "<span>" + esc(b.day) + "</span>"; }).join("") + "</div>";
+  }
+  function trend(t) {
+    $("trend").innerHTML = head("Last 8 weeks", "/v2/training/trends", "Trends ›") + '<div class="h4-two"><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Weekly TSS</b><span class="h4-mono h4-sm">' +
+      esc(t.avg_label || "") + "</span></div>" + bars(t.bars || [], false) + '</div><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Long-run ladder</b><span class="h4-sm"><span class="h4-racek">■</span> race</span></div>' +
+      bars(t.ladder || [], true) + "</div></div>" + (t.foot ? '<span class="h4-sm h4-foot2">' + esc(t.foot) + "</span>" : "");
+  }
+  function anchors(a) {
+    var f = a.first;
+    $("anchors").innerHTML = head("Strength anchors", "/v2/performance", "Status ›") + (f ? '<div class="h4-hrow"><span class="h4-col"><b class="h4-t15">' + esc(f.label) + '</b><span class="h4-sm">estimated 1-rep max</span></span><span><b class="h4-bigd h4-b26">' +
+      (f.value == null ? "–" : esc(f.value)) + '</b> <span class="h4-sm">kg</span>' + (f.change ? ' <span class="h4-up">' + esc(f.change) + "</span>" : "") + "</span></div>" +
+      '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
+        return '<div class="h4-lift"><span>' + esc(o.label) + '</span><b class="h4-mono">' + (o.value == null ? "–" : esc(o.value) + " kg") + "</b></div>";
+      }).join("") + "</div>" : '<span class="h4-sm">No anchor lifts yet.</span>');
+  }
+  function results(r) {
+    $("results").innerHTML = head("Season results", "/v2/performance?tab=season", "›") + (r.rows && r.rows.length ? '<div class="h4-lifts">' + r.rows.map(function (x) {
+      return '<div class="h4-lift"><span class="h4-col"><b class="h4-t13">' + esc(x.name) + '</b><span class="h4-sm">' + esc(x.meta) + '</span></span><b class="h4-mono">' + esc(x.time) + "</b></div>";
+    }).join("") + "</div>" : '<span class="h4-sm">No finished races yet.</span>') + (r.next ? '<div class="h4-foot"><span class="h4-sm">Next: ' + esc(r.next) + "</span></div>" : "");
+  }
+  function render(d) {
+    if (!d || !d.signal) return;
+    signal(d.signal); load(d.load); trend(d.trend); anchors(d.anchors); results(d.results);
+  }
+  window.HomeV4Lower = { render: render };
+})();
+;/* --- /js/home-v4-motion.js --- */
+/* Home v4 motion helpers (#2148): spotlight, ticker fallback. Plain JS, no libs. */
+/* global CSS, performance */
+(function () {
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var fine = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  function spotlight(grid) {
+    if (reduce || !fine || !grid) return;
+    var raf = 0, ev = null;
+    grid.addEventListener("pointermove", function (e) {
+      ev = e;
+      if (raf) return;
+      raf = requestAnimationFrame(function () {
+        raf = 0;
+        var card = ev.target.closest && ev.target.closest(".h4-card");
+        if (!card) return;
+        var r = card.getBoundingClientRect();
+        card.style.setProperty("--mx", (ev.clientX - r.left) + "px");
+        card.style.setProperty("--my", (ev.clientY - r.top) + "px");
+      });
+    }, { passive: true });
+  }
+  function tickerFallback(root) {
+    var ok = window.CSS && CSS.registerProperty && (window.CSS.supports ? CSS.supports("(--h4n: 1)") : true) && "CSSPropertyRule" in window;
+    if (ok) return;
+    root.querySelectorAll(".h4-tick").forEach(function (el) {
+      var to = parseInt(el.style.getPropertyValue("--h4n"), 10) || 0;
+      el.classList.add("h4-js");
+      if (reduce) { el.textContent = to; return; }
+      var t0 = performance.now();
+      (function step(t) {
+        var p = Math.min(1, (t - t0) / 1400);
+        el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) requestAnimationFrame(step);
+      })(t0);
+    });
+  }
+  window.HomeV4Motion = { spotlight: spotlight, tickerFallback: tickerFallback };
+})();
+;/* --- /js/home-v4.js --- */
+/* Home v4 shell (#2148): one fetch of /api/home/revamp, rendered as given. No calculation here. */
+(function () {
+  "use strict";
+  var KEY = "pc_home_v4_etag", REFRESH_MS = 60000;
+  var FAST = "/api/home/revamp?part=fast", SLOW = "/api/home/revamp?part=slow"; // #2170: progressive paint
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
+  var $ = function (id) { return document.getElementById(id); };
+  // #2179: last good payload per part in localStorage (key per user + part, with saved-at and API version).
+  var SNAP_PREFIX = "pc_home_v4_snap:", SNAP_VERSION = 1, SNAP_MAX_MS = 24 * 3600 * 1000, uid = null, fromCache = false;
+  var SHAPE = { fast: ["header", "kpis"], slow: ["lower_cards"] };
+  function snapKey(u, part) { return SNAP_PREFIX + u + ":" + part; }
+  function validShape(part, d) { return !!d && typeof d === "object" && SHAPE[part].every(function (k) { return k in d; }); }
+  function snapClear(keepUid) { // drop every saved snapshot (sign out / different user)
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf(SNAP_PREFIX) === 0 && (!keepUid || k.indexOf(SNAP_PREFIX + keepUid + ":") !== 0)) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  }
+  function snapSave(part, d) {
+    if (!uid) return;
+    try { localStorage.setItem(snapKey(uid, part), JSON.stringify({ v: SNAP_VERSION, at: Date.now(), uid: uid, data: d })); } catch (e) {}
+  }
+  function snapLoad(part) { // newest-saved snapshot for any user, validated; null when absent / stale / wrong version or shape
+    try {
+      var best = null;
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf(SNAP_PREFIX) !== 0 || k.slice(-(part.length + 1)) !== ":" + part) return;
+        var r = JSON.parse(localStorage.getItem(k));
+        if (!r || r.v !== SNAP_VERSION || typeof r.at !== "number" || Date.now() - r.at > SNAP_MAX_MS || r.at > Date.now() + 60000 || !validShape(part, r.data)) {
+          localStorage.removeItem(k); return;
+        }
+        if (!best || r.at > best.at) best = r;
+      });
+      return best;
+    } catch (e) { return null; }
+  }
+  function ago(ms) {
+    var m = Math.max(1, Math.round(ms / 60000));
+    return m < 60 ? m + " min ago" : (m < 120 ? "1 hour ago" : Math.round(m / 60) + " hours ago");
+  }
+  function staleHint(at) { // fixed-height line: showing or hiding it never moves the layout
+    var el = $("h4-stale"); if (!el) return;
+    el.textContent = at ? "Updated " + ago(Date.now() - at) : "";
+    el.style.visibility = at ? "visible" : "hidden";
+  }
+  function paintCached() {
+    var f = snapLoad("fast"); if (!f) return;
+    uid = f.uid; fromCache = true; data = f.data; render(f.data); shellReady = true; staleHint(f.at);
+    var s = snapLoad("slow");
+    if (s && s.uid === f.uid) { slowData = s.data; renderSlow(s.data); }
+  }
+  function onFresh(r, part, d) { // fresh response: identify the user, drop other users' snapshots, save
+    var u = r.headers.get("X-User-Id");
+    if (u) { if (uid && uid !== u) snapClear(u); uid = u; snapClear(u); }
+    if (validShape(part, d)) snapSave(part, d);
+  }
+  window.HomeV4Snap = { clear: snapClear, key: snapKey, VERSION: SNAP_VERSION };
+  var data = null, loadedAt = 0, etag = null, slowData = null, slowEtag = null;
+
+  function minus(n) { return n < 0 ? "−" + Math.abs(n) : String(n); }
+  function points(vals, w, h, pad) { // series -> SVG coordinates only
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), span = hi - lo || 1;
+    return vals.map(function (v, i) {
+      var x = vals.length > 1 ? (w * i) / (vals.length - 1) : w;
+      return [x.toFixed(1), (pad + (h - 2 * pad) * (1 - (v - lo) / span)).toFixed(1)];
+    });
+  }
+  function spark(vals, color) {
+    if (!vals || vals.length < 2) return '<svg viewBox="0 0 260 34" aria-hidden="true"></svg>';
+    var p = points(vals, 260, 34, 5), line = p.map(function (q) { return q.join(","); }).join(" "), last = p[p.length - 1];
+    return '<svg viewBox="0 0 260 34" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,34 ' + line +
+      ' 260,34" fill="' + color + '" opacity="0.08"/><polyline class="h4-draw" points="' + line + '" fill="none" stroke="' + color +
+      '" stroke-width="2.2" vector-effect="non-scaling-stroke"/><circle cx="' + last[0] + '" cy="' + last[1] + '" r="3.5" fill="' + color + '"/></svg>';
+  }
+  function series(arr) { return (arr || []).map(function (t) { return t.value; }).filter(function (v) { return v != null; }); }
+  function tick(n, color) {
+    return n == null ? '<span class="h4-big">–</span>' :
+      '<span class="h4-big h4-tick" style="--h4n:' + Math.round(n) + (color ? ";color:" + color : "") + '"></span>';
+  }
+  function card(i, cls, href, inner, label) {
+    var tag = href ? "a" : "div";
+    return "<" + tag + ' class="h4-card h4-kpi h4-in ' + cls + '" style="--i:' + i + '"' + (href ? ' href="' + esc(href) + '"' : "") +
+      ' aria-label="' + esc(label) + '">' + inner + "</" + tag + ">";
+  }
+  function kpiCards(k) {
+    var L = k.lines || {}, out = [];
+    var fit = k.fitness || {}, fat = k.fatigue || {}, fr = k.freshness || {}, wk = k.week || {}, tot = wk.totals || {}, race = k.race, w = L.weight || {};
+    out.push(card(0, "h4-c2", "/v2/trends", '<span class="h4-lbl">Fitness</span><div class="h4-val">' + tick(fit.value, "#9dbbff") + "</div>" +
+      spark(series(fit.trend), "#9dbbff") + '<span class="h4-sm">' + esc(L.fitness || "") + "</span>", "Fitness"));
+    out.push(card(1, "h4-c2", "/v2/trends", '<span class="h4-lbl">Fatigue</span><div class="h4-val">' + tick(fat.value) + "</div>" +
+      spark(series(fat.trend), "#fb923c") + '<span class="h4-sm">' + esc(L.fatigue || "") + "</span>", "Fatigue"));
+    out.push(card(2, "h4-c2", "/v2/trends", '<span class="h4-lbl">Freshness</span><div class="h4-val"><span class="h4-big" style="color:#86efac">' +
+      (fr.value == null ? "–" : (fr.value > 0 ? "+" : "") + minus(fr.value)) + "</span></div>" +
+      spark(series(fr.trend), "#86efac") + '<span class="h4-sm">' + esc(L.freshness || "") + "</span>", "Freshness"));
+    var wl = L.week || {};
+    out.push(card(3, "h4-c2", "/v2/training", '<span class="h4-lbl">This week</span><div class="h4-val">' + tick(tot.done_tss) +
+      '<span class="h4-sm">' + (wl.of != null ? "/ " + esc(wl.of) + " TSS" : "TSS") + '</span></div><div class="h4-pbar h4-bar"><i style="--w:' +
+      esc(wl.pct || 0) + '%"></i></div><span class="h4-sm">' + esc(wl.sub || "") + "</span>", "This week"));
+    var rl = L.race || {};
+    out.push(card(4, "h4-c2", race ? "/v2/performance?tab=season" + (race.id ? "&race=" + encodeURIComponent(race.id) : "") : null, race ? '<span class="h4-lbl">' + esc(race.name) + '</span><div class="h4-val">' +
+      tick(race.days_to_race, "#fdba74") + '<span class="h4-sm">days</span></div><div class="h4-pbar h4-bar"><i style="--w:' + esc(rl.pct || 0) +
+      '%;background:#fdba74"></i></div><span class="h4-sm">' + esc(rl.sub || "") + "</span>" :
+      '<span class="h4-lbl">Next goal race</span><div class="h4-val"><span class="h4-big">–</span></div><span class="h4-sm">No race set</span>', "Next goal race"));
+    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight</span><div class="h4-val"><span class="h4-big">' +
+      (w.value == null ? "–" : esc(w.value)) + '</span><span class="h4-sm">kg</span></div>' +
+      spark(series(w.trend), "#5eead4") + '<span class="h4-sm">' + esc(w.sub || "") + "</span>", "Weight, open check-in"));
+    return out.join("");
+  }
+  function chip(cls, href, label, dot) {
+    return '<a class="h4-chip ' + cls + '" href="' + esc(href) + '">' + (dot ? "<i></i>" : "") + esc(label) + "</a>";
+  }
+  var SYNC = { green: ["green", "up to date"], amber: ["amber", "needs attention"], red: ["red", "not connected"] };
+  function chips(c) {
+    c = c || {};
+    var out = [];
+    if (c.review_count) out.push(chip("h4-chip--review", "#your-days", c.review_count + " to review", true));
+    (c.chips || []).forEach(function (x) {
+      if (/^(strava|stryd)_/.test(x.id)) return;
+      out.push(chip("", x.id === "weekly_checkin" ? "#checkin" : (x.href || "#"), x.id === "weekly_checkin" ? "Weekly check-in due" : x.label));
+    });
+    ["stryd", "strava"].forEach(function (s) {
+      var st = (c.sync || {})[s]; if (!st) return;
+      var m = SYNC[st] || SYNC.amber;
+      out.push(chip("h4-chip--" + m[0], "/v2/settings#integrations", s.charAt(0).toUpperCase() + s.slice(1) + " · " + m[1], true));
+    });
+    return out.join("");
+  }
+  function greeting(name) {
+    var tz = window.AppCommon.TIMEZONE || "Asia/Bangkok", h = 9;
+    try { h = parseInt(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: tz }).format(new Date()), 10); } catch (e) {}
+    var hello = h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening");
+    return name ? hello + ", " + name : hello;
+  }
+  // Section name in payload.errors -> the card that shows it (#2165).
+  var SECTION_HOST = { kpis: "h4-kpis", checkin: "checkin", your_days: "your-days", next_race: "next-race", week_strip: "week",
+    signal: "signal", load_balance: "load", trends: "trend", anchors: "anchors", results: "results" };
+  function sectionErrors(d) {
+    (d.errors || []).forEach(function (name) {
+      var host = SECTION_HOST[name] && $(SECTION_HOST[name]);
+      if (!host) return;
+      host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
+        '<button type="button" data-h4-section-retry="' + esc(name) + '">Retry</button></p>';
+      host.querySelector("[data-h4-section-retry]").addEventListener("click", function () { load(true); });
+    });
+  }
+  function render(d) { // fast part: first paint
+    var hd = d.header || {};
+    $("h4-greet").textContent = greeting(hd.display_name);
+    $("h4-date").textContent = hd.line || "";
+    $("h4-chips").innerHTML = chips(d.chips);
+    $("h4-kpis").innerHTML = kpiCards(d.kpis || {});
+    window.HomeV4Checkin.render(d.checkin);
+    window.HomeV4Days.render(d.your_days);
+    window.HomeV4Race.render(d.next_race);
+    window.HomeV4Week.render(d.week_strip);
+    sectionErrors(d);
+    window.HomeV4Motion.tickerFallback($("h4-kpis"));
+  }
+  function renderSlow(d) { // slow part: lower cards replace their skeletons in place
+    window.HomeV4Lower.render(d.lower_cards);
+    sectionErrors(d);
+    $("h4-root").setAttribute("aria-busy", "false");
+  }
+  function fail() {
+    $("h4-kpis").innerHTML = '<p class="h4-err" style="grid-column:1/-1">Could not load Home. <button type="button" id="h4-retry">Retry</button></p>';
+    $("h4-retry").addEventListener("click", function () { load(true); });
+  }
+  function getPart(url, tag, force) {
+    var headers = {}, known = tag === "slow" ? slowEtag : etag;
+    if (known && !force) headers["If-None-Match"] = known;
+    return fetch(url, { credentials: "same-origin", headers: headers }).then(function (r) {
+      if (r.status === 304) return null;
+      if (r.status === 401) snapClear(); // signed out elsewhere: never show saved numbers
+      if (!r.ok) throw new Error(String(r.status));
+      if (tag === "slow") slowEtag = r.headers.get("ETag"); else etag = r.headers.get("ETag");
+      return r.json().then(function (d) { onFresh(r, tag, d); return d; });
+    });
+  }
+  // #2175: both parts are requested in the same tick. Each renders on arrival; a slow part that
+  // lands before the fast one is held (pendingSlow) until the shell is painted, never dropped.
+  var shellReady = false, pendingSlow = null;
+  function paintSlow(d) { slowData = d; renderSlow(d); }
+  function slowDone() { if (!slowData) $("h4-root").setAttribute("aria-busy", "false"); }
+  function slowErrorState() {
+    ["trend", "signal", "load", "anchors", "results"].forEach(function (id) {
+      var host = $(id); if (!host || host.querySelector(".h4-err")) return;
+      host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
+        '<button type="button" data-h4-slow-retry>Retry</button></p>';
+      host.querySelector("[data-h4-slow-retry]").addEventListener("click", function () { load(true); });
+    });
+    $("h4-root").setAttribute("aria-busy", "false");
+  }
+  function onSlow(d) {
+    if (!d) return slowDone();
+    if (shellReady) paintSlow(d); else pendingSlow = d;
+  }
+  function loadSlow(force, retried) {
+    return getPart(SLOW, "slow", force).then(onSlow).catch(function () {
+      if (slowData) return slowDone();
+      if (!retried) return new Promise(function (res) { setTimeout(res, 2000); }).then(function () { return loadSlow(force, true); });
+      slowErrorState(); // only the slow cards; the fast part stays intact
+    });
+  }
+  function loadFast(force) {
+    return getPart(FAST, "fast", force).then(function (d) {
+      loadedAt = Date.now();
+      if (d) { data = d; render(d); }
+      if (fromCache) { fromCache = false; staleHint(0); }
+      shellReady = true;
+      if (pendingSlow) { var p = pendingSlow; pendingSlow = null; paintSlow(p); }
+    }).catch(function () { shellReady = true; if (!data) fail(); if (pendingSlow) { var p = pendingSlow; pendingSlow = null; paintSlow(p); } });
+  }
+  function load(force) {
+    shellReady = !!data; // reloads: shell already painted
+    var slow = loadSlow(force), fast = loadFast(force); // issued in the same tick
+    return Promise.all([fast, slow]);
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    window.HomeV4Motion.spotlight($("h4-grid"));
+    window.HomeV4Race.init($("next-race"));
+    window.HomeV4Week.init($("week"));
+    window.HomeV4Checkin.init($("checkin"), function () { load(true); });
+    window.HomeV4Days.init($("your-days"), function () { load(); });
+    paintCached();
+    load();
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && data && Date.now() - loadedAt > REFRESH_MS) load();
+  });
+})();
+//# sourceMappingURL=home-bundle.js.map

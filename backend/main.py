@@ -6,6 +6,7 @@ import io as _io
 import json as _json
 import logging as _logging
 import os
+import re
 import secrets as _secrets
 import threading as _threading
 from concurrent.futures import ThreadPoolExecutor as _ThreadPoolExecutor
@@ -196,10 +197,31 @@ def _derive_goal_pace(goal_time_seconds, distance_km):
     return pace
 
 
+from contextlib import asynccontextmanager as _asynccontextmanager
+
 _start_time = time.monotonic()
 _log = _logging.getLogger(__name__)
 
-app = FastAPI()
+@_asynccontextmanager
+async def _lifespan(_app):
+    """#2176: warm the DB pool and keep idle connections alive; stop cleanly."""
+    from backend import db as _dbmod
+    from starlette.concurrency import run_in_threadpool as _rtp
+
+    keepalive = _dbmod.PoolKeepAlive()
+    if os.getenv("DB_POOL_KEEPALIVE", "1").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            await _rtp(_dbmod.warm_pool)
+        except Exception:
+            _log.warning("pool warm-up failed", exc_info=True)
+        keepalive.start()
+    try:
+        yield
+    finally:
+        keepalive.stop()
+
+
+app = FastAPI(lifespan=_lifespan)
 app.include_router(_plan_router)
 app.include_router(_strength_sessions_router)
 app.include_router(_fuel_router)
@@ -252,7 +274,12 @@ async def _no_cache_frontend(request, call_next):
     `no-cache` still permits 304s via ETag, so unchanged files aren't re-sent.
     """
     response = await call_next(request)
-    if not request.url.path.startswith("/api"):
+    path = request.url.path
+    if path.startswith(("/js/", "/css/")) and request.query_params.get("v") and response.status_code == 200:
+        # Content-versioned asset (#2178): the ?v= value changes with the file,
+        # so the browser never needs to revalidate.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif not path.startswith("/api"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -4558,8 +4585,37 @@ def _make_page_handler(filename: str):
     return _serve_page
 
 
+_HOME_BUNDLE_RE = re.compile(r"[ \t]*<!-- home-bundle:(js|css):start -->.*?<!-- home-bundle:\1:end -->\n?", re.S)
+
+
+def _render_home_page() -> Response:
+    """Serve v2-home.html with one JS + one CSS bundle (#2178).
+
+    The page source lists the separate files between home-bundle markers; when
+    the built bundles exist they replace those blocks, tagged ?v=<content hash>.
+    If a bundle is missing (dev, not built) the page is served unchanged.
+    """
+    page = _static_root / "frontend" / "pages" / "v2-home.html"
+    html = page.read_text(encoding="utf-8")
+    js = _static_root / "frontend" / "js" / "home-bundle.js"
+    css = _static_root / "frontend" / "css" / "home-bundle.css"
+    if js.is_file() and css.is_file():
+        def _v(f: Path) -> str:
+            return _hashlib.sha256(f.read_bytes()).hexdigest()[:12]
+        tags = {
+            "js": f'  <script src="/js/home-bundle.js?v={_v(js)}"></script>\n',
+            "css": f'  <link rel="stylesheet" href="/css/home-bundle.css?v={_v(css)}">\n',
+        }
+        html = _HOME_BUNDLE_RE.sub(lambda m: tags[m.group(1)], html)
+    return HTMLResponse(html)
+
+
+def _serve_home():
+    return _render_home_page()
+
+
 for _clean, _file in _PAGES.items():
-    _handler = _make_page_handler(_file)
+    _handler = _serve_home if _file == "v2-home.html" else _make_page_handler(_file)
     app.add_api_route("/" + _clean, _handler, include_in_schema=False)
     app.add_api_route("/" + _clean + ".html", _handler, include_in_schema=False)
 
@@ -4607,6 +4663,8 @@ _V2_ROUTE_FILES = {
 def _serve_v2_page(filename: str):
     if not _revamp_ui_enabled():
         raise HTTPException(status_code=404, detail="Not found")
+    if filename == "v2-home.html":
+        return _render_home_page()
     return FileResponse(str(_static_root / "frontend" / "pages" / filename))
 
 
@@ -13999,6 +14057,13 @@ def _sync_status_with_providers(user: User, payload: dict) -> dict:
 
 @app.get("/api/sync/status")
 async def get_sync_status(user: User = Depends(resolve_user)):
+    # #2176: the body does blocking DB queries; keep them off the event loop.
+    from starlette.concurrency import run_in_threadpool as _rtp
+
+    return await _rtp(_get_sync_status_blocking, user)
+
+
+def _get_sync_status_blocking(user: User):
     from backend.services.sync_provider_status import snapshot_is_live_sync as _snapshot_is_live_sync
 
     job = _sync_jobs.snapshot(user.id)
@@ -19166,10 +19231,10 @@ def get_home_revamp(
             return jsonable_encoder(build_home_v4(db, user.id, today, part))
 
     key = home_cache.PART_KEYS.get(part, home_cache.SNAPSHOT_KEY)
-    data = home_cache.get_or_snapshot(user.id, today.isoformat(), _compute_v4, key=key)
+    data, age = home_cache.get_swr(user.id, today.isoformat(), _compute_v4, key=key)  # #2179 SWR
     body = _json.dumps(data, separators=(",", ":"), default=str).encode()
     etag = '"' + hashlib.sha1(body).hexdigest() + '"'
-    hdrs = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    hdrs = {"ETag": etag, "Cache-Control": "private, no-cache", "X-Snapshot-Age": str(int(age)), "X-User-Id": str(user.id)}
     if etag in [t.strip() for t in (request.headers.get("if-none-match") or "").split(",")]:
         return Response(status_code=304, headers=hdrs)
     return Response(content=body, media_type="application/json", headers=hdrs)

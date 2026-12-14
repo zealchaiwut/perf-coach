@@ -291,6 +291,14 @@ async def require_admin(request: Request) -> None:
 
 
 async def get_current_user(request: Request) -> User:
+    # #2176: the user lookup is a blocking DB query; run it off the event loop so
+    # concurrent requests don't queue behind each other's connect/round trip.
+    from starlette.concurrency import run_in_threadpool
+
+    return await run_in_threadpool(_get_current_user_blocking, request)
+
+
+def _get_current_user_blocking(request: Request) -> User:
     token = request.cookies.get(COOKIE_NAME)
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")

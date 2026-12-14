@@ -1,6 +1,7 @@
 """V3-3 load plan: weekly targets from races + settings, applied to Training."""
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
 import uuid
 from datetime import date, timedelta
 from typing import Any, Optional
@@ -598,6 +599,7 @@ def _upsert_snapshot(session: Session, user_id, spec: dict[str, Any]) -> None:
         row.phase = spec["phase"][:20]
 
 
+@memoized("week_from_applied")
 def week_from_applied(session: Session, user_id, week_start: date) -> Optional[dict[str, Any]]:
     ws = normalize_week_start(week_start)
     row = (
