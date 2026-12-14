@@ -10,6 +10,7 @@ ROLES = ("a_race", "pb", "long_run", "fun")
 RECALIBRATING_ROLES = frozenset({"a_race", "pb"})
 ADDON_WINDOW_MINUTES = 60
 ADDON_DISTANCE_TOLERANCE_KM = 0.5
+LINK_DISTANCE_TOLERANCE = 0.15  # #2185: run within 15% of the race distance
 POWER_CAP_TOLERANCE = 1.03
 PB_LIMIT_PER_BLOCK = 2
 
@@ -152,6 +153,153 @@ def try_auto_link_addon(race, main_workout, workouts) -> Optional[Any]:
     if race.addon_workout_id is not None:
         return None
     return find_addon_workout(race, main_workout, workouts)
+
+
+def _local_day(w) -> Optional[date]:
+    """Bangkok calendar date of a workout (start_time wins over workout_date)."""
+    st = _wval(w, "start_time")
+    if st is not None:
+        try:
+            from backend.utils.time import to_bangkok
+
+            return to_bangkok(st).date()
+        except (ValueError, TypeError, AttributeError):
+            pass
+    return _wval(w, "workout_date")
+
+
+def find_race_workout(race, workouts) -> Optional[Any]:
+    """#2185 rule: same Bangkok date, kind run, distance within 15% of the race
+    distance; several qualify -> the longest. Pure; does not mutate anything."""
+    km = getattr(race, "distance_km", None)
+    if not km or float(km) <= 0:
+        return None
+    km = float(km)
+    best, best_dist = None, -1.0
+    for w in workouts:
+        dist = _wval(w, "distance_km")
+        if dist is None or float(dist) <= 0:
+            continue
+        if not is_run_workout(_wval(w, "workout_type") or ""):
+            continue
+        if _local_day(w) != race.race_date:
+            continue
+        if abs(float(dist) - km) > km * LINK_DISTANCE_TOLERANCE:
+            continue
+        if float(dist) > best_dist:
+            best, best_dist = w, float(dist)
+    return best
+
+
+def _result_seconds(workout) -> Optional[int]:
+    elapsed = _wval(workout, "elapsed_time_seconds")
+    if isinstance(elapsed, int) and elapsed > 0:
+        return elapsed
+    dur = _wval(workout, "duration_seconds")
+    return int(dur) if dur else None
+
+
+def link_race_workout(session, race, workout) -> None:
+    """THE owner of the race <-> workout link. ``workout=None`` unlinks.
+
+    Sets ``races.workout_id`` and, when empty, ``actual_time_seconds`` from the
+    linked run (Season reads the result from the same link). Caller commits."""
+    if workout is None:
+        race.workout_id = None
+        return
+    race.workout_id = _wval(workout, "id")
+    if race.actual_time_seconds is None:
+        secs = _result_seconds(workout)
+        if secs:
+            race.actual_time_seconds = secs
+    if race.status == "planned" and race.actual_time_seconds is not None and race.race_date <= (_local_day(workout) or race.race_date):
+        race.status = "done"
+
+
+def auto_link_races(session, user_id, dates=None) -> list[tuple[Any, Any]]:
+    """Link every unlinked race (optionally only on ``dates``) to its run.
+
+    Two queries total (races, then runs on those dates). Returns the
+    ``(race, workout)`` pairs it linked. Caller commits."""
+    from backend.models import Race, Workout
+
+    q = session.query(Race).filter(
+        Race.user_id == user_id, Race.race_type == "race", Race.workout_id.is_(None)
+    )
+    if dates is not None:
+        q = q.filter(Race.race_date.in_(list(dates)))
+    races = list(q.all())
+    if not races:
+        return []
+    lo = min(r.race_date for r in races) - timedelta(days=1)
+    hi = max(r.race_date for r in races) + timedelta(days=1)
+    workouts = (
+        session.query(Workout)
+        .filter(Workout.user_id == user_id, Workout.workout_date >= lo, Workout.workout_date <= hi)
+        .all()
+    )
+    workouts = list(workouts)
+    taken = {r.workout_id for r in session.query(Race).filter(Race.user_id == user_id, Race.workout_id.isnot(None)).all()}
+    out = []
+    for race in sorted(races, key=lambda r: r.race_date):
+        pool = [w for w in workouts if w.id not in taken]
+        w = find_race_workout(race, pool)
+        if w is not None:
+            link_race_workout(session, race, w)
+            taken.add(w.id)
+            out.append((race, w))
+    return out
+
+
+def linked_race_for_workout(session, workout):
+    """The race a workout is linked to. One query. The saved link wins; else the
+    #2185 rule decides (read-only: persisting is auto_link_races' job after
+    sync / create). Returns ``(race | None, inferred)``."""
+    from sqlalchemy import or_
+
+    from backend.models import Race
+
+    if workout.workout_date is None:
+        return None, False
+    races = list(
+        session.query(Race)
+        .filter(
+            Race.user_id == workout.user_id,
+            Race.race_type == "race",
+            or_(Race.race_date == workout.workout_date, Race.workout_id == workout.id),
+        )
+        .all()
+    )
+    for r in races:
+        if getattr(r, "workout_id", None) == workout.id:
+            return r, False
+    best = None
+    for r in races:
+        if getattr(r, "workout_id", None) is not None:
+            continue
+        if find_race_workout(r, [workout]) is None:
+            continue
+        gap = abs(float(r.distance_km) - float(workout.distance_km))
+        if best is None or gap < best[0]:
+            best = (gap, r)
+    return (best[1], True) if best else (None, False)
+
+
+def review_state(workout, race=None, plan_rpe=None) -> dict[str, Any]:
+    """#2185 review rule, the one owner. Reviewed when type AND RPE are set by
+    the user, or type is fixed by a race link and the user set the RPE.
+    ``reviewed_at`` (the Log pills / Confirm) also counts. An RPE that only
+    came from the race plan is *suggested* with a one-tap Confirm."""
+    rpe = _wval(workout, "session_effort")
+    type_set = bool(_wval(workout, "run_subtype")) or race is not None
+    if _wval(workout, "reviewed_at") is not None or (type_set and rpe is not None):
+        return {"reviewed": True, "rpe": rpe, "rpe_suggested": False}
+    suggested = plan_rpe if plan_rpe is not None else (getattr(race, "planned_rpe", None) if race is not None else None)
+    return {
+        "reviewed": False,
+        "rpe": suggested,
+        "rpe_suggested": rpe is None and suggested is not None,
+    }
 
 
 def compute_role_result(

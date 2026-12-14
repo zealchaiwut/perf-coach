@@ -59,6 +59,20 @@ def default_strava_since_date(user_id: _uuid.UUID) -> str:
     return (_today_bangkok() - _timedelta(days=_STRAVA_DEFAULT_LOOKBACK_DAYS)).isoformat()
 
 
+def run_race_linker(uid) -> None:
+    """Post-sync pass (#2185): link race-day runs to their races. Never fails the sync."""
+    try:
+        from backend.services.race_roles import auto_link_races
+        from backend.services import home_cache
+
+        with Session(engine) as _s:
+            if auto_link_races(_s, uid):
+                _s.commit()
+                home_cache.invalidate(uid)
+    except Exception as _exc:  # noqa: BLE001
+        _logging.getLogger(__name__).warning("race linker failed for user %s: %s", uid, _exc, exc_info=True)
+
+
 def run_plan_matcher(uid) -> None:
     """Post-sync pass: match planned_sessions against the freshly reconciled
     workouts. Runs after reconcile_workouts, before mark_success. Failures never
@@ -208,6 +222,7 @@ def run_strava_sync(
                 uid,
                 strava_activity_ids=synced_strava_ids[-_DAILY_RECONCILE_LIMIT:],
             )
+        run_race_linker(uid)
         run_plan_matcher(uid)
         recorder.mark_success(uid)
         _persist_strava_sync_job(uid, ok=True, items_synced=len(synced_strava_ids))
@@ -333,6 +348,7 @@ def run_stryd_sync(
                     uid,
                     stryd_activity_ids=reconcile_ids,
                 )
+        run_race_linker(uid)
         run_plan_matcher(uid)
         # Extract running-dynamics into run_form_metrics (incremental path).
         # Uses the full stryd_activity_ids list (not DAILY_RECONCILE_LIMIT-trimmed)

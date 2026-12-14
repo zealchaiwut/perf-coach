@@ -151,30 +151,11 @@ def _pace_from_split(distance_km: float, duration_seconds: int) -> Optional[floa
 
 
 def _find_linked_race(session: Session, workout: Workout) -> tuple[Optional[Race], bool]:
-    """Return (race, inferred_by_date_distance)."""
-    if workout.workout_date is None or workout.distance_km is None:
-        return None, False
-    run_dist = float(workout.distance_km)
-    races = (
-        session.query(Race)
-        .filter(
-            Race.user_id == workout.user_id,
-            Race.race_type == "race",
-            Race.race_date == workout.workout_date,
-        )
-        .all()
-    )
-    if not races:
-        return None, False
-    matches = [
-        r
-        for r in races
-        if r.distance_km is not None and _distance_ok(float(r.distance_km), run_dist)
-    ]
-    if not matches:
-        return None, False
-    matches.sort(key=lambda r: abs(float(r.distance_km) - run_dist))
-    return matches[0], True
+    """Return (race, inferred). #2185: the owner is race_roles.linked_race_for_workout
+    (saved link first; the date/kind/distance rule only creates it)."""
+    from backend.services.race_roles import linked_race_for_workout
+
+    return linked_race_for_workout(session, workout)
 
 
 def _race_prediction_block(

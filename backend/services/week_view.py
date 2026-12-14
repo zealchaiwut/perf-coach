@@ -798,6 +798,13 @@ def _workout_kind(w) -> str:
     return "run" if k == "quality_run" else k
 
 
+def _review_state_for(w, is_linked, race_card) -> dict[str, Any]:
+    from backend.services.race_roles import review_state
+
+    stub = SimpleNamespace(planned_rpe=(race_card or {}).get("planned_rpe")) if is_linked else None
+    return review_state(w, stub)
+
+
 def _plan_source(r) -> str:
     ps = (getattr(r, "plan_source", None) or "user").strip().lower()
     return ps if ps in ("coach", "support", "user", "draft", "mine") else "support"
@@ -816,10 +823,14 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
     items: list[dict[str, Any]] = []
     card_by_wid = {c["workout_id"]: c for c in cards if c.get("workout_id")}
     race_day = race_card is not None
+    linked_wid = (race_card or {}).get("workout_id")  # #2185: saved race link
     for w in sorted((w for w in wk if _local_date(w) == d), key=lambda w: str(getattr(w, "start_time", None) or "")):
         wid = str(w.id)
         kind = _workout_kind(w)
-        if kind == "race" and race_day:
+        is_linked = bool(linked_wid) and wid == linked_wid
+        if is_linked:
+            kind = "race"
+        elif kind == "race" and race_day:
             continue  # the Season race card is the only race card
         c = card_by_wid.get(wid) or {}
         r = row_by_id.get(c.get("planned_id") or "")
@@ -831,7 +842,12 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
         items.append({
             "id": wid, "date": iso, "planned_date": iso, "kind": kind, "session_type": w.workout_type,
             "run_subtype": sub, "type_label": type_label(kind, sub),
-            "name": getattr(w, "name", None) or "Session", "status": "done",
+            "name": (race_card["name"] if is_linked else getattr(w, "name", None) or "Session"), "status": "done",
+            "subtitle": (getattr(w, "name", None) if is_linked else None),
+            "review": _review_state_for(w, is_linked, race_card),
+            "race_id": race_card.get("race_id") if is_linked else None,
+            "result_seconds": race_card.get("result_seconds") if is_linked else None,
+            "estimate_seconds": race_card.get("estimate_seconds") if is_linked else None,
             "state": c.get("state") or "unplanned", "percent": c.get("percent"),
             "workout_id": wid, "planned_id": c.get("planned_id"),
             "unplanned": not c.get("planned_id"), "replaced": c.get("state") == "instead_of",
@@ -872,8 +888,8 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
             "notes": getattr(r, "notes", None), "skip_reason": reason,
             "skip_label": _skip_label(reason) if skipped else None,
         })
-    if race_card is not None:
-        items.append(dict(race_card))
+    if race_card is not None and not linked_wid:
+        items.append(dict(race_card))  # linked race: the done card replaces it
     return items
 
 
@@ -894,13 +910,18 @@ def race_cards_for(session, user_id, races, ws: date, we: date) -> dict[str, dic
         dur = est.get("duration_minutes")  # #2113: from the finish time, never from TSS
         dur = round(float(dur)) if dur else None
         iso = r.race_date.isoformat()
+        linked = getattr(r, "workout_id", None)
+        est_min = est.get("duration_minutes")
         out[iso] = {
-            "id": f"race-{r.id}", "date": iso, "planned_date": iso, "session_type": "run", "kind": "race",
+            "workout_id": str(linked) if linked else None,
+            "result_seconds": r.actual_time_seconds if linked else None,
+            "estimate_seconds": int(round(float(est_min) * 60)) if (linked and est_min) else None,
+            "planned_rpe": getattr(r, "planned_rpe", None), "id": f"race-{r.id}", "date": iso, "planned_date": iso, "session_type": "run", "kind": "race",
             "run_subtype": "race", "type_label": "Race", "plan_source": "race", "source": "season",
             "sources": ["season"], "name": r.name, "status": "planned", "state": "race",
             "priority": str(getattr(r, "priority", None) or "C").upper(), "estimated_tss": tss, "tss": tss,
             "logged_tss": None, "distance_km": float(r.distance_km) if r.distance_km is not None else None,
-            "duration_min": dur, "workout_id": None, "planned_id": None, "race_id": str(r.id), "fixed": True,
+            "duration_min": dur, "planned_id": None, "race_id": str(r.id), "fixed": True,
             "percent": None, "unplanned": False, "replaced": False, "plan_name": None, "moved_from": None,
         }
     return out

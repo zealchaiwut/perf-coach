@@ -6044,6 +6044,7 @@
     }
     var inner = '<span class="sc-top">' + top + '</span>' +
       '<span class="sc-name">' + esc(c.name) + '</span>' +
+      (c.subtitle ? '<span class="sc-sub">' + esc(c.subtitle) + '</span>' : '') +
       (metaLine(c) ? '<span class="sc-meta">' + esc(metaLine(c)) + '</span>' : '') +
       noteHtml(c) + tail;
     var drag = c.draggable ? ' draggable="true"' : '';
