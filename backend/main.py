@@ -6,6 +6,7 @@ import io as _io
 import json as _json
 import logging as _logging
 import os
+import re
 import secrets as _secrets
 import threading as _threading
 from concurrent.futures import ThreadPoolExecutor as _ThreadPoolExecutor
@@ -273,7 +274,12 @@ async def _no_cache_frontend(request, call_next):
     `no-cache` still permits 304s via ETag, so unchanged files aren't re-sent.
     """
     response = await call_next(request)
-    if not request.url.path.startswith("/api"):
+    path = request.url.path
+    if path.startswith(("/js/", "/css/")) and request.query_params.get("v") and response.status_code == 200:
+        # Content-versioned asset (#2178): the ?v= value changes with the file,
+        # so the browser never needs to revalidate.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif not path.startswith("/api"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -4579,8 +4585,37 @@ def _make_page_handler(filename: str):
     return _serve_page
 
 
+_HOME_BUNDLE_RE = re.compile(r"[ \t]*<!-- home-bundle:(js|css):start -->.*?<!-- home-bundle:\1:end -->\n?", re.S)
+
+
+def _render_home_page() -> Response:
+    """Serve v2-home.html with one JS + one CSS bundle (#2178).
+
+    The page source lists the separate files between home-bundle markers; when
+    the built bundles exist they replace those blocks, tagged ?v=<content hash>.
+    If a bundle is missing (dev, not built) the page is served unchanged.
+    """
+    page = _static_root / "frontend" / "pages" / "v2-home.html"
+    html = page.read_text(encoding="utf-8")
+    js = _static_root / "frontend" / "js" / "home-bundle.js"
+    css = _static_root / "frontend" / "css" / "home-bundle.css"
+    if js.is_file() and css.is_file():
+        def _v(f: Path) -> str:
+            return _hashlib.sha256(f.read_bytes()).hexdigest()[:12]
+        tags = {
+            "js": f'  <script src="/js/home-bundle.js?v={_v(js)}"></script>\n',
+            "css": f'  <link rel="stylesheet" href="/css/home-bundle.css?v={_v(css)}">\n',
+        }
+        html = _HOME_BUNDLE_RE.sub(lambda m: tags[m.group(1)], html)
+    return HTMLResponse(html)
+
+
+def _serve_home():
+    return _render_home_page()
+
+
 for _clean, _file in _PAGES.items():
-    _handler = _make_page_handler(_file)
+    _handler = _serve_home if _file == "v2-home.html" else _make_page_handler(_file)
     app.add_api_route("/" + _clean, _handler, include_in_schema=False)
     app.add_api_route("/" + _clean + ".html", _handler, include_in_schema=False)
 
@@ -4628,6 +4663,8 @@ _V2_ROUTE_FILES = {
 def _serve_v2_page(filename: str):
     if not _revamp_ui_enabled():
         raise HTTPException(status_code=404, detail="Not found")
+    if filename == "v2-home.html":
+        return _render_home_page()
     return FileResponse(str(_static_root / "frontend" / "pages" / filename))
 
 
