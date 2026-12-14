@@ -38,6 +38,7 @@
   /* "40 min · 4.6 km · 36 TSS" — one mono line; TSS integer. */
   function metaLine(c) {
     var p = [];
+    if (c.resultLabel) p.push(c.resultLabel);
     if (c.durationMin) p.push(Math.round(c.durationMin) + ' min');
     if (c.distanceKm != null) p.push((Math.round(c.distanceKm * 10) / 10) + ' km');
     if (c.rpe != null) p.push('RPE ' + c.rpe);
@@ -111,6 +112,7 @@
     }
     var inner = '<span class="sc-top">' + top + '</span>' +
       '<span class="sc-name">' + esc(c.name) + '</span>' +
+      (c.subtitle ? '<span class="sc-sub">' + esc(c.subtitle) + '</span>' : '') +
       (metaLine(c) ? '<span class="sc-meta">' + esc(metaLine(c)) + '</span>' : '') +
       noteHtml(c) + tail;
     var drag = c.draggable ? ' draggable="true"' : '';

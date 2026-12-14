@@ -80,7 +80,8 @@
     host.classList.remove("v3-review--done");
     if (idx >= queue.length) idx = 0;
     var w = queue[idx];
-    var savedRpe = w.session_effort || w.rpe;
+    var savedRpe = w.session_effort || w.rpe || w.suggested_rpe;
+    var sugRpe = w.rpe_suggested && !(w.session_effort || w.rpe);
     var tss = w.tss != null ? Math.max(0, Math.round(w.tss)) : null;
     var rawKm = w.km != null ? w.km : w.distance_km;
     var km = rawKm != null ? (Math.round(Number(rawKm) * 10) / 10).toFixed(1) : "—";
@@ -105,15 +106,17 @@
     }
     if (queue.length > MAXDOTS) dots += '<span class="v3-dot-more">+' + (queue.length - MAXDOTS) + "</span>";
     host.innerHTML =
-      '<div class="v3-rv-l1"><strong>' + esc(w.name || "Session") + "</strong> " +
+      '<div class="v3-rv-l1"><strong>' + esc(w.name_display || w.name || "Session") + "</strong> " +
+      (w.subtitle ? '<span class="rv-subtitle">' + esc(w.subtitle) + "</span> " : "") +
       '<span class="v3-rv-date">' + esc(fmtDay(w.date || w.workout_date)) + "</span></div>" +
       '<p class="rv-subtitle v3-rv-l2">' + esc(String(km)) + " km · " + esc(dur) +
       (pace ? " · " + esc(pace) : "") + (tss != null ? " · " + tss + " TSS" : "") +
       " · " + esc(against) + "</p>" +
       '<div class="v3-rv-row">' +
       '<select class="rv-input v3-pill" id="v3-review-type" data-type-pill aria-label="Type">' + typeOpts + "</select>" +
-      '<select class="rv-input v3-pill" id="v3-review-rpe" data-rpe aria-label="RPE">' +
+      '<select class="rv-input v3-pill' + (sugRpe ? " v3-pill--suggested" : "") + '" id="v3-review-rpe" data-rpe aria-label="RPE">' +
       '<option value="">RPE</option>' + rpeOpts + "</select>" +
+      (sugRpe ? '<button type="button" class="rv-btn v3-rv-confirm" id="v3-review-confirm" data-confirm-rpe="' + esc(w.id) + '">Confirm RPE ' + esc(w.suggested_rpe) + "</button>" : "") +
       '<input class="rv-input v3-rv-note" id="v3-review-notes" aria-label="Note" placeholder="Note" value="' + esc(w.remarks || w.notes || "") + '">' +
       '<button type="button" class="rv-btn rv-btn-primary btn-primary" id="v3-review-save" data-id="' + esc(w.id) + '">Done · next</button></div>' +
       '<div class="v3-rv-foot"><button type="button" class="v3-rv-skip" id="v3-review-skip">Skip review</button>' +
@@ -123,6 +126,8 @@
       b.onclick = function () { idx = parseInt(b.getAttribute("data-dot"), 10); render(); };
     });
     document.getElementById("v3-review-save").onclick = function () { save(w, host, true); };
+    var cf = document.getElementById("v3-review-confirm");
+    if (cf) cf.onclick = function () { save(w, host, false); };  /* POST /review adopts the plan RPE */
     document.getElementById("v3-review-skip").onclick = function () { save(w, host, false); };
   }
 

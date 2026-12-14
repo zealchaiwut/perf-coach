@@ -1375,6 +1375,12 @@ class Race(Base):
         nullable=True,
     )
     """Synced run linked as the post-race add-on (revamp P6-4)."""
+    workout_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("workouts.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    """Saved link to the race-day run (#2185); owner: race_roles.link_race_workout."""
     long_run_need_seconds = Column(Integer, nullable=True)
     """a_race: minimum long-run duration reference (default 3:30 when unset)."""
     long_run_manual_target_seconds = Column(Integer, nullable=True)

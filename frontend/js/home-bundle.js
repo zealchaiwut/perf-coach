@@ -5971,6 +5971,7 @@
   /* "40 min · 4.6 km · 36 TSS" — one mono line; TSS integer. */
   function metaLine(c) {
     var p = [];
+    if (c.resultLabel) p.push(c.resultLabel);
     if (c.durationMin) p.push(Math.round(c.durationMin) + ' min');
     if (c.distanceKm != null) p.push((Math.round(c.distanceKm * 10) / 10) + ' km');
     if (c.rpe != null) p.push('RPE ' + c.rpe);
@@ -6044,6 +6045,7 @@
     }
     var inner = '<span class="sc-top">' + top + '</span>' +
       '<span class="sc-name">' + esc(c.name) + '</span>' +
+      (c.subtitle ? '<span class="sc-sub">' + esc(c.subtitle) + '</span>' : '') +
       (metaLine(c) ? '<span class="sc-meta">' + esc(metaLine(c)) + '</span>' : '') +
       noteHtml(c) + tail;
     var drag = c.draggable ? ' draggable="true"' : '';
@@ -8049,6 +8051,12 @@
     return '<span class="h4-pills" data-feel-id="' + esc(id) + '" data-is-run="' + (strength ? 0 : 1) + '" data-run-subtype="' +
       esc(it.run_subtype || "") + '" data-rpe="' + esc(it.session_effort == null ? "" : it.session_effort) + '"></span>';
   }
+  /* #2185: RPE that only came from the race plan: dashed pill + one-tap Confirm (POST /api/workouts/{id}/review). */
+  function suggested(it) {
+    if (!it.rpe_suggested || !it.workout_id) return "";
+    return '<span class="h4-rpe-sug" data-rpe-suggested><span class="h4-rpe-sug__pill">RPE ' + esc(it.suggested_rpe) + ' · suggested</span>' +
+      '<button type="button" class="h4-btn" data-confirm-rpe="' + esc(it.workout_id) + '">Confirm</button></span>';
+  }
   function when(it) {
     if (!it.start_label) return "";
     return '<span class="h4-sm h4-when">' + (it.is_night ? "Night run · " : "") + esc(it.start_label) + "</span>";
@@ -8066,10 +8074,10 @@
   }
   function row(it, review) {
     var strength = /strength|plyo|lift|mobility/i.test(it.kind || it.type || "");
-    var sub = [it.metrics_line, it.counts_for].filter(Boolean).join(" · ");
+    var sub = [it.subtitle, it.result_label, it.metrics_line, it.counts_for].filter(Boolean).join(" · ");
     var id = it.workout_id || it.id;
     return '<div class="h4-q' + (review ? " h4-q--rev" : "") + '" data-wid="' + esc(id) + '"' + (it.workout_id ? ' data-open-wid="' + esc(it.workout_id) + '"' : "") + '><div class="h4-qt"><b>' + esc(it.name || "Session") +
-      (review ? ' <span class="h4-tag">to review</span>' : "") + '</b><span class="h4-sm">' + esc(sub) + "</span>" + when(it) + "</div>" + pills(it, review) +
+      (review ? ' <span class="h4-tag">to review</span>' : "") + '</b><span class="h4-sm">' + esc(sub) + "</span>" + when(it) + "</div>" + pills(it, review) + suggested(it) +
       (strength ? '<button type="button" class="h4-btn" data-logsets="' + esc(id) + '">Log sets</button>' :
         '<b class="h4-tss">' + esc(it.tss_label ? it.tss_label.replace(" TSS", "") : "") + ' <span class="h4-sm">' + (it.tss_label ? "TSS" : "") + "</span></b>") + copyBtn(it) + "</div>";
   }
@@ -8143,6 +8151,16 @@
         if (e.target.closest("[data-raceplan],[data-copy-ids]")) return;
         var id = c.getAttribute("data-race-item");
         window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+      });
+    });
+    host.querySelectorAll("[data-confirm-rpe]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var send = window.AppCommon && window.AppCommon.fetchWithCsrf ? window.AppCommon.fetchWithCsrf : fetch;
+        b.disabled = true;
+        send("/api/workouts/" + encodeURIComponent(b.getAttribute("data-confirm-rpe")) + "/review", { method: "POST", credentials: "same-origin" })
+          .then(function (r) { if (!r || !r.ok) throw new Error("fail"); toast("RPE confirmed"); if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); })
+          .catch(function () { b.disabled = false; toast("Could not confirm. Try again."); });
       });
     });
     host.querySelectorAll("[data-copy-ids]").forEach(function (b) {

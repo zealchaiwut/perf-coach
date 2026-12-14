@@ -23,6 +23,8 @@ class _Q:
         return self
     def all(self):
         return self.rows
+    def first(self):
+        return self.rows[0] if self.rows else None
 
 
 class _S:
@@ -30,7 +32,12 @@ class _S:
         self.rows, self.obj, self.log, self.committed = rows or [], obj, [], False
     def __enter__(self): return self
     def __exit__(self, *a): return False
-    def query(self, *_): return _Q(self.rows, self.log)
+    def query(self, *ents):
+        # #2185: Race queries (auto-link, race-by-workout) see no races; the
+        # filter log is only kept for the workout query these tests assert on.
+        if ents and getattr(ents[0], "__name__", "") == "Race":
+            return _Q([], [])
+        return _Q(self.rows, self.log)
     def get(self, model, pk): return self.obj
     def commit(self): self.committed = True
 

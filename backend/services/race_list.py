@@ -228,6 +228,15 @@ def needs_result_row(race, workouts: list) -> dict[str, Any]:
     row = _base(race)
     distance = row["distance_km"]
     suggestion = match_run(race.race_date, distance, workouts)
+    linked = getattr(race, "workout_id", None)
+    if linked is not None:  # #2185: the saved link is the suggestion
+        w = next((x for x in workouts if _wval(x, "id") == linked), None)
+        if w is not None and _wval(w, "duration_seconds"):
+            suggestion = {
+                "workout_id": str(linked), "date": _wval(w, "workout_date").isoformat(),
+                "distance_km": float(_wval(w, "distance_km") or 0),
+                "moving_seconds": int(_wval(w, "duration_seconds")), "name": _wval(w, "name"),
+            }
     row["suggested_actual"] = suggestion
     row["suggestion_reason"] = None if suggestion else "No synced run matched"
     if row["role"] == "long_run":
@@ -247,7 +256,16 @@ def needs_result_row(race, workouts: list) -> dict[str, Any]:
 def completed_row(race, workouts: list) -> dict[str, Any]:
     row = _base(race)
     actual = int(race.actual_time_seconds) if race.actual_time_seconds is not None else None
-    run = match_run(race.race_date, row["distance_km"], workouts)
+    run = None
+    linked = getattr(race, "workout_id", None)
+    if linked is not None:  # #2185: the saved link wins over the date/distance guess
+        w = next((x for x in workouts if _wval(x, "id") == linked), None)
+        if w is not None:
+            run = {"workout_id": str(linked), "moving_seconds": _wval(w, "duration_seconds")}
+        else:
+            run = {"workout_id": str(linked), "moving_seconds": None}
+    if run is None:
+        run = match_run(race.race_date, row["distance_km"], workouts)
     gap = (row["goal_sec"] - actual) if (row["goal_sec"] is not None and actual is not None) else None
     row.update(
         chip_time_sec=actual,
