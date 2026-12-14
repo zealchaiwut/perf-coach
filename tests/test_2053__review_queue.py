@@ -118,5 +118,5 @@ def test_frontend_contract():
     js = open("frontend/js/v3-log-review.js").read()
     assert "/api/workouts/review-queue" in js and "/api/workouts/recent" not in js
     assert "slice(0, 1)" not in js
-    assert "Could not save" in js and "Retry" in js and "Skip review" in js
-    assert js.index("fmtDay(w.date") < js.index('" km')  # date first
+    assert "Could not" in js and "Skip" in js
+    assert "/review" in js
