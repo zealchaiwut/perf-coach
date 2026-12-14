@@ -125,19 +125,43 @@
       return r.json();
     });
   }
-  function loadSlow(force) {
-    return getPart(SLOW, "slow", force).then(function (d) { if (d) { slowData = d; renderSlow(d); } })
-      .catch(function () {
-        if (!slowData) $("h4-root").setAttribute("aria-busy", "false");
-      });
+  // #2175: both parts are requested in the same tick. Each renders on arrival; a slow part that
+  // lands before the fast one is held (pendingSlow) until the shell is painted, never dropped.
+  var shellReady = false, pendingSlow = null;
+  function paintSlow(d) { slowData = d; renderSlow(d); }
+  function slowDone() { if (!slowData) $("h4-root").setAttribute("aria-busy", "false"); }
+  function slowErrorState() {
+    ["trend", "signal", "load", "anchors", "results"].forEach(function (id) {
+      var host = $(id); if (!host || host.querySelector(".h4-err")) return;
+      host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
+        '<button type="button" data-h4-slow-retry>Retry</button></p>';
+      host.querySelector("[data-h4-slow-retry]").addEventListener("click", function () { load(true); });
+    });
+    $("h4-root").setAttribute("aria-busy", "false");
   }
-  function load(force) {
-    // Fast part paints first; the slow part is fetched right after it lands (no wait on both).
+  function onSlow(d) {
+    if (!d) return slowDone();
+    if (shellReady) paintSlow(d); else pendingSlow = d;
+  }
+  function loadSlow(force, retried) {
+    return getPart(SLOW, "slow", force).then(onSlow).catch(function () {
+      if (slowData) return slowDone();
+      if (!retried) return new Promise(function (res) { setTimeout(res, 2000); }).then(function () { return loadSlow(force, true); });
+      slowErrorState(); // only the slow cards; the fast part stays intact
+    });
+  }
+  function loadFast(force) {
     return getPart(FAST, "fast", force).then(function (d) {
       loadedAt = Date.now();
       if (d) { data = d; render(d); }
-      return loadSlow(force);
-    }).catch(function () { if (!data) fail(); });
+      shellReady = true;
+      if (pendingSlow) { var p = pendingSlow; pendingSlow = null; paintSlow(p); }
+    }).catch(function () { shellReady = true; if (!data) fail(); if (pendingSlow) { var p = pendingSlow; pendingSlow = null; paintSlow(p); } });
+  }
+  function load(force) {
+    shellReady = !!data; // reloads: shell already painted
+    var slow = loadSlow(force), fast = loadFast(force); // issued in the same tick
+    return Promise.all([fast, slow]);
   }
   document.addEventListener("DOMContentLoaded", function () {
     window.HomeV4Motion.spotlight($("h4-grid"));
