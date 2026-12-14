@@ -65,14 +65,15 @@
       chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
-      chips = variant === 'run' ? (d.source ? chip(d.source) : '')
+      chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
+        : variant === 'run' ? (d.source ? chip(d.source) : '')
         : chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') + (d.source ? chip(d.source) : '');
     }
     var edit = variant !== 'planned' && d.workoutId
       ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
-    var when = fmtDay(d.date) + (variant === 'planned' ? (d.hint === false ? '' : ' · drag the card to move it') : (d.startTime ? ' · started ' + d.startTime : ''));
+    var when = (d.race && d.source ? d.source + ' · ' : '') + fmtDay(d.date) + (variant === 'planned' ? (d.hint === false ? '' : ' · drag the card to move it') : (d.startTime ? ' · started ' + d.startTime : ''));
     return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
-      '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.name || 'Session') + '</span>' + edit + '</span>' +
+      '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.race ? d.race.name : (d.name || 'Session')) + '</span>' + edit + '</span>' +
       '<span class="sd-sub">' + esc(when) + '</span></div>';
   }
 
@@ -167,7 +168,15 @@
 
   /* #2108 plan vs done actions. Board: WeekScenarios.dc.html (drawers 1-3, cases 4-5).
      a = GET /api/planned-sessions/{id}/drawer payload. */
+  /* #2186 race session: Race · name · est vs ran, with the Season link (href from RaceLink, the one URL owner). */
+  function racePlanLine(d) {
+    var r = d.race, href = global.RaceLink ? global.RaceLink.seasonHref(r.id) : '#';
+    return '<div class="sd-plan"><b>Race</b> · ' + esc(r.name) +
+      (r.estimateSeconds ? ' · est ' + fmtDur(r.estimateSeconds) : '') + (r.resultSeconds ? ' vs ran ' + fmtDur(r.resultSeconds) : '') +
+      ' · <a href="' + esc(href) + '" data-sd-season>Season ›</a></div>';
+  }
   function planLine(d, variant) {
+    if (d.race) return racePlanLine(d);
     if (variant === 'planned') {
       return d.coachNote ? '<div class="sd-plan"><b>Coach note</b> · ' + esc(d.coachNote) + '</div>' : '';
     }

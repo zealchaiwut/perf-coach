@@ -37,4 +37,4 @@ def test_page_wiring_and_rules():
     assert 'id="next-race"' in HTML
     assert not re.search(r"Math\.|parseFloat|\* *100|/ *60", JS)  # no calculation in the browser
     assert not re.search(r"\b(alert|confirm|prompt)\(", JS)
-    assert "/v2/performance?tab=season" in JS and "race=" in JS
+    assert "RaceLink.open" in JS and "raceId" in JS  # #2186: the one helper builds the Season URL

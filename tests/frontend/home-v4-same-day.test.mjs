@@ -16,6 +16,7 @@ const host = { innerHTML: '', addEventListener() {}, querySelector: () => null,
     return out;
   } };
 const ctx = { window: win, document: { getElementById: () => host }, console, Math, Date, Intl, location: win.location };
+vm.runInNewContext(readFileSync(new URL('../../frontend/js/lib/race-link.js', import.meta.url), 'utf8'), ctx); // #2186
 vm.runInNewContext(readFileSync(new URL('../../frontend/js/home-v4-days.js', import.meta.url), 'utf8'), ctx);
 win.HomeV4Days.init(host, () => {});
 win.HomeV4Days.render({ groups: [{ kind: 'today', label: 'Sun 13 Dec', state: 'race', checkin: {}, items: [

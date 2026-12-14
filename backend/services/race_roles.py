@@ -374,3 +374,28 @@ def compute_role_result(
         }
 
     return None
+
+def race_for_workout(session, workout) -> Optional[dict[str, Any]]:
+    """#2186: the race this run is linked to (``races.workout_id``), for the session drawer.
+
+    One owner: the estimate comes from ``race_estimate`` and the result from the linked run, so the
+    drawer shows the same numbers as Season, Week and Home. None when the run is not a race run."""
+    from backend.models import Race
+    from backend.services.race_day_tss import race_estimate
+
+    race = (
+        session.query(Race)
+        .filter(Race.workout_id == _wval(workout, "id"), Race.user_id == _wval(workout, "user_id"))
+        .first()
+    )
+    if race is None:
+        return None
+    try:
+        est_min = (race_estimate(session, race) or {}).get("duration_minutes")
+    except Exception:
+        est_min = None
+    return {
+        "id": str(race.id), "name": race.name, "priority": str(getattr(race, "priority", None) or "C").upper(),
+        "estimate_seconds": int(round(float(est_min) * 60)) if est_min else None,
+        "result_seconds": int(race.actual_time_seconds) if race.actual_time_seconds is not None else _wval(workout, "duration_seconds"),
+    }

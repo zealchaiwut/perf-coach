@@ -240,7 +240,7 @@ def _race_hero(primary: dict[str, Any], items: list[dict[str, Any]]) -> dict[str
         "state": "race",
         "session": {
             "id": primary.get("id"), "name": primary.get("name"), "kind": "race", "status": primary.get("status") or "planned",
-            "race_id": rid, "date": primary.get("date"), "distance_km": primary.get("distance_km"),
+            "race_id": rid, "workout_id": primary.get("workout_id"), "date": primary.get("date"), "distance_km": primary.get("distance_km"),
             "duration_min": primary.get("duration_min"), "tss": primary.get("tss"),
             "tiles": {}, "support_blocks": [], "mark_done_allowed": False,
         },
@@ -1032,6 +1032,7 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         "gap_bar": _v4_gap_bar(row["goal_sec"], est.get("est_sec") if est.get("available") else None),
         "splits_note": ({"km": last_split["km"], "label": last_split["label"]} if last_split else None),
         "id": row["id"], "name": row["name"], "race_date": row["race_date"],
+        "workout_id": str(race.workout_id) if getattr(race, "workout_id", None) else None,
         "date_label": fmt_day_short(race.race_date),
         "date_long": f"{race.race_date.strftime('%a')} {fmt_day_short(race.race_date)}",
         "start_time": None,  # the Race row has no start-time column
