@@ -4629,6 +4629,17 @@ def _redirect_season_road():
 app.add_api_route("/v2/performance/season-road", _redirect_season_road, include_in_schema=False)
 
 
+def _redirect_v2_season(request: Request):
+    """Legacy /v2/season links and bookmarks: keep the query string, land on the season tab."""
+    from urllib.parse import urlencode
+
+    params = [(k, v) for k, v in request.query_params.multi_items() if k != "tab"]
+    return RedirectResponse(url="/v2/performance?" + urlencode([("tab", "season")] + params), status_code=302)
+
+
+app.add_api_route("/v2/season", _redirect_v2_season, include_in_schema=False)
+
+
 @app.get("/v2/training/admin", include_in_schema=False)
 async def serve_v2_training_admin(user: User = Depends(get_current_user)):
     if not _revamp_ui_enabled():
@@ -19128,22 +19139,34 @@ def post_plan_revamp_suggest_apply(
 
 
 @app.get("/api/home/revamp")
-def get_home_revamp(request: Request, user: User = Depends(resolve_user)):
-    """Home v4 sectioned payload (#2137); the only shape. ETag + 304 for conditional refresh."""
+def get_home_revamp(
+    request: Request,
+    part: str = Query(default="all", description="all | fast | slow (#2170: progressive paint)"),
+    user: User = Depends(resolve_user),
+):
+    """Home v4 sectioned payload (#2137). ETag + 304 for conditional refresh.
+
+    ``part=fast`` is the first-paint half (header, chips, kpis, your days, next race, week, check-in);
+    ``part=slow`` the rest (signal, load, trends, anchors, results, lower cards). Each carries its own
+    ``errors`` list; the two merged equal ``part=all``.
+    """
     import hashlib
 
     from fastapi.encoders import jsonable_encoder
 
     from backend.services import home_cache
-    from backend.services.revamp_home import build_home_v4
+    from backend.services.revamp_home import HOME_V4_PARTS, build_home_v4
 
+    if part not in HOME_V4_PARTS:
+        raise HTTPException(status_code=422, detail="part must be one of: all, fast, slow")
     today = _today_bkk()
 
     def _compute_v4():
         with Session(engine) as db:
-            return jsonable_encoder(build_home_v4(db, user.id, today))
+            return jsonable_encoder(build_home_v4(db, user.id, today, part))
 
-    data = home_cache.get_or_snapshot(user.id, today.isoformat(), _compute_v4, key=home_cache.SNAPSHOT_KEY)
+    key = home_cache.PART_KEYS.get(part, home_cache.SNAPSHOT_KEY)
+    data = home_cache.get_or_snapshot(user.id, today.isoformat(), _compute_v4, key=key)
     body = _json.dumps(data, separators=(",", ":"), default=str).encode()
     etag = '"' + hashlib.sha1(body).hexdigest() + '"'
     hdrs = {"ETag": etag, "Cache-Control": "private, no-cache"}
@@ -19161,8 +19184,10 @@ async def _home_cache_invalidation(request: Request, call_next):
     if home_cache.should_invalidate(request.method, request.url.path):
         from starlette.concurrency import run_in_threadpool
 
-        home_cache.invalidate()
-        await run_in_threadpool(home_cache.snapshot_drop)
+        uid = home_cache.user_id_from_cookie(request.cookies.get("session"))
+        # #2169: scope to the writer; unknown identity (bearer token) clears all.
+        home_cache.invalidate(uid)
+        await run_in_threadpool(home_cache.snapshot_drop, uid)
     return response
 
 

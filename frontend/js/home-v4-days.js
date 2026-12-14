@@ -11,22 +11,37 @@
     return '<span class="h4-pills" data-feel-id="' + esc(id) + '" data-is-run="' + (strength ? 0 : 1) + '" data-run-subtype="' +
       esc(it.run_subtype || "") + '" data-rpe="' + esc(it.session_effort == null ? "" : it.session_effort) + '"></span>';
   }
+  function when(it) {
+    if (!it.start_label) return "";
+    return '<span class="h4-sm h4-when">' + (it.is_night ? "Night run · " : "") + esc(it.start_label) + "</span>";
+  }
+  /* #2168 low-key copy-ids button; ids come from the row as given. */
+  function copyBtn(it) {
+    var o = { session: it.planned_id || (it.workout_id ? "" : (it.kind === "race" ? "" : it.id)), workout: it.workout_id, race: it.race_id, date: it.date };
+    return '<button type="button" class="h4-ids" data-copy-ids="' + esc(JSON.stringify(o)) + '" aria-label="Copy ids" title="Copy ids">⋯</button>';
+  }
+  function raceCard(it) {
+    return '<div class="h4-q h4-q--dark" data-race-item="' + esc(it.race_id || "") + '"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race</span>' +
+      '<div class="h4-qt"><b>' + esc(it.name || "Race") + "</b>" + when(it) + '<span class="h4-sm">' + esc(it.metrics_line || "") + "</span></div>" +
+      (it.tss_label ? '<b class="h4-mono">' + esc(it.tss_label) + "</b>" : "") +
+      '<button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button>' + copyBtn(it) + '</div>';
+  }
   function row(it, review) {
     var strength = /strength|plyo|lift|mobility/i.test(it.kind || it.type || "");
     var sub = [it.metrics_line, it.counts_for].filter(Boolean).join(" · ");
     var id = it.workout_id || it.id;
-    return '<div class="h4-q' + (review ? " h4-q--rev" : "") + '" data-wid="' + esc(id) + '"><div class="h4-qt"><b>' + esc(it.name || "Session") +
-      (review ? ' <span class="h4-tag">to review</span>' : "") + '</b><span class="h4-sm">' + esc(sub) + "</span></div>" + pills(it, review) +
+    return '<div class="h4-q' + (review ? " h4-q--rev" : "") + '" data-wid="' + esc(id) + '"' + (it.workout_id ? ' data-open-wid="' + esc(it.workout_id) + '"' : "") + '><div class="h4-qt"><b>' + esc(it.name || "Session") +
+      (review ? ' <span class="h4-tag">to review</span>' : "") + '</b><span class="h4-sm">' + esc(sub) + "</span>" + when(it) + "</div>" + pills(it, review) +
       (strength ? '<button type="button" class="h4-btn" data-logsets="' + esc(id) + '">Log sets</button>' :
-        '<b class="h4-tss">' + esc(it.tss_label ? it.tss_label.replace(" TSS", "") : "") + ' <span class="h4-sm">' + (it.tss_label ? "TSS" : "") + "</span></b>") + "</div>";
+        '<b class="h4-tss">' + esc(it.tss_label ? it.tss_label.replace(" TSS", "") : "") + ' <span class="h4-sm">' + (it.tss_label ? "TSS" : "") + "</span></b>") + copyBtn(it) + "</div>";
   }
   function node(cls, head, sub, body) {
     return '<div class="h4-tl' + cls + '"><div class="h4-tlh"><b>' + esc(head) + '</b><span class="h4-sm">' + esc(sub) + '</span></div><div class="h4-tlb">' + body + "</div></div>";
   }
   function today(g) {
-    var c = g.checkin || {}, it = (g.items || [])[0], view = g.view || {};
+    var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
     if (window.HomeV4Checkin) window.HomeV4Checkin.set(c);
-    var title = g.state === "rest" || !it ? (view.title || "Rest day") : it.name;
+    var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
     var f = g.freshness != null ? " · " + esc(g.freshness) : "";
     return node(" h4-tl--cur", g.label, "today",
       '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
@@ -35,7 +50,8 @@
       '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span>' +
       '<span class="h4-seg" role="group" aria-label="Feet numbness 0 to 3">' + [0, 1, 2, 3].map(function (n) {
         return '<button type="button" data-feet="' + n + '" class="' + (c.feet === n ? "on" : "") + '" aria-pressed="' + (c.feet === n ? "true" : "false") + '">' + n + "</button>";
-      }).join("") + "</span></div>");
+      }).join("") + "</span></div>" +
+      items.map(function (i) { return i.kind === "race" ? raceCard(i) : row(i, false); }).join(""));
   }
   function tomorrow(g) {
     var r = g.race, it = (g.items || [])[0] || {};
@@ -61,16 +77,48 @@
       }
     });
     ctx.runIds = ids;
+    var tg = gs.filter(function (g) { return g.kind === "today"; })[0];
+    ctx.todayItems = tg ? tg.items || [] : [];
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Your days</span><span class="h4-sm">done · today · next — review and log right here</span></div>' + out;
     mount();
   }
   function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
+  function sameDayFor(wid) {
+    var items = ctx.todayItems || [], out = [];
+    if (items.length < 2) return out;
+    items.forEach(function (i) {
+      if (i.workout_id === wid) return;
+      out.push({ label: i.name, workoutId: i.workout_id || null, plannedId: i.planned_id || null, raceId: i.kind === "race" ? i.race_id : null, date: i.date, kind: i.kind });
+    });
+    return out;
+  }
   function mount() {
     var tags = window.V2SessionTags;
     if (tags) host.querySelectorAll("[data-feel-id]").forEach(function (h) {
       tags.mount(h, { workoutId: h.getAttribute("data-feel-id"), isRun: h.getAttribute("data-is-run") === "1",
         runSubtype: h.getAttribute("data-run-subtype") || null, rpe: h.getAttribute("data-rpe"),
         onChange: function () { if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); } });
+    });
+    host.querySelectorAll("[data-race-item]").forEach(function (c) {
+      c.addEventListener("click", function (e) {
+        if (e.target.closest("[data-raceplan],[data-copy-ids]")) return;
+        var id = c.getAttribute("data-race-item");
+        window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+      });
+    });
+    host.querySelectorAll("[data-copy-ids]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var ids = {};
+        try { ids = JSON.parse(b.getAttribute("data-copy-ids")); } catch (x) {}
+        if (window.SessionDrawerView) window.SessionDrawerView.copyIds(ids, toast);
+      });
+    });
+    host.querySelectorAll("[data-open-wid]").forEach(function (c) {
+      c.addEventListener("click", function (e) {
+        if (e.target.closest("button,input,a,.h4-pills")) return;
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ workoutId: c.getAttribute("data-open-wid"), runIds: ctx.runIds, sameDay: sameDayFor(c.getAttribute("data-open-wid")) });
+      });
     });
     host.querySelectorAll("[data-logsets]").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -83,7 +131,10 @@
       });
     });
     host.querySelectorAll("[data-raceplan]").forEach(function (b) {
-      b.addEventListener("click", function () { window.location.href = "/v2/performance/season-road"; });
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-raceplan");
+        window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+      });
     });
     if (window.HomeV4Checkin) window.HomeV4Checkin.sync();
   }

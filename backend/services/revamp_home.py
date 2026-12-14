@@ -225,6 +225,31 @@ def _today_day(board: dict[str, Any], today: date) -> Optional[dict[str, Any]]:
     return None
 
 
+def _uuid_or_none(raw: Any) -> Optional[uuid.UUID]:
+    """Parse a planned-session id; race items (``race-<uuid>``) and junk give None."""
+    try:
+        return uuid.UUID(str(raw)) if raw else None
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
+def _race_hero(primary: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Hero for a race day: the race card as given, never looked up as a planned session."""
+    rid = primary.get("race_id") or str(primary.get("id") or "").removeprefix("race-")
+    return {
+        "state": "race",
+        "session": {
+            "id": primary.get("id"), "name": primary.get("name"), "kind": "race", "status": primary.get("status") or "planned",
+            "race_id": rid, "date": primary.get("date"), "distance_km": primary.get("distance_km"),
+            "duration_min": primary.get("duration_min"), "tss": primary.get("tss"),
+            "tiles": {}, "support_blocks": [], "mark_done_allowed": False,
+        },
+        "plan_link": "/v2/training/plan",
+        "race_link": f"/v2/performance?tab=season&race={rid}" if rid else "/v2/performance?tab=season",
+        "extra_items_count": max(0, len(items) - 1),
+    }
+
+
 def build_today_hero(
     session: Session,
     user_id: uuid.UUID,
@@ -250,6 +275,8 @@ def build_today_hero(
         }
 
     primary = items[0]
+    if (primary.get("kind") or "").lower() == "race" or _uuid_or_none(primary.get("id")) is None:
+        return _race_hero(primary, items)
     # load full row for structure / mark-done
     ps_id = primary.get("id")
     row = session.get(PlannedSession, uuid.UUID(ps_id)) if ps_id else None
@@ -265,7 +292,8 @@ def build_today_hero(
         ex_kind = (extra.get("kind") or "").lower()
         ex_status = extra.get("status") or "planned"
         ex_id = extra.get("id")
-        ex_row = session.get(PlannedSession, uuid.UUID(ex_id)) if ex_id else None
+        ex_uid = _uuid_or_none(ex_id)
+        ex_row = session.get(PlannedSession, ex_uid) if ex_uid else None
         can_done = bool(ex_row) and not (ex_kind.startswith("run")) and ex_src in ("support", "user", "mine") and ex_status == "planned"
         support_blocks.append(
             {
@@ -376,13 +404,13 @@ def _races_in_week(session: Session, user_id: uuid.UUID, ws: date, we: date) -> 
 
 
 
-def build_focus_teaser(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
+def build_focus_teaser(session: Session, user_id: uuid.UUID, today: date, radar: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     from backend.services import focus_ranking as fr
     from backend.services.radar_payload import build_radar
 
     race = next_a_race(session, user_id, today)
     km = float(race.distance_km) if race is not None and race.distance_km else None
-    axes = build_radar(session, user_id, today)["axes"]
+    axes = (radar if radar is not None else build_radar(session, user_id, today))["axes"]  # #2169: reuse the cached radar
     ranked = fr.rank_axes(axes, km)
     focus = ranked.get("focus")
     advice = None
@@ -615,13 +643,14 @@ def build_today_view(
 # docs/revamp/home-v4-data.md is the section -> owner -> screen map.
 # ---------------------------------------------------------------------------
 import logging as _logging
+import contextvars as _cv
 import time as _time
 from contextlib import contextmanager as _contextmanager
 
 _v4_log = _logging.getLogger("perf_coach.home_v4")
 HOME_V4_SECTIONS = (
     "header", "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
-    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards",
+    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards", "errors",
 )
 HOME_V4_TREND_WEEKS = 8
 
@@ -641,13 +670,22 @@ def _timed(section: str, user_id: uuid.UUID):
                      (_time.perf_counter() - t0) * 1000, queries)
 
 
+_v4_errors: "_cv.ContextVar[Optional[list[str]]]" = _cv.ContextVar("home_v4_errors", default=None)
+
+
 def _safe(section: str, user_id: uuid.UUID, fn, default):
-    """A failing section degrades to ``default``; Home never 500s on one card."""
+    """A failing section degrades to ``default``; Home never 500s on one card.
+
+    The section name is recorded so the payload can list it in ``errors``.
+    """
     with _timed(section, user_id):
         try:
             return fn()
         except Exception:
             _v4_log.warning("home_v4 section=%s failed", section, exc_info=True)
+            failed = _v4_errors.get()
+            if failed is not None:
+                failed.append(section)
             return default
 
 
@@ -728,9 +766,40 @@ def _v4_metrics_line(item: dict[str, Any]) -> Optional[str]:
     return " · ".join(p for p in parts if p) or None
 
 
+NIGHT_FROM_HOUR, NIGHT_BEFORE_HOUR = 19, 5  # a session starting in this window is a night session
+
+
+def _v4_start(it: dict[str, Any]) -> dict[str, Any]:
+    """Optional start time (#2167): Bangkok HH:MM label and night flag; all None when the item has no time."""
+    raw = it.get("start_time")
+    if not raw:
+        return {"start_time": None, "start_label": None, "is_night": False}
+    from backend.utils.time import to_bangkok
+
+    try:
+        dt = raw if isinstance(raw, datetime) else datetime.fromisoformat(str(raw))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)  # start_time is stored in UTC; SQLite drops the zone
+        local = to_bangkok(dt)
+    except (ValueError, TypeError):
+        return {"start_time": None, "start_label": None, "is_night": False}
+    return {"start_time": local.isoformat(), "start_label": local.strftime("%H:%M"),
+            "is_night": local.hour >= NIGHT_FROM_HOUR or local.hour < NIGHT_BEFORE_HOUR}
+
+
+def sort_day_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Time order: untimed race first, timed items by start, other untimed items last."""
+    def key(i: dict[str, Any]):
+        if i.get("start_time"):
+            return (1, i["start_time"])
+        return (0, "") if i.get("kind") == "race" else (2, "")
+    return sorted(items, key=key)
+
+
 def _v4_item(it: dict[str, Any]) -> dict[str, Any]:
     """A week_view card, with only the formatted lines added; every value is the card's."""
     return {
+        **_v4_start(it),
         "id": it.get("id"), "workout_id": it.get("workout_id"), "planned_id": it.get("planned_id"),
         "date": it.get("date"), "kind": it.get("kind"), "name": it.get("name"),
         "state": it.get("state"), "status": it.get("status"),
@@ -812,7 +881,7 @@ def _v4_your_days(
     today_day = _day(iso)
     hero = build_today_hero(session, uid, today, board=board)
     today_view = build_today_view(session, uid, today, hero, board)
-    today_items = [_v4_item(i) for i in (today_day or {}).get("items") or []]
+    today_items = sort_day_items([_v4_item(i) for i in (today_day or {}).get("items") or []])
     upcoming = [
         _v4_item(it) for d in (next_week.get("days") or []) for it in d.get("items") or []
         if it.get("status") == "planned" and it.get("kind") != "race"
@@ -1003,16 +1072,84 @@ def _v4_run_mix(session: Session, uid: uuid.UUID, board: dict[str, Any], today: 
             "other": sum(counts.values()) - easy - quality, "by_subtype": counts}
 
 
-def build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
-    """One dict, one key per Home v4 section (``HOME_V4_SECTIONS``)."""
+HOME_V4_FAST = ("header", "chips", "kpis", "your_days", "next_race", "week_strip", "checkin", "errors")
+HOME_V4_SLOW = (
+    "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards", "errors",
+)
+HOME_V4_PARTS = {"all": HOME_V4_SECTIONS, "fast": HOME_V4_FAST, "slow": HOME_V4_SLOW}
+HOME_V4_POOL = 10  # #2170: worker threads, one DB session each
+
+
+def merge_home_parts(*parts: dict[str, Any]) -> dict[str, Any]:
+    """Fast + slow -> the one-part payload (same keys, same order, ``errors`` unioned)."""
+    merged: dict[str, Any] = {}
+    errors: list[str] = []
+    for p in parts:
+        merged.update({k: v for k, v in p.items() if k != "errors"})
+        errors.extend(p.get("errors") or [])
+    merged["errors"] = sorted(set(errors))
+    return {k: merged[k] for k in HOME_V4_SECTIONS if k in merged}
+
+
+def build_home_v4(
+    session: Session, user_id: uuid.UUID, today: date, part: str = "all", parallel: Optional[bool] = None,
+) -> dict[str, Any]:
+    """Home v4 sections for ``part`` (``all`` | ``fast`` | ``slow``); keys follow ``HOME_V4_SECTIONS``.
+
+    #2170: independent sections run on a thread pool, one session (and memo scope) per task;
+    sections that share memoised work stay in one task.
+    """
+    if part not in HOME_V4_PARTS:
+        raise ValueError(f"unknown Home part: {part}")
+    if parallel is None:
+        # SQLite (tests, local) cannot share uncommitted / in-memory data across connections.
+        parallel = session.get_bind().dialect.name != "sqlite"
+    failed: list[str] = []
+    token = _v4_errors.set(failed)
+    try:
+        with _timed("total:" + part, user_id):  # #2169: whole-request ms + queries
+            out = _build_home_v4(session, user_id, today, part, parallel)
+    finally:
+        _v4_errors.reset(token)
+    return out
+
+
+def _run_tasks(session: Session, tasks: list, parallel: bool) -> dict[str, Any]:
+    """Run ``(name, fn)`` tasks listed in dependency order; ``fn(session, dep)`` returns a dict of sections.
+
+    ``dep(name)`` waits for an earlier task and returns a private copy of its result. Serial mode runs
+    them in order on ``session`` (one memo scope) and is the reference the parallel run must equal.
+    """
+    import contextvars
+    import copy
+    from concurrent.futures import ThreadPoolExecutor
+
     from backend.services.request_memo import memo_scope
 
-    with memo_scope(session):
-        return _build_home_v4(session, user_id, today)
+    if not parallel:
+        done: dict[str, dict[str, Any]] = {}
+        with memo_scope(session):
+            for name, fn in tasks:
+                done[name] = fn(session, lambda n: copy.deepcopy(done[n]))
+        return {k: v for r in done.values() for k, v in r.items()}
+
+    bind = session.get_bind()
+    futures: dict[str, Any] = {}
+
+    def dep(n: str) -> dict[str, Any]:
+        return copy.deepcopy(futures[n].result())
+
+    def run(fn):
+        with Session(bind) as s, memo_scope(s):
+            return fn(s, dep)
+
+    with ThreadPoolExecutor(max_workers=HOME_V4_POOL, thread_name_prefix="home-v4") as pool:
+        for name, fn in tasks:  # FIFO: a task's deps are always submitted before it, so waiting cannot deadlock
+            futures[name] = pool.submit(contextvars.copy_context().run, run, fn)
+        return {k: v for f in futures.values() for k, v in f.result().items()}
 
 
-def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[str, Any]:
-    from backend.models import User
+def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str = "all", parallel: bool = False) -> dict[str, Any]:
     from backend.services.home_kpi_lines import kpi_lines, week_strip_payload
     from backend.routers.performance_axes import get_weekly_check_in  # noqa: F401  (owner reference)
     from backend.services import axis_strength, radar_payload, session_axis_signal as sas
@@ -1029,127 +1166,179 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date) -> dict[st
 
     ws = normalize_week_start(today)
     uid = user_id
-    out: dict[str, Any] = {}
+    want_fast = part in ("all", "fast")
+    want_slow = part in ("all", "slow")
 
-    board = week_board(uid, ws, session=session, today=today)
-    next_board = _safe("next_week", uid, lambda: week_board(uid, ws + timedelta(days=7), session=session, today=today), {})
-    queue = _safe("review_queue", uid, lambda: review_queue(session, uid, today), [])
-    providers = _safe("providers", uid, lambda: build_providers(session, uid), {})
-    ctx: dict[str, Any] = {}
+    # Each task owns one session; sections that share memoised work live in the same task.
+    def t_board(s, dep):
+        return {"board": week_board(uid, ws, session=s, today=today)}
 
-    def _alerts():
-        decisions = (
-            session.query(Decision).filter(Decision.user_id == uid)
-            .order_by(Decision.decided_on.desc(), Decision.created_at.desc()).all()
-        )
-        return build_alerts(
-            provider_rows=providers,
-            review_due=newest_due(decisions, today),
-            checkin=checkin_state(decisions, today),
-            ceiling_hit=week_planned_over_ceiling(session, uid, today),
-        )
+    def t_next_board(s, dep):
+        return {"next_board": _safe("next_week", uid, lambda: week_board(uid, ws + timedelta(days=7), session=s, today=today), {})}
 
-    alerts = _safe("alerts", uid, _alerts, [])
-    out["chips"] = _safe("chips", uid, lambda: {
-        "chips": build_chips(providers, alerts),
-        "alerts": alerts,
-        "sync": {s: dot_state(providers.get(s) or {}) for s in ("strava", "stryd")},
-        "review_count": len(queue),
-    }, {"chips": [], "alerts": [], "sync": {}, "review_count": 0})
+    def t_chips(s, dep):
+        queue = _safe("review_queue", uid, lambda: review_queue(s, uid, today), [])
+        providers = _safe("providers", uid, lambda: build_providers(s, uid), {})
 
-    def _kpis():
-        form = build_form(uid, today, None)
-        trend = _v4_kpi_trends(uid, today)
-        wk = board.get("view") or {}
-        weight_rows = _weight_rows(session, uid, today - timedelta(days=120), today)
+        def _alerts():
+            decisions = (
+                s.query(Decision).filter(Decision.user_id == uid)
+                .order_by(Decision.decided_on.desc(), Decision.created_at.desc()).all()
+            )
+            return build_alerts(
+                provider_rows=providers,
+                review_due=newest_due(decisions, today),
+                checkin=checkin_state(decisions, today),
+                ceiling_hit=week_planned_over_ceiling(s, uid, today),
+            )
+
+        alerts = _safe("alerts", uid, _alerts, [])
+        chips = _safe("chips", uid, lambda: {
+            "chips": build_chips(providers, alerts),
+            "alerts": alerts,
+            "sync": {n: dot_state(providers.get(n) or {}) for n in ("strava", "stryd")},
+            "review_count": len(queue),
+        }, {"chips": [], "alerts": [], "sync": {}, "review_count": 0})
+        return {"queue": queue, "chips": chips}
+
+    def t_kpis(s, dep):
+        board = dep("board")["board"]
+        res: dict[str, Any] = {}
+
+        def _kpis():
+            form = build_form(uid, today, None)
+            trend = _v4_kpi_trends(uid, today)
+            wk = board.get("view") or {}
+            weight_rows = _weight_rows(s, uid, today - timedelta(days=120), today)
+            return {
+                "fitness": {"value": form["ctl"], "trend": trend["ctl"]},
+                "fatigue": {"value": form["atl"], "trend": trend["atl"]},
+                "freshness": {"value": form["tsb"], "line": form["line"], "trend": trend["tsb"]},
+                "week": {
+                    "week_start": ws.isoformat(),
+                    "totals": wk.get("totals"),
+                    "race_items": wk.get("race_items"),
+                    "race_planned_tss": wk.get("race_planned_tss"),
+                },
+                "race": _v4_kpi_race(s, uid, today),
+                "weight": weight_card_payload(s, uid, weight_rows=weight_rows, today=today),
+            }
+
+        res["kpis"] = _safe("kpis", uid, _kpis, {})
+        res["header"] = _safe("header", uid, lambda: _v4_header(s, uid, today, res["kpis"]), {})
+        if res["kpis"]:
+            res["kpis"]["lines"] = _safe("kpi_lines", uid, lambda: kpi_lines(res["kpis"]), {})
+        return res
+
+    def t_next_race(s, dep):
+        nb = dep("next_board")["next_board"]
+        return {"next_race": _safe("next_race", uid, lambda: _v4_next_race(s, uid, today, nb), {"available": False})}
+
+    def t_week_strip(s, dep):
+        board = dep("board")["board"]
+        return {"week_strip": _safe("week_strip", uid, lambda: week_strip_payload(board, today), {"sessions": [], "days": []})}
+
+    def t_checkin(s, dep):
+        def _checkin():
+            row, meta = get_or_create_checkin(s, uid, today)
+            s.commit()
+            daily = body_log_day_payload(s, uid, today)
+            weekly = checkin_payload(s, row, meta, today)
+            from backend.services.body_log_store import _weight_rows as _wr
+            from backend.services.home_kpi_lines import checkin_card_payload
+            return {
+                "daily_basics": daily,
+                "weekly": weekly,
+                "card": checkin_card_payload(daily, _wr(s, uid, today - timedelta(days=30), today), meta, today),
+            }
+
+        return {"checkin": _safe("checkin", uid, _checkin, {})}
+
+    def t_your_days(s, dep):
+        board, nb = dep("board")["board"], dep("next_board")["next_board"]
+        queue = dep("chips")["queue"]
+        freshness = (dep("kpis")["kpis"] or {}).get("freshness")
+        daily = (dep("checkin")["checkin"] or {}).get("daily_basics")
+        return {"your_days": _safe("your_days", uid, lambda: _v4_your_days(
+            s, uid, board, queue, today, nb, freshness=freshness, daily_basics=daily,
+        ), {"groups": []})}
+
+    def t_signal(s, dep):
+        def _signal():
+            radar = get_radar_payload(s, uid, today)  # the precomputed v2 radar when warm
+            latest = (
+                s.query(Workout)
+                .filter(Workout.user_id == uid, Workout.workout_date >= ws, Workout.workout_date <= today)
+                .order_by(Workout.workout_date.desc(), Workout.start_time.desc().nullslast())
+                .first()
+            )
+            rows = sas.session_axis_signal(s, latest, today) if latest is not None else []
+            return {
+                "radar": radar,
+                "focus": build_focus_teaser(s, uid, today, radar),
+                "moved": sas.axis_signal_summary(rows),
+                "axes": rows,
+            }
+
+        return {"signal": _safe("signal", uid, _signal, {})}
+
+    def t_load(s, dep):
         return {
-            "fitness": {"value": form["ctl"], "trend": trend["ctl"]},
-            "fatigue": {"value": form["atl"], "trend": trend["atl"]},
-            "freshness": {"value": form["tsb"], "line": form["line"], "trend": trend["tsb"]},
-            "week": {
-                "week_start": ws.isoformat(),
-                "totals": wk.get("totals"),
-                "race_items": wk.get("race_items"),
-                "race_planned_tss": wk.get("race_planned_tss"),
-            },
-            "race": _v4_kpi_race(session, uid, today),
-            "weight": weight_card_payload(session, uid, weight_rows=weight_rows, today=today),
+            "load_balance": _safe(
+                "load_balance", uid,
+                lambda: compute_acwr([v for _, v in daily_tss_series(str(uid), today - timedelta(days=27), today)]), {},
+            ),
+            "load_balance_trend": _safe("load_balance_trend", uid, lambda: _v4_acwr_trend(uid, today, acwr_week_end_trend), []),
         }
 
-    out["kpis"] = _safe("kpis", uid, _kpis, {})
-    out["header"] = _safe("header", uid, lambda: _v4_header(session, uid, today, out["kpis"]), {})
-    if out["kpis"]:
-        out["kpis"]["lines"] = _safe("kpi_lines", uid, lambda: kpi_lines(out["kpis"]), {})
-    out["next_race"] = _safe("next_race", uid, lambda: _v4_next_race(session, uid, today, next_board), {"available": False})
-    out["week_strip"] = _safe("week_strip", uid, lambda: week_strip_payload(board, today), {"sessions": [], "days": []})
+    def t_run_mix(s, dep):
+        board = dep("board")["board"]
+        return {"run_mix": _safe("run_mix", uid, lambda: _v4_run_mix(s, uid, board, today), {})}
 
-    def _checkin():
-        row, meta = get_or_create_checkin(session, uid, today)
-        session.commit()
-        daily = body_log_day_payload(session, uid, today)
-        weekly = checkin_payload(session, row, meta, today)
-        from backend.services.body_log_store import _weight_rows as _wr
-        from backend.services.home_kpi_lines import checkin_card_payload
-        return {
-            "daily_basics": daily,
-            "weekly": weekly,
-            "card": checkin_card_payload(daily, _wr(session, uid, today - timedelta(days=30), today), meta, today),
-        }
+    def t_trends(s, dep):
+        return {"trends": _safe("trends", uid, lambda: {
+            "range": trends_payload(s, uid, range_key="8w", today=today),
+            "long_run_ladder": long_run_ladder_payload(s, uid, today=today),
+        }, {})}
 
-    out["checkin"] = _safe("checkin", uid, _checkin, {})
-    out["your_days"] = _safe("your_days", uid, lambda: _v4_your_days(
-        session, uid, board, queue, today, next_board,
-        freshness=(out.get("kpis") or {}).get("freshness"),
-        daily_basics=(out.get("checkin") or {}).get("daily_basics"),
-    ), {"groups": []})
+    def t_anchors(s, dep):
+        return {"anchors": _safe("anchors", uid, lambda: axis_strength.get_anchors_view(s, uid, today), {})}
 
-    def _signal():
-        radar = get_radar_payload(session, uid, today)  # the precomputed v2 radar when warm
-        latest = (
-            session.query(Workout)
-            .filter(Workout.user_id == uid, Workout.workout_date >= ws, Workout.workout_date <= today)
-            .order_by(Workout.workout_date.desc(), Workout.start_time.desc().nullslast())
-            .first()
-        )
-        rows = sas.session_axis_signal(session, latest, today) if latest is not None else []
-        return {
-            "radar": radar,
-            "focus": build_focus_teaser(session, uid, today),
-            "moved": sas.axis_signal_summary(rows),
-            "axes": rows,
-        }
+    def t_results(s, dep):
+        return {"results": _safe("results", uid, lambda: build_race_list(s, uid, today, completed_only=True)["completed"], [])}
 
-    out["signal"] = _safe("signal", uid, _signal, {})
-    out["load_balance"] = _safe(
-        "load_balance", uid,
-        lambda: compute_acwr([v for _, v in daily_tss_series(str(uid), today - timedelta(days=27), today)]), {},
-    )
-    out["load_balance_trend"] = _safe("load_balance_trend", uid, lambda: _v4_acwr_trend(uid, today, acwr_week_end_trend), [])
-    out["run_mix"] = _safe("run_mix", uid, lambda: _v4_run_mix(session, uid, board, today), {})
-    out["trends"] = _safe("trends", uid, lambda: {
-        "range": trends_payload(session, uid, range_key="8w", today=today),
-        "long_run_ladder": long_run_ladder_payload(session, uid, today=today),
-    }, {})
-    out["anchors"] = _safe("anchors", uid, lambda: axis_strength.get_anchors_view(session, uid, today), {})
-    out["results"] = _safe("results", uid, lambda: build_race_list(session, uid, today)["completed"], [])
+    def t_lower(s, dep):
+        def _lower_cards():
+            from backend.services import axis_snapshot, home_kpi_lines as hk
+            from backend.services.radar_payload import PERFORMANCE_AXES
 
-    def _lower_cards():
-        from backend.services import axis_snapshot, home_kpi_lines as hk
-        from backend.services.radar_payload import PERFORMANCE_AXES
+            sig = dep("signal")["signal"] or {}
+            row = axis_snapshot.snapshot_row_on_or_before(s, uid, today - timedelta(days=7))
+            past = {n: (getattr(row, n, None) if row is not None else None) for n in PERFORMANCE_AXES}
+            nr = dep("next_race")["next_race"] or {}
+            tr = dep("trends")["trends"] or {}
+            totals = (dep("board")["board"].get("view") or {}).get("totals")
+            return {
+                "signal": hk.signal_card(sig.get("radar") or {}, sig.get("focus") or {}, sig.get("axes") or [], past),
+                "load": hk.load_card(dep("load")["load_balance"] or {}, dep("load")["load_balance_trend"] or [],
+                                     dep("run_mix")["run_mix"] or {}, nr.get("name")),
+                "trend": hk.trend_card((tr.get("range") or {}).get("weekly_load"), tr.get("long_run_ladder"), totals),
+                "anchors": hk.anchors_card(dep("anchors")["anchors"] or {}, today),
+                "results": hk.results_card(dep("results")["results"] or [], nr),
+            }
 
-        sig = out.get("signal") or {}
-        row = axis_snapshot.snapshot_row_on_or_before(session, uid, today - timedelta(days=7))
-        past = {n: (getattr(row, n, None) if row is not None else None) for n in PERFORMANCE_AXES}
-        nr = out.get("next_race") or {}
-        tr = out.get("trends") or {}
-        return {
-            "signal": hk.signal_card(sig.get("radar") or {}, sig.get("focus") or {}, sig.get("axes") or [], past),
-            "load": hk.load_card(out.get("load_balance") or {}, out.get("load_balance_trend") or [], out.get("run_mix") or {}, nr.get("name")),
-            "trend": hk.trend_card((tr.get("range") or {}).get("weekly_load"), tr.get("long_run_ladder"),
-                                   ((out.get("kpis") or {}).get("week") or {}).get("totals")),
-            "anchors": hk.anchors_card(out.get("anchors") or {}, today),
-            "results": hk.results_card(out.get("results") or [], nr),
-        }
+        return {"lower_cards": _safe("lower_cards", uid, _lower_cards, {})}
 
-    out["lower_cards"] = _safe("lower_cards", uid, _lower_cards, {})
-    return {k: out[k] for k in HOME_V4_SECTIONS}
+    tasks: list = [("board", t_board), ("next_board", t_next_board)]
+    if want_fast:
+        tasks += [("chips", t_chips), ("checkin", t_checkin), ("kpis", t_kpis), ("next_race", t_next_race),
+                  ("week_strip", t_week_strip), ("your_days", t_your_days)]
+    if want_slow:
+        if not want_fast:
+            tasks += [("next_race", t_next_race)]  # lower cards name the next race
+        tasks += [("signal", t_signal), ("load", t_load), ("run_mix", t_run_mix), ("trends", t_trends),
+                  ("anchors", t_anchors), ("results", t_results), ("lower", t_lower)]
+    # Dependency order: heavy independent tasks first so the pool starts them before cheap dependants.
+    out = _run_tasks(session, tasks, parallel)
+    out["errors"] = sorted(set(_v4_errors.get() or []))
+    return {k: out[k] for k in HOME_V4_PARTS[part]}

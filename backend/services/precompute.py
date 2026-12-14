@@ -243,14 +243,23 @@ def _warm_v2_derived(user_id: str, today: date) -> dict:
             # #2141: v4 snapshot; radar / race_list were warmed above and are read, not recomputed.
             from fastapi.encoders import jsonable_encoder
 
-            home_cache.snapshot_write(
-                uid, today.isoformat(), jsonable_encoder(revamp_home.build_home_v4(session, uid, today)),
-                key=home_cache.SNAPSHOT_KEY,
-            )
+            full = jsonable_encoder(revamp_home.build_home_v4(session, uid, today))
+            home_cache.snapshot_write(uid, today.isoformat(), full, key=home_cache.SNAPSHOT_KEY)
+            # #2170: the two progressive-paint halves, split from the one build.
+            for part, pkey in home_cache.PART_KEYS.items():
+                half = {k: full[k] for k in revamp_home.HOME_V4_PARTS[part] if k in full}
+                if part == "fast":
+                    half["errors"] = [e for e in full.get("errors") or [] if e not in _SLOW_SECTIONS]
+                else:
+                    half["errors"] = [e for e in full.get("errors") or [] if e in _SLOW_SECTIONS]
+                home_cache.snapshot_write(uid, today.isoformat(), half, key=pkey)
             warmed.append("home_v4")
         except Exception:
             _log.exception("precompute home_v4 failed for %s", user_id)
     return {"warmed": warmed}
+
+
+_SLOW_SECTIONS = {"signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards"}
 
 
 def run_nightly_precompute(as_of: Optional[date] = None) -> dict[str, str]:

@@ -2,9 +2,10 @@
 (function () {
   "use strict";
   var KEY = "pc_home_v4_etag", REFRESH_MS = 60000;
+  var FAST = "/api/home/revamp?part=fast", SLOW = "/api/home/revamp?part=slow"; // #2170: progressive paint
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
   var $ = function (id) { return document.getElementById(id); };
-  var data = null, loadedAt = 0, etag = null;
+  var data = null, loadedAt = 0, etag = null, slowData = null, slowEtag = null;
 
   function minus(n) { return n < 0 ? "−" + Math.abs(n) : String(n); }
   function points(vals, w, h, pad) { // series -> SVG coordinates only
@@ -46,7 +47,7 @@
       '<span class="h4-sm">' + (wl.of != null ? "/ " + esc(wl.of) + " TSS" : "TSS") + '</span></div><div class="h4-pbar h4-bar"><i style="--w:' +
       esc(wl.pct || 0) + '%"></i></div><span class="h4-sm">' + esc(wl.sub || "") + "</span>", "This week"));
     var rl = L.race || {};
-    out.push(card(4, "h4-c2", race ? "/v2/season" : null, race ? '<span class="h4-lbl">' + esc(race.name) + '</span><div class="h4-val">' +
+    out.push(card(4, "h4-c2", race ? "/v2/performance?tab=season" + (race.id ? "&race=" + encodeURIComponent(race.id) : "") : null, race ? '<span class="h4-lbl">' + esc(race.name) + '</span><div class="h4-val">' +
       tick(race.days_to_race, "#fdba74") + '<span class="h4-sm">days</span></div><div class="h4-pbar h4-bar"><i style="--w:' + esc(rl.pct || 0) +
       '%;background:#fdba74"></i></div><span class="h4-sm">' + esc(rl.sub || "") + "</span>" :
       '<span class="h4-lbl">Next goal race</span><div class="h4-val"><span class="h4-big">–</span></div><span class="h4-sm">No race set</span>', "Next goal race"));
@@ -80,7 +81,19 @@
     var hello = h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening");
     return name ? hello + ", " + name : hello;
   }
-  function render(d) {
+  // Section name in payload.errors -> the card that shows it (#2165).
+  var SECTION_HOST = { kpis: "h4-kpis", checkin: "checkin", your_days: "your-days", next_race: "next-race", week_strip: "week",
+    signal: "signal", load_balance: "load", trends: "trend", anchors: "anchors", results: "results" };
+  function sectionErrors(d) {
+    (d.errors || []).forEach(function (name) {
+      var host = SECTION_HOST[name] && $(SECTION_HOST[name]);
+      if (!host) return;
+      host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
+        '<button type="button" data-h4-section-retry="' + esc(name) + '">Retry</button></p>';
+      host.querySelector("[data-h4-section-retry]").addEventListener("click", function () { load(true); });
+    });
+  }
+  function render(d) { // fast part: first paint
     var hd = d.header || {};
     $("h4-greet").textContent = greeting(hd.display_name);
     $("h4-date").textContent = hd.line || "";
@@ -90,24 +103,41 @@
     window.HomeV4Days.render(d.your_days);
     window.HomeV4Race.render(d.next_race);
     window.HomeV4Week.render(d.week_strip);
-    window.HomeV4Lower.render(d.lower_cards);
-    $("h4-root").setAttribute("aria-busy", "false");
+    sectionErrors(d);
     window.HomeV4Motion.tickerFallback($("h4-kpis"));
+  }
+  function renderSlow(d) { // slow part: lower cards replace their skeletons in place
+    window.HomeV4Lower.render(d.lower_cards);
+    sectionErrors(d);
+    $("h4-root").setAttribute("aria-busy", "false");
   }
   function fail() {
     $("h4-kpis").innerHTML = '<p class="h4-err" style="grid-column:1/-1">Could not load Home. <button type="button" id="h4-retry">Retry</button></p>';
     $("h4-retry").addEventListener("click", function () { load(true); });
   }
-  function load(force) {
-    var headers = {};
-    if (etag && !force) headers["If-None-Match"] = etag;
-    return fetch("/api/home/revamp", { credentials: "same-origin", headers: headers }).then(function (r) {
-      loadedAt = Date.now();
+  function getPart(url, tag, force) {
+    var headers = {}, known = tag === "slow" ? slowEtag : etag;
+    if (known && !force) headers["If-None-Match"] = known;
+    return fetch(url, { credentials: "same-origin", headers: headers }).then(function (r) {
       if (r.status === 304) return null;
       if (!r.ok) throw new Error(String(r.status));
-      etag = r.headers.get("ETag");
+      if (tag === "slow") slowEtag = r.headers.get("ETag"); else etag = r.headers.get("ETag");
       return r.json();
-    }).then(function (d) { if (d) { data = d; render(d); } }).catch(function () { if (!data) fail(); });
+    });
+  }
+  function loadSlow(force) {
+    return getPart(SLOW, "slow", force).then(function (d) { if (d) { slowData = d; renderSlow(d); } })
+      .catch(function () {
+        if (!slowData) $("h4-root").setAttribute("aria-busy", "false");
+      });
+  }
+  function load(force) {
+    // Fast part paints first; the slow part is fetched right after it lands (no wait on both).
+    return getPart(FAST, "fast", force).then(function (d) {
+      loadedAt = Date.now();
+      if (d) { data = d; render(d); }
+      return loadSlow(force);
+    }).catch(function () { if (!data) fail(); });
   }
   document.addEventListener("DOMContentLoaded", function () {
     window.HomeV4Motion.spotlight($("h4-grid"));

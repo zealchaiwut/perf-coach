@@ -10,7 +10,7 @@
     var race = s.color === "race";
     return '<button type="button" class="h4-wi' + (race ? " h4-wi--race" : "") + '" data-wk-session="' + esc(s.id) + '"' +
       (s.workout_id ? ' data-wid="' + esc(s.workout_id) + '"' : "") + (s.planned_id ? ' data-pid="' + esc(s.planned_id) + '"' : "") +
-      ' data-date="' + esc(s.date) + '"><i style="background:' + (DOT[s.color] || DOT.easy) + '"></i><span class="h4-win">' + esc(s.label) +
+      (s.race_id ? ' data-race="' + esc(s.race_id) + '"' : "") + ' data-date="' + esc(s.date) + '"><i style="background:' + (DOT[s.color] || DOT.easy) + '"></i><span class="h4-win">' + (s.is_night ? "Night · " : "") + esc(s.label) +
       '</span><b class="h4-mono">' + (s.tss == null ? "–" : esc(s.tss)) + "</b></button>";
   }
   function day(d) {
@@ -22,6 +22,7 @@
   function render(w) {
     if (!host) return;
     if (!w || !w.days || !w.days.length) return;
+    host.__days = w.days;
     var meta = '<b class="h4-mono">' + esc(w.done_tss == null ? "–" : w.done_tss) + '</b> <span class="h4-sm">/ ' + esc(w.target_tss == null ? "–" : w.target_tss) +
       " TSS</span>" + (w.km != null ? ' · <b class="h4-mono">' + esc(w.km.toFixed(1)) + '</b> <span class="h4-sm">km</span>' : "") +
       (w.race_apart ? ' · <span class="h4-sm">race ' + esc(w.race_apart) + " apart</span>" : "");
@@ -37,9 +38,14 @@
     el.addEventListener("click", function (e) {
       var s = e.target.closest("[data-wk-session]"), d = e.target.closest("[data-wk-day]");
       if (s) {
-        var wid = s.getAttribute("data-wid"), pid = s.getAttribute("data-pid");
-        if ((wid || pid) && window.V2SessionDrawer) {
-          window.V2SessionDrawer.open(wid ? { workoutId: wid } : { plannedId: pid, date: s.getAttribute("data-date") });
+        var wid = s.getAttribute("data-wid"), pid = s.getAttribute("data-pid"), rid = s.getAttribute("data-race");
+        if (rid) { location.href = "/v2/performance?tab=season&race=" + encodeURIComponent(rid); }
+        else if ((wid || pid) && window.V2SessionDrawer) {
+          var date = s.getAttribute("data-date"), same = [];
+          (host.__days || []).forEach(function (d) { if (d.date === date && d.sessions.length > 1) d.sessions.forEach(function (o) {
+            if (o.id !== s.getAttribute("data-wk-session")) same.push({ label: o.label, workoutId: o.workout_id, plannedId: o.planned_id, raceId: o.race_id, date: o.date, kind: o.kind });
+          }); });
+          window.V2SessionDrawer.open(wid ? { workoutId: wid, sameDay: same } : { plannedId: pid, date: date, sameDay: same });
         } else { location.href = weekHref(s.getAttribute("data-date")); }
       } else if (d) { location.href = weekHref(d.getAttribute("data-wk-day")); }
     });

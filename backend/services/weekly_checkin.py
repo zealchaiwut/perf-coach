@@ -168,7 +168,7 @@ def _races_in_week(session: Session, user_id: uuid.UUID, ws: date, we: date) -> 
     )
     out: list[dict[str, Any]] = []
     for race in rows:
-        main_w = session.query(Workout).filter(Workout.id == race.linked_workout_id).first() if race.linked_workout_id else None
+        main_w = None  # Race has no main-workout link column; only the add-on run is linked
         addon_w = session.query(Workout).filter(Workout.id == race.addon_workout_id).first() if race.addon_workout_id else None
         out.append(
             {
