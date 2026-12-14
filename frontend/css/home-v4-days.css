@@ -1,0 +1,6 @@
+.h4-q--draft{border:1.5px dashed #b7c7ee;background:#fff}
+.h4-dact{display:inline-flex;gap:6px;margin-left:auto;opacity:0;transition:opacity .15s}
+.h4-q--draft:hover .h4-dact,.h4-q--draft:focus-within .h4-dact{opacity:1}
+@media (hover:none){.h4-dact{opacity:1}}
+.h4-q--empty{border:1.5px dashed #b7c7ee}
+@media (prefers-reduced-motion:reduce){.h4-dact{transition:none}}

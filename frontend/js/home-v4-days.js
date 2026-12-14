@@ -63,13 +63,31 @@
       }).join("") + "</span></div></div></div>" +
       items.map(function (i) { return i.kind === "race" ? raceCard(i) : row(i, false); }).join(""));
   }
-  function tomorrow(g) {
-    var r = g.race, it = (g.items || [])[0] || {};
-    if (!r) return node("", g.label, "tomorrow", row(it, false));
-    var p = r.panel || {};
-    return node("", g.label, "tomorrow", '<div class="h4-q h4-q--dark"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race' + (r.priority ? " · " + esc(r.priority) : "") +
-      '</span><div class="h4-qt"><b>' + esc(it.name || p.race_name) + '</b><span class="h4-sm">' + esc(r.line || "") + '</span></div><b class="h4-mono">' + esc(r.est_label || "") +
-      '</b><button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(p.race_id || "") + '">Race plan</button></div>');
+  /* #2188: next three days; drafts dashed with Keep / Edit / ✕, kept sessions solid. */
+  function draftRow(it) {
+    var r = row(it, false);
+    if (it.state !== "draft") return r;
+    var id = esc(it.planned_id || it.id);
+    return r.replace('<div class="h4-q"', '<div class="h4-q h4-q--draft" data-draft-row="' + id + '"').replace(/<\/div>$/,
+      '<span class="h4-dact"><button type="button" class="h4-btn" data-keep-draft="' + id + '">Keep</button>' +
+      '<button type="button" class="h4-btn" data-edit-draft="' + id + '" data-date="' + esc(it.date) + '">Edit</button>' +
+      '<button type="button" class="h4-btn" data-drop-draft="' + id + '" aria-label="Remove draft">✕</button></span></div>');
+  }
+  function nextDays(g) {
+    if (g.empty) {
+      return node("", g.until_label ? "Nothing planned until " + g.until_label : "Nothing planned", "next days",
+        '<div class="h4-q h4-q--empty"><div class="h4-qt"><b>Nothing planned until ' + esc(g.until_label || "later") + '</b><span class="h4-sm">Draft the rest of the week</span></div>' +
+        '<button type="button" class="h4-btn h4-btn--lime" data-draft-week="' + esc(g.draft_week || "") + '">Draft the rest of the week</button></div>');
+    }
+    return (g.days || []).map(function (d) {
+      var r = d.race, p = r && r.panel || {}, it = (d.items || [])[0] || {};
+      if (r) {
+        return node("", d.label, "planned", '<div class="h4-q h4-q--dark"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race' + (r.priority ? " · " + esc(r.priority) : "") +
+          '</span><div class="h4-qt"><b>' + esc(it.name || p.race_name) + '</b><span class="h4-sm">' + esc(r.line || "") + '</span></div><b class="h4-mono">' + esc(r.est_label || "") +
+          '</b><button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(p.race_id || "") + '">Race plan</button></div>');
+      }
+      return node("", d.label, "planned", d.items.map(draftRow).join(""));
+    }).join("");
   }
   function render(d) {
     var gs = (d && d.groups) || [], out = "", ids = [];
@@ -78,7 +96,7 @@
       if (g.kind === "last_done" && (g.items || []).length) out += node("", g.label, "done", g.items.map(function (i) { return row(i, false); }).join(""));
       else if (g.kind === "to_review") (g.days || []).forEach(function (dy) { out += node("", dy.label, "still to review", dy.items.map(function (i) { return row(i, true); }).join("")); });
       else if (g.kind === "today") out += today(g);
-      else if (g.kind === "tomorrow") out += tomorrow(g);
+      else if (g.kind === "next_days") out += nextDays(g);
       else if (g.kind === "next_week" && (g.items || []).length) {
         out += node("", "Next week", "drafts", '<div class="h4-drafts">' + g.items.map(function (i) {
           return '<button type="button" class="h4-dr" data-draft="' + esc(i.planned_id || i.id) + '" data-date="' + esc(i.date) + '"><b>' + esc(i.date_label || i.date) + "</b>" + esc(i.name) +
@@ -148,6 +166,30 @@
     host.querySelectorAll("[data-draft]").forEach(function (b) {
       b.addEventListener("click", function () {
         if (window.V2SessionDrawer) window.V2SessionDrawer.open({ plannedId: b.getAttribute("data-draft"), date: b.getAttribute("data-date") });
+      });
+    });
+    function send(method, url, body) {
+      var f = window.AppCommon && window.AppCommon.fetchWithCsrf ? window.AppCommon.fetchWithCsrf : fetch;
+      return f(url, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
+        .then(function (r) { if (!r || !r.ok) throw new Error("fail"); return r; });
+    }
+    function act(sel, attr, run, ok) {
+      host.querySelectorAll(sel).forEach(function (b) {
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          b.disabled = true;
+          run(b.getAttribute(attr)).then(function () { toast(ok); if (onChanged) onChanged(); })
+            .catch(function () { b.disabled = false; toast("Could not save. Try again."); });
+        });
+      });
+    }
+    act("[data-keep-draft]", "data-keep-draft", function (id) { return send("POST", "/api/plan/drafts/" + encodeURIComponent(id) + "/accept", {}); }, "Kept");
+    act("[data-drop-draft]", "data-drop-draft", function (id) { return send("DELETE", "/api/planned-sessions/" + encodeURIComponent(id)); }, "Draft removed");
+    act("[data-draft-week]", "data-draft-week", function (wk) { return send("POST", "/api/week-draft", { week: wk || null, keep_user: true }); }, "Week drafted");
+    host.querySelectorAll("[data-edit-draft]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (window.V2SessionDrawer) window.V2SessionDrawer.open({ plannedId: b.getAttribute("data-edit-draft"), date: b.getAttribute("data-date") });
       });
     });
     host.querySelectorAll("[data-raceplan]").forEach(function (b) {

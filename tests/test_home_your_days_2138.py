@@ -36,7 +36,7 @@ def _g(yd, kind):
 def test_group_order(ctx):
     _, _, yd = ctx
     kinds = [g["kind"] for g in yd["groups"]]
-    order = ["last_done", "to_review", "today", "tomorrow", "next_week"]
+    order = ["last_done", "to_review", "today", "next_days", "next_week"]
     assert kinds == [k for k in order if k in kinds]
     assert "today" in kinds and "next_week" in kinds
 
@@ -77,9 +77,9 @@ def test_tomorrow_race_equals_season_card(ctx):
     from backend.services.race_list import build_race_list
 
     s, uid, yd = ctx
-    g = _g(yd, "tomorrow")
-    if g is None or not g.get("race"):
-        pytest.skip("no race tomorrow")
+    g = next((d for d in (_g(yd, "next_days") or {}).get("days", []) if d.get("race")), None)
+    if g is None:
+        pytest.skip("no race in the next days")
     rid = next(i["race_id"] for i in g["items"] if i.get("race_id"))
     season = {r["id"]: r for r in build_race_list(s, uid, DAY, show_all=True)["upcoming"]}[rid]
     assert g["race"]["estimate"].get("est_sec") == (season["estimate"] or {}).get("est_sec")
