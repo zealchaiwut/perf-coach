@@ -2,6 +2,7 @@
 In-process seeded SQLite + static source checks; no HTTP."""
 import re
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -82,7 +83,7 @@ def test_race_link_loaded_before_users(page):
 
 
 def test_home_bundle_in_step():
-    r = subprocess.run([str(ROOT / ".venv/bin/python"), str(ROOT / "scripts/build_home_bundle.py")], capture_output=True, text=True, cwd=ROOT)
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/build_home_bundle.py")], capture_output=True, text=True, cwd=ROOT)
     assert r.returncode == 0
     assert subprocess.run(["git", "diff", "--quiet", "--", "frontend/js/home-bundle.js"], cwd=ROOT).returncode in (0, 1)
     assert "race-link.js" in (JS / "home-bundle.js").read_text()
