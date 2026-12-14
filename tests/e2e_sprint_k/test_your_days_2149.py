@@ -33,8 +33,8 @@ class DaysSeed(HomeSeed):
                     {"date": "2026-12-08", "label": "Tue 8 Dec", "items": [item("w-night", "Night Workout", "strength", 9, None)]}]},
                 {"kind": "today", "date": "2026-12-12", "label": "Sat 12 Dec", "state": "rest", "items": [], "view": {"title": "Rest day"},
                  "freshness": "+1", "checkin": {"weight_kg": 68.3, "lunch_rule": True, "feet": 0}},
-                {"kind": "tomorrow", "date": "2026-12-13", "label": "Sun 13 Dec", "items": [item("p-race", "Adda Half Marathon", "race", 121, None, race_id="r1")],
-                 "race": {"panel": {"race_id": "r1", "race_name": "Adda Half Marathon"}, "priority": "C", "line": "21.1 km · goal pace 5:58 /km", "est_label": "est 2:06:00 · 121 TSS"}},
+                {"kind": "next_days", "empty": False, "days": [{"date": "2026-12-13", "label": "Sun 13 Dec", "items": [item("p-race", "Adda Half Marathon", "race", 121, None, race_id="r1")],
+                 "race": {"panel": {"race_id": "r1", "race_name": "Adda Half Marathon"}, "priority": "C", "line": "21.1 km · goal pace 5:58 /km", "est_label": "est 2:06:00 · 121 TSS"}}]},
                 {"kind": "next_week", "label": "Next week", "items": [
                     {"id": "d1", "planned_id": "d1", "date": "2026-12-14", "name": "Light strength", "tss_label": "18 TSS", "state": "draft"}]},
             ]}

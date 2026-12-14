@@ -829,14 +829,11 @@ def _v4_day_label(iso: str) -> str:
     return f"{d.strftime('%a')} {fmt_day_short(d)}"
 
 
-def _v4_tomorrow(session: Session, uid: uuid.UUID, day: Optional[dict[str, Any]], today: date) -> Optional[dict[str, Any]]:
+def _v4_race_of(session: Session, uid: uuid.UUID, items: list[dict[str, Any]], today: date) -> Optional[dict[str, Any]]:
     from backend.services.race_day_tss import race_estimate
     from backend.services.race_hero import build_estimate_block
 
-    items = [_v4_item(i) for i in (day or {}).get("items") or []]
-    if not items:
-        return None
-    out: dict[str, Any] = {"items": items, "race": None}
+    out: dict[str, Any] = {"race": None}
     race_id = next((i["race_id"] for i in items if i.get("race_id")), None)
     race = session.get(Race, uuid.UUID(race_id)) if race_id else None
     if race is not None:
@@ -858,6 +855,42 @@ def _v4_tomorrow(session: Session, uid: uuid.UUID, day: Optional[dict[str, Any]]
             "est_label": " · ".join(p for p in (
                 f"est {format_race_time(est_sec)}" if est_sec else None, f"{tss} TSS" if tss is not None else None) if p) or None,
         })
+    return out["race"]
+
+
+NEXT_DAYS = 3  # Your days looks this many days past today (#2188)
+
+
+def _v4_next_days(session: Session, uid: uuid.UUID, board: dict[str, Any], next_week: dict[str, Any], today: date) -> dict[str, Any]:
+    """Planned / draft sessions for the next three days, from the two week_view boards already fetched.
+
+    Tomorrow is simply the first day with items. Nothing is queried per day except the race estimate
+    of a race card. With nothing planned, ``empty`` is set with the next planned day (if any)."""
+    boards = (board, next_week)
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    for b in boards:
+        for d in b.get("days") or []:
+            for it in d.get("items") or []:
+                if it.get("status") == "planned" or it.get("kind") == "race" and it.get("status") != "done":
+                    by_day.setdefault(d["date"], []).append(_v4_item(it))
+        for dr in b.get("drafts") or []:
+            by_day.setdefault(dr["date"], []).append(_v4_item({**dr, "state": "draft"}))
+    for its in by_day.values():
+        for it in its:
+            if it.get("kind") != "race":
+                it["state"] = "draft" if it.get("status") == "draft" else "kept"
+    first, last = (today + timedelta(days=1)).isoformat(), (today + timedelta(days=NEXT_DAYS)).isoformat()
+    days = []
+    for k in sorted(k for k in by_day if first <= k <= last):
+        its = sort_day_items(by_day[k])
+        days.append({"date": k, "label": _v4_day_label(k), "items": its, "race": _v4_race_of(session, uid, its, today)})
+    later = sorted(k for k in by_day if k > last)
+    out: dict[str, Any] = {
+        "kind": "next_days", "days": days, "items": [i for d in days for i in d["items"]],
+        "empty": not days, "until": later[0] if later else None,
+        "until_label": _v4_day_label(later[0]) if later else None,
+        "draft_week": (today + timedelta(days=1) - timedelta(days=(today + timedelta(days=1)).weekday())).isoformat(),
+    }
     return out
 
 
@@ -867,7 +900,6 @@ def _v4_your_days(
 ) -> dict[str, Any]:
     """Ordered day groups. ``board`` / ``next_week`` are the one week_view result per week."""
     iso = today.isoformat()
-    tomorrow_iso = (today + timedelta(days=1)).isoformat()
     days = board.get("days") or []
     done_days = [d for d in days if d["date"] < iso and any(i.get("status") == "done" for i in d.get("items") or [])]
     last = done_days[-1] if done_days else None
@@ -913,10 +945,9 @@ def _v4_your_days(
         "state": "rest" if hero.get("state") == "rest" else today_view.get("state"),
         "items": today_items, "view": today_view, "freshness": freshness, "checkin": daily_basics,
     })
-    tomorrow = _v4_tomorrow(session, uid, _day(tomorrow_iso), today)
-    if tomorrow is not None:
-        groups.append({"kind": "tomorrow", "date": tomorrow_iso, "label": _v4_day_label(tomorrow_iso), **tomorrow})
-    groups.append({"kind": "next_week", "label": "Next week", "items": upcoming[:3]})
+    groups.append(_v4_next_days(session, uid, board, next_week, today))
+    covered = (today + timedelta(days=NEXT_DAYS)).isoformat()
+    groups.append({"kind": "next_week", "label": "Next week", "items": [i for i in upcoming if (i["date"] or "") > covered][:3]})
     return {"groups": groups}
 
 
