@@ -46,18 +46,21 @@
   }
   function today(g) {
     var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
-    if (window.HomeV4Checkin) window.HomeV4Checkin.set(c);
+    var CK = window.HomeV4Checkin || { set: function () {}, lab: function () { return ""; }, weightCtl: function () { return ""; } };
+    CK.set(c);
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
     var fr = g.freshness, ft = fr != null && typeof fr === "object" ? (fr.line != null ? fr.line : fr.value) : fr;
     var f = ft != null && ft !== "" ? " · " + esc(ft) : "";
     return node(" h4-tl--cur", g.label, "today",
       '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
-      '<input class="h4-inp" id="h4-d-weight" data-ck-weight inputmode="decimal" aria-label="Weight kg" placeholder="' + esc(c.weight_kg == null ? "kg" : c.weight_kg + " kg") +
-      '" value="' + esc(c.weight_kg == null ? "" : c.weight_kg) + '">' +
-      '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span>' +
+      '<div class="h4-qctl">' +
+      '<div class="h4-qf">' + CK.lab("weight_kg", "Weight (kg)") + CK.weightCtl() + "</div>" +
+      '<div class="h4-qf">' + CK.lab("lunch_rule", "Lunch rule") +
+      '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span></div>' +
+      '<div class="h4-qf">' + CK.lab("feet", "Feet numbness") +
       '<span class="h4-seg" role="group" aria-label="Feet numbness 0 to 3">' + [0, 1, 2, 3].map(function (n) {
         return '<button type="button" data-feet="' + n + '" class="' + (c.feet === n ? "on" : "") + '" aria-pressed="' + (c.feet === n ? "true" : "false") + '">' + n + "</button>";
-      }).join("") + "</span></div>" +
+      }).join("") + "</span></div></div></div>" +
       items.map(function (i) { return i.kind === "race" ? raceCard(i) : row(i, false); }).join(""));
   }
   function tomorrow(g) {

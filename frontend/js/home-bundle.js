@@ -8138,18 +8138,21 @@
   }
   function today(g) {
     var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
-    if (window.HomeV4Checkin) window.HomeV4Checkin.set(c);
+    var CK = window.HomeV4Checkin || { set: function () {}, lab: function () { return ""; }, weightCtl: function () { return ""; } };
+    CK.set(c);
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
     var fr = g.freshness, ft = fr != null && typeof fr === "object" ? (fr.line != null ? fr.line : fr.value) : fr;
     var f = ft != null && ft !== "" ? " · " + esc(ft) : "";
     return node(" h4-tl--cur", g.label, "today",
       '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
-      '<input class="h4-inp" id="h4-d-weight" data-ck-weight inputmode="decimal" aria-label="Weight kg" placeholder="' + esc(c.weight_kg == null ? "kg" : c.weight_kg + " kg") +
-      '" value="' + esc(c.weight_kg == null ? "" : c.weight_kg) + '">' +
-      '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span>' +
+      '<div class="h4-qctl">' +
+      '<div class="h4-qf">' + CK.lab("weight_kg", "Weight (kg)") + CK.weightCtl() + "</div>" +
+      '<div class="h4-qf">' + CK.lab("lunch_rule", "Lunch rule") +
+      '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span></div>' +
+      '<div class="h4-qf">' + CK.lab("feet", "Feet numbness") +
       '<span class="h4-seg" role="group" aria-label="Feet numbness 0 to 3">' + [0, 1, 2, 3].map(function (n) {
         return '<button type="button" data-feet="' + n + '" class="' + (c.feet === n ? "on" : "") + '" aria-pressed="' + (c.feet === n ? "true" : "false") + '">' + n + "</button>";
-      }).join("") + "</span></div>" +
+      }).join("") + "</span></div></div></div>" +
       items.map(function (i) { return i.kind === "race" ? raceCard(i) : row(i, false); }).join(""));
   }
   function tomorrow(g) {
@@ -8396,12 +8399,50 @@
 (function () {
   "use strict";
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
-  var state = { weight_kg: null, lunch_rule: null, feet: null, steps: null };
+  var state = { weight_kg: null, lunch_rule: null, feet: null, steps: null, fields: {}, status: {}, dirty: false };
   var host = null, onChanged = null, timer = 0, pending = null;
 
   function set(daily) {
     daily = daily || {};
     ["weight_kg", "lunch_rule", "feet", "steps"].forEach(function (k) { if (daily[k] !== undefined) state[k] = daily[k]; });
+    if (daily.fields) state.fields = daily.fields;
+  }
+  /* Label and help text come from the field definitions (backend/services/body_log.py), never typed here. */
+  function fdef(k) { return state.fields[k] || {}; }
+  function label(k, fallback) { return fdef(k).label || fallback; }
+  function help(k) {
+    var h = fdef(k).help;
+    return h ? '<button type="button" class="h4-help" data-ck-help="' + k + '" aria-label="' + esc(h) + '" title="' + esc(h) + '">?</button>' +
+      '<span class="h4-hint" data-ck-hint="' + k + '" hidden>' + esc(h) + "</span>" : "";
+  }
+  function lab(k, fallback) { return '<span class="h4-flab">' + esc(label(k, fallback)) + help(k) + "</span>"; }
+  function status(k) { return '<span class="h4-st2" data-ck-status="' + k + '" aria-live="polite"></span>'; }
+  function weightCtl() {
+    return '<span class="h4-wctl"><input class="h4-inp" data-ck-weight inputmode="decimal" enterkeyhint="done" aria-label="' + esc(label("weight_kg", "Weight (kg)")) + '">' +
+      '<button type="button" class="h4-btn h4-savebtn" data-ck-save hidden>Save</button></span>' + status("weight_kg");
+  }
+  function validWeight(txt) {
+    var f = fdef("weight_kg"), t = String(txt).trim().replace(",", ".");
+    if (!/^\d+(\.\d+)?$/.test(t)) return { error: "Enter a number like 89.5" };
+    var v = parseFloat(t), dec = (t.split(".")[1] || "").length;
+    if (f.min != null && (v < f.min || v > f.max)) return { error: "Weight must be between " + f.min + " and " + f.max + " kg" };
+    if (f.decimals != null && dec > f.decimals) return { error: "Use at most " + f.decimals + " decimal place" };
+    return { value: v };
+  }
+  var clearTimers = {};
+  function show(k, kind, msg) {
+    document.querySelectorAll('[data-ck-status="' + k + '"]').forEach(function (el) {
+      el.className = "h4-st2 h4-st2--" + kind;
+      el.innerHTML = kind === "saving" ? '<i class="h4-spin" aria-hidden="true"></i>Saving' :
+        kind === "saved" ? "Saved ✓" :
+        kind === "error" ? esc(msg || "Couldn't save") + (k ? ' · <button type="button" class="h4-retry" data-ck-retry="' + k + '">Retry</button>' : "") : esc(msg || "");
+      if (kind === "invalid") el.className = "h4-st2 h4-st2--error";
+    });
+    document.querySelectorAll("[data-ck-weight]").forEach(function (i) {
+      if (k === "weight_kg") i.classList.toggle("h4-bad", kind === "error" || kind === "invalid");
+    });
+    clearTimeout(clearTimers[k]);
+    if (kind === "saved") clearTimers[k] = setTimeout(function () { show(k, "idle", ""); }, 2000);
   }
   function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
   function points(vals) { // series -> SVG coordinates only
@@ -8434,22 +8475,27 @@
     var c = d.card || {}, wk = d.weekly || {}, typing = document.activeElement && document.activeElement.hasAttribute("data-ck-weight");
     if (typing) { sync(); return; }
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Daily check-in</span><span class="h4-sm">all optional · under 10 s</span></div>' +
-      '<div class="h4-ckg"><div class="h4-fld"><span>Morning weight' + OPT + '</span><div class="h4-ckw"><input class="h4-inp" data-ck-weight inputmode="decimal" aria-label="Morning weight kg" placeholder="' +
-      esc(state.weight_kg == null ? "68.3" : state.weight_kg) + '" value="' + esc(state.weight_kg == null ? "" : state.weight_kg) + '"><span class="h4-sm">kg</span></div>' +
+      '<div class="h4-ckg"><div class="h4-fld"><span>' + lab("weight_kg", "Weight (kg)") + OPT + '</span><div class="h4-ckw">' + weightCtl() + '</div>' +
       spark(c.trend14) + '<span class="h4-sm">' + (c.weekly_change ? '<b class="h4-ckd">' + esc(c.weekly_change) + "</b> this week · 14-day trend" : "14-day trend") + "</span></div>" +
-      '<div class="h4-ckr"><div class="h4-fld"><span>Lunch rule' + OPT + "</span>" + seg("data-ck-lunch", state.lunch_rule, [[true, "yes", "Yes"], [false, "no", "No"]]) + "</div>" +
-      '<div class="h4-fld"><span>Feet numbness' + OPT + "</span>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div>" +
-      '<div class="h4-fld"><span>Steps</span><span class="h4-mono h4-ckst">' + esc(c.steps_label == null ? "–" : c.steps_label) +
+      '<div class="h4-ckr"><div class="h4-fld"><span>' + lab("lunch_rule", "Lunch rule") + OPT + "</span>" + seg("data-ck-lunch", state.lunch_rule, [[true, "yes", "Yes"], [false, "no", "No"]]) + "</div>" +
+      '<div class="h4-fld"><span>' + lab("feet", "Feet numbness") + OPT + "</span>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div>" +
+      '<div class="h4-fld"><span>' + lab("steps", "Steps") + '</span><span class="h4-mono h4-ckst">' + esc(c.steps_label == null ? "–" : c.steps_label) +
       ' <span class="h4-sm">' + (c.steps_label == null ? "no watch data yet" : "from the watch") + "</span></span></div></div></div>" +
       (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="h4-btn h4-btn--navy" data-ck-weekly href="' +
         esc(c.weekly_href) + '">Do check-in</a></div>' : "");
     host.classList.remove("h4-slot");
+    sync();
   }
   /* Push the single state into every field on the page (this card and Your days). */
   function sync() {
     document.querySelectorAll("[data-ck-weight]").forEach(function (i) {
-      if (document.activeElement !== i) i.value = state.weight_kg == null ? "" : state.weight_kg;
+      if (document.activeElement !== i && !state.dirty) {
+        i.value = state.weight_kg == null ? "" : state.weight_kg;
+        i.placeholder = state.weight_kg == null ? "kg" : state.weight_kg + " kg";
+      }
     });
+    document.querySelectorAll("[data-ck-save]").forEach(function (b) { b.hidden = !state.dirty; });
+    document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
     document.querySelectorAll("[data-ck-lunch]").forEach(function (b) {
       var v = b.getAttribute("data-ck-lunch"), on = v === "toggle" ? state.lunch_rule === true : (v === "yes") === state.lunch_rule && state.lunch_rule != null;
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
@@ -8459,18 +8505,29 @@
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
-  function save(body) {
-    set(body); sync();
+  function save(body, key) {
+    key = key || Object.keys(body)[0];
+    var prev = {}; Object.keys(body).forEach(function (k) { prev[k] = state[k]; });
+    set(body); sync(); show(key, "saving");
     return (window.AppCommon.fetchWithCsrf || fetch)("/api/body-log?date=" + encodeURIComponent(window.AppCommon.todayISO()), {
       method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
-    }).then(function (r) { if (!r.ok) throw new Error(); if (onChanged) onChanged(); })
-      .catch(function () { toast("Could not save check-in"); });
+    }).then(function (r) {
+      if (!r.ok) throw new Error();
+      if (key === "weight_kg") { state.dirty = false; sync(); }
+      show(key, "saved");
+      if (onChanged) onChanged();
+    }).catch(function () { lastFailed[key] = body; show(key, "error", "Couldn't save"); });
   }
+  var lastFailed = {};
   function flushWeight(input) {
     clearTimeout(timer); timer = 0;
-    var v = parseFloat(input.value);
-    if (isNaN(v) || v === state.weight_kg) return;
-    save({ weight_kg: v });
+    if (String(input.value).trim() === "") { state.dirty = false; sync(); return; }
+    var r = validWeight(input.value);
+    if (r.error) { show("weight_kg", "invalid", r.error); return; }
+    show("weight_kg", "idle", "");
+    if (r.value === state.weight_kg) { state.dirty = false; sync(); return; }
+    state.dirty = true;
+    save({ weight_kg: r.value }, "weight_kg");
   }
   function init(el, refresh) {
     host = el; onChanged = refresh;
@@ -8478,6 +8535,8 @@
     root.addEventListener("input", function (e) {
       var w = e.target.closest && e.target.closest("[data-ck-weight]");
       if (!w) return;
+      state.dirty = true; sync();
+      document.querySelectorAll("[data-ck-weight]").forEach(function (i) { if (i !== w) i.value = w.value; });
       clearTimeout(timer);
       timer = setTimeout(function () { flushWeight(w); }, 600);
     });
@@ -8485,7 +8544,25 @@
       var w = e.target.closest && e.target.closest("[data-ck-weight]");
       if (w) flushWeight(w);
     });
+    root.addEventListener("keydown", function (e) {
+      var w = e.target.closest && e.target.closest("[data-ck-weight]");
+      if (w && e.key === "Enter") { e.preventDefault(); flushWeight(w); }
+    });
     root.addEventListener("click", function (e) {
+      var h = e.target.closest("[data-ck-help]");
+      if (h) {
+        var k = h.getAttribute("data-ck-help");
+        document.querySelectorAll('[data-ck-hint="' + k + '"]').forEach(function (n) { n.hidden = !n.hidden; });
+        return;
+      }
+      var sv = e.target.closest("[data-ck-save]");
+      if (sv) { var inp = document.querySelector("[data-ck-weight]"); if (inp) flushWeight(inp); return; }
+      var rt = e.target.closest("[data-ck-retry]");
+      if (rt) {
+        var rk = rt.getAttribute("data-ck-retry");
+        if (lastFailed[rk]) save(lastFailed[rk], rk);
+        return;
+      }
       var l = e.target.closest("[data-ck-lunch]"), f = e.target.closest("[data-feet]");
       if (l) {
         var v = l.getAttribute("data-ck-lunch");
@@ -8493,7 +8570,7 @@
       } else if (f) { save({ feet: parseInt(f.getAttribute("data-feet"), 10) }); }
     });
   }
-  window.HomeV4Checkin = { init: init, render: render, state: state, set: set, sync: sync };
+  window.HomeV4Checkin = { lab: lab, weightCtl: weightCtl, status: status, init: init, render: render, state: state, set: set, sync: sync };
 })();
 ;/* --- /js/home-v4-lower.js --- */
 /* Home v4 lower cards (#2153): radar, load balance, last 8 weeks, strength anchors, season results.
@@ -8754,7 +8831,7 @@
       tick(race.days_to_race, "#fdba74") + '<span class="h4-sm">days</span></div><div class="h4-pbar h4-bar"><i style="--w:' + esc(rl.pct || 0) +
       '%;background:#fdba74"></i></div><span class="h4-sm">' + esc(rl.sub || "") + "</span>" :
       '<span class="h4-lbl">Next goal race</span><div class="h4-val"><span class="h4-big">–</span></div><span class="h4-sm">No race set</span>', "Next goal race"));
-    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight</span><div class="h4-val"><span class="h4-big">' +
+    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight</span><div class="h4-val"><span class="h4-big" data-ck-weight-num>' +
       (w.value == null ? "–" : esc(w.value)) + '</span><span class="h4-sm">kg</span></div>' +
       spark(series(w.trend), "#5eead4") + '<span class="h4-sm">' + esc(w.sub || "") + "</span>", "Weight, open check-in"));
     return out.join("");

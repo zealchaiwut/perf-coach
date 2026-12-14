@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.models import DailyMetric, WeightEntry
 from backend.services.body_log import (
+    BODY_LOG_FIELDS,
     seven_day_avg,
     weekly_body_rollup,
     weekly_rate_kg,
@@ -74,6 +75,7 @@ def body_log_day_payload(session: Session, user_id: uuid.UUID, metric_date: date
         "feet": dm.feet if dm else None,
         "steps": dm.steps if dm else None,
         "steps_source": dm.steps_source if dm else None,
+        "fields": BODY_LOG_FIELDS,
         "stats": {
             "seven_day_avg_kg": seven_day_avg(wrows, metric_date),
             "weekly_rate_kg": weekly_rate_kg(wrows, metric_date),
