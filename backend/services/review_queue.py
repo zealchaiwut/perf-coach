@@ -10,6 +10,11 @@ from backend.models import Workout
 from backend.services.plan_match_payload import plan_match_map
 
 
+def _source_label(w: Any) -> Any:
+    src = (getattr(w, "source", None) or "").lower()
+    return src.capitalize() if src in ("strava", "stryd") else None
+
+
 def review_queue_dict(w: Any, plan_match: Any, race: Any = None) -> dict:
     # #2138: the type pill shows what the week board shows (reviewed, else inferred).
     from backend.services.week_view import _workout_kind, infer_run_subtype, type_label
@@ -39,6 +44,7 @@ def review_queue_dict(w: Any, plan_match: Any, race: Any = None) -> dict:
         "tss": max(0, round(float(w.tss))) if w.tss is not None else None,
         "session_effort": w.session_effort,
         "remarks": w.remarks,
+        "source": _source_label(w),
         "plan_match": plan_match,
     }
 
