@@ -2085,6 +2085,7 @@
     var action = href
       ? '<a class="rv-score-trend-link" data-debrief-chip href="' + esc(href) + '">Debrief \u203a</a>'
       : "";
+    if (r.workout_id) action += ' <button type="button" class="rv-score-trend-link" data-race-session="' + esc(r.workout_id) + '" data-race-id="' + esc(r.id) + '">Session \u203a</button>';
     var pace = r.actual_pace_seconds_per_km;
     var timeCls = "rv-mono rv-race-time" + timeToneClass(r.status_chip);
     return '<div class="rv-race-row" data-completed="' + esc(r.id) + '">' +
@@ -2182,6 +2183,11 @@
         '<p class="rv-subtitle">No upcoming races.</p>') +
       (done.length ? '<span class="rv-race-sec">Completed</span><div class="rv-stack" style="gap:8px" data-section="completed">' +
         done.map(renderCompleted).join("") + earlier + "</div>" : "");
+    Array.prototype.forEach.call(host.querySelectorAll("[data-race-session]"), function (b) {
+      b.addEventListener("click", function () {
+        window.RaceLink.open({ raceId: b.getAttribute("data-race-id"), workoutId: b.getAttribute("data-race-session") });
+      });
+    });
     Array.prototype.forEach.call(host.querySelectorAll("[data-edit-race]"), function (b) {
       b.addEventListener("click", function () { openRaceDrawer(raceIndex[b.getAttribute("data-edit-race")]); });
     });

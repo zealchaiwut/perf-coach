@@ -105,6 +105,7 @@ def week_strip_payload(board: dict[str, Any], today: Any) -> dict[str, Any]:
                 "id": it.get("id"), "date": d["date"], "kind": it.get("kind"), "name": it.get("name"), "tss": tss,
                 "state": it.get("status"), "color": strip_color_key(it), "workout_id": it.get("workout_id"),
                 "planned_id": it.get("planned_id"), "race_id": it.get("race_id"),
+                "subtitle": it.get("subtitle"), "result_label": it.get("result_label"),
                 "start_label": it.get("start_label"), "is_night": it.get("is_night"),
                 "label": (it.get("name") or "Session") + (f" · {it['priority']}" if it.get("kind") == "race" and it.get("priority") else ""),
             })
@@ -243,7 +244,7 @@ def results_card(rows: list, next_race: Optional[dict]) -> dict:
     out = []
     for r in (rows or [])[:3]:
         km = r.get("distance_label")
-        out.append({"name": r.get("name"), "meta": f"{r.get('race_date_label', '')}" + (f" · {km} km" if km else ""),
+        out.append({"race_id": r.get("id") or r.get("race_id"), "workout_id": r.get("workout_id"), "name": r.get("name"), "meta": f"{r.get('race_date_label', '')}" + (f" · {km} km" if km else ""),
                     "time": format_race_time(r.get("chip_time_sec")) if r.get("chip_time_sec") else "–"})
     nxt = []
     for s in ((next_race or {}).get("season_line") or []):

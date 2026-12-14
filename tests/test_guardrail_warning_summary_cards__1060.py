@@ -44,6 +44,27 @@ def inline_styles(training_log_html):
     return "\n".join(blocks)
 
 
+@pytest.fixture(autouse=True)
+def _in_process_db(monkeypatch):
+    """Run the services these endpoints call (week_view, training_load) on an
+    in-process SQLite DB built from models.py, never the shared UAT/PRD schema."""
+    import sys
+    sys.path.insert(0, os.path.dirname(__file__))
+    from _sqlite_seed__2128 import make_engine
+
+    import backend.db as _db
+
+    _orig = _db.engine
+
+    eng = make_engine()
+    monkeypatch.setattr(_db, "engine", eng)
+    # Every module that did `from backend.db import engine` holds its own ref.
+    for name, mod in list(sys.modules.items()):
+        if name.startswith("backend") and getattr(mod, "engine", None) is _orig:
+            monkeypatch.setattr(mod, "engine", eng)
+    yield eng
+
+
 # ── Helpers for unit tests ───────────────────────────────────────────────────────
 
 def _make_user(uid=None):

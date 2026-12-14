@@ -96,7 +96,7 @@
       a.onclick = function (ev) {
         ev.preventDefault();
         var o = S.ctx.sameDay[+a.getAttribute('data-sd-same')];
-        if (o.raceId) window.location.href = '/v2/performance?tab=season&race=' + encodeURIComponent(o.raceId);
+        if (o.raceId && global.RaceLink) global.RaceLink.open({ raceId: o.raceId, workoutId: o.workoutId, date: o.date });
         else open({ workoutId: o.workoutId, plannedId: o.plannedId, date: o.date, kind: o.kind, sameDay: o.sameDay });
       };
     });
@@ -252,7 +252,7 @@
       field_coverage: full.field_coverage || { strava: hasStrava, stryd: hasStryd, has_splits: splits.length > 0 },
       detected_profile: full.detected_profile || {}, computed_tss: full.computed_tss != null ? full.computed_tss : null,
       tss_method: full.tss_method || w.tss_method || 'none', tss: full.tss != null ? full.tss : w.tss, tss_partial: !!full.tss_partial,
-      tss_block: full.tss_block, plan_match: full.plan_match, plan_vs_actual: full.plan_vs_actual, session_signal: full.session_signal,
+      race: full.race || null, tss_block: full.tss_block, plan_match: full.plan_match, plan_vs_actual: full.plan_vs_actual, session_signal: full.session_signal,
       aerobic_decoupling: full.aerobic_decoupling, intensity_zones: full.intensity_zones, form: full.form,
     };
   }
@@ -280,6 +280,7 @@
       name: w.name || 'Run', date: w.workout_date, startTime: clock(w.start_time), distanceKm: w.distance_km, durationSec: w.duration_seconds,
       paceSec: w.duration_seconds && w.distance_km ? w.duration_seconds / w.distance_km : null,
       sections: payload.run_sections || [],
+      race: payload.race ? { id: payload.race.id, name: payload.race.name, priority: payload.race.priority, estimateSeconds: payload.race.estimate_seconds, resultSeconds: payload.race.result_seconds } : null,
       plannedId: pm.planned_id || null, action: action, planName: pm.planned_name || '', movedFrom: pm.moved_from ? V.fmtDay(pm.moved_from) : '',
     };
     S.variant = 'run'; S.data = d; S.payload = payload;
@@ -495,8 +496,30 @@
     if (name === 'match') { toast('Pick the plan from the Week board, then use Log it.'); return; }
     if (name === 'more') {
       var wid = S.data && S.data.workoutId; if (!wid) return;
+      if (S.data.race) { raceMenu(wid); return; }
       send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
     }
+  }
+
+  /* #2186 race session ⋯ More: Unlink from race / Link another run (POST /api/races/{id}/workout, the owner). */
+  function raceMenu(wid) {
+    var r = S.data.race, foot = document.querySelector('.sd-more');
+    if (!foot || foot.querySelector('.sd-race-menu')) return;
+    var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
+    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
+      '<button type="button" class="sd-btn" role="menuitem" data-race-act="relink">Link another run</button>' +
+      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>';
+    foot.appendChild(m);
+    m.onclick = function (ev) {
+      var a = ev.target.getAttribute('data-race-act'); if (!a) return;
+      if (a === 'dup') { m.remove(); send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (x) { if (!x.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); }); return; }
+      if (a === 'unlink') {
+        json('/api/races/' + encodeURIComponent(r.id) + '/workout', 'POST', { workout_id: null })
+          .then(function (x) { if (!x.ok) throw new Error(); toast('Unlinked from race'); changed(); close(); }).catch(function () { toast('Could not unlink'); });
+        return;
+      }
+      m.innerHTML = '<span class="sd-sub">Pick the run in Season, then use Link run.</span><a class="sd-link" href="' + (global.RaceLink ? global.RaceLink.seasonHref(r.id) : '#') + '">Open Season ›</a>';
+    };
   }
 
   global.V2SessionDrawer = { currentIds: currentIds, open: open, close: close, clearLookups: clearLookups, _state: S };

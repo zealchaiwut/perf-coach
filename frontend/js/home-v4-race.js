@@ -62,6 +62,8 @@
       return;
     }
     host.dataset.raceId = r.id;
+    host.dataset.raceWid = r.workout_id || "";
+    host.dataset.raceDate = r.race_date || "";
     host.innerHTML = head() + '<div class="h4-rtop">' + ring(r) + title(r) + "</div>" + gap(r) + splits(r) + trend(r) + checklist(r) + season(r);
     host.classList.remove("h4-slot");
     var t = window.HomeV4Motion;
@@ -72,7 +74,7 @@
       host = el;
       el.addEventListener("click", function (e) {
         if (e.target.closest("a, input")) return;
-        location.href = "/v2/performance?tab=season" + (el.dataset.raceId ? "&race=" + encodeURIComponent(el.dataset.raceId) : "");
+        window.RaceLink.open({ raceId: el.dataset.raceId, workoutId: el.dataset.raceWid || null, date: el.dataset.raceDate || null });
       });
     },
     render: render

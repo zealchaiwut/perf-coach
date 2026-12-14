@@ -5929,6 +5929,13 @@ def mark_workout_reviewed(workout_id: str, user: User = Depends(resolve_user)):
             raise HTTPException(status_code=403, detail="Forbidden")
         if w.reviewed_at is None:
             w.reviewed_at = _datetime.now(_timezone.utc)
+            # #2185: confirming a race-plan RPE suggestion makes it the user's RPE.
+            if w.session_effort is None:
+                from backend.models import Race as _Race
+
+                _race = session.query(_Race).filter(_Race.workout_id == w.id).first()
+                if _race is not None and _race.planned_rpe is not None:
+                    w.session_effort = _race.planned_rpe
             session.commit()
         return JSONResponse({"id": str(w.id), "reviewed_at": w.reviewed_at.isoformat()})
 
@@ -6346,6 +6353,8 @@ def get_workout_full(
         from backend.services import stop_detection as _sd
         _sd_laps = _sd.laps_from_strava(unified["laps"]) or _sd.laps_from_splits(split_rows)
         response_body["stop_detection"] = _sd.detect_stops_and_glitches(_sd_laps)
+        from backend.services.race_roles import race_for_workout as _race_for_workout
+        response_body["race"] = _race_for_workout(session, workout)  # #2186
         _race = (
             session.query(Race)
             .filter(
@@ -6550,6 +6559,14 @@ def post_workout(body: WorkoutIn, user: User = Depends(resolve_user)):
             .order_by(WorkoutExercise.display_order)
             .all()
         )
+        try:
+            from backend.services.race_roles import auto_link_races as _auto_link_races
+
+            if _auto_link_races(session, uid, dates=[workout.workout_date]):
+                session.commit()
+        except Exception as _rl_exc:
+            session.rollback()
+            _logging.getLogger(__name__).warning("race link on create failed: %s", _rl_exc)
         try:
             _persist_running_tss(workout.id, session)
             session.commit()
@@ -8706,8 +8723,11 @@ def _validate_body_log_fields(
     feet: Optional[int] = None,
     steps: Optional[int] = None,
 ) -> None:
-    if weight_kg is not None and not (40 <= weight_kg <= 200):
-        raise HTTPException(status_code=422, detail={"field": "weight_kg", "error": "weight_kg must be between 40 and 200"})
+    from backend.services.body_log import BODY_LOG_FIELDS as _F
+
+    _w = _F["weight_kg"]
+    if weight_kg is not None and not (_w["min"] <= weight_kg <= _w["max"]):
+        raise HTTPException(status_code=422, detail={"field": "weight_kg", "error": f"weight_kg must be between {_w['min']} and {_w['max']}"})
     if feet is not None and not (0 <= feet <= 3):
         raise HTTPException(status_code=422, detail={"field": "feet", "error": "feet must be between 0 and 3"})
     if steps is not None and steps < 0:
@@ -14677,6 +14697,7 @@ def _race_dict(
         "goal_band_low_seconds": race.goal_band_low_seconds,
         "goal_band_high_seconds": race.goal_band_high_seconds,
         "addon_workout_id": str(race.addon_workout_id) if race.addon_workout_id else None,
+        "workout_id": str(race.workout_id) if getattr(race, "workout_id", None) else None,
         "long_run_need_seconds": race.long_run_need_seconds,
         "long_run_manual_target_seconds": race.long_run_manual_target_seconds,
         "pb_limit_warning": pb_limit_warning,
@@ -14929,6 +14950,34 @@ def get_race_changes(
             for pr in prs
         ],
     })
+
+
+@app.post("/api/races/{race_id}/workout")
+def link_race_to_workout(race_id: str, body: dict = Body(default={}), user: User = Depends(resolve_user)):
+    """Link (``{"workout_id": id}``) or unlink (``{"workout_id": null}``) the race run (#2185).
+    Goes through race_roles.link_race_workout, the one owner."""
+    from backend.services.race_roles import link_race_workout
+    from backend.services import home_cache
+
+    try:
+        rid = _uuid.UUID(race_id)
+        wid = _uuid.UUID(str(body["workout_id"])) if body.get("workout_id") else None
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="invalid id")
+    with Session(engine) as session:
+        race = session.query(Race).filter(Race.id == rid, Race.user_id == user.id).first()
+        if race is None:
+            raise HTTPException(status_code=404, detail="race not found")
+        w = None
+        if wid is not None:
+            w = session.query(Workout).filter(Workout.id == wid, Workout.user_id == user.id).first()
+            if w is None:
+                raise HTTPException(status_code=404, detail="workout not found")
+            session.query(Race).filter(Race.workout_id == wid, Race.id != rid).update({"workout_id": None})
+        link_race_workout(session, race, w)
+        session.commit()
+        home_cache.invalidate(user.id)
+        return JSONResponse({"race_id": str(race.id), "workout_id": str(race.workout_id) if race.workout_id else None})
 
 
 @app.get("/api/races/{race_id}")

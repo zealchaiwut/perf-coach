@@ -157,7 +157,7 @@
           var stt = item.kind === 'race' ? 'race' : (item.draft || item.status === 'draft') ? 'draft' : (item.state || item.status);
           var skipped = stt === 'skipped';
           html.push(window.SessionCard.html({
-            state: stt, kind: item.kind, subtype: item.run_subtype, typeLabel: item.type_label, name: item.name, date: day.date,
+            state: stt, kind: item.kind, subtype: item.run_subtype, typeLabel: item.type_label, name: item.name, subtitle: item.subtitle, resultLabel: item.result_label, date: day.date,
             plannedId: item.planned_id, workoutId: item.workout_id, raceId: item.race_id,
             source: item.kind === 'race' ? 'season' : (item.workout_source || item.source), sources: item.sources,
             durationMin: skipped ? null : item.duration_min,

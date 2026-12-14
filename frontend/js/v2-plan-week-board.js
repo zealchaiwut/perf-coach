@@ -91,7 +91,7 @@
     var moved = item.moved_from ? item.moved_from.label : null;
     var planName = item.instead_of ? item.instead_of.name : (done && item.plan_name && item.plan_name !== item.name ? item.plan_name : null);
     return {
-      state: state, kind: kind, subtype: item.run_subtype, typeLabel: item.type_label, name: item.name, date: item.planned_date,
+      state: state, kind: kind, subtype: item.run_subtype, typeLabel: item.type_label, name: item.name, subtitle: item.subtitle, resultLabel: item.result_label, date: item.planned_date,
       plannedId: item.planned_id, workoutId: item.workout_id, raceId: item.race_id,
       source: item.source, sources: item.sources, planSource: done ? item.plan_source : null,
       durationMin: state === 'skipped' ? null : item.duration_min,

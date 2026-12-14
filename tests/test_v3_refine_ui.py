@@ -81,7 +81,7 @@ def test_r6_status_row_and_power_to_weight():
 
 def test_r8_review_card_above_calendar():
     assert LOG_HTML.index('id="v3-log-review"') < LOG_HTML.index('id="v2-month-section"')
-    assert 'data-rpe' in REVIEW_JS
+    assert "V2SessionTags" in REVIEW_JS  # #2189: shared Type/RPE pills
     assert "session_effort" in REVIEW_JS
 
 
@@ -180,10 +180,9 @@ def test_r2_7_status_history_dates_and_anchors():
 
 
 def test_r2_9_review_option_b_dropdowns():
-    assert "Done · next" in REVIEW_JS
-    assert "data-rpe" in REVIEW_JS
+    assert "Save and next" in REVIEW_JS  # #2189
+    assert "V2SessionTags" in REVIEW_JS
     assert "Unplanned" in REVIEW_JS
-    assert "<select" in REVIEW_JS
 
 
 def test_r2_10_calendar_dual_bars_and_days_to():
