@@ -196,10 +196,31 @@ def _derive_goal_pace(goal_time_seconds, distance_km):
     return pace
 
 
+from contextlib import asynccontextmanager as _asynccontextmanager
+
 _start_time = time.monotonic()
 _log = _logging.getLogger(__name__)
 
-app = FastAPI()
+@_asynccontextmanager
+async def _lifespan(_app):
+    """#2176: warm the DB pool and keep idle connections alive; stop cleanly."""
+    from backend import db as _dbmod
+    from starlette.concurrency import run_in_threadpool as _rtp
+
+    keepalive = _dbmod.PoolKeepAlive()
+    if os.getenv("DB_POOL_KEEPALIVE", "1").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            await _rtp(_dbmod.warm_pool)
+        except Exception:
+            _log.warning("pool warm-up failed", exc_info=True)
+        keepalive.start()
+    try:
+        yield
+    finally:
+        keepalive.stop()
+
+
+app = FastAPI(lifespan=_lifespan)
 app.include_router(_plan_router)
 app.include_router(_strength_sessions_router)
 app.include_router(_fuel_router)
@@ -13999,6 +14020,13 @@ def _sync_status_with_providers(user: User, payload: dict) -> dict:
 
 @app.get("/api/sync/status")
 async def get_sync_status(user: User = Depends(resolve_user)):
+    # #2176: the body does blocking DB queries; keep them off the event loop.
+    from starlette.concurrency import run_in_threadpool as _rtp
+
+    return await _rtp(_get_sync_status_blocking, user)
+
+
+def _get_sync_status_blocking(user: User):
     from backend.services.sync_provider_status import snapshot_is_live_sync as _snapshot_is_live_sync
 
     job = _sync_jobs.snapshot(user.id)

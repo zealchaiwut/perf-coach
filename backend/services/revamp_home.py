@@ -659,15 +659,24 @@ HOME_V4_TREND_WEEKS = 8
 def _timed(section: str, user_id: uuid.UUID):
     from backend.utils import query_log
 
+    from backend import db as _db
+
     t0 = _time.perf_counter()
     q0 = query_log._query_count.get()
+    p0 = _db.pool_stats() if section.startswith("total:") else None
     try:
         yield
     finally:
         q1 = query_log._query_count.get()
         queries = (q1 - q0) if (q0 is not None and q1 is not None) else -1  # -1: query log off
-        _v4_log.info("home_v4 section=%s user=%s ms=%.1f queries=%d", section, user_id,
-                     (_time.perf_counter() - t0) * 1000, queries)
+        extra = ""
+        if p0 is not None:  # #2176: pool connect cost during the request (DB_POOL_TRACE=1)
+            p1 = _db.pool_stats()
+            extra = " connects=%d connect_ms=%.1f checkouts=%d" % (
+                p1["connects"] - p0["connects"], p1["connect_ms"] - p0["connect_ms"],
+                p1["checkouts"] - p0["checkouts"])
+        _v4_log.info("home_v4 section=%s user=%s ms=%.1f queries=%d%s", section, user_id,
+                     (_time.perf_counter() - t0) * 1000, queries, extra)
 
 
 _v4_errors: "_cv.ContextVar[Optional[list[str]]]" = _cv.ContextVar("home_v4_errors", default=None)
