@@ -18,7 +18,5 @@ html,body{overflow-x:hidden}
 .h4-top,.h4-chips,.h4-hrow,.h4-q,.h4-pills,.h4-trend,.h4-wkh,.h4-wkt,.h4-wkkey,.h4-leg{flex-wrap:wrap}
 .h4,.h4-top,.h4-chips,.h4-card,.h4-tl,.h4-q,.h4-cd,.h4-gap,.h4-stops,.h4-st,.h4-gauge{position:relative}
 .h4-grid,.h4-drafts,.h4-splits,.h4-stops,.h4-wk,.h4-ckg,.h4-two{display:grid}
-.h4-chip,.h4-pills,.h4-seg,.h4-btn--navy{display:inline-flex}
-.h4-ids{font:11px ui-monospace,Menlo,monospace;color:#7a859f;background:none;border:0;min-width:28px;min-height:28px;cursor:pointer;opacity:.7}.h4-ids:hover,.h4-ids:focus-visible{opacity:1}
-
-.h4-rpe-sug{display:inline-flex;align-items:center;gap:6px}.h4-rpe-sug__pill{border:1px dashed #7a859f;border-radius:999px;padding:2px 8px;font-size:11px;color:#56627f}
+.h4-chip,.h4-pills,.h4-seg,.h4-btn--navy,.h4-rpe-sug{display:inline-flex}
+.h4-ids{font:11px ui-monospace,Menlo,monospace;color:#7a859f;background:none;border:0;min-width:28px;min-height:28px;cursor:pointer;opacity:.7}.h4-ids:hover,.h4-ids:focus-visible{opacity:1}.h4-rpe-sug{gap:6px}.h4-rpe-sug__pill{border:1px dashed;border-radius:9px;padding:2px 8px;font-size:11px;color:#567}

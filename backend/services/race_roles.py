@@ -228,7 +228,7 @@ def auto_link_races(session, user_id, dates=None) -> list[tuple[Any, Any]]:
     )
     if dates is not None:
         q = q.filter(Race.race_date.in_(list(dates)))
-    races = list(q.all())
+    races = [r for r in q.all() if getattr(r, "race_date", None) is not None]
     if not races:
         return []
     lo = min(r.race_date for r in races) - timedelta(days=1)
