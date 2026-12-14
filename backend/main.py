@@ -8723,8 +8723,11 @@ def _validate_body_log_fields(
     feet: Optional[int] = None,
     steps: Optional[int] = None,
 ) -> None:
-    if weight_kg is not None and not (40 <= weight_kg <= 200):
-        raise HTTPException(status_code=422, detail={"field": "weight_kg", "error": "weight_kg must be between 40 and 200"})
+    from backend.services.body_log import BODY_LOG_FIELDS as _F
+
+    _w = _F["weight_kg"]
+    if weight_kg is not None and not (_w["min"] <= weight_kg <= _w["max"]):
+        raise HTTPException(status_code=422, detail={"field": "weight_kg", "error": f"weight_kg must be between {_w['min']} and {_w['max']}"})
     if feet is not None and not (0 <= feet <= 3):
         raise HTTPException(status_code=422, detail={"field": "feet", "error": "feet must be between 0 and 3"})
     if steps is not None and steps < 0:

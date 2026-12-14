@@ -102,7 +102,7 @@
       tick(race.days_to_race, "#fdba74") + '<span class="h4-sm">days</span></div><div class="h4-pbar h4-bar"><i style="--w:' + esc(rl.pct || 0) +
       '%;background:#fdba74"></i></div><span class="h4-sm">' + esc(rl.sub || "") + "</span>" :
       '<span class="h4-lbl">Next goal race</span><div class="h4-val"><span class="h4-big">–</span></div><span class="h4-sm">No race set</span>', "Next goal race"));
-    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight</span><div class="h4-val"><span class="h4-big">' +
+    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight</span><div class="h4-val"><span class="h4-big" data-ck-weight-num>' +
       (w.value == null ? "–" : esc(w.value)) + '</span><span class="h4-sm">kg</span></div>' +
       spark(series(w.trend), "#5eead4") + '<span class="h4-sm">' + esc(w.sub || "") + "</span>", "Weight, open check-in"));
     return out.join("");

@@ -8,6 +8,25 @@ from typing import Any, Optional, Sequence
 
 MIN_WEIGHT_SAMPLES_7D = 3
 
+# Field definitions: the one owner of label, help text and input rules for the daily check-in
+# fields. Home (inline row + card), Settings and the phone read these; nothing re-states them.
+BODY_LOG_FIELDS: dict[str, dict[str, Any]] = {
+    "weight_kg": {
+        "label": "Weight (kg)", "unit": "kg", "min": 40, "max": 200, "decimals": 1,
+        "help": "Morning weight · kg, one decimal, after waking and before food",
+    },
+    "lunch_rule": {
+        "label": "Lunch rule", "help": "Lunch rule · Yes if you kept to your lunch rule today",
+    },
+    "feet": {
+        "label": "Feet numbness", "min": 0, "max": 3,
+        "help": "Feet numbness · 0 none · 3 strong, logged after waking",
+    },
+    "steps": {
+        "label": "Steps", "min": 0, "help": "Steps · from your watch, not typed in",
+    },
+}
+
 
 def _window_weights(
     rows: Sequence[tuple[_dt.date, float]],
