@@ -244,7 +244,7 @@ def results_card(rows: list, next_race: Optional[dict]) -> dict:
     out = []
     for r in (rows or [])[:3]:
         km = r.get("distance_label")
-        out.append({"name": r.get("name"), "meta": f"{r.get('race_date_label', '')}" + (f" · {km} km" if km else ""),
+        out.append({"race_id": r.get("id") or r.get("race_id"), "workout_id": r.get("workout_id"), "name": r.get("name"), "meta": f"{r.get('race_date_label', '')}" + (f" · {km} km" if km else ""),
                     "time": format_race_time(r.get("chip_time_sec")) if r.get("chip_time_sec") else "–"})
     nxt = []
     for s in ((next_race or {}).get("season_line") or []):

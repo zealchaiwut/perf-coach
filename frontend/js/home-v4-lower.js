@@ -90,12 +90,24 @@
   }
   function results(r) {
     $("results").innerHTML = head("Season results", "/v2/performance?tab=season", "›") + (r.rows && r.rows.length ? '<div class="h4-lifts">' + r.rows.map(function (x) {
-      return '<div class="h4-lift"><span class="h4-col"><b class="h4-t13">' + esc(x.name) + '</b><span class="h4-sm">' + esc(x.meta) + '</span></span><b class="h4-mono">' + esc(x.time) + "</b></div>";
+      return '<div class="h4-lift"' + (x.race_id ? ' data-race-result="' + esc(x.race_id) + '"' + (x.workout_id ? ' data-race-wid="' + esc(x.workout_id) + '"' : "") + ' role="button" tabindex="0"' : "") + '><span class="h4-col"><b class="h4-t13">' + esc(x.name) + '</b><span class="h4-sm">' + esc(x.meta) + '</span></span><b class="h4-mono">' + esc(x.time) + "</b></div>";
     }).join("") + "</div>" : '<span class="h4-sm">No finished races yet.</span>') + (r.next ? '<div class="h4-foot"><span class="h4-sm">Next: ' + esc(r.next) + "</span></div>" : "");
   }
   function render(d) {
     if (!d || !d.signal) return;
     signal(d.signal); load(d.load); trend(d.trend); anchors(d.anchors); results(d.results);
   }
-  window.HomeV4Lower = { render: render };
+  function bindResults() {
+    var el = $("results");
+    if (!el || el.__raceBound) return;
+    el.__raceBound = true;
+    function go(e) {
+      var row = e.target.closest("[data-race-result]");
+      if (!row) return;
+      window.RaceLink.open({ raceId: row.getAttribute("data-race-result"), workoutId: row.getAttribute("data-race-wid") || null });
+    }
+    el.addEventListener("click", go);
+    el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
+  }
+  window.HomeV4Lower = { render: function (d) { render(d); bindResults(); } };
 })();

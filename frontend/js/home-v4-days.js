@@ -27,7 +27,7 @@
     return '<button type="button" class="h4-ids" data-copy-ids="' + esc(JSON.stringify(o)) + '" aria-label="Copy ids" title="Copy ids">⋯</button>';
   }
   function raceCard(it) {
-    return '<div class="h4-q h4-q--dark" data-race-item="' + esc(it.race_id || "") + '"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race</span>' +
+    return '<div class="h4-q h4-q--dark" data-race-item="' + esc(it.race_id || "") + '"' + (it.workout_id ? ' data-race-wid="' + esc(it.workout_id) + '"' : "") + ' data-race-date="' + esc(it.date || "") + '"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race</span>' +
       '<div class="h4-qt"><b>' + esc(it.name || "Race") + "</b>" + when(it) + '<span class="h4-sm">' + esc(it.metrics_line || "") + "</span></div>" +
       (it.tss_label ? '<b class="h4-mono">' + esc(it.tss_label) + "</b>" : "") +
       '<button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button>' + copyBtn(it) + '</div>';
@@ -110,7 +110,7 @@
       c.addEventListener("click", function (e) {
         if (e.target.closest("[data-raceplan],[data-copy-ids]")) return;
         var id = c.getAttribute("data-race-item");
-        window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+        window.RaceLink.open({ raceId: id, workoutId: c.getAttribute("data-race-wid") || null, date: c.getAttribute("data-race-date") || null });
       });
     });
     host.querySelectorAll("[data-confirm-rpe]").forEach(function (b) {
@@ -150,7 +150,7 @@
     host.querySelectorAll("[data-raceplan]").forEach(function (b) {
       b.addEventListener("click", function () {
         var id = b.getAttribute("data-raceplan");
-        window.location.href = "/v2/performance?tab=season" + (id ? "&race=" + encodeURIComponent(id) : "");
+        window.RaceLink.open({ raceId: id, workoutId: b.getAttribute("data-race-wid") || null });
       });
     });
     if (window.HomeV4Checkin) window.HomeV4Checkin.sync();

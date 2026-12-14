@@ -6353,6 +6353,8 @@ def get_workout_full(
         from backend.services import stop_detection as _sd
         _sd_laps = _sd.laps_from_strava(unified["laps"]) or _sd.laps_from_splits(split_rows)
         response_body["stop_detection"] = _sd.detect_stops_and_glitches(_sd_laps)
+        from backend.services.race_roles import race_for_workout as _race_for_workout
+        response_body["race"] = _race_for_workout(session, workout)  # #2186
         _race = (
             session.query(Race)
             .filter(

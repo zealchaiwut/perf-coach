@@ -39,13 +39,13 @@
       var s = e.target.closest("[data-wk-session]"), d = e.target.closest("[data-wk-day]");
       if (s) {
         var wid = s.getAttribute("data-wid"), pid = s.getAttribute("data-pid"), rid = s.getAttribute("data-race");
-        if (rid) { location.href = "/v2/performance?tab=season&race=" + encodeURIComponent(rid); }
+        if (rid && !wid) { window.RaceLink.open({ raceId: rid }); }
         else if ((wid || pid) && window.V2SessionDrawer) {
           var date = s.getAttribute("data-date"), same = [];
           (host.__days || []).forEach(function (d) { if (d.date === date && d.sessions.length > 1) d.sessions.forEach(function (o) {
             if (o.id !== s.getAttribute("data-wk-session")) same.push({ label: o.label, workoutId: o.workout_id, plannedId: o.planned_id, raceId: o.race_id, date: o.date, kind: o.kind });
           }); });
-          window.V2SessionDrawer.open(wid ? { workoutId: wid, sameDay: same } : { plannedId: pid, date: date, sameDay: same });
+          window.V2SessionDrawer.open(wid ? { workoutId: wid, raceId: rid || null, kind: rid ? "race" : undefined, sameDay: same } : { plannedId: pid, date: date, sameDay: same });
         } else { location.href = weekHref(s.getAttribute("data-date")); }
       } else if (d) { location.href = weekHref(d.getAttribute("data-wk-day")); }
     });
