@@ -47,3 +47,9 @@ a failing section degrades to an empty value instead of a 500.
 - New section `header` (`revamp_home._v4_header`): `display_name`, `line` ("Saturday 12 Dec · Build · Adda Half (C) tomorrow"), `phase`.
 - `kpis.lines` (`home_kpi_lines.kpi_lines`): sub lines and bar fills for the six number cards, formatted from the owners' values (signed numbers use a true minus). The page only draws them.
 - Page: `v2-home.html` + `home-v4.js` / `home-v4-motion.js` + `home-v4.css` / `home-v4-motion.css`. The v3 Home body and `v3-home.js` are removed.
+
+## your_days today group: `freshness` shape (#2174)
+
+`your_days.groups[kind=today].freshness` is the kpis freshness object (`{value, line, trend}`), not a string.
+The day row shows `line` (falling back to `value`) after "check-in". Payload unchanged; every `esc()` in
+`home-v4*.js` also renders an object as empty text instead of `[object Object]`.

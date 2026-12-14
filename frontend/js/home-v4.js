@@ -3,7 +3,7 @@
   "use strict";
   var KEY = "pc_home_v4_etag", REFRESH_MS = 60000;
   var FAST = "/api/home/revamp?part=fast", SLOW = "/api/home/revamp?part=slow"; // #2170: progressive paint
-  var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var $ = function (id) { return document.getElementById(id); };
   var data = null, loadedAt = 0, etag = null, slowData = null, slowEtag = null;
 

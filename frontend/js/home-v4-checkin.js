@@ -2,7 +2,7 @@
    Renders payload checkin as given; saves each field alone via PATCH /api/body-log. No calculation here. */
 (function () {
   "use strict";
-  var esc = function (s) { return window.AppCommon.escapeHtml(s == null ? "" : String(s)); };
+  var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var state = { weight_kg: null, lunch_rule: null, feet: null, steps: null };
   var host = null, onChanged = null, timer = 0, pending = null;
 
