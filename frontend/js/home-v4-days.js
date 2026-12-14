@@ -46,7 +46,7 @@
   }
   function today(g) {
     var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
-    var CK = window.HomeV4Checkin;
+    var CK = window.HomeV4Checkin || { set: function () {}, lab: function () { return ""; }, weightCtl: function () { return ""; } };
     CK.set(c);
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
     var fr = g.freshness, ft = fr != null && typeof fr === "object" ? (fr.line != null ? fr.line : fr.value) : fr;
