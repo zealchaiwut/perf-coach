@@ -318,7 +318,7 @@ def test_reconcile_raw_payload_still_deferred():
 def test_get_current_user_source_uses_load_only():
     """AC6: get_current_user in auth.py uses load_only to avoid loading avatar bytes."""
     import backend.auth as auth_mod
-    src = inspect.getsource(auth_mod.get_current_user)
+    src = inspect.getsource(auth_mod._get_current_user_blocking)
     assert "load_only" in src, (
         "get_current_user must use load_only to skip the avatar column on the "
         "hot-path (every authenticated request)"
@@ -328,7 +328,7 @@ def test_get_current_user_source_uses_load_only():
 def test_get_current_user_load_only_excludes_avatar():
     """AC6: The load_only in get_current_user does NOT include User.avatar."""
     import backend.auth as auth_mod
-    src = inspect.getsource(auth_mod.get_current_user)
+    src = inspect.getsource(auth_mod._get_current_user_blocking)
     # Must have load_only but NOT include "User.avatar" in it (avatar_mime is OK)
     assert "load_only" in src, "get_current_user must use load_only"
     # The avatar column (LargeBinary) should not be in the load_only call.
