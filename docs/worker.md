@@ -889,3 +889,10 @@ it directly for ops visibility, or via `GET /internal/jobs`.
   "reconnect Strava", `needs_reauth` becomes true and the UI shows **Reconnect**.
 - On app open, Home calls `POST /api/strava/sync-if-stale`, which starts a sync only
   when the last success is more than 6 hours old.
+
+## Drive sleep sync is opt-in (DRIVE_SLEEP_SYNC_ENABLED)
+
+The hourly Drive sleep sync scheduler thread in the web process is off by
+default to let Neon autosuspend. Set `DRIVE_SLEEP_SYNC_ENABLED=1` to start it.
+When unset or not 1, no thread starts and no query is made. The manual trigger
+path is unaffected. Declared in `.env.example` and `render.yaml` (value 0).
