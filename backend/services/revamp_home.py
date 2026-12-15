@@ -1266,6 +1266,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
             form = build_form(uid, today, None)
             trend = _v4_kpi_trends(uid, today)
             wk = board.get("view") or {}
+            wt = _week_target(s)
             weight_rows = _weight_rows(s, uid, today - timedelta(days=120), today)
             return {
                 "fitness": {"value": form["ctl"], "trend": trend["ctl"]},
@@ -1273,7 +1274,8 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
                 "freshness": {"value": form["tsb"], "line": form["line"], "trend": trend["tsb"]},
                 "week": {
                     "week_start": ws.isoformat(),
-                    "totals": wk.get("totals"),
+                    "totals": {**(wk.get("totals") or {}), "target_tss": wt if wt is not None else (wk.get("totals") or {}).get("target_tss"),
+                               "done_tss": (wk.get("totals") or {}).get("done_tss") or 0},
                     "race_items": wk.get("race_items"),
                     "race_planned_tss": wk.get("race_planned_tss"),
                 },
@@ -1291,9 +1293,15 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
         nb = dep("next_board")["next_board"]
         return {"next_race": _safe("next_race", uid, lambda: _v4_next_race(s, uid, today, nb), {"available": False})}
 
+    def _week_target(s):
+        """Same owner as the Week board header (revamp_week 'week_load'): v3 weekly_target."""
+        from backend.services.v3_load_plan import weekly_target
+        wt = weekly_target(s, uid, ws)
+        return wt["target_tss"] if wt else None
+
     def t_week_strip(s, dep):
         board = dep("board")["board"]
-        return {"week_strip": _safe("week_strip", uid, lambda: week_strip_payload(board, today), {"sessions": [], "days": []})}
+        return {"week_strip": _safe("week_strip", uid, lambda: week_strip_payload(board, today, _week_target(s)), {"sessions": [], "days": []})}
 
     def t_checkin(s, dep):
         def _checkin():

@@ -171,8 +171,9 @@ def test_checkin_saves_with_visible_feedback(browser, client, width, height):
     page.wait_for_function("document.querySelector('#checkin [data-ck-status=\"weight_kg\"]').textContent.includes('Saved')", timeout=4000)
     assert {"weight_kg": 67.9} in seed.patches
     labels = page.inner_text("#checkin")
-    for s in ("Lunch", "Weight"):
+    for s in ("Weight", "Feet"):
         assert s.lower() in labels.lower(), s
+    assert "lunch" not in labels.lower()  # #2199: the lunch rule is gone from the card
     page.locator("#checkin [data-feet='2']").click()
     page.wait_for_function("document.querySelector('#checkin [data-feet=\"2\"]').getAttribute('aria-pressed')==='true'")
     assert {"feet": 2} in seed.patches

@@ -8723,15 +8723,16 @@
       '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span>" : "") +
       (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>";
   }
-  function bars(rows, rc) {
-    return '<div class="h4-bars">' + rows.map(function (b, i) {
-      return '<div class="' + (b.race && rc ? "h4-rc" : b.cur ? "h4-cur" : "") + '" style="height:' + b.pct + "%;animation-delay:" + (0.3 + i * 0.06).toFixed(2) + 's" title="' + esc(b.title) + '"></div>';
-    }).join("") + '</div><div class="h4-xl">' + rows.map(function (b) { return "<span>" + esc(b.day) + "</span>"; }).join("") + "</div>";
+  function bars(rows, rc, pct, lab) { // fixed 8-column grid: same slot width and x in both charts
+    return '<div class="h4-bars">' + (pct != null ? '<i class="h4-avg" style="bottom:' + pct + '%">' + esc(lab) + "</i>" : "") + rows.map(function (b, i) {
+      return '<div class="' + (b.race && rc ? "h4-rc" : b.cur ? "h4-cur" : b.empty ? "h4-stub" : "") + '" tabindex="0" style="height:' + (b.cur ? Math.max(b.pct, 6) : b.empty ? 4 : b.pct) + "%;animation-delay:" + (0.3 + i * 0.06).toFixed(2) + 's" title="' + esc(b.title) + '"></div>';
+    }).join("") + '</div><div class="h4-xl">' + rows.map(function (b) { return "<span>" + esc(b.day) + "</span>"; }).join("") + '</div><div class="h4-xl">' +
+      rows.map(function (b) { return "<span>" + (b.month ? esc(b.month) : "&nbsp;") + "</span>"; }).join("") + "</div>";
   }
   function trend(t) {
     $("trend").innerHTML = head("Last 8 weeks", "/v2/training/trends", "Trends ›") + '<div class="h4-two"><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Weekly TSS</b><span class="h4-mono h4-sm">' +
-      esc(t.avg_label || "") + "</span></div>" + bars(t.bars || [], false) + '</div><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Long-run ladder</b><span class="h4-sm"><span class="h4-racek">■</span> race</span></div>' +
-      bars(t.ladder || [], true) + "</div></div>" + (t.foot ? '<span class="h4-sm h4-foot2">' + esc(t.foot) + "</span>" : "");
+      esc(t.avg_label || "") + "</span></div>" + bars(t.bars || [], false, t.avg_tss_pct, t.avg_tss != null ? "avg " + t.avg_tss + " TSS" : "") + '</div><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Long-run ladder</b><span class="h4-sm"><span class="h4-racek">■</span> race</span></div>' +
+      bars(t.ladder || [], true, t.avg_ladder_pct, t.avg_ladder_label) + "</div></div>" + (t.foot ? '<span class="h4-sm h4-foot2">' + esc(t.foot) + "</span>" : "");
   }
   function anchors(a) {
     var f = a.first;
