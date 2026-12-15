@@ -7347,7 +7347,7 @@ information about.
 
   function _stopDraftQueuePoll() {
     if (_draftQueuePollTimer) {
-      clearInterval(_draftQueuePollTimer);
+      _draftQueuePollTimer.stop();
       _draftQueuePollTimer = null;
     }
   }
@@ -7357,11 +7357,12 @@ information about.
     var tries = 0;
     function tick() {
       tries++;
-      fetch('/api/queue?limit=40', { credentials: 'same-origin' })
+      return fetch('/api/queue?limit=40', { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : { jobs: [] }; })
         .then(function (data) {
           var jobs = data.jobs || [];
           var job = null;
+          var result = { active: true, sig: '' };
           if (jobId) {
             job = jobs.filter(function (j) { return String(j.id) === String(jobId); })[0];
           }
@@ -7371,10 +7372,12 @@ information about.
           if (!job) {
             if (tries > 40) {
               _finishDraftQueueWait('timed out — check Settings → Queue');
+              return { active: false, sig: '' };
             }
-            return;
+            return result;
           }
           var st = (job.status || '').toLowerCase();
+          result.sig = st;
           if (st === 'queued') {
             _setDraftQueueLock(true, 'Queued — waiting for the worker to claim the job…');
           } else if (st === 'running') {
@@ -7387,11 +7390,14 @@ information about.
           } else if (st === 'failed') {
             _finishDraftQueueWait('Draft job failed' + (job.error ? (': ' + job.error) : ''), true);
           }
+          result.active = st !== 'done' && st !== 'failed';
+          return result;
         })
-        .catch(function () { /* keep polling */ });
+        .catch(function () { return { active: true, sig: 'err' }; /* keep polling */ });
     }
-    tick();
-    _draftQueuePollTimer = setInterval(tick, 3000);
+    // Shared visibility-aware loop (#2205): pauses when hidden, backs off.
+    _draftQueuePollTimer = window.VisibilityPoller.create({ poll: tick });
+    _draftQueuePollTimer.pollNow();
   }
 
   function _finishDraftQueueWait(message, isErr) {
