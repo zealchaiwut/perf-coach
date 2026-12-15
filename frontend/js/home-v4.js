@@ -157,8 +157,8 @@
     window.HomeV4Week.render(d.week_strip);
     sectionErrors(d);
     window.HomeV4Motion.tickerFallback($("h4-kpis"));
-    var rc = d.chips && d.chips.review_count, rn = document.querySelector(".h4-chip--review [data-rc]");
-    if (rn && rc) { if (prevReview != null) rn.setAttribute("data-val", String(prevReview)); window.HomeV4Motion.tick(rn, rc); }
+    var rc = d.chips && d.chips.review_count, rn = typeof document.querySelector === "function" ? document.querySelector(".h4-chip--review [data-rc]") : null;
+    if (rn && rc && window.HomeV4Motion.tick) { if (prevReview != null) rn.setAttribute("data-val", String(prevReview)); window.HomeV4Motion.tick(rn, rc); }
     prevReview = rc || 0;
   }
   function renderSlow(d) { // slow part: lower cards replace their skeletons in place

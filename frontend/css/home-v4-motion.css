@@ -8,20 +8,3 @@
 @media (prefers-reduced-motion:reduce){.h4-in,.h4-tick,.h4-draw,.h4-bar>i,.h4-beam{animation:none!important}.h4-draw{stroke-dashoffset:0}.h4-beam,.h4-card::before{display:none}}.h4-q--dark .h4-beam{border-radius:12px}.h4-ring{stroke-dasharray:327;stroke-dashoffset:327;stroke-linecap:round;animation:h4-ring 1.6s .3s var(--h4e) forwards}
 @keyframes h4-ring{to{stroke-dashoffset:var(--off)}}.h4-gap-fill{transform-origin:right}
 @media (prefers-reduced-motion:reduce){.h4-ring{animation:none!important;stroke-dashoffset:var(--off)}}
-/* #2200 Your days action feedback: transform + opacity only, 150-300 ms */
-.h4-q{position:relative}.h4-q:has(.h4-btn:active,.h4-seg button:active){transform:scale(.995)}
-.h4-q.is-pending::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(100deg,transparent 30%,rgba(90,141,238,.16) 50%,transparent 70%);animation:h4-shim .9s linear infinite;will-change:transform}
-@keyframes h4-shim{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-.h4-q.is-saved::after{content:'\2713';position:absolute;right:10px;top:6px;font-size:13px;color:#fff;background:#1a9d55;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;pointer-events:none;animation:h4-flash .9s ease-out both}
-@keyframes h4-flash{0%{opacity:0;transform:scale(.6)}25%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1)}}
-.h4-q.is-error{animation:h4-shake .3s ease-in-out}
-@keyframes h4-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-.h4-retry{font-size:13px;min-height:32px;padding:3px 10px;border-radius:9px;border:1px solid #c0392b;background:#fff;color:#c0392b}.h4-retry[hidden]{display:none}
-.h4-btn.is-pending{transform:scale(.97);opacity:.7}
-.h4-q--draft.is-saved{border-style:solid;animation:h4-pop .25s ease-out}
-@keyframes h4-pop{50%{transform:scale(1.015)}}
-.h4-q.h4-leave{opacity:0;transform:translateX(12px);transition:opacity .2s ease,transform .2s ease}
-.h4-shrink{display:inline-block;transform:scale(0);opacity:0;transition:transform .25s ease,opacity .25s ease}
-.h4-drop{animation:h4-dropin .28s ease-out both;animation-delay:calc(var(--si,0) * 60ms)}
-@keyframes h4-dropin{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.h4-q.is-pending::after,.h4-q.is-error,.h4-q--draft.is-saved,.h4-drop,.sd-sk *::after,.sd-sk>*::after{animation:none!important}.h4-q.is-saved::after{animation:none;opacity:1}.h4-q.h4-leave,.h4-shrink{transition:none}}

@@ -5,7 +5,7 @@ from pathlib import Path
 R = Path(__file__).resolve().parent.parent / "frontend"
 motion = (R / "js/home-v4-motion.js").read_text()
 days = (R / "js/home-v4-days.js").read_text()
-css = (R / "css/home-v4-motion.css").read_text()
+css = (R / "css/home-v4-days.css").read_text()
 drawer = (R / "js/v2-session-drawer.js").read_text()
 home = (R / "js/home-v4.js").read_text()
 

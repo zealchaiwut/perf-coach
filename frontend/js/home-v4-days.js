@@ -123,7 +123,7 @@
       var prev = lastTss[id]; lastTss[id] = n;
       if (prev == null || prev === n || M().isReduced()) return;
       var num = el.firstChild; if (!num || num.nodeType !== 3) return;
-      var t0 = performance.now();
+      var t0 = window.performance.now();
       (function step(t) { var p = Math.min(1, (t - t0) / 300); num.nodeValue = Math.round(prev + (n - prev) * p) + " "; if (p < 1) requestAnimationFrame(step); })(t0);
     });
   }
