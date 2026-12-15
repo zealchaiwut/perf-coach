@@ -29,7 +29,10 @@ def test_validator_uses_definitions():
 
 
 def test_inline_row_and_card_share_labels_and_state():
-    assert "CK.lab(" in DAYS and "CK.weightCtl()" in DAYS
+    # #2198 removed the inline form from Your days: the row now shows a jump line
+    # (Log check-in / Check-in done) driven by HomeV4Checkin state; labels live in the card only.
+    assert "CK.lab(" not in DAYS and "CK.weightCtl()" not in DAYS
+    assert "data-ck-jump" in DAYS and "Log check-in" in DAYS and "Check-in done" in DAYS
     assert "lab(\"weight_kg\"" in JS and "lab(\"feet\"" in JS
     assert "lunch" not in JS.lower() and "lunch" not in DAYS.lower()
     # labels/help are not typed into the Home code

@@ -8136,21 +8136,26 @@
   function node(cls, head, sub, body) {
     return '<div class="h4-tl' + cls + '"><div class="h4-tlh"><b>' + esc(head) + '</b><span class="h4-sm">' + esc(sub) + '</span></div><div class="h4-tlb">' + body + "</div></div>";
   }
+  /* #2198: the check-in line on the right of the today row. The card's state (HomeV4Checkin.state) wins once it has
+     loaded; before that the payload's checkin_summary fills in. sync() in home-v4-checkin.js keeps it current. */
+  function ckLine(sum) {
+    sum = sum || {};
+    var st = window.HomeV4Checkin && window.HomeV4Checkin.state;
+    var w = st && st.weight_kg != null ? st.weight_kg : sum.weight_kg, ft = st && st.feet != null ? st.feet : sum.feet;
+    var done = w != null || ft != null || !!sum.logged;
+    return '<span class="h4-ckline" data-ck-line>' +
+      '<button type="button" class="h4-btn" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
+      '<a class="h4-cklink" href="#checkin" data-ck-jump data-ck-done' + (done ? "" : " hidden") + '>Check-in done <span data-ck-sum>' + esc(sumText(w, ft)) + "</span></a></span>";
+  }
+  function sumText(w, ft) { return [w != null ? w + " kg" : null, ft != null ? "feet " + ft : null].filter(Boolean).join(", "); }
   function today(g) {
-    var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
-    var CK = window.HomeV4Checkin || { set: function () {}, lab: function () { return ""; }, weightCtl: function () { return ""; } };
-    CK.set(c);
+    var items = g.items || [], it = items[0], view = g.view || {};
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
     var fr = g.freshness, ft = fr != null && typeof fr === "object" ? (fr.line != null ? fr.line : fr.value) : fr;
     var f = ft != null && ft !== "" ? " · " + esc(ft) : "";
     return node(" h4-tl--cur", g.label, "today",
       '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
-      '<div class="h4-qctl">' +
-      '<div class="h4-qf">' + CK.lab("weight_kg", "Weight (kg)") + CK.weightCtl() + "</div>" +
-      '<div class="h4-qf">' + CK.lab("feet", "Feet numbness") +
-      '<span class="h4-seg" role="group" aria-label="Feet numbness 0 to 3">' + [0, 1, 2, 3].map(function (n) {
-        return '<button type="button" data-feet="' + n + '" class="' + (c.feet === n ? "on" : "") + '" aria-pressed="' + (c.feet === n ? "true" : "false") + '">' + n + "</button>";
-      }).join("") + "</span></div></div></div>" +
+      ckLine(g.checkin_summary) + '</div>' +
       items.map(function (i) { return i.kind === "race" ? raceCard(i) : row(i, false); }).join(""));
   }
   /* #2188: next three days; drafts dashed with Keep / Edit / ✕, kept sessions solid. */
@@ -8286,6 +8291,13 @@
       b.addEventListener("click", function () {
         var id = b.getAttribute("data-raceplan");
         window.RaceLink.open({ raceId: id, workoutId: b.getAttribute("data-race-wid") || null });
+      });
+    });
+    host.querySelectorAll("[data-ck-jump]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.preventDefault();
+        var card = document.getElementById("checkin");
+        if (card && window.HomeV4Motion) window.HomeV4Motion.jumpTo(card, card.querySelector("[data-ck-weight]"));
       });
     });
     if (window.HomeV4Checkin) window.HomeV4Checkin.sync();
@@ -8452,8 +8464,7 @@
   function label(k, fallback) { return fdef(k).label || fallback; }
   function help(k) {
     var h = fdef(k).help;
-    return h ? '<button type="button" class="h4-help" data-ck-help="' + k + '" aria-label="' + esc(h) + '" title="' + esc(h) + '">?</button>' +
-      '<span class="h4-hint" data-ck-hint="' + k + '" hidden>' + esc(h) + "</span>" : "";
+    return h ? '<button type="button" class="h4-help" data-h4-tip="' + esc(h) + '" aria-label="Help: ' + esc(label(k, k)) + '">?</button>' : "";
   }
   function lab(k, fallback) { return '<span class="h4-flab">' + esc(label(k, fallback)) + help(k) + "</span>"; }
   function status(k) { return '<span class="h4-st2" data-ck-status="' + k + '" aria-live="polite"></span>'; }
@@ -8534,6 +8545,13 @@
       }
     });
     document.querySelectorAll("[data-ck-save]").forEach(function (b) { b.hidden = !state.dirty; });
+    document.querySelectorAll("[data-ck-line]").forEach(function (ln) {
+      var done = state.weight_kg != null || state.feet != null;
+      var lg = ln.querySelector("[data-ck-log]"), dn = ln.querySelector("[data-ck-done]"), sm = ln.querySelector("[data-ck-sum]");
+      if (lg) lg.hidden = done;
+      if (dn) dn.hidden = !done;
+      if (sm) sm.textContent = [state.weight_kg != null ? state.weight_kg + " kg" : null, state.feet != null ? "feet " + state.feet : null].filter(Boolean).join(", ");
+    });
     document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
     document.querySelectorAll("[data-feet]").forEach(function (b) {
       var on = state.feet === parseInt(b.getAttribute("data-feet"), 10);
@@ -8584,12 +8602,6 @@
       if (w && e.key === "Enter") { e.preventDefault(); flushWeight(w); }
     });
     root.addEventListener("click", function (e) {
-      var h = e.target.closest("[data-ck-help]");
-      if (h) {
-        var k = h.getAttribute("data-ck-help");
-        document.querySelectorAll('[data-ck-hint="' + k + '"]').forEach(function (n) { n.hidden = !n.hidden; });
-        return;
-      }
       var sv = e.target.closest("[data-ck-save]");
       if (sv) { var inp = document.querySelector("[data-ck-weight]"); if (inp) flushWeight(inp); return; }
       var rt = e.target.closest("[data-ck-retry]");
@@ -8718,6 +8730,40 @@
   }
   window.HomeV4Lower = { render: function (d) { render(d); bindResults(); } };
 })();
+;/* --- /js/home-v4-tooltip.js --- */
+/* Home v4 shared help popover (#2198): one component for every "?" (data-h4-tip="text"). Absolutely positioned,
+   arrow, closes on click-away and Esc, keyboard reachable. Never changes the layout of the element it belongs to. */
+(function () {
+  "use strict";
+  var pop = null, owner = null;
+  function close() {
+    if (pop) { pop.remove(); pop = null; }
+    if (owner) { owner.setAttribute("aria-expanded", "false"); owner.removeAttribute("aria-describedby"); owner = null; }
+  }
+  function open(btn) {
+    close();
+    pop = document.createElement("div");
+    pop.className = "h4-pop"; pop.id = "h4-pop"; pop.setAttribute("role", "tooltip");
+    pop.textContent = btn.getAttribute("data-h4-tip");
+    document.body.appendChild(pop);
+    var r = btn.getBoundingClientRect(), w = pop.offsetWidth, vw = document.documentElement.clientWidth;
+    var left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), vw - w - 8);
+    pop.style.left = (left + (window.pageXOffset || 0)) + "px";
+    pop.style.top = (r.bottom + (window.pageYOffset || 0) + 8) + "px";
+    pop.style.setProperty("--ax", (r.left + r.width / 2 - left) + "px");
+    owner = btn; btn.setAttribute("aria-expanded", "true"); btn.setAttribute("aria-describedby", "h4-pop");
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-h4-tip]");
+    if (b) { e.preventDefault(); if (owner === b) close(); else open(b); return; }
+    if (pop && !pop.contains(e.target)) close();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && pop) { var o = owner; close(); if (o) o.focus(); }
+  });
+  window.addEventListener("resize", close);
+  window.HomeV4Tooltip = { open: open, close: close };
+})();
 ;/* --- /js/home-v4-motion.js --- */
 /* Home v4 motion helpers (#2148): spotlight, ticker fallback. Plain JS, no libs. */
 /* global CSS, performance */
@@ -8756,7 +8802,19 @@
       })(t0);
     });
   }
-  window.HomeV4Motion = { spotlight: spotlight, tickerFallback: tickerFallback };
+  /* #2198: smooth-scroll to a card (header offset), pulse a ring (opacity only, ~1.2 s), focus a field.
+     Reduced motion: instant jump, focus, no pulse. */
+  function jumpTo(card, field) {
+    var r = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var nav = document.querySelector("header, .nav, #nav"), off = (nav && nav.offsetHeight || 0) + 12;
+    var y = card.getBoundingClientRect().top + (window.pageYOffset || 0) - off;
+    window.scrollTo({ top: Math.max(0, y), behavior: r ? "auto" : "smooth" });
+    if (field) { try { field.focus({ preventScroll: true }); } catch (e) { field.focus(); } }
+    if (r) return;
+    card.classList.remove("h4-pulse"); void card.offsetWidth; card.classList.add("h4-pulse");
+    setTimeout(function () { card.classList.remove("h4-pulse"); }, 1300);
+  }
+  window.HomeV4Motion = { jumpTo: jumpTo, spotlight: spotlight, tickerFallback: tickerFallback };
 })();
 ;/* --- /js/home-v4.js --- */
 /* Home v4 shell (#2148): one fetch of /api/home/revamp, rendered as given. No calculation here. */

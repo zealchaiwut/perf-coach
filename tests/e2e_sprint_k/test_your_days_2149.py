@@ -32,7 +32,7 @@ class DaysSeed(HomeSeed):
                 {"kind": "to_review", "label": "Still to review", "items": [], "days": [
                     {"date": "2026-12-08", "label": "Tue 8 Dec", "items": [item("w-night", "Night Workout", "strength", 9, None)]}]},
                 {"kind": "today", "date": "2026-12-12", "label": "Sat 12 Dec", "state": "rest", "items": [], "view": {"title": "Rest day"},
-                 "freshness": "+1", "checkin": {"weight_kg": 68.3, "lunch_rule": True, "feet": 0}},
+                 "freshness": "+1", "checkin_summary": {"logged": False, "weight_kg": None, "feet": None}},
                 {"kind": "next_days", "empty": False, "days": [{"date": "2026-12-13", "label": "Sun 13 Dec", "items": [item("p-race", "Adda Half Marathon", "race", 121, None, race_id="r1")],
                  "race": {"panel": {"race_id": "r1", "race_name": "Adda Half Marathon"}, "priority": "C", "line": "21.1 km · goal pace 5:58 /km", "est_label": "est 2:06:00 · 121 TSS"}}]},
                 {"kind": "next_week", "label": "Next week", "items": [
@@ -97,9 +97,11 @@ def test_log_sets_opens_editor(days):
 
 def test_checkin_saves_to_body_log(days):
     page, seed, _ = days
-    page.locator("#your-days [data-feet='2']").click()
-    page.wait_for_timeout(300)
-    assert {"feet": 2} in seed.body_patches
+    # #2198: the inline form is gone from Your days; the check-in card owns saving.
+    assert page.locator("#your-days [data-feet]").count() == 0
+    assert page.locator("#your-days [data-ck-log]").is_visible()
+    assert page.locator("#your-days [data-ck-done]").is_hidden()
+    assert seed.body_patches == []
 
 
 def test_race_plan_and_draft_buttons(days):

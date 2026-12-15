@@ -16,8 +16,7 @@
   function label(k, fallback) { return fdef(k).label || fallback; }
   function help(k) {
     var h = fdef(k).help;
-    return h ? '<button type="button" class="h4-help" data-ck-help="' + k + '" aria-label="' + esc(h) + '" title="' + esc(h) + '">?</button>' +
-      '<span class="h4-hint" data-ck-hint="' + k + '" hidden>' + esc(h) + "</span>" : "";
+    return h ? '<button type="button" class="h4-help" data-h4-tip="' + esc(h) + '" aria-label="Help: ' + esc(label(k, k)) + '">?</button>' : "";
   }
   function lab(k, fallback) { return '<span class="h4-flab">' + esc(label(k, fallback)) + help(k) + "</span>"; }
   function status(k) { return '<span class="h4-st2" data-ck-status="' + k + '" aria-live="polite"></span>'; }
@@ -98,6 +97,13 @@
       }
     });
     document.querySelectorAll("[data-ck-save]").forEach(function (b) { b.hidden = !state.dirty; });
+    document.querySelectorAll("[data-ck-line]").forEach(function (ln) {
+      var done = state.weight_kg != null || state.feet != null;
+      var lg = ln.querySelector("[data-ck-log]"), dn = ln.querySelector("[data-ck-done]"), sm = ln.querySelector("[data-ck-sum]");
+      if (lg) lg.hidden = done;
+      if (dn) dn.hidden = !done;
+      if (sm) sm.textContent = [state.weight_kg != null ? state.weight_kg + " kg" : null, state.feet != null ? "feet " + state.feet : null].filter(Boolean).join(", ");
+    });
     document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
     document.querySelectorAll("[data-feet]").forEach(function (b) {
       var on = state.feet === parseInt(b.getAttribute("data-feet"), 10);
@@ -148,12 +154,6 @@
       if (w && e.key === "Enter") { e.preventDefault(); flushWeight(w); }
     });
     root.addEventListener("click", function (e) {
-      var h = e.target.closest("[data-ck-help]");
-      if (h) {
-        var k = h.getAttribute("data-ck-help");
-        document.querySelectorAll('[data-ck-hint="' + k + '"]').forEach(function (n) { n.hidden = !n.hidden; });
-        return;
-      }
       var sv = e.target.closest("[data-ck-save]");
       if (sv) { var inp = document.querySelector("[data-ck-weight]"); if (inp) flushWeight(inp); return; }
       var rt = e.target.closest("[data-ck-retry]");
