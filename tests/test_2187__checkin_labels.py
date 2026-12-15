@@ -13,7 +13,7 @@ CSS = Path("frontend/css/home-v4-checkin.css").read_text()
 
 
 def test_field_definitions_own_label_and_help():
-    for k in ("weight_kg", "lunch_rule", "feet", "steps"):
+    for k in ("weight_kg", "feet", "steps"):
         assert BODY_LOG_FIELDS[k]["label"] and BODY_LOG_FIELDS[k]["help"]
     assert "0 none" in BODY_LOG_FIELDS["feet"]["help"] and "3 strong" in BODY_LOG_FIELDS["feet"]["help"]
     assert BODY_LOG_FIELDS["weight_kg"]["label"] == "Weight (kg)"
@@ -30,7 +30,8 @@ def test_validator_uses_definitions():
 
 def test_inline_row_and_card_share_labels_and_state():
     assert "CK.lab(" in DAYS and "CK.weightCtl()" in DAYS
-    assert "lab(\"weight_kg\"" in JS and "lab(\"feet\"" in JS and "lab(\"lunch_rule\"" in JS
+    assert "lab(\"weight_kg\"" in JS and "lab(\"feet\"" in JS
+    assert "lunch" not in JS.lower() and "lunch" not in DAYS.lower()
     # labels/help are not typed into the Home code
     assert "none · 3 strong" not in JS and "none · 3 strong" not in DAYS
     assert "/api/body-log" not in DAYS

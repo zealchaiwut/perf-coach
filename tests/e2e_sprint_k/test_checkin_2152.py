@@ -77,10 +77,9 @@ def test_weight_debounced_single_call_updates_card(ck):
 
 def test_taps_save_immediately_one_call_each(ck):
     page, seed, _ = ck
-    page.locator("#checkin [data-ck-lunch='no']").click()
     page.locator("#checkin [data-feet='2']").click()
     page.wait_for_timeout(300)
-    assert seed.patches == [{"lunch_rule": False}, {"feet": 2}]
+    assert seed.patches == [{"feet": 2}]
     assert page.get_attribute("#checkin [data-feet='2']", "aria-pressed") == "true"
 
 

@@ -98,9 +98,8 @@ def test_log_sets_opens_editor(days):
 def test_checkin_saves_to_body_log(days):
     page, seed, _ = days
     page.locator("#your-days [data-feet='2']").click()
-    page.locator("#your-days #h4-d-lunch").click()
     page.wait_for_timeout(300)
-    assert {"feet": 2} in seed.body_patches and {"lunch_rule": False} in seed.body_patches
+    assert {"feet": 2} in seed.body_patches
 
 
 def test_race_plan_and_draft_buttons(days):
