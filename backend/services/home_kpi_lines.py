@@ -81,18 +81,20 @@ def strip_color_key(item: dict[str, Any]) -> str:
     return "easy"
 
 
-def week_strip_payload(board: dict[str, Any], today: Any) -> dict[str, Any]:
+def week_strip_payload(board: dict[str, Any], today: Any, week_target: Any = None) -> dict[str, Any]:
     from datetime import date as _date
 
     days = board.get("days") or []
     if not days:
         return {"sessions": [], "days": []}
-    tot, view = board.get("totals") or {}, board.get("view") or {}
+    view = board.get("view") or {}
+    tot = board.get("totals") or view.get("totals") or {}
     first, last = _date.fromisoformat(days[0]["date"]), _date.fromisoformat(days[-1]["date"])
     rng = f"{first.day} – {last.day} {_MONTHS[last.month - 1]}" if first.month == last.month else \
         f"{first.day} {_MONTHS[first.month - 1]} – {last.day} {_MONTHS[last.month - 1]}"
-    target = tot.get("target_tss") or tot.get("planned_tss")
+    target = week_target if week_target is not None else (tot.get("target_tss") or tot.get("planned_tss"))
     done = tot.get("done_tss")
+    done = 0 if done is None else done
     apart = view.get("race_planned_tss")
     out_days = []
     for d in days:
