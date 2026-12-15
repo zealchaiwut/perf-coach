@@ -598,8 +598,23 @@ def _h_race_predictions(p: dict) -> None:
     _run_race_predictions_batch()
 
 
+def _prune_finished_jobs_safe() -> None:
+    """Nightly retention (#2208); never lets a prune failure break the batch."""
+    try:
+        from sqlalchemy.orm import Session
+
+        from backend.db import engine
+        from backend.job_retention import prune_finished_jobs
+
+        with Session(engine) as session:
+            prune_finished_jobs(session)
+    except Exception as exc:
+        logger.warning("job retention prune failed: %s", exc, exc_info=True)
+
+
 def _h_precompute_nightly(p: dict) -> None:
     _run_precompute_nightly_batch()
+    _prune_finished_jobs_safe()
 
 
 def _h_daily_coach(p: dict) -> None:
