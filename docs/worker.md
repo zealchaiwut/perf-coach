@@ -910,3 +910,11 @@ The hourly Drive sleep sync scheduler thread in the web process is off by
 default to let Neon autosuspend. Set `DRIVE_SLEEP_SYNC_ENABLED=1` to start it.
 When unset or not 1, no thread starts and no query is made. The manual trigger
 path is unaffected. Declared in `.env.example` and `render.yaml` (value 0).
+
+## Job retention (#2208)
+
+The nightly precompute path (`_h_precompute_nightly`) also prunes finished rows
+from `job_queue` (done, failed, cancelled) and `worker_job_runs` (success, error)
+older than `JOB_RETENTION_DAYS` (default 30), in batches of 1000 with a commit per
+batch. Queued and running rows are never deleted. Counts are logged. Implementation:
+`backend/job_retention.py`.
