@@ -894,6 +894,13 @@ def _v4_next_days(session: Session, uid: uuid.UUID, board: dict[str, Any], next_
     return out
 
 
+def _v4_checkin_summary(daily_basics: Any) -> dict[str, Any]:
+    """Logged yes/no, weight and feet for the today row, from the same daily_basics the card uses (#2198)."""
+    d = daily_basics if isinstance(daily_basics, dict) else {}
+    w, f = d.get("weight_kg"), d.get("feet")
+    return {"logged": w is not None or f is not None, "weight_kg": w, "feet": f}
+
+
 def _v4_your_days(
     session: Session, uid: uuid.UUID, board: dict[str, Any], queue: list[dict[str, Any]], today: date,
     next_week: dict[str, Any], *, freshness: Any = None, daily_basics: Any = None,
@@ -943,7 +950,7 @@ def _v4_your_days(
     groups.append({
         "kind": "today", "date": iso, "label": _v4_day_label(iso),
         "state": "rest" if hero.get("state") == "rest" else today_view.get("state"),
-        "items": today_items, "view": today_view, "freshness": freshness, "checkin": daily_basics,
+        "items": today_items, "view": today_view, "freshness": freshness, "checkin_summary": _v4_checkin_summary(daily_basics),
     })
     groups.append(_v4_next_days(session, uid, board, next_week, today))
     covered = (today + timedelta(days=NEXT_DAYS)).isoformat()
