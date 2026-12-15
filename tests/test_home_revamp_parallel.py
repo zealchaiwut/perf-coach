@@ -50,7 +50,7 @@ def _fake_sections(monkeypatch):
     monkeypatch.setattr(bl, "_weight_rows", lambda *a, **k: [])
     monkeypatch.setattr(bw, "weight_card_payload", lambda *a, **k: {"w": 70})
     monkeypatch.setattr(hk, "kpi_lines", lambda k: {"a": 1})
-    monkeypatch.setattr(hk, "week_strip_payload", lambda b, t: {"sessions": [], "days": [1]})
+    monkeypatch.setattr(hk, "week_strip_payload", lambda b, t, wt=None: {"sessions": [], "days": [1]})
     monkeypatch.setattr(hk, "checkin_card_payload", lambda *a, **k: {"c": 1})
     monkeypatch.setattr(hk, "signal_card", lambda *a, **k: {"s": 1})
     monkeypatch.setattr(hk, "load_card", lambda l, t, m, n: {"load": [l, t, m, n]})
