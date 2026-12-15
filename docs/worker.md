@@ -372,6 +372,18 @@ so keep it running across logouts and sleep:
   it's harmless. On the busy shared UAT/PRD branch this rarely triggers. If cold
   starts become noticeable, raise `QUEUE_POLL_INTERVAL_SECONDS` (fewer wakeups)
   or disable scale-to-zero on that branch.
+- **Autosuspend maths.** Neon suspends compute only after it has been idle for
+  its autosuspend delay (default 5 min). Any periodic query at an interval
+  shorter than that delay resets the timer, so the compute never suspends.
+  Each idle tick runs `claim_next`; `requeue_stale` is throttled to once per
+  `QUEUE_REQUEUE_STALE_INTERVAL_SECONDS` (default 300). With
+  `QUEUE_POLL_FAST_WINDOWS` set, ticks outside every window use
+  `QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS` (default = `QUEUE_POLL_IDLE_INTERVAL_SECONDS`,
+  i.e. unchanged). Set it above the autosuspend delay to let Neon sleep, or `0`
+  for no idle polling outside windows (wake only by `/internal/queue/wake`,
+  scheduled syncs, or the next window start). Trade-off: on PRD the web cannot
+  wake the worker, so queued jobs wait until the next window. The chosen
+  interval and window state are logged at start and on change.
 - **One worker per environment.** `SKIP LOCKED` makes multiple workers safe (no
   two claim the same row), but run a single worker per DB unless you deliberately
   want horizontal fan-out.
@@ -489,6 +501,8 @@ queue poll started: worker_id=<host>:<pid> active_interval=5s idle_interval=300s
 | `QUEUE_POLL_ENABLED` | `1` | **must be `1`** or queued jobs are never claimed |
 | `QUEUE_POLL_INTERVAL_SECONDS` | `5` | drain rate while work remains |
 | `QUEUE_POLL_IDLE_INTERVAL_SECONDS` | `300` | quiet idle poll (5 min) |
+| `QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS` | = idle | idle poll outside fast windows; `0` = none |
+| `QUEUE_REQUEUE_STALE_INTERVAL_SECONDS` | `300` | min gap between `requeue_stale` runs |
 | `WORKER_SYNC_TIMES` | `06:00,18:00` | leave **non-empty** — see below |
 | `WORKER_BANISTER_ENABLED` | `1` | |
 | `WORKER_API_TOKEN` | *(set)* | bearer token for the Hermes read/write API |

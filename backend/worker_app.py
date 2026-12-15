@@ -33,7 +33,7 @@ from backend.db import engine
 from backend.routers.admin import router as _admin_router
 from backend.services import job_queue
 from backend.services.daily_brief import extract_session_target as _extract_target
-from backend.services.queue_window import is_in_fast_window
+from backend.services.queue_window import get_fast_windows, is_in_fast_window
 
 logger = logging.getLogger("backend.worker_app")
 
@@ -69,7 +69,20 @@ QUEUE_POLL_IDLE_INTERVAL_SECONDS = int(os.getenv("QUEUE_POLL_IDLE_INTERVAL_SECON
 QUEUE_POLL_FAST_INTERVAL_SECONDS = int(os.getenv("QUEUE_POLL_FAST_INTERVAL_SECONDS", "20"))
 QUEUE_LEASE_SECONDS = int(os.getenv("QUEUE_LEASE_SECONDS", "600"))
 _WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
+# requeue_stale (two UPDATEs) runs at most once per this many seconds; claim_next
+# still runs every tick. Lease is 10+ min so a 5 min sweep loses nothing.
+QUEUE_REQUEUE_STALE_INTERVAL_SECONDS = int(os.getenv("QUEUE_REQUEUE_STALE_INTERVAL_SECONDS", "300"))
+# Idle interval for ticks outside every QUEUE_POLL_FAST_WINDOWS window (only when
+# windows are configured). Default = QUEUE_POLL_IDLE_INTERVAL_SECONDS (no change).
+# 0 = no idle polling outside windows: wake only via /internal/queue/wake, a
+# scheduled sync, or the next window start.
+QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS = int(os.getenv(
+    "QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS", str(QUEUE_POLL_IDLE_INTERVAL_SECONDS)))
+
 _queue_wake = threading.Event()
+_last_requeue_at: float | None = None
+_requeue_lock = threading.Lock()
+_last_poll_state: tuple | None = None
 
 
 # ── Auth ─────────────────────────────────────────────────────────────────────
@@ -756,10 +769,63 @@ class _Heartbeat:
         self._stop.set()
 
 
+def _maybe_requeue_stale() -> bool:
+    """Run requeue_stale at most once per QUEUE_REQUEUE_STALE_INTERVAL_SECONDS."""
+    global _last_requeue_at
+    with _requeue_lock:
+        now = time.monotonic()
+        if (_last_requeue_at is not None
+                and now - _last_requeue_at < QUEUE_REQUEUE_STALE_INTERVAL_SECONDS):
+            return False
+        _last_requeue_at = now
+    job_queue.requeue_stale()
+    return True
+
+
+def _seconds_until_next_window(now: datetime | None = None) -> float | None:
+    """Seconds until the next fast-window start (Bangkok), or None if no windows."""
+    windows = get_fast_windows()
+    if not windows:
+        return None
+    now = datetime.now(BANGKOK_TZ) if now is None else now.astimezone(BANGKOK_TZ)
+    best = None
+    for start, _end in windows:
+        cand = now.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
+        if cand <= now:
+            cand += timedelta(days=1)
+        d = (cand - now).total_seconds()
+        best = d if best is None else min(best, d)
+    return best
+
+
+def _idle_wait_seconds(now: datetime | None = None) -> float:
+    """Wait before the next idle tick: fast inside a window, off-window interval
+    outside configured windows, idle interval when no windows are configured."""
+    windows = get_fast_windows()
+    if not windows:
+        return QUEUE_POLL_IDLE_INTERVAL_SECONDS
+    if is_in_fast_window(now, windows):
+        return QUEUE_POLL_FAST_INTERVAL_SECONDS
+    off = QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS
+    to_window = _seconds_until_next_window(now)
+    if off <= 0:
+        return to_window if to_window is not None else QUEUE_POLL_IDLE_INTERVAL_SECONDS
+    # Do not oversleep the start of the next window.
+    return min(off, to_window) if to_window is not None else off
+
+
+def _log_poll_state(interval: float, in_window: bool) -> None:
+    global _last_poll_state
+    state = (round(interval), in_window)
+    if state != _last_poll_state:
+        _last_poll_state = state
+        logger.info("queue poll cadence: interval=%ss in_fast_window=%s", round(interval), in_window)
+
+
 def _poll_once() -> bool:
     """Try to claim and dispatch one job. Returns True if a job was claimed."""
     job_types = list(_DISPATCH.keys())
-    job_queue.requeue_stale()
+    _maybe_requeue_stale()
     claimed = job_queue.claim_next(
         _WORKER_ID, lease_seconds=QUEUE_LEASE_SECONDS, job_types=job_types
     )
@@ -803,9 +869,10 @@ def _queue_poll_loop() -> None:
         return
     logger.info(
         "queue poll started: worker_id=%s active_interval=%ss fast_interval=%ss "
-        "idle_interval=%ss lease=%ss",
+        "idle_interval=%ss offwindow_interval=%ss requeue_interval=%ss lease=%ss",
         _WORKER_ID, QUEUE_POLL_INTERVAL_SECONDS, QUEUE_POLL_FAST_INTERVAL_SECONDS,
-        QUEUE_POLL_IDLE_INTERVAL_SECONDS, QUEUE_LEASE_SECONDS,
+        QUEUE_POLL_IDLE_INTERVAL_SECONDS, QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS,
+        QUEUE_REQUEUE_STALE_INTERVAL_SECONDS, QUEUE_LEASE_SECONDS,
     )
     while True:
         try:
@@ -814,10 +881,9 @@ def _queue_poll_loop() -> None:
                 drained = True
             if drained:
                 interval = QUEUE_POLL_INTERVAL_SECONDS
-            elif is_in_fast_window():
-                interval = QUEUE_POLL_FAST_INTERVAL_SECONDS
             else:
-                interval = QUEUE_POLL_IDLE_INTERVAL_SECONDS
+                interval = _idle_wait_seconds()
+            _log_poll_state(interval, is_in_fast_window())
             _queue_wake.wait(interval)
             _queue_wake.clear()
         except Exception as exc:
