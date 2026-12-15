@@ -44,23 +44,26 @@
   function node(cls, head, sub, body) {
     return '<div class="h4-tl' + cls + '"><div class="h4-tlh"><b>' + esc(head) + '</b><span class="h4-sm">' + esc(sub) + '</span></div><div class="h4-tlb">' + body + "</div></div>";
   }
+  /* #2198: the check-in line on the right of the today row. The card's state (HomeV4Checkin.state) wins once it has
+     loaded; before that the payload's checkin_summary fills in. sync() in home-v4-checkin.js keeps it current. */
+  function ckLine(sum) {
+    sum = sum || {};
+    var st = window.HomeV4Checkin && window.HomeV4Checkin.state;
+    var w = st && st.weight_kg != null ? st.weight_kg : sum.weight_kg, ft = st && st.feet != null ? st.feet : sum.feet;
+    var done = w != null || ft != null || !!sum.logged;
+    return '<span class="h4-ckline" data-ck-line>' +
+      '<button type="button" class="h4-btn" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
+      '<a class="h4-cklink" href="#checkin" data-ck-jump data-ck-done' + (done ? "" : " hidden") + '>Check-in done <span data-ck-sum>' + esc(sumText(w, ft)) + "</span></a></span>";
+  }
+  function sumText(w, ft) { return [w != null ? w + " kg" : null, ft != null ? "feet " + ft : null].filter(Boolean).join(", "); }
   function today(g) {
-    var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
-    var CK = window.HomeV4Checkin || { set: function () {}, lab: function () { return ""; }, weightCtl: function () { return ""; } };
-    CK.set(c);
+    var items = g.items || [], it = items[0], view = g.view || {};
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
     var fr = g.freshness, ft = fr != null && typeof fr === "object" ? (fr.line != null ? fr.line : fr.value) : fr;
     var f = ft != null && ft !== "" ? " · " + esc(ft) : "";
     return node(" h4-tl--cur", g.label, "today",
       '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
-      '<div class="h4-qctl">' +
-      '<div class="h4-qf">' + CK.lab("weight_kg", "Weight (kg)") + CK.weightCtl() + "</div>" +
-      '<div class="h4-qf">' + CK.lab("lunch_rule", "Lunch rule") +
-      '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span></div>' +
-      '<div class="h4-qf">' + CK.lab("feet", "Feet numbness") +
-      '<span class="h4-seg" role="group" aria-label="Feet numbness 0 to 3">' + [0, 1, 2, 3].map(function (n) {
-        return '<button type="button" data-feet="' + n + '" class="' + (c.feet === n ? "on" : "") + '" aria-pressed="' + (c.feet === n ? "true" : "false") + '">' + n + "</button>";
-      }).join("") + "</span></div></div></div>" +
+      ckLine(g.checkin_summary) + '</div>' +
       items.map(function (i) { return i.kind === "race" ? raceCard(i) : row(i, false); }).join(""));
   }
   /* #2188: next three days; drafts dashed with Keep / Edit / ✕, kept sessions solid. */
@@ -196,6 +199,13 @@
       b.addEventListener("click", function () {
         var id = b.getAttribute("data-raceplan");
         window.RaceLink.open({ raceId: id, workoutId: b.getAttribute("data-race-wid") || null });
+      });
+    });
+    host.querySelectorAll("[data-ck-jump]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.preventDefault();
+        var card = document.getElementById("checkin");
+        if (card && window.HomeV4Motion) window.HomeV4Motion.jumpTo(card, card.querySelector("[data-ck-weight]"));
       });
     });
     if (window.HomeV4Checkin) window.HomeV4Checkin.sync();

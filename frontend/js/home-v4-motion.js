@@ -35,5 +35,17 @@
       })(t0);
     });
   }
-  window.HomeV4Motion = { spotlight: spotlight, tickerFallback: tickerFallback };
+  /* #2198: smooth-scroll to a card (header offset), pulse a ring (opacity only, ~1.2 s), focus a field.
+     Reduced motion: instant jump, focus, no pulse. */
+  function jumpTo(card, field) {
+    var r = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var nav = document.querySelector("header, .nav, #nav"), off = (nav && nav.offsetHeight || 0) + 12;
+    var y = card.getBoundingClientRect().top + (window.pageYOffset || 0) - off;
+    window.scrollTo({ top: Math.max(0, y), behavior: r ? "auto" : "smooth" });
+    if (field) { try { field.focus({ preventScroll: true }); } catch (e) { field.focus(); } }
+    if (r) return;
+    card.classList.remove("h4-pulse"); void card.offsetWidth; card.classList.add("h4-pulse");
+    setTimeout(function () { card.classList.remove("h4-pulse"); }, 1300);
+  }
+  window.HomeV4Motion = { jumpTo: jumpTo, spotlight: spotlight, tickerFallback: tickerFallback };
 })();
