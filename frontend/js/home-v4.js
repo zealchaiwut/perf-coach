@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   var KEY = "pc_home_v4_etag", REFRESH_MS = 60000;
+  var prevReview = null;
   var FAST = "/api/home/revamp?part=fast", SLOW = "/api/home/revamp?part=slow"; // #2170: progressive paint
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var $ = function (id) { return document.getElementById(id); };
@@ -114,7 +115,7 @@
   function chips(c) {
     c = c || {};
     var out = [];
-    if (c.review_count) out.push(chip("h4-chip--review", "#your-days", c.review_count + " to review", true));
+    if (c.review_count) out.push('<a class="h4-chip h4-chip--review" href="#your-days"><i></i><span data-rc>' + esc(c.review_count) + "</span> to review</a>");
     (c.chips || []).forEach(function (x) {
       if (/^(strava|stryd)_/.test(x.id)) return;
       out.push(chip("", x.id === "weekly_checkin" ? "#checkin" : (x.href || "#"), x.id === "weekly_checkin" ? "Weekly check-in due" : x.label));
@@ -156,6 +157,9 @@
     window.HomeV4Week.render(d.week_strip);
     sectionErrors(d);
     window.HomeV4Motion.tickerFallback($("h4-kpis"));
+    var rc = d.chips && d.chips.review_count, rn = document.querySelector(".h4-chip--review [data-rc]");
+    if (rn && rc) { if (prevReview != null) rn.setAttribute("data-val", String(prevReview)); window.HomeV4Motion.tick(rn, rc); }
+    prevReview = rc || 0;
   }
   function renderSlow(d) { // slow part: lower cards replace their skeletons in place
     window.HomeV4Lower.render(d.lower_cards);

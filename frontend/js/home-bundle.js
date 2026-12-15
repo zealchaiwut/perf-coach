@@ -6564,7 +6564,10 @@
     bindChrome();
     bindSameDay();
   }
-  function loading() { frame('loading', '<p class="sd-sub">Loading session…</p>'); }
+  function loading() {
+    var row = '<div class="sd-sk-row"></div>';
+    frame('loading', '<div class="sd-sk" aria-busy="true" aria-label="Loading session"><div class="sd-sk-head"></div><div class="sd-sk-tiles"><i></i><i></i><i></i><i></i></div>' + row + row + row + '</div>');
+  }
   function failed(msg) { frame('loading', '<p class="sd-sub" role="alert">' + esc(msg) + '</p>'); }
 
   function load(opts) {
@@ -8202,9 +8205,24 @@
     ctx.runIds = ids;
     var tg = gs.filter(function (g) { return g.kind === "today"; })[0];
     ctx.todayItems = tg ? tg.items || [] : [];
+    var dropIn = ctx.dropIn; ctx.dropIn = false;
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Your days</span><span class="h4-sm">done · today · next — review and log right here</span></div>' + out;
     mount();
   }
+  /* #2200: a row's TSS ticks from its previous value to the new one; only changed rows animate. */
+  var lastTss = {};
+  function tickTss() {
+    host.querySelectorAll("[data-wid] .h4-tss").forEach(function (el) {
+      var id = el.closest("[data-wid]").getAttribute("data-wid"), n = parseFloat(el.textContent);
+      if (isNaN(n)) return;
+      var prev = lastTss[id]; lastTss[id] = n;
+      if (prev == null || prev === n || M().isReduced()) return;
+      var num = el.firstChild; if (!num || num.nodeType !== 3) return;
+      var t0 = performance.now();
+      (function step(t) { var p = Math.min(1, (t - t0) / 300); num.nodeValue = Math.round(prev + (n - prev) * p) + " "; if (p < 1) requestAnimationFrame(step); })(t0);
+    });
+  }
+  function M() { return window.HomeV4Motion; }
   function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
   function sameDayFor(wid) {
     var items = ctx.todayItems || [], out = [];
@@ -8220,7 +8238,7 @@
     if (tags) host.querySelectorAll("[data-feel-id]").forEach(function (h) {
       tags.mount(h, { workoutId: h.getAttribute("data-feel-id"), isRun: h.getAttribute("data-is-run") === "1",
         runSubtype: h.getAttribute("data-run-subtype") || null, rpe: h.getAttribute("data-rpe"),
-        onChange: function () { if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); } });
+        onChange: function () { var r = h.closest("[data-wid]"); if (r) { M().touch(r.getAttribute("data-wid"), "saved"); M().setState(r, "saved"); } if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); } });
     });
     host.querySelectorAll("[data-race-item]").forEach(function (c) {
       c.addEventListener("click", function (e) {
@@ -8233,10 +8251,16 @@
       b.addEventListener("click", function (e) {
         e.stopPropagation();
         var send = window.AppCommon && window.AppCommon.fetchWithCsrf ? window.AppCommon.fetchWithCsrf : fetch;
-        b.disabled = true;
+        var row = b.closest("[data-wid]");
+        b.disabled = true; M().setState(row, "pending");
         send("/api/workouts/" + encodeURIComponent(b.getAttribute("data-confirm-rpe")) + "/review", { method: "POST", credentials: "same-origin" })
-          .then(function (r) { if (!r || !r.ok) throw new Error("fail"); toast("RPE confirmed"); if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); })
-          .catch(function () { b.disabled = false; toast("Could not confirm. Try again."); });
+          .then(function (r) {
+            if (!r || !r.ok) throw new Error("fail");
+            M().setState(row, "saved");
+            var tag = row && row.querySelector(".h4-tag"); if (tag) tag.classList.add("h4-shrink");
+            toast("RPE confirmed"); if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh"));
+          })
+          .catch(function () { b.disabled = false; M().setState(row, "error"); M().retry(row, function () { b.click(); }); });
       });
     });
     host.querySelectorAll("[data-copy-ids]").forEach(function (b) {
@@ -8268,19 +8292,29 @@
       return f(url, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
         .then(function (r) { if (!r || !r.ok) throw new Error("fail"); return r; });
     }
-    function act(sel, attr, run, ok) {
+    function act(sel, attr, run, ok, leave) {
       host.querySelectorAll(sel).forEach(function (b) {
         b.addEventListener("click", function (e) {
           e.stopPropagation();
-          b.disabled = true;
-          run(b.getAttribute(attr)).then(function () { toast(ok); if (onChanged) onChanged(); })
-            .catch(function () { b.disabled = false; toast("Could not save. Try again."); });
+          var row = b.closest("[data-draft-row],[data-wid],.h4-q") || b;
+          function go() {
+            b.disabled = true; b.classList.add("is-pending"); M().setState(row, "pending"); M().clearRetry(row);
+            run(b.getAttribute(attr)).then(function () {
+              b.classList.remove("is-pending");
+              M().setState(row, "saved");
+              if (leave) M().discard(row, function () { if (onChanged) onChanged(); });
+              else { M().touch(b.getAttribute(attr), "saved"); if (onChanged) onChanged(); }
+            }).catch(function () {
+              b.disabled = false; b.classList.remove("is-pending"); M().setState(row, "error"); M().retry(row, go);
+            });
+          }
+          go();
         });
       });
     }
     act("[data-keep-draft]", "data-keep-draft", function (id) { return send("POST", "/api/plan/drafts/" + encodeURIComponent(id) + "/accept", {}); }, "Kept");
-    act("[data-drop-draft]", "data-drop-draft", function (id) { return send("DELETE", "/api/planned-sessions/" + encodeURIComponent(id)); }, "Draft removed");
-    act("[data-draft-week]", "data-draft-week", function (wk) { return send("POST", "/api/week-draft", { week: wk || null, keep_user: true }); }, "Week drafted");
+    act("[data-drop-draft]", "data-drop-draft", function (id) { return send("DELETE", "/api/planned-sessions/" + encodeURIComponent(id)); }, "Draft removed", true);
+    act("[data-draft-week]", "data-draft-week", function (wk) { ctx.dropIn = true; return send("POST", "/api/week-draft", { week: wk || null, keep_user: true }).catch(function (e) { ctx.dropIn = false; throw e; }); }, "Week drafted");
     host.querySelectorAll("[data-edit-draft]").forEach(function (b) {
       b.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -8822,13 +8856,69 @@
     card.classList.remove("h4-pulse"); void card.offsetWidth; card.classList.add("h4-pulse");
     setTimeout(function () { card.classList.remove("h4-pulse"); }, 1300);
   }
-  window.HomeV4Motion = { jumpTo: jumpTo, spotlight: spotlight, tickerFallback: tickerFallback };
+  /* #2200: shared action feedback. States are classes on the touched element only:
+     is-pending (pressed + shimmer) -> is-saved (green check flash) | is-error (shake + inline Retry).
+     transform/opacity only, 150-300 ms; reduced motion = classes still set (state is visible), no animation (CSS). */
+  function isReduced() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  var touched = null;
+  function setState(el, st) {
+    if (!el) return;
+    el.classList.remove("is-pending", "is-saved", "is-error");
+    if (st) el.classList.add("is-" + st);
+    if (st === "saved") setTimeout(function () { el.classList.remove("is-saved"); }, 900);
+  }
+  function retry(el, fn) {
+    var b = el.querySelector(".h4-retry");
+    if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "h4-retry"; b.textContent = "Retry"; el.appendChild(b); }
+    b.hidden = false;
+    b.onclick = function () { b.hidden = true; fn(); };
+  }
+  function clearRetry(el) { var b = el && el.querySelector(".h4-retry"); if (b) b.hidden = true; }
+  /* remember which row was acted on so the re-render can flash only it */
+  function touch(id, st) { touched = id == null ? null : { id: String(id), st: st || "saved" }; }
+  function applyTouched(root) {
+    if (!touched || !root) return;
+    var t = touched; touched = null;
+    var el = root.querySelector('[data-wid="' + t.id + '"],[data-draft-row="' + t.id + '"]');
+    if (el) setState(el, t.st);
+  }
+  /* number tick: count from the old value to the new (transform-free text swap, 300 ms, rAF) */
+  function tick(el, to) {
+    if (!el) return;
+    var from = parseFloat(el.getAttribute("data-val"));
+    el.setAttribute("data-val", String(to));
+    if (isReduced() || isNaN(from) || from === to) { el.textContent = to; return; }
+    var t0 = performance.now();
+    (function step(t) {
+      var p = Math.min(1, (t - t0) / 300);
+      el.textContent = Math.round(from + (to - from) * p);
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  /* stagger: children get --i; CSS applies 60 ms steps */
+  function stagger(root, sel) {
+    if (!root) return;
+    root.querySelectorAll(sel).forEach(function (n, i) { n.style.setProperty("--si", i); n.classList.add("h4-drop"); });
+  }
+  /* discard: fade the card, then close the gap by sliding a wrapper (grid-rows trick avoided; transform + opacity only) */
+  function discard(el, done) {
+    if (!el) { done(); return; }
+    if (isReduced()) { done(); return; }
+    el.classList.add("h4-leave");
+    var fin = false;
+    function end() { if (fin) return; fin = true; done(); }
+    el.addEventListener("transitionend", end, { once: true });
+    setTimeout(end, 320);
+  }
+  window.HomeV4Motion = { jumpTo: jumpTo, setState: setState, retry: retry, clearRetry: clearRetry, touch: touch,
+    applyTouched: applyTouched, tick: tick, stagger: stagger, discard: discard, isReduced: isReduced, spotlight: spotlight, tickerFallback: tickerFallback };
 })();
 ;/* --- /js/home-v4.js --- */
 /* Home v4 shell (#2148): one fetch of /api/home/revamp, rendered as given. No calculation here. */
 (function () {
   "use strict";
   var KEY = "pc_home_v4_etag", REFRESH_MS = 60000;
+  var prevReview = null;
   var FAST = "/api/home/revamp?part=fast", SLOW = "/api/home/revamp?part=slow"; // #2170: progressive paint
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var $ = function (id) { return document.getElementById(id); };
@@ -8941,7 +9031,7 @@
   function chips(c) {
     c = c || {};
     var out = [];
-    if (c.review_count) out.push(chip("h4-chip--review", "#your-days", c.review_count + " to review", true));
+    if (c.review_count) out.push('<a class="h4-chip h4-chip--review" href="#your-days"><i></i><span data-rc>' + esc(c.review_count) + "</span> to review</a>");
     (c.chips || []).forEach(function (x) {
       if (/^(strava|stryd)_/.test(x.id)) return;
       out.push(chip("", x.id === "weekly_checkin" ? "#checkin" : (x.href || "#"), x.id === "weekly_checkin" ? "Weekly check-in due" : x.label));
@@ -8983,6 +9073,9 @@
     window.HomeV4Week.render(d.week_strip);
     sectionErrors(d);
     window.HomeV4Motion.tickerFallback($("h4-kpis"));
+    var rc = d.chips && d.chips.review_count, rn = document.querySelector(".h4-chip--review [data-rc]");
+    if (rn && rc) { if (prevReview != null) rn.setAttribute("data-val", String(prevReview)); window.HomeV4Motion.tick(rn, rc); }
+    prevReview = rc || 0;
   }
   function renderSlow(d) { // slow part: lower cards replace their skeletons in place
     window.HomeV4Lower.render(d.lower_cards);
