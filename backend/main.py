@@ -20757,12 +20757,20 @@ def _sleep_sync_scheduler_loop() -> None:
             _log.error("Sleep sync scheduler: unhandled error: %s", exc, exc_info=True)
 
 
-_sleep_sync_thread = _threading.Thread(
-    target=_sleep_sync_scheduler_loop,
-    daemon=True,
-    name="sleep-sync-scheduler",
-)
-_sleep_sync_thread.start()
+def _start_sleep_sync_thread():
+    """Start the hourly Drive sleep sync thread only when DRIVE_SLEEP_SYNC_ENABLED=1."""
+    if os.environ.get("DRIVE_SLEEP_SYNC_ENABLED", "0").strip() != "1":
+        return None
+    t = _threading.Thread(
+        target=_sleep_sync_scheduler_loop,
+        daemon=True,
+        name="sleep-sync-scheduler",
+    )
+    t.start()
+    return t
+
+
+_sleep_sync_thread = _start_sleep_sync_thread()
 
 
 # ── Banister refit scheduler ─────────────────────────────────────────────────
