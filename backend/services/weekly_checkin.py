@@ -149,11 +149,7 @@ def _foot_blocks(session: Session, user_id: uuid.UUID, ws: date, we: date, run_c
 
 def _body_metrics(session: Session, user_id: uuid.UUID, ws: date) -> dict[str, Any]:
     roll = body_log_week_rollup(session, user_id, ws)
-    lunch_n = roll.get("lunch_rule_yes_count")
-    lunch_d = roll.get("lunch_rule_logged_days")
     return {
-        "lunch_rule_yes_count": na_val(lunch_n if lunch_d else None),
-        "lunch_rule_days_logged": na_val(lunch_d if lunch_d else None),
         "steps_avg": na_val(roll.get("steps_avg")),
         "feet_max": na_val(roll.get("feet_max")),
     }

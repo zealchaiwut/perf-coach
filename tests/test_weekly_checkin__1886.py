@@ -81,7 +81,7 @@ def test_snapshot_uses_rollup_not_zero(monkeypatch):
     session.query.return_value.filter.return_value.count.return_value = 0
     snap = wc.build_week_snapshot(session, UID, ws, TODAY)
     assert snap["week_tss"]["status"] == "ok"
-    assert snap["lunch_rule_yes_count"]["status"] == wc.NA
+    assert "lunch_rule_yes_count" not in snap and "lunch_rule_days_logged" not in snap
 
 
 @pytest.mark.parametrize(

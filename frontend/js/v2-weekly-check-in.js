@@ -145,7 +145,6 @@
     var long = fmtNA(snap.longest_run_seconds);
     var longT = fmtNA(snap.longest_run_target_seconds);
     var wt = fmtNA(snap.avg_7d_kg);
-    var lunch = fmtNA(snap.lunch_rule_yes_count);
     var steps = fmtNA(snap.steps_avg);
     var feetB = fmtNA(snap.foot_blocks_done);
     var runs = fmtNA(snap.runs_in_week);
@@ -164,7 +163,6 @@
       tile("Load", tss.missing ? "—" : tss.text, tss.missing ? "" : " TSS", "", naTitle(snap.week_tss)) +
       tile("Longest run", long.text, longT.missing ? "" : " / " + longT.text, "", naTitle(snap.longest_run_seconds)) +
       tile("Weight · 7-day avg", wt.text, "", wtCls, naTitle(snap.avg_7d_kg)) +
-      tile("Lunch rule", lunch.missing ? "—" : lunch.text + " / 7", "", "", naTitle(snap.lunch_rule_yes_count)) +
       tile("Steps · avg", steps.text, "", stepsCls, naTitle(snap.steps_avg)) +
       tile("Foot blocks", feetB.missing || runs.missing ? "—" : feetB.text + " / " + runs.text + " runs", "", "", naTitle(snap.foot_blocks_done)) +
       tile("Fuel rehearsals", fuel.missing || fuelDue.missing ? "—" : fuel.text + " / " + fuelDue.text, "", "", naTitle(snap.fuel_rehearsals_done)) +
