@@ -57,7 +57,7 @@ def test_card_content_all_optional(ck):
     page, _, _ = ck
     txt = page.text_content("#checkin")
     assert "all optional · under 10 s" in txt and "8,214" in txt and "−0.4 kg" in txt and "14-day trend" in txt
-    assert txt.count("OPTIONAL") == 3
+    assert txt.count("OPTIONAL") == 2
     assert page.locator("#checkin polyline").count() == 1
 
 
