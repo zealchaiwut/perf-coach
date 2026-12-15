@@ -156,6 +156,21 @@ def pytest_collection_modifyitems(config, items):
         if path and _needs_live_service(path):
             item.add_marker(pytest.mark.integration)
 
+    # Neon guard (#2207): skip DB-touching tests before any connection opens.
+    from tests import _neon_guard
+
+    if _neon_guard.guard_active():
+        for item in items:
+            path = str(getattr(item, "fspath", "") or "")
+            if not path:
+                continue
+            try:
+                src = _Path(path).read_text()
+            except OSError:
+                continue
+            if _neon_guard.needs_db(src):
+                item.add_marker(pytest.mark.skip(reason=_neon_guard.skip_reason(src)))
+
 
 # ── SQLite-fallback skip for tests that reach a real Postgres schema (#1606) ──
 #
