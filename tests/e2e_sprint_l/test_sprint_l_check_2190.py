@@ -121,7 +121,7 @@ def home(page):
 
 def drawer_open(page):
     page.wait_for_selector("#v2-drawer.is-open .sd", timeout=5000)
-    page.wait_for_function("!document.querySelector('#v2-drawer').innerText.includes('Loading session')", timeout=5000)
+    page.wait_for_function("!document.querySelector('#v2-drawer').innerText.includes('Loading session') && !document.querySelector('#v2-drawer .sd-sk')", timeout=5000)
 
 
 # ── race link: click opens the drawer; its Season link works ───────────────────
