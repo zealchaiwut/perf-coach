@@ -33,7 +33,7 @@ def test_load_card_ratio_marker_and_advice():
 def test_trend_bars_current_striped_and_races():
     wl = {"weeks": [{"week_start": "2026-11-30", "tss_total": 400.0}, {"week_start": "2026-12-07", "tss_total": 100.0, "is_current_week": True}],
           "block_average": {"tss_total": 250, "distance_km": 38}}
-    c = trend_card(wl, {"weeks": [{"week_start": "2026-11-30", "actual_seconds": 3600, "actual_label": "1:00", "state": "done", "race_role": "a"}]},
+    c = trend_card(wl, {"last8": {"slots": [{"week_start": "2026-11-30", "actual_seconds": 3600, "actual_label": "1:00", "race_role": "a"}]}},
                    {"done_tss": 107, "km": 11.8})
     assert c["bars"][0]["pct"] == 100 and c["bars"][1]["cur"] and c["ladder"][0]["race"]
     assert c["avg_label"] == "avg 250 · km avg 38" and c["foot"] == "This week so far 107 TSS · 11.8 km."

@@ -5,6 +5,7 @@ body_log_weight_card). Lives here, not in the browser and not in the assembler.
 """
 from __future__ import annotations
 
+from datetime import date as _date
 from typing import Any, Optional
 
 from backend.services.revamp_home import format_race_time, _MONTHS
@@ -206,25 +207,67 @@ def load_card(lb: dict, trend: list, mix: dict, race_name: Optional[str]) -> dic
             "advice": advice}
 
 
+def _week_label(iso: str) -> str:
+    d = _date.fromisoformat(iso)
+    return f"{d.day} {d.strftime('%b')}"
+
+
+def _month_marks(starts: list) -> list:
+    """Month name only under the first week of each month."""
+    out, seen = [], set()
+    for s in starts:
+        m = s[:7]
+        out.append(None if m in seen else _date.fromisoformat(s).strftime("%b"))
+        seen.add(m)
+    return out
+
+
 def trend_card(weekly_load: dict, ladder: dict, week_totals: dict) -> dict:
-    weeks = (weekly_load or {}).get("weeks") or []
-    mx = max([w.get("tss_total") or 0 for w in weeks] + [1])
+    """Both charts share the same 8 week slots (same starts, same order)."""
+    weeks = ((weekly_load or {}).get("weeks") or [])[-8:]
     avg = (weekly_load or {}).get("block_average") or {}
-    bars = []
-    for w in weeks[-8:]:
-        v = w.get("tss_total") or 0
-        bars.append({"day": str(int(w["week_start"][8:10])), "pct": round(100.0 * v / mx), "cur": bool(w.get("is_current_week")),
-                     "title": f"{round(v)} TSS"})
-    lw = [w for w in ((ladder or {}).get("weeks") or []) if w.get("state") != "future"][-8:]
-    lmx = max([w.get("actual_seconds") or 0 for w in lw] + [1])
-    lad = [{"day": str(int(w["week_start"][8:10])), "pct": round(100.0 * (w.get("actual_seconds") or 0) / lmx),
-            "race": bool(w.get("race_role")), "cur": w.get("state") == "current", "title": w.get("actual_label") or "–"} for w in lw]
+    l8 = (ladder or {}).get("last8") or {}
+    lslots = {s["week_start"]: s for s in (l8.get("slots") or [])}
+    starts = [w["week_start"] for w in weeks] or list((lslots or {}).keys())
+    by_ws = {w["week_start"]: w for w in weeks}
+    months = _month_marks(starts)
+    mx = max([w.get("tss_total") or 0 for w in weeks] + [1])
+    lmx = max([s.get("actual_seconds") or 0 for s in lslots.values()] + [1])
+    bars, lad = [], []
+    for i, ws in enumerate(starts):
+        w = by_ws.get(ws)
+        cur = bool(w and w.get("is_current_week"))
+        common = {"week_start": ws, "day": str(int(ws[8:10])), "month": months[i], "cur": cur}
+        if w is not None:
+            v = w.get("tss_total") or 0
+            km = w.get("distance_km")
+            empty = not v and not cur
+            t = f"week of {_week_label(ws)}, {round(v)} TSS" + (f", {km:.1f} km" if km is not None else "")
+            bars.append({**common, "pct": round(100.0 * v / mx), "empty": empty, "title": t})
+        else:
+            bars.append({**common, "pct": 0, "empty": True, "title": f"week of {_week_label(ws)}, no data"})
+        s = lslots.get(ws)
+        secs = s.get("actual_seconds") if s else None
+        if secs is not None:
+            km = s.get("distance_km")
+            t = f"week of {_week_label(ws)}, long run " + (f"{km:.1f} km" if km is not None else s.get("actual_label") or "")
+            if s.get("run_date"):
+                t += f" on {_week_label(s['run_date'])}"
+        else:
+            t = f"week of {_week_label(ws)}, no long run"
+        lad.append({**common, "pct": round(100.0 * (secs or 0) / lmx), "race": bool(s and s.get("race_role")),
+                    "empty": secs is None and not cur, "title": t})
     tot = week_totals or {}
     foot = None
     if tot.get("done_tss") is not None:
         foot = f"This week so far {round(tot['done_tss'])} TSS" + (f" · {tot['km']:.1f} km." if tot.get("km") is not None else ".")
+    tss_avg = avg.get("tss_total")
+    lavg = l8.get("avg_seconds")
     return {"bars": bars, "avg_label": f"avg {round(avg.get('tss_total') or 0)} · km avg {round(avg.get('distance_km') or 0)}" if weeks else None,
-            "ladder": lad, "foot": foot}
+            "avg_tss": tss_avg if weeks and tss_avg else None,
+            "avg_tss_pct": round(100.0 * tss_avg / mx) if weeks and tss_avg else None,
+            "ladder": lad, "avg_ladder_label": f"avg {l8['avg_label']}" if l8.get("avg_label") else None,
+            "avg_ladder_pct": round(100.0 * lavg / lmx) if lavg else None, "foot": foot}
 
 
 def anchors_card(view: dict, today) -> dict:
