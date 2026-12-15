@@ -110,9 +110,24 @@
     ctx.runIds = ids;
     var tg = gs.filter(function (g) { return g.kind === "today"; })[0];
     ctx.todayItems = tg ? tg.items || [] : [];
+    var dropIn = ctx.dropIn; ctx.dropIn = false;
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Your days</span><span class="h4-sm">done · today · next — review and log right here</span></div>' + out;
     mount();
   }
+  /* #2200: a row's TSS ticks from its previous value to the new one; only changed rows animate. */
+  var lastTss = {};
+  function tickTss() {
+    host.querySelectorAll("[data-wid] .h4-tss").forEach(function (el) {
+      var id = el.closest("[data-wid]").getAttribute("data-wid"), n = parseFloat(el.textContent);
+      if (isNaN(n)) return;
+      var prev = lastTss[id]; lastTss[id] = n;
+      if (prev == null || prev === n || M().isReduced()) return;
+      var num = el.firstChild; if (!num || num.nodeType !== 3) return;
+      var t0 = window.performance.now();
+      (function step(t) { var p = Math.min(1, (t - t0) / 300); num.nodeValue = Math.round(prev + (n - prev) * p) + " "; if (p < 1) requestAnimationFrame(step); })(t0);
+    });
+  }
+  function M() { return window.HomeV4Motion; }
   function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
   function sameDayFor(wid) {
     var items = ctx.todayItems || [], out = [];
@@ -128,7 +143,7 @@
     if (tags) host.querySelectorAll("[data-feel-id]").forEach(function (h) {
       tags.mount(h, { workoutId: h.getAttribute("data-feel-id"), isRun: h.getAttribute("data-is-run") === "1",
         runSubtype: h.getAttribute("data-run-subtype") || null, rpe: h.getAttribute("data-rpe"),
-        onChange: function () { if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); } });
+        onChange: function () { var r = h.closest("[data-wid]"); if (r) { M().touch(r.getAttribute("data-wid"), "saved"); M().setState(r, "saved"); } if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); } });
     });
     host.querySelectorAll("[data-race-item]").forEach(function (c) {
       c.addEventListener("click", function (e) {
@@ -141,10 +156,16 @@
       b.addEventListener("click", function (e) {
         e.stopPropagation();
         var send = window.AppCommon && window.AppCommon.fetchWithCsrf ? window.AppCommon.fetchWithCsrf : fetch;
-        b.disabled = true;
+        var row = b.closest("[data-wid]");
+        b.disabled = true; M().setState(row, "pending");
         send("/api/workouts/" + encodeURIComponent(b.getAttribute("data-confirm-rpe")) + "/review", { method: "POST", credentials: "same-origin" })
-          .then(function (r) { if (!r || !r.ok) throw new Error("fail"); toast("RPE confirmed"); if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); })
-          .catch(function () { b.disabled = false; toast("Could not confirm. Try again."); });
+          .then(function (r) {
+            if (!r || !r.ok) throw new Error("fail");
+            M().setState(row, "saved");
+            var tag = row && row.querySelector(".h4-tag"); if (tag) tag.classList.add("h4-shrink");
+            toast("RPE confirmed"); if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh"));
+          })
+          .catch(function () { b.disabled = false; M().setState(row, "error"); M().retry(row, function () { b.click(); }); });
       });
     });
     host.querySelectorAll("[data-copy-ids]").forEach(function (b) {
@@ -176,19 +197,29 @@
       return f(url, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
         .then(function (r) { if (!r || !r.ok) throw new Error("fail"); return r; });
     }
-    function act(sel, attr, run, ok) {
+    function act(sel, attr, run, ok, leave) {
       host.querySelectorAll(sel).forEach(function (b) {
         b.addEventListener("click", function (e) {
           e.stopPropagation();
-          b.disabled = true;
-          run(b.getAttribute(attr)).then(function () { toast(ok); if (onChanged) onChanged(); })
-            .catch(function () { b.disabled = false; toast("Could not save. Try again."); });
+          var row = b.closest("[data-draft-row],[data-wid],.h4-q") || b;
+          function go() {
+            b.disabled = true; b.classList.add("is-pending"); M().setState(row, "pending"); M().clearRetry(row);
+            run(b.getAttribute(attr)).then(function () {
+              b.classList.remove("is-pending");
+              M().setState(row, "saved");
+              if (leave) M().discard(row, function () { if (onChanged) onChanged(); });
+              else { M().touch(b.getAttribute(attr), "saved"); if (onChanged) onChanged(); }
+            }).catch(function () {
+              b.disabled = false; b.classList.remove("is-pending"); M().setState(row, "error"); M().retry(row, go);
+            });
+          }
+          go();
         });
       });
     }
     act("[data-keep-draft]", "data-keep-draft", function (id) { return send("POST", "/api/plan/drafts/" + encodeURIComponent(id) + "/accept", {}); }, "Kept");
-    act("[data-drop-draft]", "data-drop-draft", function (id) { return send("DELETE", "/api/planned-sessions/" + encodeURIComponent(id)); }, "Draft removed");
-    act("[data-draft-week]", "data-draft-week", function (wk) { return send("POST", "/api/week-draft", { week: wk || null, keep_user: true }); }, "Week drafted");
+    act("[data-drop-draft]", "data-drop-draft", function (id) { return send("DELETE", "/api/planned-sessions/" + encodeURIComponent(id)); }, "Draft removed", true);
+    act("[data-draft-week]", "data-draft-week", function (wk) { ctx.dropIn = true; return send("POST", "/api/week-draft", { week: wk || null, keep_user: true }).catch(function (e) { ctx.dropIn = false; throw e; }); }, "Week drafted");
     host.querySelectorAll("[data-edit-draft]").forEach(function (b) {
       b.addEventListener("click", function (e) {
         e.stopPropagation();

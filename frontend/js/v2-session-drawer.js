@@ -114,7 +114,10 @@
     bindChrome();
     bindSameDay();
   }
-  function loading() { frame('loading', '<p class="sd-sub">Loading session…</p>'); }
+  function loading() {
+    var row = '<div class="sd-sk-row"></div>';
+    frame('loading', '<div class="sd-sk" aria-busy="true" aria-label="Loading session"><div class="sd-sk-head"></div><div class="sd-sk-tiles"><i></i><i></i><i></i><i></i></div>' + row + row + row + '</div>');
+  }
   function failed(msg) { frame('loading', '<p class="sd-sub" role="alert">' + esc(msg) + '</p>'); }
 
   function load(opts) {
