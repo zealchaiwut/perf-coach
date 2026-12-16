@@ -206,9 +206,10 @@
         '<div class="wk-head-top">' +
         '<div class="wk-nav">' +
         '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
+        '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button>' +
         '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
         '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + 'Nothing planned yet' : '') + '</span></div>' +
-        '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button></div>' +
+        '</div>' +
         '<div class="wk-tools">' +
         '<label class="wk-k"><input type="checkbox" id="v2-show-skipped"' + (showSk ? ' checked' : '') + '> Show skipped' +
         (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</label>' +

@@ -8573,7 +8573,7 @@
   }
   function spark(trend) {
     var vals = (trend || []).map(function (t) { return t.value; }).filter(function (v) { return v != null; });
-    if (vals.length < 2) return '<svg width="100%" height="40" viewBox="0 0 260 40" aria-hidden="true"></svg>';
+    if (vals.length < 2) return '<span class="h4-sm h4-ck-empty" data-ck-trend-empty>Log a weight to start your trend</span>';
     var p = points(vals), line = p.map(function (q) { return q.join(","); }).join(" "), last = p[p.length - 1], c = "#0f766e";
     return '<svg width="100%" height="40" viewBox="0 0 260 40" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,40 ' + line +
       ' 260,40" fill="' + c + '" opacity="0.08"/><polyline class="h4-draw" points="' + line + '" fill="none" stroke="' + c +
@@ -8773,7 +8773,7 @@
     var f = a.first;
     $("anchors").innerHTML = head("Strength anchors", "/v2/performance", "Status ›") + (f ? '<div class="h4-hrow"><span class="h4-col"><b class="h4-t15">' + esc(f.label) + '</b><span class="h4-sm">estimated 1-rep max</span></span><span><b class="h4-bigd h4-b26">' +
       (f.value == null ? "–" : esc(f.value)) + '</b> <span class="h4-sm">kg</span>' + (f.change ? ' <span class="h4-up">' + esc(f.change) + "</span>" : "") + "</span></div>" +
-      '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
+      ((f.trend || []).length >= 2 ? '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" : "") + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
         return '<div class="h4-lift"><span>' + esc(o.label) + '</span><b class="h4-mono">' + (o.value == null ? "–" : esc(o.value) + " kg") + "</b></div>";
       }).join("") + "</div>" : '<span class="h4-sm">No anchor lifts yet.</span>');
   }
