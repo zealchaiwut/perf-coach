@@ -21,7 +21,7 @@ def test_radar_card_fills_height():
 def test_anchor_target_one_line_and_format():
     assert "white-space: nowrap" in CSS.split(".rv-anchor-row {")[1].split("}")[0]
     # #2088 replaced "factor × mass = kg" with an editable kg input + factor note.
-    assert '" × body weight " + esc(mass' in PERF
+    assert 'a.basis_label || (fac + " × body weight")' in PERF  # #2219 basis line
     assert "× →" not in PERF
 
 

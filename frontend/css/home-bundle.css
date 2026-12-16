@@ -6848,3 +6848,8 @@ html,body{overflow-x:hidden}
 .h4-drop{animation:h4-dropin .28s both;animation-delay:calc(var(--si,0) * 60ms)}
 @keyframes h4-dropin{from{opacity:0;transform:translateY(-10px)}}
 @media (prefers-reduced-motion:reduce){.h4-q.is-pending::after,.h4-q.is-error,.h4-q--draft.is-saved,.h4-drop,.sd-sk *::after,.sd-sk>*::after{animation:none!important}.h4-q.is-saved::after{animation:none;opacity:1}.h4-leave,.h4-shrink{transition:none}}
+
+/* #2219 anchors row: best cell and basis line wrap instead of overlapping the Log link */
+body.rv-page .rv-anchor-row { grid-template-columns: minmax(110px, 1fr) minmax(140px, auto) auto minmax(160px, auto) auto auto; white-space: normal; }
+body.rv-page .rv-anchor-best { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; }
+body.rv-page .rv-anchor-factor { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
