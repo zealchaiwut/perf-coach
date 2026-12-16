@@ -206,9 +206,11 @@
     var rows = anchors.map(function (a, i) {
       var best = a.best_e1rm_kg != null
         ? '<span class="rv-mono">Best e1RM ' + esc(kg(a.best_e1rm_kg)) + "</span>"
-        : '<span class="rv-mono">Not logged yet</span> <a class="rv-anchor-log" href="/v2/training/log?log=strength&amp;lift=' +
+        : '<span class="rv-mono">Not logged yet</span><a class="rv-anchor-log" href="/v2/training/log?log=strength&amp;lift=' +
           encodeURIComponent(a.label || a.key || "") + '" data-anchor-log="' + i + '">Log a lift</a>';
-      var tgtKg = (mass && a.target_factor) ? Math.round(Number(a.target_factor) * Number(mass) * 10) / 10 : "";
+      var tgtKg = a.target_kg != null ? Math.round(Number(a.target_kg) * 10) / 10
+        : ((mass && a.target_factor && a.basis !== "personal_best") ? Math.round(Number(a.target_factor) * Number(mass) * 10) / 10 : "");
+      var pb = a.basis === "personal_best";
       var fac = a.target_factor != null ? Number(a.target_factor).toFixed(2) : "—";
       var sc = a.score != null ? a.score : (a.ratio != null ? Math.round(Math.min(1, Number(a.ratio)) * 100) : null);
       return '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
@@ -218,7 +220,7 @@
         '<input type="number" step="0.5" min="1" class="rv-mono rv-anchor-input" data-anchor-kg="' + i + '" value="' + esc(String(tgtKg)) + '" aria-label="' + esc(a.label) + ' target in kg">' +
         '<span class="rv-mono">kg</span>' +
         '<button type="button" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
-        '<span class="rv-anchor-factor" data-anchor-factor-lab="' + i + '">' + esc(fac) + " × body weight " + esc(mass ? kg(mass) : "—") + "</span>" +
+        '<span class="rv-anchor-factor" data-anchor-factor-lab="' + i + '">' + esc(a.basis_label || (fac + " × body weight")) + (pb ? "" : " (" + esc(mass ? kg(mass) : "—") + ")") + "</span>" +
         '<span class="rv-anchor-score"><span class="rv-mono" data-anchor-score="' + i + '">' + (sc != null ? esc(String(sc)) : "—") + "</span>" +
         '<span class="rv-anchor-bar" aria-hidden="true"><span style="width:' + (sc != null ? sc : 0) + '%"></span></span></span>' +
         '<span class="rv-anchor-actions"><button type="button" data-anchor-reset="' + i + '">Reset</button>' +
@@ -231,7 +233,7 @@
 
     function payload(mutate) {
       var next = anchors.map(function (a, j) {
-        var o = { key: a.key, label: a.label, match: a.match, target_factor: a.target_factor, default_factor: a.default_factor };
+        var o = { key: a.key, label: a.label, match: a.match, target_factor: a.target_factor, default_factor: a.default_factor, basis: a.basis, laterality: a.laterality };
         return o;
       });
       return mutate(next);

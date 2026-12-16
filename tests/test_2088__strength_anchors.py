@@ -16,7 +16,7 @@ def test_kg_target_89_gives_factor_067():
     out = ax.normalize_anchor_lifts([{"label": "Single-leg deadlift", "key": "single_leg_deadlift",
                                       "target_factor": factor, "match": ["sldl"]}])
     assert out[0]["target_factor"] == factor
-    assert out[0]["default_factor"] == 0.6  # Reset target
+    assert out[0]["default_factor"] == 0.2  # Reset target (#2219)
 
 
 def test_best_e1rm_and_score_after_3x8_at_40():

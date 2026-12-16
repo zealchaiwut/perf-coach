@@ -34,6 +34,8 @@ class _AnchorLiftBody(BaseModel):
     default_factor: float | None = None
     match: list[str] | None = None
     key: str | None = None
+    basis: str | None = None
+    laterality: str | None = None
 
 
 class _AnchorLiftsBody(BaseModel):

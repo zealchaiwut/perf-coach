@@ -1,5 +1,16 @@
 # Changelog
 
+## Sprint 175 — Draft TSS, race-week strip, strength anchors, race trend, one display name
+
+- #2216: draft Easy-run TSS comes from the one estimator and is never inflated to the week budget. `week_draft._fit_to_target` scales runs down only; the estimator guard replaces an Easy run pin far above its intensity estimate. New one-off `scripts/reestimate_drafts.py` re-estimates stored drafts with a before/after report (dry-run by default). Test: `tests/test_2216__draft_tss_consistency.py`.
+- #2218: the Home This-week strip target reads `revamp_week_load` (its `target_tss`, race excluded) — the same owner as the Week board header — so a race week shows the right target. Falls back to `None` on failure as before. Test: `tests/test_2218__week_strip_race_week.py`.
+- #2219: strength anchors carry `target_factor`, `basis` (`body_weight` | `personal_best`) and `laterality` (`bilateral` | `per_side` | `dumbbell_as_logged`) in `axis_strength.py`. Single-leg deadlift is 0.20 × body weight per side; calf raise targets 1.00 × the user's own best e1RM of the last 90 days. Untouched legacy factors (0.6 / 1.2) migrate on read; user-edited factors are kept. Nothing stored; the score recomputes on read. See `docs/calculations/strength-anchors.md`. Test: `tests/test_2219__strength_anchor_targets.py`.
+- #2220: the same-distance race trend no longer compares against races run as training. New `backend/services/race_results.py` owns the rule: a past race counts only if priority A/B, or a C race with a racing role (`race_roles.recalibrates`). If there is no same-distance race effort it falls back to the last race-effort result Riegel-converted to the target distance (`converted: true`), else the trend is hidden. Test: `tests/test_race_results_2220.py`.
+- #2221: one `revamp_home.workout_display_name(w, race)`: the linked race's name, the source name as subtitle. Used by the review queue and `GET /api/workouts` (new `name_display` and `subtitle` fields on each item). Your days shows a session once: today's done session lives under today and "still to review" lists earlier days only, de-duplicated. Review-queue items gain `inferred_run_subtype` (shown as a suggested run-type pill when `run_subtype` is not set). Home bundle rebuilt (`scripts/build_home_bundle.py`). Test: `tests/test_2221__display_name_and_your_days_dedupe.py`.
+- #2223: layout gaps — the week arrows sit together, the Trends load chart is full width, Home empty states. (Committed on `feature/2223-layout-gaps`, listed here for completeness; check it landed in the sprint PR.) Test: `tests/test_2223__layout_gaps.py`.
+- Not on the sprint branch at documentation time (feature branches only, so not documented here): #2213, #2214, #2215, #2217, #2222. No branch found for #2224 and #2225.
+- No schema migrations.
+
 ## Sprint 174 — Neon cost: fewer idle queries, polling backoff, test guard, job retention
 
 - #2204: the hourly Drive sleep sync scheduler thread in the web process is now opt-in. It starts only when `DRIVE_SLEEP_SYNC_ENABLED=1` (default `0`; declared in `.env.example` and `render.yaml`) so Neon can autosuspend. The manual sync path is unchanged. Test: `tests/test_2204__drive_sleep_sync_opt_in.py`.

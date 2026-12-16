@@ -62,7 +62,7 @@
   function titleBlock(d, variant) {
     var chips = '';
     if (variant === 'planned') {
-      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned');
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
       chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
@@ -272,7 +272,12 @@
     return h;
   }
 
-  function footer(variant) {
+  function footer(variant, isDraft) {
+    if (variant === 'planned' && isDraft) {
+      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link sd-danger" data-sd-act="discard">Discard</a></span><span class="sd-row">' +
+        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep">Keep</button></span></div>';
+    }
     if (variant === 'planned') {
       return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link" data-sd-act="skip">Skip…</a>' +
         '<a href="#" class="sd-link sd-danger" data-sd-act="delete">Delete</a></span><span class="sd-row">' +

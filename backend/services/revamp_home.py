@@ -490,6 +490,14 @@ def display_name(raw: Optional[str]) -> Optional[str]:
     return name[:1].upper() + name[1:]
 
 
+def workout_display_name(w: Any, race: Any = None) -> dict[str, Optional[str]]:
+    """#2221: the one display name for a workout. Race-linked: the race name, the source name as subtitle."""
+    raw = getattr(w, "name", None)
+    if race is not None and getattr(race, "name", None):
+        return {"name": race.name, "subtitle": raw}
+    return {"name": raw or "Session", "subtitle": None}
+
+
 def form_meaning(tsb: Optional[float]) -> Optional[str]:
     if tsb is None:
         return None
@@ -912,11 +920,17 @@ def _v4_your_days(
     last = done_days[-1] if done_days else None
     last_items = [_v4_item(i) for i in (last or {}).get("items") or [] if i.get("status") == "done"]
     shown = {i["id"] for i in last_items}
+    # #2221: a session appears once. Today's done session lives under today; "still to review" is earlier days only.
+    today_ids = {str(i.get("workout_id") or i.get("id")) for d in [next((d for d in days if d["date"] == iso), None)] if d
+                 for i in d.get("items") or [] if i.get("status") == "done"}
+    shown |= today_ids
+    seen_q: set[str] = set()
+    queue = [q for q in queue if q["id"] not in seen_q and not seen_q.add(q["id"])]
     review = [
         {**q, "metrics_line": _v4_metrics_line({"distance_km": q.get("km"),
                                                 "duration_min": round(q["duration_seconds"] / 60) if q.get("duration_seconds") else None}),
          "tss_label": f"{q['tss']} TSS" if q.get("tss") is not None else None}
-        for q in queue if q["id"] not in shown
+        for q in queue if q["id"] not in shown and (q.get("date") or "") < iso
     ]
     review_by_day: dict[str, list[dict[str, Any]]] = {}
     for q in review:
@@ -1016,6 +1030,7 @@ def _v4_race_checklist(race_name: str, sessions: list[dict[str, Any]], target_ts
 def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dict[str, Any]) -> dict[str, Any]:
     """Next A/B race card. Selects from the Season functions; no new model."""
     from backend.services.race_list import canonical_race_km, upcoming_row
+    from backend.services.race_results import trend_baseline
     from backend.services.revamp_load_plan import week_target_and_phase
 
     listed = build_races_list(session, uid, today, limit=1000)
@@ -1030,20 +1045,14 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
     canon = canonical_race_km(stored)
 
     prev = None
-    if canon:
-        done = (
-            session.query(Race)
-            .filter(Race.user_id == uid, Race.status == "done", Race.actual_time_seconds.isnot(None),
-                    Race.distance_km.isnot(None), Race.race_date < today)
-            .order_by(Race.race_date.desc())
-            .all()
-        )
-        last = next((r for r in done if canonical_race_km(float(r.distance_km)) == canon), None)
-        if last is not None:
-            prev = {
-                "id": str(last.id), "name": last.name, "date_label": fmt_day_short(last.race_date),
-                "actual_sec": last.actual_time_seconds, "actual_label": format_race_time(last.actual_time_seconds),
-            }
+    base = trend_baseline(session, uid, today, canon, stored)
+    if base is not None:
+        last = base["race"]
+        prev = {
+            "id": str(last.id), "name": last.name, "date_label": fmt_day_short(last.race_date),
+            "actual_sec": base["seconds"], "actual_label": format_race_time(base["seconds"]),
+            "converted": base["converted"],
+        }
 
     season_line = []
     for r in listed:
@@ -1294,13 +1303,12 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
         return {"next_race": _safe("next_race", uid, lambda: _v4_next_race(s, uid, today, nb), {"available": False})}
 
     def _week_target(s):
-        """Same owner as the Week board header (revamp_week 'week_load'): v3 weekly_target."""
-        from backend.services.v3_load_plan import weekly_target
+        """Same owner as the Week board header: revamp_week_load (its target_tss, race excluded)."""
         try:
-            wt = weekly_target(s, uid, ws)
+            wl = revamp_week_load(uid, ws, session=s, today=today)
         except Exception:  # fail soft: callers fall back to board view totals
             return None
-        return wt["target_tss"] if wt else None
+        return (wl or {}).get("target_tss")
 
     def t_week_strip(s, dep):
         board = dep("board")["board"]

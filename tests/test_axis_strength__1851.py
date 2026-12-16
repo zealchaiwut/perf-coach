@@ -48,7 +48,9 @@ def test_strength_worked_example():
         lift(3, "Single-leg deadlift", None, None, sets=[{"type": "working", "weight": 24, "reps": "8/side"}]),
         lift(5, "Standing calf raise", 60, 10),
     ]
-    out = s.compute_strength(rows, ANCHORS, 70.0, AS_OF)
+    # Formula check with explicit body-weight factors (defaults changed in #2219).
+    legacy = [{**a, "basis": "body_weight", "target_factor": f} for a, f in zip(ANCHORS, (0.6, 1.2))]
+    out = s.compute_strength(rows, legacy, 70.0, AS_OF)
     # sldl: 30.4 / (0.6*70) = 0.7238 ; calf: 80 / (1.2*70) = 0.9524 ; mean 0.8381 -> 84
     assert out["score"] == 84
     by = {a["key"]: a for a in out["anchors"]}
@@ -78,7 +80,7 @@ def test_strength_old_lift_is_stale_not_never_measured():
 
 def test_strength_never_measured_without_lifts_or_mass():
     assert s.compute_strength([], ANCHORS, 70.0, AS_OF)["never_measured"] is True
-    out = s.compute_strength([lift(5, "calf raise", 60, 10)], ANCHORS, None, AS_OF)
+    out = s.compute_strength([lift(5, "single leg deadlift", 20, 10)], ANCHORS, None, AS_OF)
     assert out["score"] is None and out["never_measured"] is True
 
 
@@ -130,7 +132,7 @@ def test_normalize_anchor_lifts_defaults_and_validation():
 
 def test_anchor_factors_are_the_documented_ones():
     f = {a["key"]: a["target_factor"] for a in s.DEFAULT_ANCHOR_LIFTS}
-    assert f == {"single_leg_deadlift": 0.6, "calf_raise": 1.2}
+    assert f == {"single_leg_deadlift": 0.2, "calf_raise": 1.0}  # #2219
 
 
 def test_routes_and_migration():
