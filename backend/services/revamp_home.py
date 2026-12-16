@@ -1294,13 +1294,12 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
         return {"next_race": _safe("next_race", uid, lambda: _v4_next_race(s, uid, today, nb), {"available": False})}
 
     def _week_target(s):
-        """Same owner as the Week board header (revamp_week 'week_load'): v3 weekly_target."""
-        from backend.services.v3_load_plan import weekly_target
+        """Same owner as the Week board header: revamp_week_load (its target_tss, race excluded)."""
         try:
-            wt = weekly_target(s, uid, ws)
+            wl = revamp_week_load(uid, ws, session=s, today=today)
         except Exception:  # fail soft: callers fall back to board view totals
             return None
-        return wt["target_tss"] if wt else None
+        return (wl or {}).get("target_tss")
 
     def t_week_strip(s, dep):
         board = dep("board")["board"]
