@@ -6638,3 +6638,5 @@ body.rv-page .rv-training-page .rv-session-row--missed .rv-session-right .rv-ses
 body.rv-page .rv-anchor-row { grid-template-columns: minmax(110px, 1fr) minmax(140px, auto) auto minmax(160px, auto) auto auto; white-space: normal; }
 body.rv-page .rv-anchor-best { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; }
 body.rv-page .rv-anchor-factor { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+
+body.rv-page .rv-tag-pill--suggested { border-style: dashed; opacity: .85; }

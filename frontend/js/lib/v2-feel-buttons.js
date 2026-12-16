@@ -151,9 +151,12 @@
     var typeBtn = host.querySelector('[data-tag="type"]');
     var rpeBtn = host.querySelector('[data-tag="rpe"]');
     if (typeBtn) {
-      var t = TYPE_BY_KEY[state.runSubtype];
-      typeBtn.className = 'rv-tag-pill rv-tag-pill--type' + (t ? (' ' + t.cls) : '');
-      typeBtn.innerHTML = '<span class="rv-tag-label">' + (t ? t.label : 'Type') +
+      var sug = !state.runSubtype && state.suggestedSubtype ? TYPE_BY_KEY[state.suggestedSubtype] : null;
+      var t = TYPE_BY_KEY[state.runSubtype] || sug;
+      typeBtn.className = 'rv-tag-pill rv-tag-pill--type' + (t ? (' ' + t.cls) : '') + (sug ? ' rv-tag-pill--suggested' : '');
+      typeBtn.setAttribute('data-suggested', sug ? 'true' : 'false');
+      typeBtn.setAttribute('aria-label', sug ? 'Suggested run type ' + sug.label + ', tap to confirm' : 'Run type');
+      typeBtn.innerHTML = '<span class="rv-tag-label">' + (t ? t.label : 'Type') + (sug ? ' ?' : '') +
         '</span><span class="rv-tag-caret" aria-hidden="true">▾</span>';
     }
     if (rpeBtn) {
@@ -321,6 +324,7 @@
       workoutId: workoutId,
       isRun: !!opts.isRun,
       runSubtype: opts.runSubtype || null,
+      suggestedSubtype: opts.runSubtype ? null : (opts.suggestedSubtype || null),
       rpe: parseRpe(opts.rpe),
     };
     var onChange = opts.onChange;
@@ -386,6 +390,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (openMenu && openMenu.pill === typeBtn) { closeOpenMenu(); return; }
+        if (!state.runSubtype && state.suggestedSubtype) { apply({ run_subtype: state.suggestedSubtype }); return; }  // #2221 one-tap confirm
         openTypeMenu(host, typeBtn, state, apply);
       });
       host.appendChild(typeBtn);
