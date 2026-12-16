@@ -651,7 +651,8 @@
             if (cfg && cfg.configured === false) {
               intFeedback(
                 'strava-feedback',
-                'Strava OAuth is not configured on this server. Set STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, and STRAVA_STATE_SECRET in .env.',
+                'Strava OAuth is not configured on this server. Missing: ' +
+                  ((cfg.missing && cfg.missing.length) ? cfg.missing.join(', ') : 'STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, STRAVA_STATE_SECRET') + '.',
                 'error'
               );
             }
