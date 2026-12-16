@@ -6565,7 +6565,7 @@
   function frame(variant, bodyHtml) {
     var e = els();
     e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
-      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.idsFooter(currentIds()) + V.footer(variant)) + '</div>';
+      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant)) + '</div>';
     bindChrome();
     bindSameDay();
   }
@@ -6955,8 +6955,26 @@
     if (name === 'more') {
       var wid = S.data && S.data.workoutId; if (!wid) return;
       if (S.data.race) { raceMenu(wid); return; }
+      moreMenu(wid); return;
       send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
     }
+  }
+
+  /* #2222 ⋯ More: Duplicate / Copy session id (the id footer moved here). */
+  function moreMenu(wid) {
+    var foot = document.querySelector('.sd-more');
+    if (!foot) return;
+    var old = foot.querySelector('.sd-race-menu'); if (old) { old.remove(); return; }
+    var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
+    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-more-act="dup">Duplicate</button>' +
+      '<button type="button" class="sd-btn" role="menuitem" data-more-act="copy">Copy session id</button>';
+    foot.appendChild(m);
+    m.onclick = function (ev) {
+      var a = ev.target.getAttribute('data-more-act'); if (!a) return;
+      m.remove();
+      if (a === 'copy') { V.copyIds(currentIds(), toastCopied); return; }
+      send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
+    };
   }
 
   /* #2186 race session ⋯ More: Unlink from race / Link another run (POST /api/races/{id}/workout, the owner). */
@@ -6966,10 +6984,12 @@
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
     m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
       '<button type="button" class="sd-btn" role="menuitem" data-race-act="relink">Link another run</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>';
+      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>' +
+      '<button type="button" class="sd-btn" role="menuitem" data-race-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-race-act'); if (!a) return;
+      if (a === 'copy') { m.remove(); V.copyIds(currentIds(), toastCopied); return; }
       if (a === 'dup') { m.remove(); send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (x) { if (!x.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); }); return; }
       if (a === 'unlink') {
         json('/api/races/' + encodeURIComponent(r.id) + '/workout', 'POST', { workout_id: null })
@@ -8400,7 +8420,7 @@
     var stops = '<div class="h4-st"><span class="h4-sb" style="background:#1f3b8a">•</span><span class="h4-stt"><b>Today</b><br>' + esc(r.season_today) + "</span></div>" +
       (r.season_line || []).map(function (x) {
         return '<div class="h4-st"><span class="h4-sb" style="background:' + (COL[x.priority] || COL.A) + '">' + esc(x.priority) + '</span><span class="h4-stt"><b>' +
-          esc(x.name) + "</b><br>" + esc(x.date_label) + " · " + esc(x.days_to_race) + " d</span></div>";
+          esc(x.short_name || x.name) + "</b><br>" + esc(x.date_label) + " · " + esc(x.days_to_race) + " d</span></div>";
       }).join("");
     return '<div class="h4-season"><span class="h4-sm">Season</span><div class="h4-stops" style="--n:' + ((r.season_line || []).length + 1) + '">' + stops + "</div></div>";
   }
@@ -8725,7 +8745,7 @@
       (sg ? sg.safe_to : 0) + "%;width:" + (sg ? 100 - sg.safe_to : 0) + '%"></i>' + (l.marker_pct != null ? '<b class="h4-mk" style="left:' + l.marker_pct + '%"></b>' : "") + "</div>" +
       '<div class="h4-hrow h4-sm"><span>' + esc(sc[0]) + "</span><span>" + esc(sc[1]) + "</span><span>" + esc(sc[2]) + "</span></div>" +
       '<div class="h4-fill"><span class="h4-sm">last 8 weeks</span>' + line(l.trend, "#1f3b8a", 260, 60, 6) + "</div>" +
-      '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span>" : "") +
+      '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span> " : "") +
       (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>";
   }
   function bars(rows, rc, pct, lab) { // fixed 8-column grid: same slot width and x in both charts

@@ -67,7 +67,7 @@
       (sg ? sg.safe_to : 0) + "%;width:" + (sg ? 100 - sg.safe_to : 0) + '%"></i>' + (l.marker_pct != null ? '<b class="h4-mk" style="left:' + l.marker_pct + '%"></b>' : "") + "</div>" +
       '<div class="h4-hrow h4-sm"><span>' + esc(sc[0]) + "</span><span>" + esc(sc[1]) + "</span><span>" + esc(sc[2]) + "</span></div>" +
       '<div class="h4-fill"><span class="h4-sm">last 8 weeks</span>' + line(l.trend, "#1f3b8a", 260, 60, 6) + "</div>" +
-      '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span>" : "") +
+      '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span> " : "") +
       (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>";
   }
   function bars(rows, rc, pct, lab) { // fixed 8-column grid: same slot width and x in both charts

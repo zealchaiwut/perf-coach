@@ -51,7 +51,7 @@
     var stops = '<div class="h4-st"><span class="h4-sb" style="background:#1f3b8a">•</span><span class="h4-stt"><b>Today</b><br>' + esc(r.season_today) + "</span></div>" +
       (r.season_line || []).map(function (x) {
         return '<div class="h4-st"><span class="h4-sb" style="background:' + (COL[x.priority] || COL.A) + '">' + esc(x.priority) + '</span><span class="h4-stt"><b>' +
-          esc(x.name) + "</b><br>" + esc(x.date_label) + " · " + esc(x.days_to_race) + " d</span></div>";
+          esc(x.short_name || x.name) + "</b><br>" + esc(x.date_label) + " · " + esc(x.days_to_race) + " d</span></div>";
       }).join("");
     return '<div class="h4-season"><span class="h4-sm">Season</span><div class="h4-stops" style="--n:' + ((r.season_line || []).length + 1) + '">' + stops + "</div></div>";
   }

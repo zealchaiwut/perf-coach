@@ -110,7 +110,7 @@
   function frame(variant, bodyHtml) {
     var e = els();
     e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
-      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.idsFooter(currentIds()) + V.footer(variant)) + '</div>';
+      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant)) + '</div>';
     bindChrome();
     bindSameDay();
   }
@@ -500,8 +500,26 @@
     if (name === 'more') {
       var wid = S.data && S.data.workoutId; if (!wid) return;
       if (S.data.race) { raceMenu(wid); return; }
+      moreMenu(wid); return;
       send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
     }
+  }
+
+  /* #2222 ⋯ More: Duplicate / Copy session id (the id footer moved here). */
+  function moreMenu(wid) {
+    var foot = document.querySelector('.sd-more');
+    if (!foot) return;
+    var old = foot.querySelector('.sd-race-menu'); if (old) { old.remove(); return; }
+    var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
+    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-more-act="dup">Duplicate</button>' +
+      '<button type="button" class="sd-btn" role="menuitem" data-more-act="copy">Copy session id</button>';
+    foot.appendChild(m);
+    m.onclick = function (ev) {
+      var a = ev.target.getAttribute('data-more-act'); if (!a) return;
+      m.remove();
+      if (a === 'copy') { V.copyIds(currentIds(), toastCopied); return; }
+      send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
+    };
   }
 
   /* #2186 race session ⋯ More: Unlink from race / Link another run (POST /api/races/{id}/workout, the owner). */
@@ -511,10 +529,12 @@
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
     m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
       '<button type="button" class="sd-btn" role="menuitem" data-race-act="relink">Link another run</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>';
+      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>' +
+      '<button type="button" class="sd-btn" role="menuitem" data-race-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-race-act'); if (!a) return;
+      if (a === 'copy') { m.remove(); V.copyIds(currentIds(), toastCopied); return; }
       if (a === 'dup') { m.remove(); send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (x) { if (!x.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); }); return; }
       if (a === 'unlink') {
         json('/api/races/' + encodeURIComponent(r.id) + '/workout', 'POST', { workout_id: null })

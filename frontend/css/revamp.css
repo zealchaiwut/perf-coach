@@ -6640,3 +6640,7 @@ body.rv-page .rv-anchor-best { display: inline-flex; flex-wrap: wrap; align-item
 body.rv-page .rv-anchor-factor { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
 
 body.rv-page .rv-tag-pill--suggested { border-style: dashed; opacity: .85; }
+
+/* #2222: week header stats ("0 TSS · 0 km") never wrap mid-stat */
+body.rv-page .rv-log-wkbar-stats { flex-wrap: nowrap; gap: 14px; white-space: nowrap; }
+body.rv-page .rv-log-wkbar-stat { white-space: nowrap; }

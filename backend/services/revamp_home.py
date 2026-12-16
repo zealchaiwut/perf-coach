@@ -370,6 +370,9 @@ def week_planned_over_ceiling(session: Session, user_id: uuid.UUID, today: date)
     }
 
 
+from backend.services.score_format import display_tss, format_duration_min, short_race_name  # noqa: E402
+
+
 def format_duration_hms(seconds: Optional[int]) -> Optional[str]:
     if seconds is None or seconds <= 0:
         return None
@@ -779,7 +782,7 @@ def _v4_metrics_line(item: dict[str, Any]) -> Optional[str]:
     if item.get("distance_km"):
         parts.append(f"{float(item['distance_km']):.1f} km")
     if item.get("duration_min"):
-        parts.append(format_duration_hms(int(item["duration_min"]) * 60) or "")
+        parts.append(format_duration_min(int(item["duration_min"]) * 60) or "")
     return " · ".join(p for p in parts if p) or None
 
 
@@ -822,7 +825,8 @@ def _v4_item(it: dict[str, Any]) -> dict[str, Any]:
         "state": it.get("state"), "status": it.get("status"),
         "run_subtype": it.get("run_subtype"), "type_label": it.get("type_label"),
         "session_effort": it.get("session_effort"),
-        "tss": it.get("tss"), "tss_label": f"{it['tss']} TSS" if it.get("tss") is not None else None,
+        "tss": it.get("tss"), "tss_label": display_tss(it.get("tss")),
+        "date_label": _v4_day_label(it["date"]) if it.get("date") else None,
         "metrics_line": _v4_metrics_line(it), "counts_for": _v4_counts_for(it),
         "plan_source": it.get("plan_source"), "race_id": it.get("race_id"),
         # #2185: race name/subtitle/result/suggested RPE are the Week card's, passed through
@@ -929,7 +933,7 @@ def _v4_your_days(
     review = [
         {**q, "metrics_line": _v4_metrics_line({"distance_km": q.get("km"),
                                                 "duration_min": round(q["duration_seconds"] / 60) if q.get("duration_seconds") else None}),
-         "tss_label": f"{q['tss']} TSS" if q.get("tss") is not None else None}
+         "tss_label": display_tss(q.get("tss"))}
         for q in queue if q["id"] not in shown and (q.get("date") or "") < iso
     ]
     review_by_day: dict[str, list[dict[str, Any]]] = {}
@@ -1056,8 +1060,9 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
 
     season_line = []
     for r in listed:
-        season_line.append({k: r[k] for k in ("id", "priority", "name", "date_label", "days_to_race")})
-        if r["priority"] == "A":
+        season_line.append({**{k: r[k] for k in ("id", "priority", "name", "date_label", "days_to_race")},
+                            "short_name": short_race_name(r["name"])})
+        if r["priority"] == "A" or len(season_line) >= 4:
             break
 
     next_ws = normalize_week_start(today) + timedelta(days=7)
