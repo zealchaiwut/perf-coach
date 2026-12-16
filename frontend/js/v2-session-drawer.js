@@ -323,7 +323,7 @@
   function mountTags(w, isRun) {
     var host = document.getElementById('sd-pills');
     var api = global.V2SessionTags || global.V2FeelButtons;
-    if (host && api && w.id) api.mount(host, { workoutId: w.id, isRun: !!isRun, runSubtype: w.run_subtype, rpe: w.session_effort });
+    if (host && api && w.id) api.mount(host, { workoutId: w.id, isRun: !!isRun, runSubtype: w.run_subtype, suggestedSubtype: w.inferred_run_subtype, rpe: w.session_effort });
     /* #2131: strength gets a Strength / Plyo / Mobility type pill beside RPE, no empty slot. */
     if (host && !isRun && w.id && !host.querySelector('.sd-typepill')) {
       var t = /^plyo/i.test(w.workout_type || '') ? 'Plyo' : /^mobility/i.test(w.workout_type || '') ? 'Mobility' : 'Strength';

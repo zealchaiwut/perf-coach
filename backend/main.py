@@ -5861,6 +5861,15 @@ def get_workouts(
             _workout_list_dict(w, exercise_counts.get(w.id, 0))
             for w in workouts
         ]
+        # #2221: one display name — the linked race's name, source name as subtitle.
+        from backend.models import Race
+        from backend.services.revamp_home import workout_display_name
+
+        races = {r.workout_id: r for r in session.query(Race).filter(
+            Race.user_id == uid, Race.workout_id.in_([w.id for w in workouts])).all()} if workouts else {}
+        for w, d in zip(workouts, result):
+            dn = workout_display_name(w, races.get(w.id))
+            d["name_display"], d["subtitle"] = dn["name"], dn["subtitle"]
         return JSONResponse(result)
 
 
