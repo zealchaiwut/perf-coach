@@ -7338,6 +7338,7 @@ def get_planned_sessions(
     from_date: Optional[str] = Query(default=None, alias="from"),
     to_date: Optional[str] = Query(default=None, alias="to"),
     include_skipped: bool = Query(default=False),
+    include_drafts: bool = Query(default=False),
     user: User = Depends(resolve_user),
 ):
     """Week bundle: planned sessions (each with status + matched actual summary)
@@ -7368,7 +7369,7 @@ def get_planned_sessions(
         rows = (
             session.query(PlannedSession)
             .filter(
-                PlannedSession.status != "draft",
+                True if include_drafts else PlannedSession.status != "draft",  # #2214 drawer opens drafts
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date >= start,
                 PlannedSession.planned_date <= end,
