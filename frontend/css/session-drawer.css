@@ -133,3 +133,11 @@ body.rv-page .sd-pills.rv-session-tags { justify-content: flex-start; max-width:
 .sd-ids { display: flex; align-items: center; gap: 8px; padding: 4px 24px; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a859f; flex-shrink: 0; }
 .sd-ids-copy { font: inherit; color: inherit; background: none; border: 0; padding: 2px 4px; cursor: pointer; text-decoration: underline; }
 .sd-ids-copy:focus-visible { outline: 2px solid #33405e; }
+
+/* #2200 loading skeleton */
+@keyframes sd-shim{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.sd-sk{display:grid;gap:12px;padding:8px 0}.sd-sk>*,.sd-sk-tiles i{background:#e9eef7;border-radius:10px;position:relative;overflow:hidden}
+.sd-sk-head{height:28px;width:60%}.sd-sk-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:none!important}.sd-sk-tiles i{height:56px}.sd-sk-row{height:40px}
+.sd-sk *::after,.sd-sk>*::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.7) 50%,transparent 70%);animation:sd-shim 1.1s linear infinite}
+.sd-sk-tiles::after{display:none}
+@media (prefers-reduced-motion:reduce){.sd-sk *::after,.sd-sk>*::after{animation:none!important}}

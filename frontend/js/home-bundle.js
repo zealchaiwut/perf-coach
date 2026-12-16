@@ -6564,7 +6564,10 @@
     bindChrome();
     bindSameDay();
   }
-  function loading() { frame('loading', '<p class="sd-sub">Loading session…</p>'); }
+  function loading() {
+    var row = '<div class="sd-sk-row"></div>';
+    frame('loading', '<div class="sd-sk" aria-busy="true" aria-label="Loading session"><div class="sd-sk-head"></div><div class="sd-sk-tiles"><i></i><i></i><i></i><i></i></div>' + row + row + row + '</div>');
+  }
   function failed(msg) { frame('loading', '<p class="sd-sub" role="alert">' + esc(msg) + '</p>'); }
 
   function load(opts) {
@@ -8136,23 +8139,26 @@
   function node(cls, head, sub, body) {
     return '<div class="h4-tl' + cls + '"><div class="h4-tlh"><b>' + esc(head) + '</b><span class="h4-sm">' + esc(sub) + '</span></div><div class="h4-tlb">' + body + "</div></div>";
   }
+  /* #2198: the check-in line on the right of the today row. The card's state (HomeV4Checkin.state) wins once it has
+     loaded; before that the payload's checkin_summary fills in. sync() in home-v4-checkin.js keeps it current. */
+  function ckLine(sum) {
+    sum = sum || {};
+    var st = window.HomeV4Checkin && window.HomeV4Checkin.state;
+    var w = st && st.weight_kg != null ? st.weight_kg : sum.weight_kg, ft = st && st.feet != null ? st.feet : sum.feet;
+    var done = w != null || ft != null || !!sum.logged;
+    return '<span class="h4-ckline" data-ck-line>' +
+      '<button type="button" class="h4-btn" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
+      '<a class="h4-cklink" href="#checkin" data-ck-jump data-ck-done' + (done ? "" : " hidden") + '>Check-in done <span data-ck-sum>' + esc(sumText(w, ft)) + "</span></a></span>";
+  }
+  function sumText(w, ft) { return [w != null ? w + " kg" : null, ft != null ? "feet " + ft : null].filter(Boolean).join(", "); }
   function today(g) {
-    var c = g.checkin || {}, items = g.items || [], it = items[0], view = g.view || {};
-    var CK = window.HomeV4Checkin || { set: function () {}, lab: function () { return ""; }, weightCtl: function () { return ""; } };
-    CK.set(c);
+    var items = g.items || [], it = items[0], view = g.view || {};
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
     var fr = g.freshness, ft = fr != null && typeof fr === "object" ? (fr.line != null ? fr.line : fr.value) : fr;
     var f = ft != null && ft !== "" ? " · " + esc(ft) : "";
     return node(" h4-tl--cur", g.label, "today",
       '<div class="h4-q"><div class="h4-qt"><b>' + esc(title) + '</b><span class="h4-sm">check-in' + f + "</span></div>" +
-      '<div class="h4-qctl">' +
-      '<div class="h4-qf">' + CK.lab("weight_kg", "Weight (kg)") + CK.weightCtl() + "</div>" +
-      '<div class="h4-qf">' + CK.lab("lunch_rule", "Lunch rule") +
-      '<span class="h4-seg"><button type="button" id="h4-d-lunch" data-ck-lunch="toggle" class="' + (c.lunch_rule ? "on" : "") + '" aria-pressed="' + (c.lunch_rule ? "true" : "false") + '">Lunch ✓</button></span></div>' +
-      '<div class="h4-qf">' + CK.lab("feet", "Feet numbness") +
-      '<span class="h4-seg" role="group" aria-label="Feet numbness 0 to 3">' + [0, 1, 2, 3].map(function (n) {
-        return '<button type="button" data-feet="' + n + '" class="' + (c.feet === n ? "on" : "") + '" aria-pressed="' + (c.feet === n ? "true" : "false") + '">' + n + "</button>";
-      }).join("") + "</span></div></div></div>" +
+      ckLine(g.checkin_summary) + '</div>' +
       items.map(function (i) { return i.kind === "race" ? raceCard(i) : row(i, false); }).join(""));
   }
   /* #2188: next three days; drafts dashed with Keep / Edit / ✕, kept sessions solid. */
@@ -8199,9 +8205,24 @@
     ctx.runIds = ids;
     var tg = gs.filter(function (g) { return g.kind === "today"; })[0];
     ctx.todayItems = tg ? tg.items || [] : [];
+    var dropIn = ctx.dropIn; ctx.dropIn = false;
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Your days</span><span class="h4-sm">done · today · next — review and log right here</span></div>' + out;
     mount();
   }
+  /* #2200: a row's TSS ticks from its previous value to the new one; only changed rows animate. */
+  var lastTss = {};
+  function tickTss() {
+    host.querySelectorAll("[data-wid] .h4-tss").forEach(function (el) {
+      var id = el.closest("[data-wid]").getAttribute("data-wid"), n = parseFloat(el.textContent);
+      if (isNaN(n)) return;
+      var prev = lastTss[id]; lastTss[id] = n;
+      if (prev == null || prev === n || M().isReduced()) return;
+      var num = el.firstChild; if (!num || num.nodeType !== 3) return;
+      var t0 = window.performance.now();
+      (function step(t) { var p = Math.min(1, (t - t0) / 300); num.nodeValue = Math.round(prev + (n - prev) * p) + " "; if (p < 1) requestAnimationFrame(step); })(t0);
+    });
+  }
+  function M() { return window.HomeV4Motion; }
   function toast(m) { if (window.V2Toast) window.V2Toast.show(m); else if (window.RevampUI) window.RevampUI.showToast(m); }
   function sameDayFor(wid) {
     var items = ctx.todayItems || [], out = [];
@@ -8217,7 +8238,7 @@
     if (tags) host.querySelectorAll("[data-feel-id]").forEach(function (h) {
       tags.mount(h, { workoutId: h.getAttribute("data-feel-id"), isRun: h.getAttribute("data-is-run") === "1",
         runSubtype: h.getAttribute("data-run-subtype") || null, rpe: h.getAttribute("data-rpe"),
-        onChange: function () { if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); } });
+        onChange: function () { var r = h.closest("[data-wid]"); if (r) { M().touch(r.getAttribute("data-wid"), "saved"); M().setState(r, "saved"); } if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); } });
     });
     host.querySelectorAll("[data-race-item]").forEach(function (c) {
       c.addEventListener("click", function (e) {
@@ -8230,10 +8251,16 @@
       b.addEventListener("click", function (e) {
         e.stopPropagation();
         var send = window.AppCommon && window.AppCommon.fetchWithCsrf ? window.AppCommon.fetchWithCsrf : fetch;
-        b.disabled = true;
+        var row = b.closest("[data-wid]");
+        b.disabled = true; M().setState(row, "pending");
         send("/api/workouts/" + encodeURIComponent(b.getAttribute("data-confirm-rpe")) + "/review", { method: "POST", credentials: "same-origin" })
-          .then(function (r) { if (!r || !r.ok) throw new Error("fail"); toast("RPE confirmed"); if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh")); })
-          .catch(function () { b.disabled = false; toast("Could not confirm. Try again."); });
+          .then(function (r) {
+            if (!r || !r.ok) throw new Error("fail");
+            M().setState(row, "saved");
+            var tag = row && row.querySelector(".h4-tag"); if (tag) tag.classList.add("h4-shrink");
+            toast("RPE confirmed"); if (onChanged) onChanged(); window.dispatchEvent(new CustomEvent("v2:log-refresh"));
+          })
+          .catch(function () { b.disabled = false; M().setState(row, "error"); M().retry(row, function () { b.click(); }); });
       });
     });
     host.querySelectorAll("[data-copy-ids]").forEach(function (b) {
@@ -8265,19 +8292,29 @@
       return f(url, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
         .then(function (r) { if (!r || !r.ok) throw new Error("fail"); return r; });
     }
-    function act(sel, attr, run, ok) {
+    function act(sel, attr, run, ok, leave) {
       host.querySelectorAll(sel).forEach(function (b) {
         b.addEventListener("click", function (e) {
           e.stopPropagation();
-          b.disabled = true;
-          run(b.getAttribute(attr)).then(function () { toast(ok); if (onChanged) onChanged(); })
-            .catch(function () { b.disabled = false; toast("Could not save. Try again."); });
+          var row = b.closest("[data-draft-row],[data-wid],.h4-q") || b;
+          function go() {
+            b.disabled = true; b.classList.add("is-pending"); M().setState(row, "pending"); M().clearRetry(row);
+            run(b.getAttribute(attr)).then(function () {
+              b.classList.remove("is-pending");
+              M().setState(row, "saved");
+              if (leave) M().discard(row, function () { if (onChanged) onChanged(); });
+              else { M().touch(b.getAttribute(attr), "saved"); if (onChanged) onChanged(); }
+            }).catch(function () {
+              b.disabled = false; b.classList.remove("is-pending"); M().setState(row, "error"); M().retry(row, go);
+            });
+          }
+          go();
         });
       });
     }
     act("[data-keep-draft]", "data-keep-draft", function (id) { return send("POST", "/api/plan/drafts/" + encodeURIComponent(id) + "/accept", {}); }, "Kept");
-    act("[data-drop-draft]", "data-drop-draft", function (id) { return send("DELETE", "/api/planned-sessions/" + encodeURIComponent(id)); }, "Draft removed");
-    act("[data-draft-week]", "data-draft-week", function (wk) { return send("POST", "/api/week-draft", { week: wk || null, keep_user: true }); }, "Week drafted");
+    act("[data-drop-draft]", "data-drop-draft", function (id) { return send("DELETE", "/api/planned-sessions/" + encodeURIComponent(id)); }, "Draft removed", true);
+    act("[data-draft-week]", "data-draft-week", function (wk) { ctx.dropIn = true; return send("POST", "/api/week-draft", { week: wk || null, keep_user: true }).catch(function (e) { ctx.dropIn = false; throw e; }); }, "Week drafted");
     host.querySelectorAll("[data-edit-draft]").forEach(function (b) {
       b.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -8288,6 +8325,13 @@
       b.addEventListener("click", function () {
         var id = b.getAttribute("data-raceplan");
         window.RaceLink.open({ raceId: id, workoutId: b.getAttribute("data-race-wid") || null });
+      });
+    });
+    host.querySelectorAll("[data-ck-jump]").forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        e.preventDefault();
+        var card = document.getElementById("checkin");
+        if (card && window.HomeV4Motion) window.HomeV4Motion.jumpTo(card, card.querySelector("[data-ck-weight]"));
       });
     });
     if (window.HomeV4Checkin) window.HomeV4Checkin.sync();
@@ -8441,12 +8485,12 @@
 (function () {
   "use strict";
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
-  var state = { weight_kg: null, lunch_rule: null, feet: null, steps: null, fields: {}, status: {}, dirty: false };
+  var state = { weight_kg: null, feet: null, steps: null, fields: {}, status: {}, dirty: false };
   var host = null, onChanged = null, timer = 0, pending = null;
 
   function set(daily) {
     daily = daily || {};
-    ["weight_kg", "lunch_rule", "feet", "steps"].forEach(function (k) { if (daily[k] !== undefined) state[k] = daily[k]; });
+    ["weight_kg", "feet", "steps"].forEach(function (k) { if (daily[k] !== undefined) state[k] = daily[k]; });
     if (daily.fields) state.fields = daily.fields;
   }
   /* Label and help text come from the field definitions (backend/services/body_log.py), never typed here. */
@@ -8454,8 +8498,7 @@
   function label(k, fallback) { return fdef(k).label || fallback; }
   function help(k) {
     var h = fdef(k).help;
-    return h ? '<button type="button" class="h4-help" data-ck-help="' + k + '" aria-label="' + esc(h) + '" title="' + esc(h) + '">?</button>' +
-      '<span class="h4-hint" data-ck-hint="' + k + '" hidden>' + esc(h) + "</span>" : "";
+    return h ? '<button type="button" class="h4-help" data-h4-tip="' + esc(h) + '" aria-label="Help: ' + esc(label(k, k)) + '">?</button>' : "";
   }
   function lab(k, fallback) { return '<span class="h4-flab">' + esc(label(k, fallback)) + help(k) + "</span>"; }
   function status(k) { return '<span class="h4-st2" data-ck-status="' + k + '" aria-live="polite"></span>'; }
@@ -8519,8 +8562,7 @@
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Daily check-in</span><span class="h4-sm">all optional · under 10 s</span></div>' +
       '<div class="h4-ckg"><div class="h4-fld"><span>' + lab("weight_kg", "Weight (kg)") + OPT + '</span><div class="h4-ckw">' + weightCtl() + '</div>' +
       spark(c.trend14) + '<span class="h4-sm">' + (c.weekly_change ? '<b class="h4-ckd">' + esc(c.weekly_change) + "</b> this week · 14-day trend" : "14-day trend") + "</span></div>" +
-      '<div class="h4-ckr"><div class="h4-fld"><span>' + lab("lunch_rule", "Lunch rule") + OPT + "</span>" + seg("data-ck-lunch", state.lunch_rule, [[true, "yes", "Yes"], [false, "no", "No"]]) + "</div>" +
-      '<div class="h4-fld"><span>' + lab("feet", "Feet numbness") + OPT + "</span>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div>" +
+      '<div class="h4-ckr"><div class="h4-fld"><span>' + lab("feet", "Feet numbness") + OPT + "</span>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div>" +
       '<div class="h4-fld"><span>' + lab("steps", "Steps") + '</span><span class="h4-mono h4-ckst">' + esc(c.steps_label == null ? "–" : c.steps_label) +
       ' <span class="h4-sm">' + (c.steps_label == null ? "no watch data yet" : "from the watch") + "</span></span></div></div></div>" +
       (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="h4-btn h4-btn--navy" data-ck-weekly href="' +
@@ -8537,11 +8579,14 @@
       }
     });
     document.querySelectorAll("[data-ck-save]").forEach(function (b) { b.hidden = !state.dirty; });
-    document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
-    document.querySelectorAll("[data-ck-lunch]").forEach(function (b) {
-      var v = b.getAttribute("data-ck-lunch"), on = v === "toggle" ? state.lunch_rule === true : (v === "yes") === state.lunch_rule && state.lunch_rule != null;
-      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    document.querySelectorAll("[data-ck-line]").forEach(function (ln) {
+      var done = state.weight_kg != null || state.feet != null;
+      var lg = ln.querySelector("[data-ck-log]"), dn = ln.querySelector("[data-ck-done]"), sm = ln.querySelector("[data-ck-sum]");
+      if (lg) lg.hidden = done;
+      if (dn) dn.hidden = !done;
+      if (sm) sm.textContent = [state.weight_kg != null ? state.weight_kg + " kg" : null, state.feet != null ? "feet " + state.feet : null].filter(Boolean).join(", ");
     });
+    document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
     document.querySelectorAll("[data-feet]").forEach(function (b) {
       var on = state.feet === parseInt(b.getAttribute("data-feet"), 10);
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
@@ -8591,12 +8636,6 @@
       if (w && e.key === "Enter") { e.preventDefault(); flushWeight(w); }
     });
     root.addEventListener("click", function (e) {
-      var h = e.target.closest("[data-ck-help]");
-      if (h) {
-        var k = h.getAttribute("data-ck-help");
-        document.querySelectorAll('[data-ck-hint="' + k + '"]').forEach(function (n) { n.hidden = !n.hidden; });
-        return;
-      }
       var sv = e.target.closest("[data-ck-save]");
       if (sv) { var inp = document.querySelector("[data-ck-weight]"); if (inp) flushWeight(inp); return; }
       var rt = e.target.closest("[data-ck-retry]");
@@ -8605,11 +8644,8 @@
         if (lastFailed[rk]) save(lastFailed[rk], rk);
         return;
       }
-      var l = e.target.closest("[data-ck-lunch]"), f = e.target.closest("[data-feet]");
-      if (l) {
-        var v = l.getAttribute("data-ck-lunch");
-        save({ lunch_rule: v === "toggle" ? !state.lunch_rule : v === "yes" });
-      } else if (f) { save({ feet: parseInt(f.getAttribute("data-feet"), 10) }); }
+      var f = e.target.closest("[data-feet]");
+      if (f) { save({ feet: parseInt(f.getAttribute("data-feet"), 10) }); }
     });
   }
   window.HomeV4Checkin = { lab: lab, weightCtl: weightCtl, status: status, init: init, render: render, state: state, set: set, sync: sync };
@@ -8687,15 +8723,16 @@
       '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span>" : "") +
       (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>";
   }
-  function bars(rows, rc) {
-    return '<div class="h4-bars">' + rows.map(function (b, i) {
-      return '<div class="' + (b.race && rc ? "h4-rc" : b.cur ? "h4-cur" : "") + '" style="height:' + b.pct + "%;animation-delay:" + (0.3 + i * 0.06).toFixed(2) + 's" title="' + esc(b.title) + '"></div>';
-    }).join("") + '</div><div class="h4-xl">' + rows.map(function (b) { return "<span>" + esc(b.day) + "</span>"; }).join("") + "</div>";
+  function bars(rows, rc, pct, lab) { // fixed 8-column grid: same slot width and x in both charts
+    return '<div class="h4-bars">' + (pct != null ? '<i class="h4-avg" style="bottom:' + pct + '%">' + esc(lab) + "</i>" : "") + rows.map(function (b, i) {
+      return '<div class="' + (b.race && rc ? "h4-rc" : b.cur ? "h4-cur" : b.empty ? "h4-stub" : "") + '" tabindex="0" style="height:' + (b.cur ? Math.max(b.pct, 6) : b.empty ? 4 : b.pct) + "%;animation-delay:" + (0.3 + i * 0.06).toFixed(2) + 's" title="' + esc(b.title) + '"></div>';
+    }).join("") + '</div><div class="h4-xl">' + rows.map(function (b) { return "<span>" + esc(b.day) + "</span>"; }).join("") + '</div><div class="h4-xl">' +
+      rows.map(function (b) { return "<span>" + (b.month ? esc(b.month) : "&nbsp;") + "</span>"; }).join("") + "</div>";
   }
   function trend(t) {
     $("trend").innerHTML = head("Last 8 weeks", "/v2/training/trends", "Trends ›") + '<div class="h4-two"><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Weekly TSS</b><span class="h4-mono h4-sm">' +
-      esc(t.avg_label || "") + "</span></div>" + bars(t.bars || [], false) + '</div><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Long-run ladder</b><span class="h4-sm"><span class="h4-racek">■</span> race</span></div>' +
-      bars(t.ladder || [], true) + "</div></div>" + (t.foot ? '<span class="h4-sm h4-foot2">' + esc(t.foot) + "</span>" : "");
+      esc(t.avg_label || "") + "</span></div>" + bars(t.bars || [], false, t.avg_tss_pct, t.avg_tss != null ? "avg " + t.avg_tss + " TSS" : "") + '</div><div class="h4-col"><div class="h4-hrow"><b class="h4-t13">Long-run ladder</b><span class="h4-sm"><span class="h4-racek">■</span> race</span></div>' +
+      bars(t.ladder || [], true, t.avg_ladder_pct, t.avg_ladder_label) + "</div></div>" + (t.foot ? '<span class="h4-sm h4-foot2">' + esc(t.foot) + "</span>" : "");
   }
   function anchors(a) {
     var f = a.first;
@@ -8727,6 +8764,40 @@
     el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
   }
   window.HomeV4Lower = { render: function (d) { render(d); bindResults(); } };
+})();
+;/* --- /js/home-v4-tooltip.js --- */
+/* Home v4 shared help popover (#2198): one component for every "?" (data-h4-tip="text"). Absolutely positioned,
+   arrow, closes on click-away and Esc, keyboard reachable. Never changes the layout of the element it belongs to. */
+(function () {
+  "use strict";
+  var pop = null, owner = null;
+  function close() {
+    if (pop) { pop.remove(); pop = null; }
+    if (owner) { owner.setAttribute("aria-expanded", "false"); owner.removeAttribute("aria-describedby"); owner = null; }
+  }
+  function open(btn) {
+    close();
+    pop = document.createElement("div");
+    pop.className = "h4-pop"; pop.id = "h4-pop"; pop.setAttribute("role", "tooltip");
+    pop.textContent = btn.getAttribute("data-h4-tip");
+    document.body.appendChild(pop);
+    var r = btn.getBoundingClientRect(), w = pop.offsetWidth, vw = document.documentElement.clientWidth;
+    var left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), vw - w - 8);
+    pop.style.left = (left + (window.pageXOffset || 0)) + "px";
+    pop.style.top = (r.bottom + (window.pageYOffset || 0) + 8) + "px";
+    pop.style.setProperty("--ax", (r.left + r.width / 2 - left) + "px");
+    owner = btn; btn.setAttribute("aria-expanded", "true"); btn.setAttribute("aria-describedby", "h4-pop");
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-h4-tip]");
+    if (b) { e.preventDefault(); if (owner === b) close(); else open(b); return; }
+    if (pop && !pop.contains(e.target)) close();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && pop) { var o = owner; close(); if (o) o.focus(); }
+  });
+  window.addEventListener("resize", close);
+  window.HomeV4Tooltip = { open: open, close: close };
 })();
 ;/* --- /js/home-v4-motion.js --- */
 /* Home v4 motion helpers (#2148): spotlight, ticker fallback. Plain JS, no libs. */
@@ -8766,13 +8837,81 @@
       })(t0);
     });
   }
-  window.HomeV4Motion = { spotlight: spotlight, tickerFallback: tickerFallback };
+  /* #2198: smooth-scroll to a card (header offset), pulse a ring (opacity only, ~1.2 s), focus a field.
+     Reduced motion: instant jump, focus, no pulse. */
+  function jumpTo(card, field) {
+    var r = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var nav = document.querySelector("header, .nav, #nav"), off = (nav && nav.offsetHeight || 0) + 12;
+    var y = card.getBoundingClientRect().top + (window.pageYOffset || 0) - off;
+    window.scrollTo({ top: Math.max(0, y), behavior: r ? "auto" : "smooth" });
+    if (field) { try { field.focus({ preventScroll: true }); } catch (e) { field.focus(); } }
+    if (r) return;
+    card.classList.remove("h4-pulse"); void card.offsetWidth; card.classList.add("h4-pulse");
+    setTimeout(function () { card.classList.remove("h4-pulse"); }, 1300);
+  }
+  /* #2200: shared action feedback. States are classes on the touched element only:
+     is-pending (pressed + shimmer) -> is-saved (green check flash) | is-error (shake + inline Retry).
+     transform/opacity only, 150-300 ms; reduced motion = classes still set (state is visible), no animation (CSS). */
+  function isReduced() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  var touched = null;
+  function setState(el, st) {
+    if (!el) return;
+    el.classList.remove("is-pending", "is-saved", "is-error");
+    if (st) el.classList.add("is-" + st);
+    if (st === "saved") setTimeout(function () { el.classList.remove("is-saved"); }, 900);
+  }
+  function retry(el, fn) {
+    var b = el.querySelector(".h4-retry");
+    if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "h4-retry"; b.textContent = "Retry"; el.appendChild(b); }
+    b.hidden = false;
+    b.onclick = function () { b.hidden = true; fn(); };
+  }
+  function clearRetry(el) { var b = el && el.querySelector(".h4-retry"); if (b) b.hidden = true; }
+  /* remember which row was acted on so the re-render can flash only it */
+  function touch(id, st) { touched = id == null ? null : { id: String(id), st: st || "saved" }; }
+  function applyTouched(root) {
+    if (!touched || !root) return;
+    var t = touched; touched = null;
+    var el = root.querySelector('[data-wid="' + t.id + '"],[data-draft-row="' + t.id + '"]');
+    if (el) setState(el, t.st);
+  }
+  /* number tick: count from the old value to the new (transform-free text swap, 300 ms, rAF) */
+  function tick(el, to) {
+    if (!el) return;
+    var from = parseFloat(el.getAttribute("data-val"));
+    el.setAttribute("data-val", String(to));
+    if (isReduced() || isNaN(from) || from === to) { el.textContent = to; return; }
+    var t0 = performance.now();
+    (function step(t) {
+      var p = Math.min(1, (t - t0) / 300);
+      el.textContent = Math.round(from + (to - from) * p);
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  /* stagger: children get --i; CSS applies 60 ms steps */
+  function stagger(root, sel) {
+    if (!root) return;
+    root.querySelectorAll(sel).forEach(function (n, i) { n.style.setProperty("--si", i); n.classList.add("h4-drop"); });
+  }
+  /* discard: fade the card, then close the gap by sliding a wrapper (grid-rows trick avoided; transform + opacity only) */
+  function discard(el, done) {
+    if (!el) { done(); return; }
+    if (isReduced()) { done(); return; }
+    el.classList.add("h4-leave");
+    var fin = false;
+    function end() { if (fin) return; fin = true; done(); }
+    el.addEventListener("transitionend", end, { once: true });
+    setTimeout(end, 320);
+  }
+  window.HomeV4Motion = { jumpTo: jumpTo, setState: setState, retry: retry, clearRetry: clearRetry, touch: touch,
+    applyTouched: applyTouched, tick: tick, stagger: stagger, discard: discard, isReduced: isReduced, spotlight: spotlight, tickerFallback: tickerFallback };
 })();
 ;/* --- /js/home-v4.js --- */
 /* Home v4 shell (#2148): one fetch of /api/home/revamp, rendered as given. No calculation here. */
 (function () {
   "use strict";
   var KEY = "pc_home_v4_etag", REFRESH_MS = 60000;
+  var prevReview = null;
   var FAST = "/api/home/revamp?part=fast", SLOW = "/api/home/revamp?part=slow"; // #2170: progressive paint
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
   var $ = function (id) { return document.getElementById(id); };
@@ -8885,7 +9024,7 @@
   function chips(c) {
     c = c || {};
     var out = [];
-    if (c.review_count) out.push(chip("h4-chip--review", "#your-days", c.review_count + " to review", true));
+    if (c.review_count) out.push('<a class="h4-chip h4-chip--review" href="#your-days"><i></i><span data-rc>' + esc(c.review_count) + "</span> to review</a>");
     (c.chips || []).forEach(function (x) {
       if (/^(strava|stryd)_/.test(x.id)) return;
       out.push(chip("", x.id === "weekly_checkin" ? "#checkin" : (x.href || "#"), x.id === "weekly_checkin" ? "Weekly check-in due" : x.label));
@@ -8927,6 +9066,9 @@
     window.HomeV4Week.render(d.week_strip);
     sectionErrors(d);
     window.HomeV4Motion.tickerFallback($("h4-kpis"));
+    var rc = d.chips && d.chips.review_count, rn = typeof document.querySelector === "function" ? document.querySelector(".h4-chip--review [data-rc]") : null;
+    if (rn && rc && window.HomeV4Motion.tick) { if (prevReview != null) rn.setAttribute("data-val", String(prevReview)); window.HomeV4Motion.tick(rn, rc); }
+    prevReview = rc || 0;
   }
   function renderSlow(d) { // slow part: lower cards replace their skeletons in place
     window.HomeV4Lower.render(d.lower_cards);

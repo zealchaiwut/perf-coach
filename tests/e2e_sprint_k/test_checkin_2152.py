@@ -57,7 +57,7 @@ def test_card_content_all_optional(ck):
     page, _, _ = ck
     txt = page.text_content("#checkin")
     assert "all optional · under 10 s" in txt and "8,214" in txt and "−0.4 kg" in txt and "14-day trend" in txt
-    assert txt.count("OPTIONAL") == 3
+    assert txt.count("OPTIONAL") == 2
     assert page.locator("#checkin polyline").count() == 1
 
 
@@ -77,10 +77,9 @@ def test_weight_debounced_single_call_updates_card(ck):
 
 def test_taps_save_immediately_one_call_each(ck):
     page, seed, _ = ck
-    page.locator("#checkin [data-ck-lunch='no']").click()
     page.locator("#checkin [data-feet='2']").click()
     page.wait_for_timeout(300)
-    assert seed.patches == [{"lunch_rule": False}, {"feet": 2}]
+    assert seed.patches == [{"feet": 2}]
     assert page.get_attribute("#checkin [data-feet='2']", "aria-pressed") == "true"
 
 

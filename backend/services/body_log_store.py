@@ -71,7 +71,6 @@ def body_log_day_payload(session: Session, user_id: uuid.UUID, metric_date: date
     return {
         "date": metric_date.isoformat(),
         "weight_kg": _weight_for_date(session, user_id, metric_date),
-        "lunch_rule": dm.lunch_rule if dm else None,
         "feet": dm.feet if dm else None,
         "steps": dm.steps if dm else None,
         "steps_source": dm.steps_source if dm else None,
@@ -151,13 +150,11 @@ def body_log_week_rollup(session: Session, user_id: uuid.UUID, week_start: date)
         )
         .all()
     )
-    lunch: dict[date, Optional[bool]] = {r.metric_date: r.lunch_rule for r in dm_rows}
     steps: dict[date, Optional[int]] = {r.metric_date: r.steps for r in dm_rows}
     feet: dict[date, Optional[int]] = {r.metric_date: r.feet for r in dm_rows}
     return weekly_body_rollup(
         week_start=ws,
         week_end=we,
-        lunch_by_date=lunch,
         steps_by_date=steps,
         feet_by_date=feet,
     )

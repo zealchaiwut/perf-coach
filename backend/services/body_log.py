@@ -1,4 +1,4 @@
-"""Body log (P6-9): daily weight, lunch rule, feet, steps — stats and rollups."""
+"""Body log (P6-9): daily weight, feet, steps — stats and rollups."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -14,9 +14,6 @@ BODY_LOG_FIELDS: dict[str, dict[str, Any]] = {
     "weight_kg": {
         "label": "Weight (kg)", "unit": "kg", "min": 40, "max": 200, "decimals": 1,
         "help": "Morning weight · kg, one decimal, after waking and before food",
-    },
-    "lunch_rule": {
-        "label": "Lunch rule", "help": "Lunch rule · Yes if you kept to your lunch rule today",
     },
     "feet": {
         "label": "Feet numbness", "min": 0, "max": 3,
@@ -82,19 +79,15 @@ def weekly_body_rollup(
     *,
     week_start: _dt.date,
     week_end: _dt.date,
-    lunch_by_date: dict[_dt.date, Optional[bool]],
     steps_by_date: dict[_dt.date, Optional[int]],
     feet_by_date: dict[_dt.date, Optional[int]],
 ) -> dict[str, Any]:
-    """Check-in rollup: lunch yes count, steps average, feet max (logged days only)."""
+    """Check-in rollup: steps average, feet max (logged days only)."""
     days = []
     d = week_start
     while d <= week_end:
         days.append(d)
         d += _dt.timedelta(days=1)
-
-    lunch_logged = [d for d in days if d in lunch_by_date and lunch_by_date[d] is not None]
-    lunch_yes = sum(1 for d in lunch_logged if lunch_by_date[d] is True)
 
     steps_vals = [steps_by_date[d] for d in days if d in steps_by_date and steps_by_date[d] is not None]
     feet_vals = [feet_by_date[d] for d in days if d in feet_by_date and feet_by_date[d] is not None]
@@ -105,8 +98,6 @@ def weekly_body_rollup(
     return {
         "week_start": week_start.isoformat(),
         "week_end": week_end.isoformat(),
-        "lunch_rule_yes_count": lunch_yes,
-        "lunch_rule_logged_days": len(lunch_logged),
         "steps_avg": steps_avg,
         "feet_max": feet_max,
     }

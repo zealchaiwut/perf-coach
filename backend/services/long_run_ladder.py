@@ -187,6 +187,74 @@ def _peak_long_run_seconds(
     return peak
 
 
+LAST_N_WEEKS = 8
+
+
+def _fetch_window(session: Session, user_id: uuid.UUID, start: date, end: date):
+    workouts = (
+        session.query(Workout)
+        .filter(Workout.user_id == user_id, Workout.workout_date >= start, Workout.workout_date <= end)
+        .all()
+    )
+    races = (
+        session.query(Race)
+        .filter(Race.user_id == user_id, Race.race_date >= start, Race.race_date <= end)
+        .all()
+    )
+    return workouts, races
+
+
+def last_weeks_slots(
+    workouts: list[Workout],
+    races: list[Race],
+    today: date,
+    n: int = LAST_N_WEEKS,
+) -> dict[str, Any]:
+    """The same ``n`` week starts the trends payload uses (ending at the current week).
+
+    Padded by week start on the server: a week with no long run is a slot with
+    null values, so the page never has to guess slot positions.
+
+    AVERAGE RULE: ``avg_seconds`` is the mean of the weeks that HAVE a long run,
+    and the current, unfinished week is always excluded.
+    """
+    cur = normalize_week_start(today)
+    starts = [cur - timedelta(weeks=n - 1 - i) for i in range(n)]
+    slots: list[dict[str, Any]] = []
+    done_vals: list[int] = []
+    for ws in starts:
+        we = ws + timedelta(days=6)
+        secs, role = week_actual_max_seconds(workouts, races, ws, we)
+        runs = [
+            w
+            for w in workouts
+            if ws <= session_local_date(w) <= we
+            and is_run_workout(w.workout_type or "")
+            and w.duration_seconds
+        ]
+        best = max(runs, key=lambda w: int(w.duration_seconds), default=None)
+        is_cur = ws == cur
+        if secs is not None and not is_cur:
+            done_vals.append(int(secs))
+        slots.append(
+            {
+                "week_start": ws.isoformat(),
+                "actual_seconds": secs,
+                "actual_label": format_duration_hm(secs),
+                "distance_km": (
+                    round(float(best.distance_km), 1)
+                    if best is not None and best.distance_km is not None
+                    else None
+                ),
+                "run_date": session_local_date(best).isoformat() if best is not None else None,
+                "race_role": role,
+                "is_current_week": is_cur,
+            }
+        )
+    avg = int(round(sum(done_vals) / len(done_vals))) if done_vals else None
+    return {"slots": slots, "avg_seconds": avg, "avg_label": format_duration_hm(avg)}
+
+
 def long_run_ladder_payload(
     session: Session,
     user_id: uuid.UUID,
@@ -194,9 +262,14 @@ def long_run_ladder_payload(
     today: Optional[date] = None,
 ) -> dict[str, Any]:
     today = today or today_bangkok()
+    cur_ws = normalize_week_start(today)
+    l8_start = cur_ws - timedelta(weeks=LAST_N_WEEKS - 1) - timedelta(days=2)
+    l8_end = cur_ws + timedelta(days=13)
     target_a = next_a_race(session, user_id, today)
     if target_a is None:
-        return {"available": False, "reason": "no_a_race"}
+        # No A race: the ladder has never shown data here, so no fetch (keeps the Home
+        # query ceiling); the 8 slots are still padded, all empty.
+        return {"available": False, "reason": "no_a_race", "last8": last_weeks_slots([], [], today)}
 
     prev_a = _previous_a_race(session, user_id, target_a)
     block_start = (
@@ -207,19 +280,11 @@ def long_run_ladder_payload(
 
     from_week = bangkok_week_start(block_start)
     to_week = bangkok_week_start(target_a.race_date)
-    buffer_start = from_week - timedelta(days=2)
-    buffer_end = to_week + timedelta(days=13)
-
-    workouts = (
-        session.query(Workout)
-        .filter(Workout.user_id == user_id, Workout.workout_date >= buffer_start, Workout.workout_date <= buffer_end)
-        .all()
-    )
-    races = (
-        session.query(Race)
-        .filter(Race.user_id == user_id, Race.race_date >= buffer_start, Race.race_date <= buffer_end)
-        .all()
-    )
+    # One window covers both the block and the last-8-weeks slots (no extra queries).
+    buffer_start = min(from_week - timedelta(days=2), l8_start)
+    buffer_end = max(to_week + timedelta(days=13), l8_end)
+    workouts, races = _fetch_window(session, user_id, buffer_start, buffer_end)
+    last8 = last_weeks_slots(workouts, races, today)
     planned_rows = (
         session.query(PlannedSession)
         .filter(
@@ -294,4 +359,5 @@ def long_run_ladder_payload(
         "red_state": red,
         "scale_max_seconds": max(max_actual, need_seconds, prior_peak or 0, 1),
         "weeks": weeks_out,
+        "last8": last8,
     }

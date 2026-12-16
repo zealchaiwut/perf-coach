@@ -172,6 +172,9 @@ def build_weekly_load(
                 "partial": bool(row.get("partial")),
             }
         )
+        # AVERAGE RULE: the current, unfinished week is excluded from the average.
+        if is_current:
+            continue
         sum_tss += logged
         sum_km += float(row.get("distance_km") or 0)
         sum_h += float(row.get("hours") or 0)
