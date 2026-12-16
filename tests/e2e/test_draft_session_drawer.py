@@ -14,7 +14,6 @@ sys.path.insert(0, str(TESTS / "e2e_sprint_g"))
 import harness as H  # noqa: E402
 
 pw = pytest.importorskip("playwright.sync_api")
-pytestmark = pytest.mark.e2e
 
 
 def _load(name, path):
