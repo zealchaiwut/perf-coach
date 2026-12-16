@@ -520,7 +520,8 @@
       date: w.workout_date,
       type: w.workout_type,
       id: w.id,
-      title: w.name,
+      title: w.name_display || w.name,
+      subtitle: w.subtitle || null,
       duration_seconds: w.duration_seconds,
       duration_minutes:
         w.duration_seconds != null

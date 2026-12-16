@@ -490,6 +490,14 @@ def display_name(raw: Optional[str]) -> Optional[str]:
     return name[:1].upper() + name[1:]
 
 
+def workout_display_name(w: Any, race: Any = None) -> dict[str, Optional[str]]:
+    """#2221: the one display name for a workout. Race-linked: the race name, the source name as subtitle."""
+    raw = getattr(w, "name", None)
+    if race is not None and getattr(race, "name", None):
+        return {"name": race.name, "subtitle": raw}
+    return {"name": raw or "Session", "subtitle": None}
+
+
 def form_meaning(tsb: Optional[float]) -> Optional[str]:
     if tsb is None:
         return None
@@ -912,11 +920,17 @@ def _v4_your_days(
     last = done_days[-1] if done_days else None
     last_items = [_v4_item(i) for i in (last or {}).get("items") or [] if i.get("status") == "done"]
     shown = {i["id"] for i in last_items}
+    # #2221: a session appears once. Today's done session lives under today; "still to review" is earlier days only.
+    today_ids = {str(i.get("workout_id") or i.get("id")) for d in [next((d for d in days if d["date"] == iso), None)] if d
+                 for i in d.get("items") or [] if i.get("status") == "done"}
+    shown |= today_ids
+    seen_q: set[str] = set()
+    queue = [q for q in queue if q["id"] not in seen_q and not seen_q.add(q["id"])]
     review = [
         {**q, "metrics_line": _v4_metrics_line({"distance_km": q.get("km"),
                                                 "duration_min": round(q["duration_seconds"] / 60) if q.get("duration_seconds") else None}),
          "tss_label": f"{q['tss']} TSS" if q.get("tss") is not None else None}
-        for q in queue if q["id"] not in shown
+        for q in queue if q["id"] not in shown and (q.get("date") or "") < iso
     ]
     review_by_day: dict[str, list[dict[str, Any]]] = {}
     for q in review:
