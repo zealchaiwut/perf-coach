@@ -371,7 +371,7 @@
   function render(host, data) {
     host.innerHTML =
       renderFitnessCard(data.fitness || {}) +
-      '<div class="rv-trends-mid">' + renderWeeklyLoad(data.weekly_load || {}, data.decoupling || {}) +
+      '<div class="rv-trends-mid' + (((data.decoupling || {}).points || []).length ? '' : ' rv-trends-mid--single') + '">' + renderWeeklyLoad(data.weekly_load || {}, data.decoupling || {}) +
         (((data.decoupling || {}).points || []).length ? renderDecoupling(data.decoupling || {}) : "") + "</div>" +
       renderFormTiles(data.form_tiles || {}) +
       renderZoneMix(data.zone_mix || {});
