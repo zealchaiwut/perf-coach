@@ -55,6 +55,8 @@
    ],
    "race_planned_tss": null,
    "totals": {
+    "done_tss": 0,
+    "target_tss": null,
     "tss": 120
    },
    "week_start": "2026-12-07"

@@ -4,3 +4,31 @@
 @media (hover:none){.h4-dact{opacity:1}}
 .h4-q--empty{border:1.5px dashed #b7c7ee}
 @media (prefers-reduced-motion:reduce){.h4-dact{transition:none}}
+
+/* #2198: content-height panels, check-in line, pulse, shared popover */
+@media (min-width:721px){.h4-r3a,.h4-r3b{align-self:start}}
+.h4-ckline{margin-left:auto;display:inline-flex;align-items:center}.h4-ckline [hidden]{display:none}
+.h4-cklink{font-size:13px;font-weight:600;color:#1f3b8a;text-decoration:underline}
+.h4-card.h4-pulse::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px #e4ff52,0 0 0 3px #e4ff52;pointer-events:none;animation:h4pulse 1.2s ease-out forwards}
+@keyframes h4pulse{from{opacity:1}to{opacity:0}}
+.h4-pop{position:absolute;z-index:60;max-width:260px;padding:8px 10px;border-radius:8px;background:#0f1a36;color:#fff;font-size:12px;line-height:1.4;box-shadow:0 6px 20px #0d1e4340}
+.h4-pop::before{content:"";position:absolute;top:-5px;left:calc(var(--ax,20px) - 5px);width:10px;height:10px;background:#0f1a36;transform:rotate(45deg)}
+@media (prefers-reduced-motion:reduce){.h4-card.h4-pulse::after{animation:none;opacity:0}}
+
+/* #2200 Your days feedback: transform+opacity, 150-300ms */
+.h4-q{position:relative}
+.h4-q.is-pending::after,.h4-q.is-saved::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(100deg,transparent 30%,#5a8dee29 50%,transparent 70%);animation:h4-shim .9s linear infinite}
+@keyframes h4-shim{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.h4-q.is-saved::after{content:'\2713';inset:6px 10px auto auto;color:#fff;background:#1a9d55;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;animation:h4-flash .9s ease-out both}
+@keyframes h4-flash{0%{opacity:0;transform:scale(.6)}25%{opacity:1;transform:scale(1.1)}to{opacity:0}}
+.h4-q.is-error{animation:h4-shake .3s}
+@keyframes h4-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.h4-retry{font-size:13px;min-height:32px;padding:3px 10px;border-radius:9px;border:1px solid #c0392b;background:#fff;color:#c0392b}.h4-retry[hidden]{display:none}
+.h4-btn.is-pending{transform:scale(.97);opacity:.7}
+.h4-q--draft.is-saved{border-style:solid;animation:h4-pop .25s}
+@keyframes h4-pop{50%{transform:scale(1.015)}}
+.h4-leave{opacity:0;transform:translateX(12px)}.h4-shrink{display:inline-block;transform:scale(0);opacity:0}
+.h4-leave,.h4-shrink{transition:opacity .2s,transform .2s}
+.h4-drop{animation:h4-dropin .28s both;animation-delay:calc(var(--si,0) * 60ms)}
+@keyframes h4-dropin{from{opacity:0;transform:translateY(-10px)}}
+@media (prefers-reduced-motion:reduce){.h4-q.is-pending::after,.h4-q.is-error,.h4-q--draft.is-saved,.h4-drop,.sd-sk *::after,.sd-sk>*::after{animation:none!important}.h4-q.is-saved::after{animation:none;opacity:1}.h4-leave,.h4-shrink{transition:none}}

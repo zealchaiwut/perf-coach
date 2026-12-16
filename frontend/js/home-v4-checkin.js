@@ -3,12 +3,12 @@
 (function () {
   "use strict";
   var esc = function (s) { return window.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); };
-  var state = { weight_kg: null, lunch_rule: null, feet: null, steps: null, fields: {}, status: {}, dirty: false };
+  var state = { weight_kg: null, feet: null, steps: null, fields: {}, status: {}, dirty: false };
   var host = null, onChanged = null, timer = 0, pending = null;
 
   function set(daily) {
     daily = daily || {};
-    ["weight_kg", "lunch_rule", "feet", "steps"].forEach(function (k) { if (daily[k] !== undefined) state[k] = daily[k]; });
+    ["weight_kg", "feet", "steps"].forEach(function (k) { if (daily[k] !== undefined) state[k] = daily[k]; });
     if (daily.fields) state.fields = daily.fields;
   }
   /* Label and help text come from the field definitions (backend/services/body_log.py), never typed here. */
@@ -16,8 +16,7 @@
   function label(k, fallback) { return fdef(k).label || fallback; }
   function help(k) {
     var h = fdef(k).help;
-    return h ? '<button type="button" class="h4-help" data-ck-help="' + k + '" aria-label="' + esc(h) + '" title="' + esc(h) + '">?</button>' +
-      '<span class="h4-hint" data-ck-hint="' + k + '" hidden>' + esc(h) + "</span>" : "";
+    return h ? '<button type="button" class="h4-help" data-h4-tip="' + esc(h) + '" aria-label="Help: ' + esc(label(k, k)) + '">?</button>' : "";
   }
   function lab(k, fallback) { return '<span class="h4-flab">' + esc(label(k, fallback)) + help(k) + "</span>"; }
   function status(k) { return '<span class="h4-st2" data-ck-status="' + k + '" aria-live="polite"></span>'; }
@@ -81,8 +80,7 @@
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Daily check-in</span><span class="h4-sm">all optional · under 10 s</span></div>' +
       '<div class="h4-ckg"><div class="h4-fld"><span>' + lab("weight_kg", "Weight (kg)") + OPT + '</span><div class="h4-ckw">' + weightCtl() + '</div>' +
       spark(c.trend14) + '<span class="h4-sm">' + (c.weekly_change ? '<b class="h4-ckd">' + esc(c.weekly_change) + "</b> this week · 14-day trend" : "14-day trend") + "</span></div>" +
-      '<div class="h4-ckr"><div class="h4-fld"><span>' + lab("lunch_rule", "Lunch rule") + OPT + "</span>" + seg("data-ck-lunch", state.lunch_rule, [[true, "yes", "Yes"], [false, "no", "No"]]) + "</div>" +
-      '<div class="h4-fld"><span>' + lab("feet", "Feet numbness") + OPT + "</span>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div>" +
+      '<div class="h4-ckr"><div class="h4-fld"><span>' + lab("feet", "Feet numbness") + OPT + "</span>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div>" +
       '<div class="h4-fld"><span>' + lab("steps", "Steps") + '</span><span class="h4-mono h4-ckst">' + esc(c.steps_label == null ? "–" : c.steps_label) +
       ' <span class="h4-sm">' + (c.steps_label == null ? "no watch data yet" : "from the watch") + "</span></span></div></div></div>" +
       (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="h4-btn h4-btn--navy" data-ck-weekly href="' +
@@ -99,11 +97,14 @@
       }
     });
     document.querySelectorAll("[data-ck-save]").forEach(function (b) { b.hidden = !state.dirty; });
-    document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
-    document.querySelectorAll("[data-ck-lunch]").forEach(function (b) {
-      var v = b.getAttribute("data-ck-lunch"), on = v === "toggle" ? state.lunch_rule === true : (v === "yes") === state.lunch_rule && state.lunch_rule != null;
-      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    document.querySelectorAll("[data-ck-line]").forEach(function (ln) {
+      var done = state.weight_kg != null || state.feet != null;
+      var lg = ln.querySelector("[data-ck-log]"), dn = ln.querySelector("[data-ck-done]"), sm = ln.querySelector("[data-ck-sum]");
+      if (lg) lg.hidden = done;
+      if (dn) dn.hidden = !done;
+      if (sm) sm.textContent = [state.weight_kg != null ? state.weight_kg + " kg" : null, state.feet != null ? "feet " + state.feet : null].filter(Boolean).join(", ");
     });
+    document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
     document.querySelectorAll("[data-feet]").forEach(function (b) {
       var on = state.feet === parseInt(b.getAttribute("data-feet"), 10);
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
@@ -153,12 +154,6 @@
       if (w && e.key === "Enter") { e.preventDefault(); flushWeight(w); }
     });
     root.addEventListener("click", function (e) {
-      var h = e.target.closest("[data-ck-help]");
-      if (h) {
-        var k = h.getAttribute("data-ck-help");
-        document.querySelectorAll('[data-ck-hint="' + k + '"]').forEach(function (n) { n.hidden = !n.hidden; });
-        return;
-      }
       var sv = e.target.closest("[data-ck-save]");
       if (sv) { var inp = document.querySelector("[data-ck-weight]"); if (inp) flushWeight(inp); return; }
       var rt = e.target.closest("[data-ck-retry]");
@@ -167,11 +162,8 @@
         if (lastFailed[rk]) save(lastFailed[rk], rk);
         return;
       }
-      var l = e.target.closest("[data-ck-lunch]"), f = e.target.closest("[data-feet]");
-      if (l) {
-        var v = l.getAttribute("data-ck-lunch");
-        save({ lunch_rule: v === "toggle" ? !state.lunch_rule : v === "yes" });
-      } else if (f) { save({ feet: parseInt(f.getAttribute("data-feet"), 10) }); }
+      var f = e.target.closest("[data-feet]");
+      if (f) { save({ feet: parseInt(f.getAttribute("data-feet"), 10) }); }
     });
   }
   window.HomeV4Checkin = { lab: lab, weightCtl: weightCtl, status: status, init: init, render: render, state: state, set: set, sync: sync };

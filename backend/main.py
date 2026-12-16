@@ -8698,7 +8698,6 @@ def _daily_metric_dict(m: DailyMetric) -> dict:
         "mood": m.mood,
         "notes": m.notes,
         "kcal_intake": m.kcal_intake,
-        "lunch_rule": m.lunch_rule,
         "feet": m.feet,
         "steps": m.steps,
         "steps_source": m.steps_source,
@@ -8712,7 +8711,7 @@ def _daily_metric_dict(m: DailyMetric) -> dict:
 
 class BodyLogPatchIn(BaseModel):
     weight_kg: Optional[float] = None
-    lunch_rule: Optional[bool] = None
+    lunch_rule: Optional[bool] = None  # accepted for old clients; stored, never read into a payload
     feet: Optional[int] = None
     steps: Optional[int] = None
 

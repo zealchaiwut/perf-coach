@@ -894,6 +894,13 @@ def _v4_next_days(session: Session, uid: uuid.UUID, board: dict[str, Any], next_
     return out
 
 
+def _v4_checkin_summary(daily_basics: Any) -> dict[str, Any]:
+    """Logged yes/no, weight and feet for the today row, from the same daily_basics the card uses (#2198)."""
+    d = daily_basics if isinstance(daily_basics, dict) else {}
+    w, f = d.get("weight_kg"), d.get("feet")
+    return {"logged": w is not None or f is not None, "weight_kg": w, "feet": f}
+
+
 def _v4_your_days(
     session: Session, uid: uuid.UUID, board: dict[str, Any], queue: list[dict[str, Any]], today: date,
     next_week: dict[str, Any], *, freshness: Any = None, daily_basics: Any = None,
@@ -943,7 +950,7 @@ def _v4_your_days(
     groups.append({
         "kind": "today", "date": iso, "label": _v4_day_label(iso),
         "state": "rest" if hero.get("state") == "rest" else today_view.get("state"),
-        "items": today_items, "view": today_view, "freshness": freshness, "checkin": daily_basics,
+        "items": today_items, "view": today_view, "freshness": freshness, "checkin_summary": _v4_checkin_summary(daily_basics),
     })
     groups.append(_v4_next_days(session, uid, board, next_week, today))
     covered = (today + timedelta(days=NEXT_DAYS)).isoformat()
@@ -1221,7 +1228,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
 
     # Each task owns one session; sections that share memoised work live in the same task.
     def t_board(s, dep):
-        return {"board": week_board(uid, ws, session=s, today=today)}
+        return {"board": week_board(uid, ws, session=s, today=today), "week_target": _week_target(s)}
 
     def t_next_board(s, dep):
         return {"next_board": _safe("next_week", uid, lambda: week_board(uid, ws + timedelta(days=7), session=s, today=today), {})}
@@ -1259,6 +1266,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
             form = build_form(uid, today, None)
             trend = _v4_kpi_trends(uid, today)
             wk = board.get("view") or {}
+            wt = dep("board").get("week_target")
             weight_rows = _weight_rows(s, uid, today - timedelta(days=120), today)
             return {
                 "fitness": {"value": form["ctl"], "trend": trend["ctl"]},
@@ -1266,7 +1274,8 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
                 "freshness": {"value": form["tsb"], "line": form["line"], "trend": trend["tsb"]},
                 "week": {
                     "week_start": ws.isoformat(),
-                    "totals": wk.get("totals"),
+                    "totals": {**(wk.get("totals") or {}), "target_tss": wt if wt is not None else (wk.get("totals") or {}).get("target_tss"),
+                               "done_tss": (wk.get("totals") or {}).get("done_tss") or 0},
                     "race_items": wk.get("race_items"),
                     "race_planned_tss": wk.get("race_planned_tss"),
                 },
@@ -1284,9 +1293,18 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
         nb = dep("next_board")["next_board"]
         return {"next_race": _safe("next_race", uid, lambda: _v4_next_race(s, uid, today, nb), {"available": False})}
 
+    def _week_target(s):
+        """Same owner as the Week board header (revamp_week 'week_load'): v3 weekly_target."""
+        from backend.services.v3_load_plan import weekly_target
+        try:
+            wt = weekly_target(s, uid, ws)
+        except Exception:  # fail soft: callers fall back to board view totals
+            return None
+        return wt["target_tss"] if wt else None
+
     def t_week_strip(s, dep):
         board = dep("board")["board"]
-        return {"week_strip": _safe("week_strip", uid, lambda: week_strip_payload(board, today), {"sessions": [], "days": []})}
+        return {"week_strip": _safe("week_strip", uid, lambda: week_strip_payload(board, today, dep("board").get("week_target")), {"sessions": [], "days": []})}
 
     def t_checkin(s, dep):
         def _checkin():
