@@ -363,15 +363,25 @@ def get_performance_page(
             status_code=422,
             detail={"unknown": exc.unknown, "allowed": exc.allowed},
         )
+    from fastapi.encoders import jsonable_encoder
+
+    from backend.services import home_cache
+    from backend.services.performance_page import timed_build_page
+
+    today = today_bangkok()
     with Session(engine) as db:
-        today = today_bangkok()
         etag = performance_page_etag(db, user.id, today, wanted, size)
-        if if_none_match and if_none_match == etag:
-            return not_modified_response(etag)
-        return JSONResponse(
-            build_page(db, user.id, today, wanted, size=size),
-            headers=etag_headers(etag),
-        )
+    if if_none_match and if_none_match == etag:
+        return not_modified_response(etag)
+
+    def _compute():
+        with Session(engine) as db:
+            return jsonable_encoder(timed_build_page(db, user.id, today, wanted, size=size))
+
+    # #2215: body from the durable SWR snapshot (one SELECT); the signature ETag contract (#1941) is kept.
+    key = home_cache.SNAPSHOT_KEY_PERF_PREFIX + ",".join(wanted) + "|" + size
+    data, age = home_cache.get_swr(user.id, f"{today.isoformat()}|{etag}", _compute, key=key, write_async=True)  # etag in the day key: a changed signature misses
+    return JSONResponse(data, headers={**etag_headers(etag), "X-Snapshot-Age": str(int(age))})
 
 
 # ── A-race hero + after-the-race card (P4-8) ─────────────────────────────────
