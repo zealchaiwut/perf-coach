@@ -44,3 +44,42 @@ def test_failure_shows_reason_retry_and_logs_session_id():
 
 def test_bundle_rebuilt():
     assert "include_drafts=true" in BUNDLE and "data-sd-act=\"retry\"" in BUNDLE
+
+
+# --- endpoint behaviour via TestClient (in-process, no DB) -------------------
+class _Q:
+    def __init__(self, log): self.log = log
+    def filter(self, *conds):
+        self.log.extend(str(c) for c in conds)
+        return self
+    def order_by(self, *a): return self
+    def all(self): return []
+
+
+class _Sess:
+    def __init__(self, log): self.log = log
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def query(self, *a): return _Q(self.log)
+
+
+def _filters(monkeypatch, as_user, qs):
+    from uuid import uuid4
+    from fastapi.testclient import TestClient
+    import backend.main as m
+    from backend.services import plan_matching as pm
+    log = []
+    as_user(uuid4())
+    monkeypatch.setattr(m, "Session", lambda *_a, **_k: _Sess(log))
+    monkeypatch.setattr(pm, "unplanned_workout_ids", lambda *a, **k: set())
+    res = TestClient(m.app).get("/api/planned-sessions?from=2026-12-19&to=2026-12-19" + qs)
+    assert res.status_code == 200, res.text
+    return " ".join(log)
+
+
+def test_drafts_excluded_by_default(as_user, monkeypatch):
+    assert "status !=" in _filters(monkeypatch, as_user, "")
+
+
+def test_drafts_included_with_include_drafts(as_user, monkeypatch):
+    assert "status !=" not in _filters(monkeypatch, as_user, "&include_drafts=true")
