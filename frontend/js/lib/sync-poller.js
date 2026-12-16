@@ -8,13 +8,10 @@
 //
 // No build step in this project (plain <script> tags, served as
 // FileResponse), so this attaches to `window.SyncPoller` and must be loaded
-// before any consumer (nav.js, training-log.js, settings.html).
+// after visibility-poller.js and before any consumer (nav.js, training-log.js, settings.html).
 (function (global) {
   'use strict';
 
-  var POLL_INTERVAL_MS = 3000;
-  var _timer = null;
-  var _inFlight = false;
   var _subscribers = [];
 
   function _isActive(status) {
@@ -32,52 +29,42 @@
     });
   }
 
-  function stop() {
-    if (_timer) {
-      clearInterval(_timer);
-      _timer = null;
-    }
-  }
-
-  function start() {
-    if (_timer) return;
-    _timer = setInterval(_poll, POLL_INTERVAL_MS);
-  }
-
-  function _poll() {
-    if (_inFlight) return;
-    _inFlight = true;
-    fetch('/api/sync/status')
+  // Visibility-aware loop (#2205): paused on hidden tabs, backs off 3/5/10/30 s
+  // while the status is unchanged, resets on change, stops when idle.
+  function _pollOnce() {
+    return fetch('/api/sync/status')
       .then(function (res) {
         return res.ok ? res.json() : null;
       })
       .then(function (data) {
-        _inFlight = false;
-        if (!data) {
-          stop();
-          _notify(null);
-          return;
-        }
         _notify(data);
-        if (_isActive(data.status)) {
-          start();
-        } else {
-          stop();
-        }
+        if (!data) return null;
+        return {
+          active: _isActive(data.status),
+          sig: [data.status, data.phase, JSON.stringify(data.progress || null)].join('|'),
+        };
       })
-      .catch(function () {
-        _inFlight = false;
+      .catch(function (e) {
         _notify(null);
-        // Keep the interval if we were already watching a job; a blip
-        // must not look like "sync finished."
-        if (!_timer) return;
+        // A blip must not look like "sync finished": keep watching.
+        throw e;
       });
   }
 
+  var _loop = global.VisibilityPoller.create({ poll: _pollOnce });
+
+  function stop() {
+    _loop.stop();
+  }
+
+  function start() {
+    _loop.start();
+  }
+
   // Fire one immediate status check (page load, or right after a sync POST
-  // returns 202/409) and begin interval polling if a job turns out active.
+  // returns 202/409) and begin polling if a job turns out active.
   function checkNow() {
-    _poll();
+    _loop.pollNow();
   }
 
   function subscribe(cb) {

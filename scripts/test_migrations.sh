@@ -15,6 +15,18 @@ if [ -z "${TEST_DATABASE_URL:-}" ]; then
   exit 1
 fi
 
+# Refuse to run (it DROPs the public schema) against Neon unless explicitly allowed (#2207).
+HOST_PART="${TEST_DATABASE_URL#*@}"; HOST_PART="${HOST_PART%%[/:?]*}"
+case "$(printf '%s' "$HOST_PART" | tr '[:upper:]' '[:lower:]')" in
+  *neon.tech)
+    if [ "${ALLOW_NEON_TESTS:-}" != "1" ]; then
+      echo "ERROR: TEST_DATABASE_URL points at a neon.tech host; this script drops the schema." >&2
+      echo "       Use a local Postgres, or set ALLOW_NEON_TESTS=1 to override." >&2
+      exit 1
+    fi
+    ;;
+esac
+
 export DATABASE_URL_PRD="$TEST_DATABASE_URL"
 export ENVIRONMENT=PRD
 
