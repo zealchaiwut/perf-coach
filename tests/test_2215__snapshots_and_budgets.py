@@ -49,3 +49,11 @@ def test_sync_status_makes_no_provider_http_call():
     src = inspect.getsource(sps.build_providers)
     for banned in ("requests.", "httpx.", "refresh_stryd_session", "strava.refresh"):
         assert banned not in src
+
+
+def test_home_snapshot_refresher_interval_is_below_max_age():
+    """Root cause of the unserved Home snapshot: writers ran only nightly/post-sync, so rows aged out
+    (SNAPSHOT_MAX_AGE) between runs. The worker refresher must tick faster than the max age."""
+    from backend import worker_app
+
+    assert worker_app.HOME_SNAPSHOT_REFRESH_SECONDS < home_cache.SNAPSHOT_MAX_AGE

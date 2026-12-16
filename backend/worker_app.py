@@ -268,6 +268,23 @@ def _enqueue_strava_interval_sync(now: datetime) -> int:
     return count
 
 
+HOME_SNAPSHOT_REFRESH_SECONDS = int(os.getenv("HOME_SNAPSHOT_REFRESH_SECONDS", "300"))  # < SNAPSHOT_MAX_AGE (600)
+
+
+def _home_snapshot_loop() -> None:
+    """#2215: keep every user's Home snapshot younger than SNAPSHOT_MAX_AGE so web loads are one SELECT."""
+    from backend.services.precompute import warm_home_snapshots
+
+    logger.info("home snapshot refresher started (every %ss)", HOME_SNAPSHOT_REFRESH_SECONDS)
+    while True:
+        try:
+            res = warm_home_snapshots()
+            logger.info("home snapshots refreshed: %d ok / %d", sum(1 for v in res.values() if v == "ok"), len(res))
+        except Exception as exc:
+            logger.error("home snapshot refresh failed: %s", exc, exc_info=True)
+        time.sleep(HOME_SNAPSHOT_REFRESH_SECONDS)
+
+
 def _strava_interval_loop() -> None:
     """Every 2 hours, enqueue Strava syncs (independent of the WORKER_SYNC_TIMES sweep)."""
     logger.info("strava interval scheduler started (every %ss)", STRAVA_SYNC_INTERVAL_SECONDS)
@@ -1942,5 +1959,6 @@ def _scheduler_loop() -> None:
 def _start_scheduler() -> None:
     threading.Thread(target=_scheduler_loop, daemon=True, name="worker-scheduler").start()
     threading.Thread(target=_strava_interval_loop, daemon=True, name="worker-strava-interval").start()
+    threading.Thread(target=_home_snapshot_loop, daemon=True, name="worker-home-snapshot").start()
     # Second daemon: the pull-queue poll loop (claims + runs enqueued jobs).
     threading.Thread(target=_queue_poll_loop, daemon=True, name="worker-queue-poll").start()
