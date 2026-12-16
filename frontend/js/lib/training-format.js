@@ -28,6 +28,13 @@
     return t;
   }
 
+  // ── Loads (#2222) ───────────────────────────────────────────────────────
+  // One decimal for every load/e1RM shown to the athlete: 13.33 -> "13.3 kg".
+  function formatLoadKg(v) {
+    if (v == null || v === '' || isNaN(Number(v))) return '—';
+    return (Math.round(Number(v) * 10) / 10).toFixed(1) + ' kg';
+  }
+
   // ── Pace formatting ─────────────────────────────────────────────────────
   // Canonical "m:ss" pace string from a duration (seconds) and a distance
   // (km). Returns null when either input is missing/non-positive so callers
@@ -147,6 +154,7 @@
 
   global.TrainingFormat = {
     normalizeType: normalizeType,
+    formatLoadKg: formatLoadKg,
     formatPace: formatPace,
     formatDuration: formatDuration,
     formatDurationCompact: formatDurationCompact,
