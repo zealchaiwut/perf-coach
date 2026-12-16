@@ -1699,6 +1699,14 @@ def estimate_planned_session_metrics(baseline: dict, workout_type: str, structur
             pinned_tss = None
         if pinned_tss is not None and pinned_tss <= 0 and wt in ("run", "strength", "plyo"):
             pinned_tss = None  # #2113: a 0 pin on a run/strength is "unset", never an estimate
+        # #2216 guard: an Easy run's TSS/hour stays within the easy range of the one
+        # intensity estimate; a budget-inflated pin is replaced by that estimate.
+        if (pinned_tss is not None and wt == "run"
+                and structure.get("run_subtype") == "easy"):
+            _dm = _planned_duration_minutes(workout_type, structure)
+            _cap = intensity_tss("run", structure, _dm) if _dm else None
+            if _cap is not None and pinned_tss > _cap * 1.25:
+                pinned_tss = None
 
     dur_min = _planned_duration_minutes(workout_type, structure)
 

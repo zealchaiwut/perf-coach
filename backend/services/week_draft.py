@@ -201,7 +201,9 @@ def _fit_to_target(specs: list[dict[str, Any]], budget: float) -> list[str]:
             factor = 1.0
         else:
             edge = hi if total > hi else lo
-            factor = max(0.0, edge - fixed) / base
+            # #2216: scale DOWN only. A session's TSS comes from its own type/duration/
+            # intensity, never from a share of the week budget (no inflating up to lo).
+            factor = min(1.0, max(0.0, edge - fixed) / base)
         for s in runs:
             s["estimated_tss"] = round(max(s["_own"] * _FLOOR, s["_own"] * factor)
                                        if factor < 1 else s["_own"] * factor, 1)
