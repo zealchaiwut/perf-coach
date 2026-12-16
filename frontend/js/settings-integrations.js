@@ -409,7 +409,8 @@
       function loadStravaHistory() {
         var panel = document.getElementById('strava-history-panel');
         if (!panel) return;
-        panel.innerHTML = '<div class="strava-sync-progress">Loading…</div>';
+        // #2215: no Loading… card; paint the last rendered table at once, then refresh it.
+        try { var _c = sessionStorage.getItem('sync-history-strava'); if (_c) panel.innerHTML = _c; } catch (e) {}
         fetch('/api/sync/history?source=strava&limit=5')
           .then(function (r) { return r.ok ? r.json() : []; })
           .then(function (jobs) {
@@ -441,6 +442,7 @@
             });
             tbl += '</tbody></table>';
             panel.innerHTML = tbl;
+            try { sessionStorage.setItem('sync-history-strava', tbl); } catch (e) {}
           })
           .catch(function () {
             if (panel) panel.innerHTML = '<div class="sync-history-empty">No sync history yet</div>';
@@ -843,7 +845,8 @@
       function loadStrydHistory() {
         var panel = document.getElementById('stryd-history-panel');
         if (!panel) return;
-        panel.innerHTML = '<div class="strava-sync-progress">Loading…</div>';
+        // #2215: no Loading… card; paint the last rendered table at once, then refresh it.
+        try { var _c = sessionStorage.getItem('sync-history-stryd'); if (_c) panel.innerHTML = _c; } catch (e) {}
         fetch('/api/sync/history?source=stryd&limit=5')
           .then(function (r) { return r.ok ? r.json() : []; })
           .then(function (jobs) {
@@ -863,6 +866,7 @@
                 '<td>' + counters + err + '</td></tr>';
             });
             panel.innerHTML = tbl + '</tbody></table>';
+            try { sessionStorage.setItem('sync-history-stryd', panel.innerHTML); } catch (e) {}
           })
           .catch(function () { panel.innerHTML = '<div class="sync-history-empty">No sync history yet</div>'; });
       }

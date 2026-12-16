@@ -47,6 +47,20 @@ def job_is_live(started_at: Optional[datetime], created_at: Optional[datetime], 
     return (now - ts) < RUNNING_MAX_AGE
 
 
+def _active_rows(session: Session, user_id: uuid.UUID) -> dict[str, list]:
+    """#2215: one query for every pending/running job (both providers), newest first."""
+    rows = session.execute(
+        select(SyncJob.source, SyncJob.status, SyncJob.started_at, SyncJob.created_at)
+        .where(SyncJob.user_id == user_id)
+        .where(SyncJob.status.in_(("pending", "running")))
+        .order_by(SyncJob.created_at.desc())
+    ).all()
+    out: dict[str, list] = {}
+    for r in rows:
+        out.setdefault(r.source, []).append(r)
+    return out
+
+
 def _provider_running(session: Session, user_id: uuid.UUID, source: str) -> bool:
     row = session.execute(
         select(SyncJob)
@@ -332,8 +346,13 @@ def _one_provider(
     *,
     connected: bool,
     job_snapshot: Optional[dict] = None,
+    active: Optional[list] = None,
 ) -> dict[str, Any]:
-    running = _snapshot_running(job_snapshot, source) or _provider_running(session, user_id, source)
+    if active is None:
+        active = _active_rows(session, user_id).get(source, [])
+    running = _snapshot_running(job_snapshot, source) or (
+        bool(active) and job_is_live(active[0].started_at, active[0].created_at)
+    )
     last_ok = _last_completed(session, user_id, source)
     last_fail = _last_failed(session, user_id, source)
     last_success_dt = _later(
@@ -354,7 +373,7 @@ def _one_provider(
         "provider": source,
         "connected": connected,
         "last_success_at": last_success_at,
-        "pending_count": _pending_count(session, user_id, source),
+        "pending_count": sum(1 for r in active if r.status == "pending"),
         "last_error": last_error,
         "running": running,
         "needs_reauth": _needs_reauth(source, last_error),
@@ -379,12 +398,14 @@ def build_providers(
 
     stryd_auth_failed = stryd_cred is not None and getattr(stryd_cred, "auth_failed_at", None) is not None
     stryd_token_ok = stryd_cred is not None and cached_token_usable(stryd_cred)
+    active_by_source = _active_rows(session, uid)
     strava = _one_provider(
         session,
         uid,
         "strava",
         connected=strava_connected,
         job_snapshot=job_snapshot,
+        active=active_by_source.get("strava", []),
     )
     stryd = _one_provider(
         session,
@@ -392,6 +413,7 @@ def build_providers(
         "stryd",
         connected=stryd_connected,
         job_snapshot=job_snapshot,
+        active=active_by_source.get("stryd", []),
     )
     if stryd_auth_failed:
         if stryd_token_ok:

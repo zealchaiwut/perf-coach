@@ -77,9 +77,20 @@ def get_trends(range: Optional[str] = None, user: User = Depends(resolve_user)):
 
 @router.get("/api/v2/season/overview")
 def get_season_overview(date_q: Optional[str] = None, user: User = Depends(resolve_user)):
+    from fastapi.encoders import jsonable_encoder
+
+    from backend.services import home_cache
+    from backend.services.season_overview import timed_build_overview
+
     today = _today_q(date_q)
-    with Session(engine) as db:
-        return JSONResponse(build_overview(db, user.id, today=today))
+
+    def _compute():
+        with Session(engine) as db:
+            return jsonable_encoder(timed_build_overview(db, user.id, today=today))
+
+    # #2215: durable SWR snapshot; the day key carries the requested date.
+    data, age = home_cache.get_swr(user.id, today.isoformat(), _compute, key=home_cache.SNAPSHOT_KEY_SEASON, write_async=True)
+    return JSONResponse(data, headers={"X-Snapshot-Age": str(int(age))})
 
 
 class _SeasonUi(BaseModel):

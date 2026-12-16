@@ -729,3 +729,23 @@ def _subtitle(current: Optional[dict[str, Any]], today: date, weeks: list[dict[s
     if phase:
         return f"{day} · {name} · {phase}"
     return f"{day} · {name}"
+
+
+def _timed_section(name: str, user_id, fn):
+    """#2215: log ms + query count for one live compute."""
+    import logging, time
+    from backend.utils import query_log
+
+    q0 = query_log._query_count.get()
+    t0 = time.perf_counter()
+    try:
+        return fn()
+    finally:
+        q1 = query_log._query_count.get()
+        q = (q1 - q0) if (q0 is not None and q1 is not None) else -1
+        logging.getLogger("perf_coach.timing").info(
+            "live_compute section=%s user=%s ms=%.1f queries=%d", name, user_id, (time.perf_counter() - t0) * 1000, q)
+
+
+def timed_build_overview(session, user_id, *, today=None):
+    return _timed_section("season_overview", user_id, lambda: build_overview(session, user_id, today=today))
