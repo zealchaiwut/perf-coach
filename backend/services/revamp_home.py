@@ -1009,7 +1009,7 @@ def _v4_race_checklist(race_name: str, sessions: list[dict[str, Any]], target_ts
         d = date.fromisoformat(it["date"])
         out.append({"state": "done" if d < today else "todo", "text": f"{it['name']} {d.strftime('%a')} {d.day}"})
     if target_tss is not None:
-        out.insert(0, {"state": "todo", "text": f"{race_name} week target {int(round(target_tss))} TSS"})
+        out.insert(0, {"state": "todo", "text": f"{race_name} week target {int(round(target_tss))} TSS (race not included)"})
     return out[:4]
 
 
@@ -1053,6 +1053,10 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
 
     next_ws = normalize_week_start(today) + timedelta(days=7)
     wk = week_target_and_phase(uid, next_ws, session=session, today=today)
+    # Race-week target: the same owner the Week header uses, for the week containing the race.
+    race_ws = normalize_week_start(race.race_date)
+    race_load = revamp_week_load(uid, race_ws, session=session, today=today)
+    race_target = (race_load or {}).get("target_tss")
     sessions = [
         {"date": d["date"], "id": it.get("id"), "kind": it.get("kind"), "name": it.get("name"),
          "tss": it.get("estimated_tss") if it.get("tss") is None else it.get("tss")}
@@ -1088,8 +1092,8 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         "goal_splits": splits,
         "same_distance_trend": {"last_race": prev, "current_estimate_sec": est.get("est_sec") if est.get("available") else None},
         "race_week": {"week_start": next_ws.isoformat(), "phase": (wk or {}).get("phase"),
-                      "target_tss": (wk or {}).get("target_tss"), "sessions": sessions},
-        "checklist": _v4_race_checklist(race.name, sessions, (wk or {}).get("target_tss"), today),
+                      "target_tss": race_target, "sessions": sessions},
+        "checklist": _v4_race_checklist(race.name, sessions, race_target, today),
         "season_line": season_line,
         "season_today": fmt_day_short(today),
     }
