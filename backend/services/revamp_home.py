@@ -1016,6 +1016,7 @@ def _v4_race_checklist(race_name: str, sessions: list[dict[str, Any]], target_ts
 def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dict[str, Any]) -> dict[str, Any]:
     """Next A/B race card. Selects from the Season functions; no new model."""
     from backend.services.race_list import canonical_race_km, upcoming_row
+    from backend.services.race_results import trend_baseline
     from backend.services.revamp_load_plan import week_target_and_phase
 
     listed = build_races_list(session, uid, today, limit=1000)
@@ -1030,20 +1031,14 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
     canon = canonical_race_km(stored)
 
     prev = None
-    if canon:
-        done = (
-            session.query(Race)
-            .filter(Race.user_id == uid, Race.status == "done", Race.actual_time_seconds.isnot(None),
-                    Race.distance_km.isnot(None), Race.race_date < today)
-            .order_by(Race.race_date.desc())
-            .all()
-        )
-        last = next((r for r in done if canonical_race_km(float(r.distance_km)) == canon), None)
-        if last is not None:
-            prev = {
-                "id": str(last.id), "name": last.name, "date_label": fmt_day_short(last.race_date),
-                "actual_sec": last.actual_time_seconds, "actual_label": format_race_time(last.actual_time_seconds),
-            }
+    base = trend_baseline(session, uid, today, canon, stored)
+    if base is not None:
+        last = base["race"]
+        prev = {
+            "id": str(last.id), "name": last.name, "date_label": fmt_day_short(last.race_date),
+            "actual_sec": base["seconds"], "actual_label": format_race_time(base["seconds"]),
+            "converted": base["converted"],
+        }
 
     season_line = []
     for r in listed:
