@@ -7354,7 +7354,7 @@ information about.
 
   function _startDraftQueuePoll(jobId) {
     _stopDraftQueuePoll();
-    // Time-based cap (#2210): the shared backoff stretches 40 tries to ~17 min.
+    // Time-based cap (#2210): the shared backoff made a 40-poll count last ~17 min.
     var startedAt = Date.now();
     var DRAFT_QUEUE_POLL_MAX_MS = 120000;
     function tick() {
