@@ -83,7 +83,12 @@
       " kg" + trendLabel + " " + chHtml + "</div>" +
       chartSvg(body.weigh_ins) +
       '<p class="m-muted">Dots are weigh-ins; the line is the smoothed trend that power-to-weight also uses.</p></div>' +
-      zone2Card(z);
+      zone2Card(z) +
+      '<div class="m-storage" id="m-storage"></div>';
+    if (global.MStore && MStore.storageUsage) MStore.storageUsage().then(function (u) {
+      var el = document.getElementById("m-storage");
+      if (el && u) el.textContent = "Stored on this phone " + (u.usage / 1048576).toFixed(1) + " MB · 21 days";
+    });
 
     function setKg(v) {
       kg = Math.round(v * 10) / 10;

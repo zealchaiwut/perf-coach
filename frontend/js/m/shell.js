@@ -48,7 +48,32 @@
     });
   }
 
+  function hhmm(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes();
+  }
+
+  /** Board 17b: offline banner with the as-of time of the cached bundle (server_time, not a phone calculation). */
+  function paintOffline() {
+    var el = document.getElementById("m-offline-banner");
+    if (!el) return;
+    if (navigator.onLine) { el.hidden = true; return; }
+    Promise.all([MStore.getBundle(), MStore.listOutbox()]).then(function (r) {
+      var asOf = r[0] && r[0].payload && r[0].payload.server_time;
+      var n = (r[1] || []).length;
+      el.hidden = false;
+      el.textContent = "Offline" + (asOf ? " · showing data from " + hhmm(asOf) : "") +
+        (n ? " · " + n + " change" + (n === 1 ? "" : "s") + " waiting · they send when you're back online" : "");
+    });
+  }
+
   function boot() {
+    MStore.requestPersistence();
+    window.addEventListener("online", paintOffline);
+    window.addEventListener("offline", paintOffline);
+    window.addEventListener("pc:sync", paintOffline);
+    paintOffline();
     var r = route();
     var title = document.getElementById("m-title");
     document.body.classList.toggle("m-app--gym", r === "gym");
