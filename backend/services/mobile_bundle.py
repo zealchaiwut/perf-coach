@@ -5,7 +5,7 @@ This module selects, batches and serialises. It computes no TSS, load, pace, rac
 estimate or plan match.
 
     home         build_home_v4 (revamp_home)
-    what_now     the Home "today" group (O-5 owns the final shape)
+    what_now     build_what_now (revamp_home): primary action + up to 2 then items
     week         week_payload for this week and next (week_view)
     log          build_training_log, last 21 days (training_log; same query as /api/training-log)
     review       review_queue (review_queue)
@@ -121,10 +121,18 @@ def _home(session: Session, uid, today: date, queue: list) -> dict[str, Any]:
     return out
 
 
-def _what_now(home: dict[str, Any]) -> dict[str, Any]:
+def _what_now(session: Session, uid, today: date, home: dict[str, Any], queue: list, checkin: dict[str, Any],
+              nxt: Optional[dict[str, Any]]) -> dict[str, Any]:
+    from backend.services.revamp_home import build_what_now
+
     groups = (home.get("your_days") or {}).get("groups") or []
     today_group = next((g for g in groups if g.get("kind") == "today"), None)
-    return {"today": today_group}
+    day = (checkin or {}).get("today") or {}
+    out = build_what_now(session, uid, today, review=queue,
+                         checked_in=day.get("weight_kg") is not None or day.get("feet") is not None,
+                         next_session=nxt)
+    out["today"] = today_group
+    return out
 
 
 def _week(session: Session, uid, today: date) -> dict[str, Any]:
@@ -359,10 +367,11 @@ def build_bundle(
     gym = T("gym", lambda: _gym(session, uid, today), {})
     checkin = T("checkin", lambda: _checkin(session, uid, today), {"today": {}, "days": []})
     week = T("week", lambda: _week(session, uid, today), {})
+    wn = T("what_now", lambda: _what_now(session, uid, today, home, queue, checkin, (week or {}).get("next")), {})
     payload = {
         "today": {"date": today.isoformat()},
         "home": home,
-        "what_now": _what_now(home),
+        "what_now": wn,
         "week": week,
         "log": log,
         "review": {"count": len(queue)},
