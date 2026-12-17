@@ -25,4 +25,4 @@ def test_loading_skeleton_before_empty_message():
 
 
 def test_list_api_returns_sets_summary():
-    assert '"sets_summary"' in (R / "backend/main.py").read_text()
+    assert '"sets_summary"' in (R / "backend/services/training_log.py").read_text()  # moved by #2235

@@ -204,10 +204,10 @@ def test_planned_tss_estimate_once_per_missed_row():
     try:
         with (
             patch("backend.main.Session", return_value=sess),
-            patch("backend.main._is_missed_planned", return_value=True),
-            patch("backend.main._planned_item_status", return_value="missed"),
-            patch("backend.main._planned_source", return_value="plan"),
-            patch("backend.main._planned_tss_estimate", side_effect=fake_est),
+            patch("backend.services.training_log._is_missed_planned", return_value=True),
+            patch("backend.services.training_log._planned_item_status", return_value="missed"),
+            patch("backend.services.training_log._planned_source", return_value="plan"),
+            patch("backend.services.training_log._planned_tss_estimate", side_effect=fake_est),
         ):
             res = client.get(
                 "/api/training-log?from=2026-11-17&to=2026-11-23&include_plan=true"
