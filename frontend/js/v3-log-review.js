@@ -69,7 +69,7 @@
     var api = window.V2SessionTags || window.V2FeelButtons;
     if (!h || !api) return;
     api.mount(h, {
-      workoutId: w.id, isRun: !isStrength(w), runSubtype: w.run_subtype, rpe: w.session_effort || (w.rpe_suggested ? w.suggested_rpe : null),
+      workoutId: w.id, isRun: !isStrength(w), runSubtype: w.run_subtype, suggestedSubtype: w.inferred_run_subtype, rpe: w.session_effort || (w.rpe_suggested ? w.suggested_rpe : null),
       onChange: function (b) {
         if (b && b.field === "session_effort") w.session_effort = b.rpe;
         if (b && b.field === "run_subtype") w.run_subtype = b.runSubtype;

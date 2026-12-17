@@ -2494,6 +2494,7 @@ body.rv-page .rv-trends-mid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+body.rv-page .rv-trends-mid--single { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 900px) {
   body.rv-page .rv-trends-mid { grid-template-columns: 1fr; }
 }
@@ -6633,3 +6634,14 @@ body.rv-page .rv-week-skipped .rv-week-plan-link {
 }
 body.rv-page .rv-training-page .rv-session-row--skipped .rv-session-tss-block,
 body.rv-page .rv-training-page .rv-session-row--missed .rv-session-right .rv-session-tss-block { width: auto; flex: 0 1 auto; }
+
+/* #2219 anchors row: best cell and basis line wrap instead of overlapping the Log link */
+body.rv-page .rv-anchor-row { grid-template-columns: minmax(110px, 1fr) minmax(140px, auto) auto minmax(160px, auto) auto auto; white-space: normal; }
+body.rv-page .rv-anchor-best { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; }
+body.rv-page .rv-anchor-factor { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+
+body.rv-page .rv-tag-pill--suggested { border-style: dashed; opacity: .85; }
+
+/* #2222: week header stats ("0 TSS · 0 km") never wrap mid-stat */
+body.rv-page .rv-log-wkbar-stats { flex-wrap: nowrap; gap: 14px; white-space: nowrap; }
+body.rv-page .rv-log-wkbar-stat { white-space: nowrap; }

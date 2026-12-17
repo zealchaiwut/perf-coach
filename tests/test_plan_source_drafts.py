@@ -138,6 +138,7 @@ def test_status_draft_filter_applied_to_planned_queries():
         if p.name in ("week_draft.py", "plan_draft.py", "coach_week_import.py", "revamp_week_board.py", "revamp_planned_editor.py"):
             continue
         for m in re.finditer(r"query\(PlannedSession\)\s*\.filter\((.{0,60})", p.read_text(), re.S):
-            if 'status != "draft"' not in m.group(1):
+            # #2214: an explicit include_drafts opt-in keeps the draft filter as its default branch
+            if 'status != "draft"' not in m.group(1) and "include_drafts else PlannedSession" not in m.group(1):
                 bad.append(str(p))
     assert not bad

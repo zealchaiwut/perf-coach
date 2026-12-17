@@ -370,6 +370,14 @@
           );
         });
       }
+      var cfgMissing = global.__cfgMissing || [];
+      if (cfgMissing.length) {
+        parts.unshift(
+          '<a class="rv-sync-pill rv-sync-pill--failed" href="/v2/settings#integrations">' +
+          '<span class="rv-sync-dot rv-sync-dot--red" aria-hidden="true"></span>' +
+          '<b>Config</b><span>missing ' + esc(cfgMissing.join(', ')) + '</span></a>'
+        );
+      }
       pills.innerHTML = parts.join('');
 
       var running = !!(detail && (detail.overall === 'syncing' ||
@@ -458,6 +466,23 @@
     if (global.SyncPoller) {
       global.SyncPoller.subscribe(handleRaw);
     }
+
+    // #2213: name (never value) env vars missing for providers the user connected.
+    fetch('/api/health/config').then(function (r) { return r.ok ? r.json() : null; }).then(function (cfg) {
+      if (!cfg || !cfg.providers) return;
+      var checks = ['strava', 'stryd'].filter(function (k) {
+        return cfg.providers[k] && cfg.providers[k].status === 'missing';
+      });
+      if (!checks.length) return;
+      return Promise.all(checks.map(function (k) {
+        return fetch('/api/' + k + '/status').then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (st) { return st && st.connected ? cfg.providers[k].missing : []; })
+          .catch(function () { return []; });
+      })).then(function (lists) {
+        global.__cfgMissing = [].concat.apply([], lists);
+        if (global.__cfgMissing.length) renderPills({ status: 'idle', providers: {}, overall: 'ok' });
+      });
+    }).catch(function () {});
   }
 
   global.V2SyncToolbar = { mount: mount, clockLabel: clockLabel, rowTime: rowTime, STRYD_REAUTH_HREF: STRYD_REAUTH_HREF };

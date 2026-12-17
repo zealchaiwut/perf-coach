@@ -25,10 +25,14 @@ def review_queue_dict(w: Any, plan_match: Any, race: Any = None) -> dict:
     sub = infer_run_subtype(w) if kind in ("run", "race") else None
     from backend.services.race_roles import review_state
 
+    from backend.services.revamp_home import workout_display_name
+
     state = review_state(w, race)
+    dn = workout_display_name(w, race)
     return {
-        "name_display": race.name if race is not None else w.name,
-        "subtitle": w.name if race is not None else None,
+        "name_display": dn["name"],
+        "subtitle": dn["subtitle"],
+        "inferred_run_subtype": None if w.run_subtype else sub,
         "race_id": str(race.id) if race is not None else None,
         "rpe_suggested": state["rpe_suggested"],
         "suggested_rpe": state["rpe"] if state["rpe_suggested"] else None,

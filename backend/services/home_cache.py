@@ -22,6 +22,8 @@ TTL_SECONDS = 60.0
 SNAPSHOT_KEY = "derived:home:v2"  # #2141: v4 sectioned payload
 SNAPSHOT_KEY_FAST = "derived:home:v2:fast"  # #2170: first-paint part
 SNAPSHOT_KEY_SLOW = "derived:home:v2:slow"  # #2170: radar / load / trends / anchors / results part
+SNAPSHOT_KEY_PERF_PREFIX = "derived:perf_page:"  # #2215: Performance page snapshots (one per sections|size)
+SNAPSHOT_KEY_SEASON = "derived:season:overview"  # #2215: Season overview snapshot
 PART_KEYS = {"fast": SNAPSHOT_KEY_FAST, "slow": SNAPSHOT_KEY_SLOW}
 LEGACY_SNAPSHOT_KEY = "derived:home:v1"  # retired v3 key; kept only so snapshot_drop clears old rows
 SNAPSHOT_MAX_AGE = 600.0  # seconds
@@ -93,7 +95,10 @@ def snapshot_drop(user_id: uuid.UUID | None = None) -> None:
 
     try:
         with Session(engine) as s:
-            q = s.query(SummaryCache).filter(SummaryCache.cache_key.in_((SNAPSHOT_KEY, SNAPSHOT_KEY_FAST, SNAPSHOT_KEY_SLOW, LEGACY_SNAPSHOT_KEY)))
+            q = s.query(SummaryCache).filter(
+                SummaryCache.cache_key.in_((SNAPSHOT_KEY, SNAPSHOT_KEY_FAST, SNAPSHOT_KEY_SLOW, LEGACY_SNAPSHOT_KEY, SNAPSHOT_KEY_SEASON))
+                | SummaryCache.cache_key.like(SNAPSHOT_KEY_PERF_PREFIX + "%")
+            )
             if user_id is not None:
                 q = q.filter(SummaryCache.user_id == user_id)
             q.delete(synchronize_session=False)
@@ -184,7 +189,8 @@ def _schedule_refresh(user_id, day_key, key, compute, now, *, background: bool =
 
 
 def get_swr(user_id: uuid.UUID, day_key: str, compute: Callable[[], dict[str, Any]], *, key: str,
-            now: Callable[[], float] = time.time, background: bool = True) -> tuple[dict[str, Any], float]:
+            now: Callable[[], float] = time.time, background: bool = True,
+            write_async: bool = False) -> tuple[dict[str, Any], float]:
     """``(payload, age_seconds)``. Serves a snapshot younger than 10 min immediately and refreshes it
     in the background once it is older than REFRESH_AFTER; computes live only when none exists."""
     mk = (user_id, f"{key}|{day_key}")
@@ -211,7 +217,11 @@ def get_swr(user_id: uuid.UUID, day_key: str, compute: Callable[[], dict[str, An
         if fresh:
             _swr_mem[mk] = (now(), copy.deepcopy(payload))
     if fresh:
-        snapshot_write(user_id, day_key, payload, key=key, now=now)
+        if write_async:  # #2215: keep the persist off the request (no write on a GET, no added latency)
+            threading.Thread(target=snapshot_write, args=(user_id, day_key, copy.deepcopy(payload)),
+                             kwargs={"key": key, "now": now}, daemon=True).start()
+        else:
+            snapshot_write(user_id, day_key, payload, key=key, now=now)
     return payload, 0.0
 
 
@@ -241,6 +251,9 @@ INVALIDATING_PREFIXES = (
     "/api/weekly-check-in",
     "/api/performance/anchor-lifts",
     "/api/strength-sessions",
+    # #2215: Performance page / Season overview snapshots drop on their own writes too
+    "/api/performance/mobility-tests", "/api/v2/season", "/api/load-plan", "/api/plan-settings",
+    "/api/decisions", "/api/weight",
 )
 
 

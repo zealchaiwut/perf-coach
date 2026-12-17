@@ -370,6 +370,9 @@ def week_planned_over_ceiling(session: Session, user_id: uuid.UUID, today: date)
     }
 
 
+from backend.services.score_format import display_tss, format_duration_min, short_race_name  # noqa: E402
+
+
 def format_duration_hms(seconds: Optional[int]) -> Optional[str]:
     if seconds is None or seconds <= 0:
         return None
@@ -488,6 +491,14 @@ def display_name(raw: Optional[str]) -> Optional[str]:
     if not name:
         return None
     return name[:1].upper() + name[1:]
+
+
+def workout_display_name(w: Any, race: Any = None) -> dict[str, Optional[str]]:
+    """#2221: the one display name for a workout. Race-linked: the race name, the source name as subtitle."""
+    raw = getattr(w, "name", None)
+    if race is not None and getattr(race, "name", None):
+        return {"name": race.name, "subtitle": raw}
+    return {"name": raw or "Session", "subtitle": None}
 
 
 def form_meaning(tsb: Optional[float]) -> Optional[str]:
@@ -771,7 +782,7 @@ def _v4_metrics_line(item: dict[str, Any]) -> Optional[str]:
     if item.get("distance_km"):
         parts.append(f"{float(item['distance_km']):.1f} km")
     if item.get("duration_min"):
-        parts.append(format_duration_hms(int(item["duration_min"]) * 60) or "")
+        parts.append(format_duration_min(int(item["duration_min"]) * 60) or "")
     return " · ".join(p for p in parts if p) or None
 
 
@@ -814,7 +825,8 @@ def _v4_item(it: dict[str, Any]) -> dict[str, Any]:
         "state": it.get("state"), "status": it.get("status"),
         "run_subtype": it.get("run_subtype"), "type_label": it.get("type_label"),
         "session_effort": it.get("session_effort"),
-        "tss": it.get("tss"), "tss_label": f"{it['tss']} TSS" if it.get("tss") is not None else None,
+        "tss": it.get("tss"), "tss_label": display_tss(it.get("tss")),
+        "date_label": _v4_day_label(it["date"]) if it.get("date") else None,
         "metrics_line": _v4_metrics_line(it), "counts_for": _v4_counts_for(it),
         "plan_source": it.get("plan_source"), "race_id": it.get("race_id"),
         # #2185: race name/subtitle/result/suggested RPE are the Week card's, passed through
@@ -912,11 +924,17 @@ def _v4_your_days(
     last = done_days[-1] if done_days else None
     last_items = [_v4_item(i) for i in (last or {}).get("items") or [] if i.get("status") == "done"]
     shown = {i["id"] for i in last_items}
+    # #2221: a session appears once. Today's done session lives under today; "still to review" is earlier days only.
+    today_ids = {str(i.get("workout_id") or i.get("id")) for d in [next((d for d in days if d["date"] == iso), None)] if d
+                 for i in d.get("items") or [] if i.get("status") == "done"}
+    shown |= today_ids
+    seen_q: set[str] = set()
+    queue = [q for q in queue if q["id"] not in seen_q and not seen_q.add(q["id"])]
     review = [
         {**q, "metrics_line": _v4_metrics_line({"distance_km": q.get("km"),
                                                 "duration_min": round(q["duration_seconds"] / 60) if q.get("duration_seconds") else None}),
-         "tss_label": f"{q['tss']} TSS" if q.get("tss") is not None else None}
-        for q in queue if q["id"] not in shown
+         "tss_label": display_tss(q.get("tss"))}
+        for q in queue if q["id"] not in shown and (q.get("date") or "") < iso
     ]
     review_by_day: dict[str, list[dict[str, Any]]] = {}
     for q in review:
@@ -1009,13 +1027,14 @@ def _v4_race_checklist(race_name: str, sessions: list[dict[str, Any]], target_ts
         d = date.fromisoformat(it["date"])
         out.append({"state": "done" if d < today else "todo", "text": f"{it['name']} {d.strftime('%a')} {d.day}"})
     if target_tss is not None:
-        out.insert(0, {"state": "todo", "text": f"{race_name} week target {int(round(target_tss))} TSS"})
+        out.insert(0, {"state": "todo", "text": f"{race_name} week target {int(round(target_tss))} TSS (race not included)"})
     return out[:4]
 
 
 def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dict[str, Any]) -> dict[str, Any]:
     """Next A/B race card. Selects from the Season functions; no new model."""
     from backend.services.race_list import canonical_race_km, upcoming_row
+    from backend.services.race_results import trend_baseline
     from backend.services.revamp_load_plan import week_target_and_phase
 
     listed = build_races_list(session, uid, today, limit=1000)
@@ -1030,33 +1049,36 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
     canon = canonical_race_km(stored)
 
     prev = None
-    if canon:
-        done = (
-            session.query(Race)
-            .filter(Race.user_id == uid, Race.status == "done", Race.actual_time_seconds.isnot(None),
-                    Race.distance_km.isnot(None), Race.race_date < today)
-            .order_by(Race.race_date.desc())
-            .all()
-        )
-        last = next((r for r in done if canonical_race_km(float(r.distance_km)) == canon), None)
-        if last is not None:
-            prev = {
-                "id": str(last.id), "name": last.name, "date_label": fmt_day_short(last.race_date),
-                "actual_sec": last.actual_time_seconds, "actual_label": format_race_time(last.actual_time_seconds),
-            }
+    base = trend_baseline(session, uid, today, canon, stored)
+    if base is not None:
+        last = base["race"]
+        prev = {
+            "id": str(last.id), "name": last.name, "date_label": fmt_day_short(last.race_date),
+            "actual_sec": base["seconds"], "actual_label": format_race_time(base["seconds"]),
+            "converted": base["converted"],
+        }
 
     season_line = []
     for r in listed:
-        season_line.append({k: r[k] for k in ("id", "priority", "name", "date_label", "days_to_race")})
-        if r["priority"] == "A":
+        season_line.append({**{k: r[k] for k in ("id", "priority", "name", "date_label", "days_to_race")},
+                            "short_name": short_race_name(r["name"])})
+        if r["priority"] == "A" or len(season_line) >= 4:
             break
 
-    next_ws = normalize_week_start(today) + timedelta(days=7)
-    wk = week_target_and_phase(uid, next_ws, session=session, today=today)
+    # Every race_week field (week_start, phase, target_tss, sessions) is sourced from the week
+    # containing the race. The target is the same owner the Week header uses.
+    race_ws = normalize_week_start(race.race_date)
+    wk = week_target_and_phase(uid, race_ws, session=session, today=today)
+    race_load = revamp_week_load(uid, race_ws, session=session, today=today)
+    race_target = (race_load or {}).get("target_tss")
+    if race_ws == normalize_week_start(today) + timedelta(days=7):
+        race_board = next_board  # already built for next week; reuse
+    else:
+        race_board = week_board(uid, race_ws, session=session, today=today)
     sessions = [
         {"date": d["date"], "id": it.get("id"), "kind": it.get("kind"), "name": it.get("name"),
          "tss": it.get("estimated_tss") if it.get("tss") is None else it.get("tss")}
-        for d in (next_board or {}).get("days") or [] for it in d.get("items") or []
+        for d in (race_board or {}).get("days") or [] for it in d.get("items") or []
     ]
     gap = row.get("goal_gap_sec")
     splits = [{**x, "label": format_race_time(x["split_sec"])} for x in panel["goal_splits"]]
@@ -1087,9 +1109,9 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         "estimate_pace_label": format_pace_seconds_per_km(est.get("pace_seconds_per_km")) if est.get("available") else None,
         "goal_splits": splits,
         "same_distance_trend": {"last_race": prev, "current_estimate_sec": est.get("est_sec") if est.get("available") else None},
-        "race_week": {"week_start": next_ws.isoformat(), "phase": (wk or {}).get("phase"),
-                      "target_tss": (wk or {}).get("target_tss"), "sessions": sessions},
-        "checklist": _v4_race_checklist(race.name, sessions, (wk or {}).get("target_tss"), today),
+        "race_week": {"week_start": race_ws.isoformat(), "phase": (wk or {}).get("phase"),
+                      "target_tss": race_target, "sessions": sessions},
+        "checklist": _v4_race_checklist(race.name, sessions, race_target, today),
         "season_line": season_line,
         "season_today": fmt_day_short(today),
     }
@@ -1294,13 +1316,12 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
         return {"next_race": _safe("next_race", uid, lambda: _v4_next_race(s, uid, today, nb), {"available": False})}
 
     def _week_target(s):
-        """Same owner as the Week board header (revamp_week 'week_load'): v3 weekly_target."""
-        from backend.services.v3_load_plan import weekly_target
+        """Same owner as the Week board header: revamp_week_load (its target_tss, race excluded)."""
         try:
-            wt = weekly_target(s, uid, ws)
+            wl = revamp_week_load(uid, ws, session=s, today=today)
         except Exception:  # fail soft: callers fall back to board view totals
             return None
-        return wt["target_tss"] if wt else None
+        return (wl or {}).get("target_tss")
 
     def t_week_strip(s, dep):
         board = dep("board")["board"]

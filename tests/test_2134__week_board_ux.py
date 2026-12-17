@@ -19,7 +19,8 @@ def test_draft_actions_always_on_touch():
 
 def test_subtitle_wraps_arrows_left():
     assert "overflow-wrap: anywhere" in CSS
-    assert "order: -1" in CSS
+    # #2223: both arrows sit left of the title in markup; no order trick needed
+    assert ".wk-nav .wk-ib { flex: 0 0 auto; }" in CSS
 
 
 def test_rules_row_counts_drafts_separately():

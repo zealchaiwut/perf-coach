@@ -1104,9 +1104,12 @@
     var typeBtn = host.querySelector('[data-tag="type"]');
     var rpeBtn = host.querySelector('[data-tag="rpe"]');
     if (typeBtn) {
-      var t = TYPE_BY_KEY[state.runSubtype];
-      typeBtn.className = 'rv-tag-pill rv-tag-pill--type' + (t ? (' ' + t.cls) : '');
-      typeBtn.innerHTML = '<span class="rv-tag-label">' + (t ? t.label : 'Type') +
+      var sug = !state.runSubtype && state.suggestedSubtype ? TYPE_BY_KEY[state.suggestedSubtype] : null;
+      var t = TYPE_BY_KEY[state.runSubtype] || sug;
+      typeBtn.className = 'rv-tag-pill rv-tag-pill--type' + (t ? (' ' + t.cls) : '') + (sug ? ' rv-tag-pill--suggested' : '');
+      typeBtn.setAttribute('data-suggested', sug ? 'true' : 'false');
+      typeBtn.setAttribute('aria-label', sug ? 'Suggested run type ' + sug.label + ', tap to confirm' : 'Run type');
+      typeBtn.innerHTML = '<span class="rv-tag-label">' + (t ? t.label : 'Type') + (sug ? ' ?' : '') +
         '</span><span class="rv-tag-caret" aria-hidden="true">▾</span>';
     }
     if (rpeBtn) {
@@ -1274,6 +1277,7 @@
       workoutId: workoutId,
       isRun: !!opts.isRun,
       runSubtype: opts.runSubtype || null,
+      suggestedSubtype: opts.runSubtype ? null : (opts.suggestedSubtype || null),
       rpe: parseRpe(opts.rpe),
     };
     var onChange = opts.onChange;
@@ -1339,6 +1343,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (openMenu && openMenu.pill === typeBtn) { closeOpenMenu(); return; }
+        if (!state.runSubtype && state.suggestedSubtype) { apply({ run_subtype: state.suggestedSubtype }); return; }  // #2221 one-tap confirm
         openTypeMenu(host, typeBtn, state, apply);
       });
       host.appendChild(typeBtn);
@@ -5999,7 +6004,15 @@
     return p.join(' · ');
   }
   /* #2134: icons only (names in the tooltip); the group never wraps or clips at the card edge. */
-  var ICON = { Coach: 'C', Mine: 'M', Strava: 'S', Stryd: 'D', 'from Season': 'R' };
+  /* #2222: the legend's icons (inline SVG, 12px) instead of the letters C/M/S/D/R. */
+  var _SV = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false" fill="currentColor">';
+  var ICON = {
+    Coach: _SV + '<path d="M8 1l1.8 4.2L14 6l-3 3 .8 4.5L8 11.4 4.2 13.5 5 9 2 6l4.2-.8z"/></svg>',
+    Mine: _SV + '<circle cx="8" cy="5" r="3"/><path d="M2.5 14c0-3 2.5-5 5.5-5s5.5 2 5.5 5z"/></svg>',
+    Strava: _SV + '<path d="M8 1.5L12.5 10H9.8L8 6.5 6.2 10H3.5zM11 10.5l1.4 2.7 1.4-2.7z"/></svg>',
+    Stryd: _SV + '<path d="M9.5 1L3 9h4l-1 6 7-8.5H9z"/></svg>',
+    'from Season': _SV + '<path d="M3 1.5h1.5V15H3zM5 2.5h8l-2 3 2 3H5z"/></svg>'
+  };
   function sourceHtml(c) {
     /* #2112: done cards show the activity's own source(s); a plan source only appears in the note line. */
     var keys = (c.sources && c.sources.length) ? c.sources : [c.source];
@@ -6011,7 +6024,7 @@
       seen[s[0]] = 1;
       var tip = s[1];
       return '<span class="sc-src-i sc-src-i--' + esc(key === 'user' ? 'mine' : key) + '" role="img" title="' + esc(tip) +
-        '" aria-label="' + esc(tip) + '">' + esc(ICON[s[0]] || s[0].charAt(0)) + '</span>';
+        '" aria-label="' + esc(tip) + '">' + (ICON[s[0]] || esc(s[0].charAt(0))) + '</span>';
     }).join('');
     return out ? '<span class="sc-src">' + out + '</span>' : '';
   }
@@ -6183,7 +6196,7 @@
   function titleBlock(d, variant) {
     var chips = '';
     if (variant === 'planned') {
-      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned');
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
       chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
@@ -6393,7 +6406,12 @@
     return h;
   }
 
-  function footer(variant) {
+  function footer(variant, isDraft) {
+    if (variant === 'planned' && isDraft) {
+      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link sd-danger" data-sd-act="discard">Discard</a></span><span class="sd-row">' +
+        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep">Keep</button></span></div>';
+    }
     if (variant === 'planned') {
       return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link" data-sd-act="skip">Skip…</a>' +
         '<a href="#" class="sd-link sd-danger" data-sd-act="delete">Delete</a></span><span class="sd-row">' +
@@ -6560,7 +6578,7 @@
   function frame(variant, bodyHtml) {
     var e = els();
     e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
-      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.idsFooter(currentIds()) + V.footer(variant)) + '</div>';
+      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant, variant === 'planned' && !!(S.planned && S.planned.plan_source === 'draft'))) + '</div>';
     bindChrome();
     bindSameDay();
   }
@@ -6568,7 +6586,19 @@
     var row = '<div class="sd-sk-row"></div>';
     frame('loading', '<div class="sd-sk" aria-busy="true" aria-label="Loading session"><div class="sd-sk-head"></div><div class="sd-sk-tiles"><i></i><i></i><i></i><i></i></div>' + row + row + row + '</div>');
   }
-  function failed(msg) { frame('loading', '<p class="sd-sub" role="alert">' + esc(msg) + '</p>'); }
+  /* #2214 never a bare failure: show the reason, a Retry button, and log the response with the session id. */
+  function failed(msg, err) {
+    var c = S.ctx || {};
+    try { console.error('[session-drawer] load failed', { session: c.plannedId || c.workoutId, date: c.date, reason: msg, error: err && (err.response || err.message || String(err)) }); } catch (e) { /* ignore */ }
+    frame('loading', '<p class="sd-sub" role="alert">Could not load session: ' + esc(msg) + '</p>' +
+      '<p><button type="button" class="sd-btn sd-btnp" data-sd-act="retry">Retry</button></p>');
+  }
+  function reason(e) {
+    var m = (e && e.message) || '';
+    if (m === 'missing') return 'this session is no longer in the plan.';
+    if (m === 'planned') return 'the plan could not be read' + (e.status ? ' (HTTP ' + e.status + ')' : '') + '.';
+    return m || 'unexpected response.';
+  }
 
   function load(opts) {
     var seq = ++S.seq;
@@ -6580,7 +6610,7 @@
     } else if (opts.plannedId) p = loadPlanned(opts);
     else p = Promise.reject(new Error('nothing to open'));
     p.then(function (fn) { if (seq === S.seq) fn(); })
-      .catch(function () { if (seq === S.seq) failed('Could not load session.'); });
+      .catch(function (e) { if (seq === S.seq) failed(reason(e), e); });
   }
 
   // ── planned ────────────────────────────────────────────────────────────────
@@ -6603,8 +6633,8 @@
   }
   function loadPlanned(opts) {
     var date = opts.date || '';
-    return fetch('/api/planned-sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date), { credentials: 'same-origin' })
-      .then(function (r) { if (!r.ok) throw new Error('planned'); return r.json(); })
+    return fetch('/api/planned-sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date) + '&include_drafts=true', { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) { var er = new Error('planned'); er.status = r.status; throw er; } return r.json(); })
       .then(function (data) { return fetchAction(opts.plannedId).then(function (a) { return [data, a]; }); })
       .then(function (pair) {
         var data = pair[0], action = pair[1];
@@ -6622,7 +6652,7 @@
     var dur = st.duration_minutes || st.duration_min || row.estimated_duration_min || null;
     var tss = st.target_tss != null ? st.target_tss : (row.estimated_tss != null ? row.estimated_tss : row.planned_tss);
     var d = {
-      typeLabel: label, sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
+      typeLabel: label, draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
       durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], editable: !coach, action: action,
     };
@@ -6773,7 +6803,7 @@
   function mountTags(w, isRun) {
     var host = document.getElementById('sd-pills');
     var api = global.V2SessionTags || global.V2FeelButtons;
-    if (host && api && w.id) api.mount(host, { workoutId: w.id, isRun: !!isRun, runSubtype: w.run_subtype, rpe: w.session_effort });
+    if (host && api && w.id) api.mount(host, { workoutId: w.id, isRun: !!isRun, runSubtype: w.run_subtype, suggestedSubtype: w.inferred_run_subtype, rpe: w.session_effort });
     /* #2131: strength gets a Strength / Plyo / Mobility type pill beside RPE, no empty slot. */
     if (host && !isRun && w.id && !host.querySelector('.sd-typepill')) {
       var t = /^plyo/i.test(w.workout_type || '') ? 'Plyo' : /^mobility/i.test(w.workout_type || '') ? 'Mobility' : 'Strength';
@@ -6889,6 +6919,7 @@
   }
   function saved() { if (S.ctx.onSaved) S.ctx.onSaved(); }
   function act(name, el) {
+    if (name === 'retry') { load(S.ctx); return; }
     if (name === 'copy-ids') { V.copyIds(currentIds(), toastCopied); return; }
     var pid = S.planned ? S.planned.id : (S.data && S.data.plannedId);
     if (pid && S.data && S.data.action) {
@@ -6917,6 +6948,18 @@
       }
     }
     if (S.variant === 'planned') {
+      if (name === 'keep' && S.planned && S.planned.plan_source === 'draft') {
+        saveEdits().then(function () { return json('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {}); })
+          .then(function (r) { if (!r.ok) throw new Error(); toast('Kept'); changed(); close(); }).catch(function () { toast('Could not keep session'); });
+        return;
+      }
+      if (name === 'discard' && S.planned && S.planned.plan_source === 'draft') {
+        if (!global.V2InlineConfirm) return;
+        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Discard this draft?', yes: 'Discard', no: 'Keep' }, function () {
+          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); changed(); close(); }).catch(function () { toast('Could not discard draft'); });
+        });
+        return;
+      }
       if (name === 'done') { saveEdits().then(function (ok) { if (ok) { close(); saved(); } }); return; }
       if (name === 'skip') {
         json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); toast('Skipped'); close(); saved(); }).catch(function () { toast('Could not skip session'); });
@@ -6950,8 +6993,26 @@
     if (name === 'more') {
       var wid = S.data && S.data.workoutId; if (!wid) return;
       if (S.data.race) { raceMenu(wid); return; }
+      moreMenu(wid); return;
       send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
     }
+  }
+
+  /* #2222 ⋯ More: Duplicate / Copy session id (the id footer moved here). */
+  function moreMenu(wid) {
+    var foot = document.querySelector('.sd-more');
+    if (!foot) return;
+    var old = foot.querySelector('.sd-race-menu'); if (old) { old.remove(); return; }
+    var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
+    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-more-act="dup">Duplicate</button>' +
+      '<button type="button" class="sd-btn" role="menuitem" data-more-act="copy">Copy session id</button>';
+    foot.appendChild(m);
+    m.onclick = function (ev) {
+      var a = ev.target.getAttribute('data-more-act'); if (!a) return;
+      m.remove();
+      if (a === 'copy') { V.copyIds(currentIds(), toastCopied); return; }
+      send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); });
+    };
   }
 
   /* #2186 race session ⋯ More: Unlink from race / Link another run (POST /api/races/{id}/workout, the owner). */
@@ -6961,10 +7022,12 @@
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
     m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
       '<button type="button" class="sd-btn" role="menuitem" data-race-act="relink">Link another run</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>';
+      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>' +
+      '<button type="button" class="sd-btn" role="menuitem" data-race-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-race-act'); if (!a) return;
+      if (a === 'copy') { m.remove(); V.copyIds(currentIds(), toastCopied); return; }
       if (a === 'dup') { m.remove(); send('/api/workouts/' + encodeURIComponent(wid) + '/duplicate', { method: 'POST' }).then(function (x) { if (!x.ok) throw new Error(); toast('Duplicated'); saved(); }).catch(function () { toast('Could not duplicate'); }); return; }
       if (a === 'unlink') {
         json('/api/races/' + encodeURIComponent(r.id) + '/workout', 'POST', { workout_id: null })
@@ -8395,7 +8458,7 @@
     var stops = '<div class="h4-st"><span class="h4-sb" style="background:#1f3b8a">•</span><span class="h4-stt"><b>Today</b><br>' + esc(r.season_today) + "</span></div>" +
       (r.season_line || []).map(function (x) {
         return '<div class="h4-st"><span class="h4-sb" style="background:' + (COL[x.priority] || COL.A) + '">' + esc(x.priority) + '</span><span class="h4-stt"><b>' +
-          esc(x.name) + "</b><br>" + esc(x.date_label) + " · " + esc(x.days_to_race) + " d</span></div>";
+          esc(x.short_name || x.name) + "</b><br>" + esc(x.date_label) + " · " + esc(x.days_to_race) + " d</span></div>";
       }).join("");
     return '<div class="h4-season"><span class="h4-sm">Season</span><div class="h4-stops" style="--n:' + ((r.season_line || []).length + 1) + '">' + stops + "</div></div>";
   }
@@ -8538,7 +8601,7 @@
   }
   function spark(trend) {
     var vals = (trend || []).map(function (t) { return t.value; }).filter(function (v) { return v != null; });
-    if (vals.length < 2) return '<svg width="100%" height="40" viewBox="0 0 260 40" aria-hidden="true"></svg>';
+    if (vals.length < 2) return '<span class="h4-sm h4-ck-empty" data-ck-trend-empty>Log a weight to start your trend</span>';
     var p = points(vals), line = p.map(function (q) { return q.join(","); }).join(" "), last = p[p.length - 1], c = "#0f766e";
     return '<svg width="100%" height="40" viewBox="0 0 260 40" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,40 ' + line +
       ' 260,40" fill="' + c + '" opacity="0.08"/><polyline class="h4-draw" points="' + line + '" fill="none" stroke="' + c +
@@ -8720,7 +8783,7 @@
       (sg ? sg.safe_to : 0) + "%;width:" + (sg ? 100 - sg.safe_to : 0) + '%"></i>' + (l.marker_pct != null ? '<b class="h4-mk" style="left:' + l.marker_pct + '%"></b>' : "") + "</div>" +
       '<div class="h4-hrow h4-sm"><span>' + esc(sc[0]) + "</span><span>" + esc(sc[1]) + "</span><span>" + esc(sc[2]) + "</span></div>" +
       '<div class="h4-fill"><span class="h4-sm">last 8 weeks</span>' + line(l.trend, "#1f3b8a", 260, 60, 6) + "</div>" +
-      '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span>" : "") +
+      '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span> " : "") +
       (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>";
   }
   function bars(rows, rc, pct, lab) { // fixed 8-column grid: same slot width and x in both charts
@@ -8738,7 +8801,7 @@
     var f = a.first;
     $("anchors").innerHTML = head("Strength anchors", "/v2/performance", "Status ›") + (f ? '<div class="h4-hrow"><span class="h4-col"><b class="h4-t15">' + esc(f.label) + '</b><span class="h4-sm">estimated 1-rep max</span></span><span><b class="h4-bigd h4-b26">' +
       (f.value == null ? "–" : esc(f.value)) + '</b> <span class="h4-sm">kg</span>' + (f.change ? ' <span class="h4-up">' + esc(f.change) + "</span>" : "") + "</span></div>" +
-      '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
+      ((f.trend || []).length >= 2 ? '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" : "") + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
         return '<div class="h4-lift"><span>' + esc(o.label) + '</span><b class="h4-mono">' + (o.value == null ? "–" : esc(o.value) + " kg") + "</b></div>";
       }).join("") + "</div>" : '<span class="h4-sm">No anchor lifts yet.</span>');
   }

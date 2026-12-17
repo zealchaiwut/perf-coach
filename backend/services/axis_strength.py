@@ -43,18 +43,28 @@ from backend.services.weight_ewma import DEFAULT_SPAN, compute_ewma
 WINDOW_DAYS = 45
 DEFAULT_PROFILE_MARATHON_SECONDS = 12600  # 3:30 row, 3.2 W/kg
 WEIGHT_LOOKBACK_DAYS = 120
+PERSONAL_BEST_DAYS = 90
+BASIS_BODY_WEIGHT = "body_weight"
+BASIS_PERSONAL_BEST = "personal_best"
+LATERALITIES = ("bilateral", "per_side", "dumbbell_as_logged")
+# Pre-#2219 defaults (bilateral-barbell ratios) that a stored list may still carry.
+LEGACY_DEFAULT_FACTORS = {"single_leg_deadlift": 0.6, "calf_raise": 1.2}
 
 DEFAULT_ANCHOR_LIFTS: tuple[dict[str, Any], ...] = (
     {
         "key": "single_leg_deadlift",
         "label": "Single-leg deadlift",
-        "target_factor": 0.6,
+        "target_factor": 0.2,
+        "basis": "body_weight",
+        "laterality": "per_side",
         "match": ["single leg deadlift", "single-leg deadlift", "single leg rdl", "single-leg rdl", "sldl"],
     },
     {
         "key": "calf_raise",
         "label": "Calf raise",
-        "target_factor": 1.2,
+        "target_factor": 1.0,
+        "basis": "personal_best",
+        "laterality": "per_side",
         "match": ["calf raise"],
     },
 )
@@ -151,7 +161,17 @@ def normalize_anchor_lifts(raw: Any) -> list[dict[str, Any]]:
             if factor <= 0 or not label or not match:
                 continue
             key = str(a.get("key") or re.sub(r"\W+", "_", label.lower()).strip("_"))
-            default = next((d["target_factor"] for d in DEFAULT_ANCHOR_LIFTS if d["key"] == key), None)
+            dflt = next((d for d in DEFAULT_ANCHOR_LIFTS if d["key"] == key), None)
+            default = dflt["target_factor"] if dflt else None
+            basis = a.get("basis") or (dflt["basis"] if dflt else BASIS_BODY_WEIGHT)
+            if basis not in (BASIS_BODY_WEIGHT, BASIS_PERSONAL_BEST):
+                basis = BASIS_BODY_WEIGHT
+            laterality = a.get("laterality") or (dflt["laterality"] if dflt else "bilateral")
+            if laterality not in LATERALITIES:
+                laterality = "bilateral"
+            if dflt and not a.get("basis") and abs(factor - LEGACY_DEFAULT_FACTORS[key]) < 1e-9:
+                # Stored untouched legacy default: move to the per-exercise ratio.
+                factor = dflt["target_factor"]
             if default is None:
                 try:
                     default = float(a.get("default_factor"))
@@ -164,6 +184,8 @@ def normalize_anchor_lifts(raw: Any) -> list[dict[str, Any]]:
                 "label": label,
                 "target_factor": factor,
                 "default_factor": default,
+                "basis": basis,
+                "laterality": laterality,
                 "match": match,
             })
     return out or [{**a, "default_factor": a["target_factor"]} for a in DEFAULT_ANCHOR_LIFTS]
@@ -175,6 +197,27 @@ def _clamp(v: float) -> float:
 
 def strength_ratio(best_e1rm: float, target_factor: float, trend_mass_kg: float) -> float:
     return best_e1rm / (target_factor * trend_mass_kg)
+
+
+def anchor_target_kg(anchor: Mapping[str, Any], trend_mass_kg: Optional[float],
+                     best90_kg: Optional[float]) -> Optional[float]:
+    """Target e1RM (kg as logged, per side for per-side lifts) for one anchor.
+
+    body_weight basis: factor x trend mass. personal_best basis: factor x the
+    user's own best e1RM of the last 90 days (None until something is logged).
+    """
+    if anchor.get("basis") == BASIS_PERSONAL_BEST:
+        return anchor["target_factor"] * best90_kg if best90_kg else None
+    return anchor["target_factor"] * trend_mass_kg if trend_mass_kg else None
+
+
+def basis_label(anchor: Mapping[str, Any]) -> str:
+    side = {"per_side": "per side", "dumbbell_as_logged": "as logged"}.get(anchor.get("laterality"), "")
+    if anchor.get("basis") == BASIS_PERSONAL_BEST:
+        core = f"{anchor['target_factor']:.2f} × your best of the last {PERSONAL_BEST_DAYS} days"
+    else:
+        core = f"{anchor['target_factor']:.2f} × body weight"
+    return f"{core}, {side}" if side else core
 
 
 def strength_score(ratios: list[float]) -> Optional[int]:
@@ -235,6 +278,8 @@ def compute_strength(
         item: dict[str, Any] = {
             "key": a["key"], "label": a["label"], "target_factor": a["target_factor"],
             "best_e1rm_kg": None, "ratio": None, "last_logged": None,
+            "basis": a.get("basis", BASIS_BODY_WEIGHT), "laterality": a.get("laterality", "bilateral"),
+            "basis_label": basis_label(a), "target_kg": None,
         }
         if rows:
             last = max(d for d, _ in rows)
@@ -244,17 +289,23 @@ def compute_strength(
             item["best_e1rm_kg"] = round(best, 2)
             item["last_logged"] = last.isoformat()
             latest_date = last if latest_date is None else max(latest_date, last)
-            if trend_mass_kg:
-                ratio = strength_ratio(best, a["target_factor"], trend_mass_kg)
+            lo90 = ref_end - timedelta(days=PERSONAL_BEST_DAYS)
+            best90 = max(v for d, v in rows if lo90 <= d <= ref_end)
+            target = anchor_target_kg(a, trend_mass_kg, best90)
+            if target:
+                item["target_kg"] = round(target, 1)
+            # Personal-best anchors need no body weight; body-weight ones do.
+            if target and (trend_mass_kg or a.get("basis") == BASIS_PERSONAL_BEST):
+                ratio = best / target
                 item["ratio"] = round(ratio, 3)
                 ratios.append(ratio)
         detail.append(item)
 
-    score = strength_score(ratios) if trend_mass_kg else None
+    score = strength_score(ratios)
     return {
         "axis": "strength",
         "score": score,
-        "raw": round(statistics.mean(ratios), 3) if ratios and trend_mass_kg else None,
+        "raw": round(statistics.mean(ratios), 3) if ratios else None,
         "unit": "mean_ratio",
         "anchors": detail,
         "trend_mass_kg": round(trend_mass_kg, 2) if trend_mass_kg else None,
@@ -425,7 +476,9 @@ def get_anchors_view(session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]
             "best_e1rm_kg": d.get("best_e1rm_kg"),
             "ratio": ratio,
             "score": int(round(_clamp(ratio * 100.0))) if ratio is not None else None,
-            "target_kg": round(a["target_factor"] * mass, 1) if mass else None,
+            "target_kg": d.get("target_kg") if d.get("target_kg") is not None else (
+                round(a["target_factor"] * mass, 1) if mass and a.get("basis") != BASIS_PERSONAL_BEST else None),
+            "basis_label": basis_label(a),
         })
     history = anchor_weekly_history(lift_rows, anchors[0], as_of) if anchors else []
     pts = [h["best_e1rm_kg"] for h in history if h["best_e1rm_kg"] is not None]

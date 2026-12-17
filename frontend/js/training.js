@@ -301,8 +301,8 @@
     set('str-volume', vol ? Math.round(vol).toLocaleString() : '0');
     set('str-sets', String(total));
     set('str-sets-sub', working + ' working');
-    var e1 = (topW && topReps) ? Math.round(topW * (1 + topReps / 30)) : null;
-    set('str-e1rm', e1 ? (e1 + ' kg') : '—');
+    var e1 = (topW && topReps) ? topW * (1 + topReps / 30) : null;
+    set('str-e1rm', e1 ? window.TrainingFormat.formatLoadKg(e1) : '—');
     renderStrengthProfile();
   }
 
