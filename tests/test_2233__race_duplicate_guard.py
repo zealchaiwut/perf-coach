@@ -16,7 +16,7 @@ from backend.auth import resolve_user
 from backend.models import Race
 from backend.services import race_guard
 
-UID = uuid.UUID("00000000-0000-0000-0000-000000002233")
+UID = uuid.UUID("aaaaaaaa-0000-0000-0000-00000000a233")
 
 
 class _User:

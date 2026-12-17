@@ -346,7 +346,7 @@
       extra = '<div class="v3-gc-inline">Est ' + esc(clock(gc.gap_sec)) + ' slower than goal · <a href="#v3-goal-check" class="v3-lk" data-scroll-goal>Review goal ›</a></div>';
     }
     var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km);
-    return '<button type="button" class="' + cls + '" data-select-race="' + esc(r.id) + '" tabindex="0" title="' + esc(r.name) + '">' +
+    return '<button type="button" class="' + cls + '" data-select-race="' + esc(r.id) + '" data-edit-race="1" tabindex="0" title="' + esc(r.name) + '">' +
       '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(pri, done) +
       "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b></span>" +
       '<span class="v3-rm v3-rl-meta">' + esc(meta) + " · " + rpe + "</span></span>" +
@@ -356,6 +356,11 @@
   }
 
   function renderRaceList() {
+    var savingHtml = state.saving ? '<p class="rv-subtitle" id="v3-saving" role="status">Saving…</p>' : "";
+    return savingHtml + renderRaceListInner();
+  }
+
+  function renderRaceListInner() {
     var all = listedRaces();
     var upcoming = all.filter(function (r) { return !r.done; });
     var past = all.filter(function (r) { return r.done; });
@@ -722,7 +727,12 @@
     var add = document.getElementById("v3-add-race");
     if (add) add.onclick = function () { openRaceModal(null); };
     document.querySelectorAll("[data-select-race]").forEach(function (btn) {
-      btn.onclick = function () { selectRace(btn.getAttribute("data-select-race")); };
+      btn.onclick = function () {
+        var rid = btn.getAttribute("data-select-race");
+        selectRace(rid);
+        // #2233: a race-list row also opens the edit drawer; the detail panel follows the selection.
+        if (btn.getAttribute("data-edit-race")) openRaceModal(rid);
+      };
     });
     var cTgl = document.getElementById("v3-c-targets");
     if (cTgl) cTgl.onclick = function () {
@@ -1495,6 +1505,7 @@
       '<div class="v3-modal-right"><span class="rv-label">What this changes</span>' +
       '<div class="v3-pv" id="v3-r-preview-body"><p class="rv-subtitle">Changing priority or RPE updates the preview within 300 ms without saving.</p></div>' +
       '<p class="rv-subtitle" style="font-size:12px">Changes show on the Season chart as you edit and apply when you save.</p></div></div>' +
+      (d.error ? '<p class="v3-r-error" id="v3-r-error" role="alert" style="color:#b91c1c;margin:8px 20px">' + esc(d.error) + "</p>" : "") +
       '<div class="v3-modal-foot">' +
       (d.id ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-r-del">Delete race</button>' : "<span></span>") +
       '<div class="v3-calibrate"><button type="button" class="rv-btn rv-btn--secondary" data-close>Cancel</button>' +
@@ -1597,7 +1608,10 @@
   }
 
   function saveRace(id) {
+    // #2233: single-flight. A second click/tap/Enter while a save is in flight is a no-op.
+    if (state.saving) return;
     var d = state.raceDraft;
+    d.error = "";
     var body = {
       name: d.name,
       date: d.race_date,
@@ -1609,16 +1623,32 @@
       notes: d.notes
     };
     var url = id ? (RACES_API + "/" + encodeURIComponent(id)) : RACES_API;
+    state.saving = true;
+    var saveBtn = document.getElementById("v3-r-save");
+    if (saveBtn) saveBtn.disabled = true;
+    var host = document.getElementById("v3-drawer-host");
+    if (host) { host.hidden = true; host.innerHTML = ""; }
+    renderSeason();
     csrfFetch(url, { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then(function (r) {
-        if (!r.ok) throw new Error("save failed");
-        // #2234: the server recomputes the load plan on race writes.
+        if (r.ok) return null;
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          var det = j && j.detail;
+          var msg = typeof det === "string" ? det : (det && (det.message || det.error)) || "Could not save the race.";
+          throw new Error(msg);
+        });
       })
       .then(function () { return csrfFetch(OVERVIEW_API).then(function (r) { return r.json(); }); })
-      .then(function (body) {
-        applyOverview(body);
-        var host = document.getElementById("v3-drawer-host");
-        if (host) { host.hidden = true; host.innerHTML = ""; }
+      .then(function (ov) {
+        state.saving = false;
+        applyOverview(ov);
+        renderSeason();
+      })
+      .catch(function (err) {
+        state.saving = false;
+        d.error = (err && err.message) || "Could not save the race.";
+        var h = document.getElementById("v3-drawer-host");
+        if (h) { h.hidden = false; paintRaceModal(h, null); }
         renderSeason();
       });
   }
@@ -1673,6 +1703,7 @@
   else bootTabs();
   global.V3Season = {
     load: load, openRaceModal: openRaceModal, openSettings: openSettings,
-    parseClock: parseClock, clock: clock, fmtDay: fmtDay
+    parseClock: parseClock, clock: clock, fmtDay: fmtDay,
+    _test: { state: state, saveRace: saveRace, openRaceModal: openRaceModal }
   };
 })(typeof window !== "undefined" ? window : this);
