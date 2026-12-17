@@ -1,5 +1,10 @@
 # Changelog
 
+## Sprint 177 — Race writes: server-owned load-plan recompute
+
+- #2234: the server now owns the load-plan recompute after a race write. `race_calibration` calls `apply_load_plan(db, user_id, draft_settings=None, persist_settings=False)` and then `race_sync.drop_race_caches(user_id)`, which drops the Home/Season/Performance snapshots and the race-derived summary-cache rows (`derived:race_list:`, `derived:projection:`, `derived:race_estimate:`); both steps are best effort and logged. `v3-season.js` no longer POSTs the load-plan apply itself. Deleting a race now calls `race_sync.delete_race_dependents` (predictions, checkpoints, calibrations, and `a_race_id` cleared on load settings), so it does not rely on `ON DELETE CASCADE`. The worker runs a nightly check (`_check_load_plan_consistency_safe` → `race_sync.check_all_users`) that logs a warning for each user whose persisted `load_plan_weeks` differ from a fresh plan (log only). New repair script `scripts/recompute_load_plan.py --user-id <uuid> | --all`: **dry-run by default**, writes only with `--apply`, prints before/after `race_tss` and `target_tss` per changed week. Test: `tests/test_2234__race_server_recompute.py`.
+- No schema migrations.
+
 ## Sprint 176 — Draft-queue poll capped by time
 
 - #2210: the draft-queue poll in `frontend/js/training-plan.js` (`_startDraftQueuePoll`) now gives up after about 2 minutes of elapsed time (`DRAFT_QUEUE_POLL_MAX_MS` = 120000) instead of 40 tries. With the shared visibility backoff (#2205), 40 tries took about 17 minutes. A `cancelled` (or `canceled`) job is now final: polling stops and the UI shows "Draft job was cancelled". The visibility backoff is unchanged. Test: `tests/frontend/draft-queue-poll-2210.test.mjs`.
