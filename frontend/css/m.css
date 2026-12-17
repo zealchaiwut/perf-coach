@@ -325,3 +325,13 @@ body.m-app--gym .m-primary { min-height: 56px; border-radius: 14px; font-size: 1
 .m-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .m-rpe button.on { background: var(--lime); color: var(--ink); border: 0; }
 [hidden] { display: none !important; }
+
+.m-offline-banner {
+  margin: 0 12px 10px;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  background: #fff4e0;
+  color: #7a3a10;
+}
+.m-storage { font-size: 12px; color: var(--muted); }

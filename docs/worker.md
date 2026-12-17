@@ -919,3 +919,12 @@ from `job_queue` (done, failed, cancelled) and `worker_job_runs` (success, error
 older than `JOB_RETENTION_DAYS` (default 30), in batches of 1000 with a commit per
 batch. Queued and running rows are never deleted. Counts are logged. Implementation:
 `backend/job_retention.py`.
+
+## Nightly load-plan consistency check (#2234)
+
+The worker's nightly pass calls `race_sync.check_all_users`, which compares each
+active user's persisted `load_plan_weeks` (`race_tss`, `target_tss`) with a fresh
+`plan_from_user` and logs a `load_plan MISMATCH` warning per user. It only logs; it
+never writes and never raises. To repair a flagged user, run
+`python scripts/recompute_load_plan.py --user-id <uuid>` (dry-run) and add `--apply`
+to write and drop the race caches.

@@ -438,7 +438,7 @@ def after_race_write(db, user_id, *, force_from: Optional[date] = None) -> None:
     try:
         from backend.services.v3_load_plan import apply_load_plan
 
-        apply_load_plan(db, user_id)
+        apply_load_plan(db, user_id, draft_settings=None, persist_settings=False)
         db.commit()
     except Exception:
         _log.warning("after_race_write load plan rebuild failed for %s", user_id, exc_info=True)
@@ -446,6 +446,10 @@ def after_race_write(db, user_id, *, force_from: Optional[date] = None) -> None:
             db.rollback()
         except Exception:
             pass
+    # #2234: drop snapshots + race-derived cache rows AFTER the plan is rebuilt.
+    from backend.services.race_sync import drop_race_caches
+
+    drop_race_caches(user_id)
 
 
 def ensure_prediction_history(

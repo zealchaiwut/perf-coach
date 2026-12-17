@@ -6,7 +6,8 @@
     waking: false,
     wakingSince: 0,
     lastSyncedAt: null,
-    lastError: null
+    lastError: null,
+    needsSignIn: false
   };
   var flushTimer = null;
   var flushing = false;
@@ -20,7 +21,8 @@
       waking: state.waking,
       wakingSince: state.wakingSince,
       lastSyncedAt: state.lastSyncedAt,
-      lastError: state.lastError
+      lastError: state.lastError,
+      needsSignIn: state.needsSignIn
     };
   }
 
@@ -90,7 +92,15 @@
         headers: csrfHeaders(),
         body: JSON.stringify({ ops: ops })
       }, 8000).then(function (r) {
+        if (r.status === 401) {
+          // Session expired: keep every queued change, wait for sign-in.
+          state.needsSignIn = true;
+          var e401 = new Error("signed_out");
+          e401.signedOut = true;
+          throw e401;
+        }
         if (!r.ok) throw new Error("sync " + r.status);
+        state.needsSignIn = false;
         markWaking(false);
         return r.json();
       }).then(function (body) {
@@ -107,6 +117,9 @@
             op.last_error = row.error || row.status;
             op.conflict = row.status === "conflict";
             op.server_version = row.server_version || null;
+            op.conflict_info = op.conflict
+              ? { reason: row.reason || null, message: row.message || null, choices: row.choices || [], plan: row.plan || null }
+              : null;
             return MStore.putOutbox(op);
           });
         });
@@ -115,6 +128,7 @@
         return chain;
       }).catch(function (err) {
         state.lastError = String(err && err.message || err);
+        if (err && err.signedOut) return;  // no retry loop: sending resumes after sign-in
         if (Date.now() - started < 90000) scheduleFlush(nextDelay((ops[0] && ops[0].attempts) || 0));
       }).then(function () {
         flushing = false;
@@ -126,6 +140,31 @@
     }).catch(function () {
       flushing = false;
     });
+  }
+
+  /** Resolve a conflict: the choice goes up as a NEW mutation; the old op is dropped. */
+  function resolveConflict(clientMutationId, choiceId) {
+    return MStore.listOutbox().then(function (ops) {
+      var op = (ops || []).filter(function (o) { return o.client_mutation_id === clientMutationId; })[0];
+      if (!op) return null;
+      var next = MStore.newOp(op.op_type, Object.assign({}, op.payload, { resolution: choiceId }), op.base_version);
+      next.created_at = op.created_at;  // keep ordering
+      return MStore.putOutbox(next).then(function () {
+        return MStore.deleteOutbox(op.client_mutation_id);
+      }).then(function () { emit(); return flush(); });
+    });
+  }
+
+  /** Called once the user signed in again: retry now. */
+  function signedIn() {
+    state.needsSignIn = false;
+    emit();
+    return flush();
+  }
+
+  function syncNow() {
+    ping();
+    return flush().then(refreshBundle);
   }
 
   function refreshBundle() {
@@ -166,6 +205,18 @@
 
   function boot() {
     global.addEventListener("online", function () { ping(); scheduleFlush(0); refreshBundle(); });
+    global.addEventListener("pc:sync-now", function () { syncNow(); });
+    global.addEventListener("pc:pull-refresh", function () { syncNow(); });
+    // Pull-down on a page at the top: sync (iPhone has no Background Sync).
+    var startY = null;
+    document.addEventListener("touchstart", function (e) {
+      startY = (global.scrollY || 0) <= 0 && e.touches[0] ? e.touches[0].clientY : null;
+    }, { passive: true });
+    document.addEventListener("touchend", function (e) {
+      var t = e.changedTouches && e.changedTouches[0];
+      if (startY != null && t && t.clientY - startY > 90) syncNow();
+      startY = null;
+    }, { passive: true });
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) { ping(); scheduleFlush(0); refreshBundle(); }
     });
@@ -178,6 +229,9 @@
     enqueue: enqueue,
     flush: flush,
     refreshBundle: refreshBundle,
+    resolveConflict: resolveConflict,
+    signedIn: signedIn,
+    syncNow: syncNow,
     ping: ping,
     snapshot: snapshot,
     nextDelay: nextDelay,

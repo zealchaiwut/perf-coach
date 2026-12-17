@@ -49,5 +49,4 @@ def mark_reviewed(session: Session, workout: Workout) -> Workout:
             race = session.query(Race).filter(Race.workout_id == workout.id).first()
             if race is not None and race.planned_rpe is not None:
                 workout.session_effort = race.planned_rpe
-        session.flush()
     return workout

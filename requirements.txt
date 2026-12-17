@@ -21,3 +21,4 @@ httpx
 # are function-local inside a try/except that falls back to the deterministic
 # path. If that module is ever un-parked rather than deleted, langgraph comes
 # back with it.
+pywebpush==2.5.0

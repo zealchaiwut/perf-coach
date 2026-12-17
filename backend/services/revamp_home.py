@@ -1431,3 +1431,63 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
     out = _run_tasks(session, tasks, parallel)
     out["errors"] = sorted(set(_v4_errors.get() or []))
     return {k: out[k] for k in HOME_V4_PARTS[part]}
+
+
+# ── What now (#2239) ─────────────────────────────────────────────────────────
+# One rule function. The phone bundle carries its output plus WHAT_NOW_RULES so the phone can
+# re-run only the clock part offline (drop Check in after the cutoff); it holds no other rule.
+
+WHAT_NOW_RULES = {"race_window_days": 2, "race_priorities": ["A", "B"], "checkin_before_hour": 11,
+                  "timezone": "Asia/Bangkok"}
+_GYM_TYPES = ("strength", "plyo", "mobility")
+
+
+def what_now_rule(*, today: date, hour: int, race: Optional[dict[str, Any]], gym_today: Optional[dict[str, Any]],
+                  review: list[dict[str, Any]], checked_in: bool, next_session: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """Pure rule: primary action plus up to two ``then`` items, in the order of the board 17a rules."""
+    cands: list[dict[str, Any]] = []
+    if race is not None:
+        cands.append({"action": "race_morning", "label": "Race morning", "race": race})
+    if gym_today is not None:
+        cands.append({"action": "start", "label": "Start", "item": gym_today})
+    if review:
+        newest = max(review, key=lambda q: q.get("date") or "")  # yesterday's run before older leftovers
+        cands.append({"action": "review", "label": "Review", "item": newest, "count": len(review)})
+    if not checked_in and hour < WHAT_NOW_RULES["checkin_before_hour"]:
+        cands.append({"action": "check_in", "label": "Check in"})
+    if next_session is not None:
+        cands.append({"action": "next_session", "label": "Next session", "item": next_session})
+    if not cands:
+        cands.append({"action": "rest", "label": "Rest", "message": "Nothing planned. Rest today."})
+    return {"primary": cands[0], "then": cands[1:3], "rules": WHAT_NOW_RULES, "date": today.isoformat(),
+            "inputs": {"checked_in": checked_in, "has_check_in_candidate": not checked_in}}
+
+
+def build_what_now(
+    session: Session, uid: uuid.UUID, today: date, *, now: Optional[datetime] = None,
+    review: Optional[list[dict[str, Any]]] = None, checked_in: bool = False,
+    next_session: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    from backend.utils.time import now_bangkok, to_bangkok
+
+    local = to_bangkok(now) if now is not None and now.tzinfo else (now or now_bangkok())
+    lo = today
+    hi = today + timedelta(days=WHAT_NOW_RULES["race_window_days"])
+    r = (session.query(Race).filter(
+        Race.user_id == uid, Race.priority.in_(WHAT_NOW_RULES["race_priorities"]), Race.status == "planned",
+        Race.workout_id.is_(None), Race.race_date >= lo, Race.race_date <= hi,
+    ).order_by(Race.race_date).first())
+    race = None
+    if r is not None:
+        race = {"id": str(r.id), "name": r.name, "race_date": r.race_date.isoformat(), "priority": r.priority,
+                "days_to_race": (r.race_date - today).days}
+    g = (session.query(PlannedSession).filter(
+        PlannedSession.user_id == uid, PlannedSession.planned_date == today, PlannedSession.status == "planned",
+        PlannedSession.matched_workout_id.is_(None), PlannedSession.session_type.in_(_GYM_TYPES),
+    ).order_by(PlannedSession.created_at).first())
+    gym = {"id": str(g.id), "name": g.name, "session_type": g.session_type, "date": today.isoformat()} if g else None
+    out = what_now_rule(today=today, hour=local.hour, race=race, gym_today=gym, review=review or [],
+                        checked_in=checked_in, next_session=next_session)
+    out["inputs"].update(race=race, gym_today=gym, review=[max(review, key=lambda q: q.get("date") or "")] if review else [], review_count=len(review or []),
+                         next_session=next_session)
+    return out

@@ -63,7 +63,8 @@ def test_apply_to_future_gated():
 
 
 def test_timer_harness():
-    # #2236: the phone no longer computes TSS (m/tss.js removed); only the timer harness remains.
+    # The phone TSS harness (test_m_tss.mjs) was removed with frontend/js/m/tss.js:
+    # the phone no longer computes TSS; the server does on sync (sprint O, #2236).
     for name in ("test_m_timer.mjs",):
         proc = subprocess.run(
             ["node", "--test", str(REPO / "tests" / "js" / name)],

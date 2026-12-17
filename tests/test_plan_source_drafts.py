@@ -139,6 +139,7 @@ def test_status_draft_filter_applied_to_planned_queries():
             continue
         for m in re.finditer(r"query\(PlannedSession\)\s*\.filter\((.{0,60})", p.read_text(), re.S):
             # #2214: an explicit include_drafts opt-in keeps the draft filter as its default branch
-            if 'status != "draft"' not in m.group(1) and "include_drafts else PlannedSession" not in m.group(1):
+            # #2239: status == "planned" also excludes drafts
+            if 'status != "draft"' not in m.group(1) and "include_drafts else PlannedSession" not in m.group(1) and 'status == "planned"' not in m.group(1) + p.read_text()[m.end():m.end()+120]:
                 bad.append(str(p))
     assert not bad

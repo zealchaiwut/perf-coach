@@ -80,7 +80,9 @@ def test_endpoints_accept_include_skipped_flag():
 
 
 def test_skipped_row_never_carries_matched_plan():
-    assert '"plan_match": None if _is_skipped' in MAIN
+    # #2235: the Log query moved from main.py into services/training_log.py.
+    svc = (ROOT / "backend/services/training_log.py").read_text(encoding="utf-8")
+    assert '"plan_match": None if _is_skipped' in svc
     assert "if (entry.row_kind === 'skipped_plan') return '';" in LOG
 
 
@@ -114,5 +116,7 @@ def test_toast_undo_is_8_seconds():
 
 
 def test_training_log_hides_skipped_rows_by_default():
-    assert 'weeks_map[mon_key]["skipped"].append(entry)' in MAIN
-    assert "if not include_skipped:" in MAIN
+    # #2235: the Log query moved from main.py into services/training_log.py.
+    svc = (ROOT / "backend/services/training_log.py").read_text(encoding="utf-8")
+    assert 'weeks_map[mon_key]["skipped"].append(entry)' in svc
+    assert "if not include_skipped:" in svc

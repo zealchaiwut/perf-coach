@@ -82,6 +82,20 @@ def planned_tss_estimate(session: Session, row: PlannedSession) -> Optional[floa
     return round(float(val), 1) if val is not None else None
 
 
+def planned_tss_estimates(session: Session, rows: list[PlannedSession]) -> dict[str, Optional[float]]:
+    """``planned_tss_estimate`` for many rows with one baseline lookup per user (no query in a loop)."""
+    out: dict[str, Optional[float]] = {}
+    baselines: dict[str, Any] = {}
+    for row in rows:
+        uid = str(row.user_id)
+        if uid not in baselines:
+            baselines[uid] = estimate_historical_pace_and_tss(uid, session)
+        est = estimate_planned_session_metrics(baselines[uid], row.session_type, row.structure)
+        val = est.get("estimated_tss")
+        out[str(row.id)] = round(float(val), 1) if val is not None else None
+    return out
+
+
 def plan_kept_ratio(matched: int, missed: int) -> Optional[float]:
     denom = matched + missed
     if denom <= 0:

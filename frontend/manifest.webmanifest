@@ -23,5 +23,55 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Start gym session",
+      "short_name": "Gym",
+      "url": "/m/gym/start",
+      "icons": [
+        {
+          "src": "/icons/shortcut-gym-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Review last run",
+      "short_name": "Review",
+      "url": "/m/log/review",
+      "icons": [
+        {
+          "src": "/icons/shortcut-review-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Check in",
+      "short_name": "Check in",
+      "url": "/m/more/checkin",
+      "icons": [
+        {
+          "src": "/icons/shortcut-check-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Race plan",
+      "short_name": "Race",
+      "url": "/m/race",
+      "icons": [
+        {
+          "src": "/icons/shortcut-race-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }
