@@ -1,5 +1,10 @@
 # Changelog
 
+## Sprint 176 — Draft-queue poll capped by time
+
+- #2210: the draft-queue poll in `frontend/js/training-plan.js` (`_startDraftQueuePoll`) now gives up after about 2 minutes of elapsed time (`DRAFT_QUEUE_POLL_MAX_MS` = 120000) instead of 40 tries. With the shared visibility backoff (#2205), 40 tries took about 17 minutes. A `cancelled` (or `canceled`) job is now final: polling stops and the UI shows "Draft job was cancelled". The visibility backoff is unchanged. Test: `tests/frontend/draft-queue-poll-2210.test.mjs`.
+- No schema migrations.
+
 ## Sprint 175 — Draft TSS, race-week strip, strength anchors, race trend, one display name
 
 - #2216: draft Easy-run TSS comes from the one estimator and is never inflated to the week budget. `week_draft._fit_to_target` scales runs down only; the estimator guard replaces an Easy run pin far above its intensity estimate. New one-off `scripts/reestimate_drafts.py` re-estimates stored drafts with a before/after report (dry-run by default). Test: `tests/test_2216__draft_tss_consistency.py`.
