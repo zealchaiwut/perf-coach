@@ -19,8 +19,10 @@ REQUIRED_ENV: dict[str, dict] = {
     },
     "stryd": {"label": "Stryd credentials", "vars": ["STRYD_FERNET_KEY"]},
     "google_drive": {
-        "label": "Google Drive sleep sync",
+        # Drive sleep import is unused; its secrets matter only when the sync is on (#2204).
+        "label": "Google Drive sleep sync (only when DRIVE_SLEEP_SYNC_ENABLED=1)",
         "vars": ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_STATE_SECRET", "OAUTH_FERNET_KEY"],
+        "when": "DRIVE_SLEEP_SYNC_ENABLED",
     },
     "llm": {
         "label": "LLM transport (only when LLM_COACH_ENABLED=true)",
