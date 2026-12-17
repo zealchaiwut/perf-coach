@@ -375,7 +375,7 @@
   function renderFinish() {
     ctx.state.screen = "finish";
     var exercises = S.loggedExercises(ctx.session, ctx.state.results);
-    var est = (global.MTss && MTss.fromExercises(exercises)) || { tss: ctx.session.estimated_tss };
+    var est = { tss: ctx.session.estimated_tss };  // server planned estimate; the server computes the logged TSS on sync
     var doneSets = Object.keys(ctx.state.results).filter(function (k) { return /^e\d+:\d+$/.test(k); }).length;
     var planned = exercises.reduce(function (a, e) { return a + e.sets.length; }, 0);
     var mins = Math.round((Date.now() - ctx.state.started_at) / 60000);
@@ -571,7 +571,7 @@
   /** Finish early: same session_log op a normal finish queues, for the sets done. */
   function finishEarly() {
     var exercises = S.loggedExercises(ctx.session, ctx.state.results);
-    var est = (global.MTss && MTss.fromExercises(exercises)) || { tss: ctx.session.estimated_tss };
+    var est = { tss: ctx.session.estimated_tss };  // server planned estimate; the server computes the logged TSS on sync
     var payload = MGymResume.finishEarlyPayload(ctx.state, ctx.session, Date.now(), est.tss);
     var op = MStore.newOp("session_log", payload, ctx.session.version_id);
     ctx.state.active = false;
