@@ -4,7 +4,7 @@ Working doc for the S1–S6 programme (#1600–#1606) that came out of the
 ten-agent review. Tracks what is usable today, what shipped, and what is left.
 
 **Branch:** `develop`. Nothing here has been merged to `master`.
-**Last updated:** 2026-08-02, session complete.
+**Last updated:** 2026-12-17. The programme below is the August state. For the current PRD readiness (sprints 154 to 175, release checklist, dry run) see `docs/release/checklist.md` and `docs/release/dry-run-2026-12-17.md`; verdict is no-go until the owner completes the copy-based dry run.
 
 **The whole programme discussed overnight is now merged to `develop`: all nine
 original PRs, S5 (#1604), and six UX-judgment-call items the product owner
