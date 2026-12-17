@@ -46,7 +46,15 @@
     return p.join(' · ');
   }
   /* #2134: icons only (names in the tooltip); the group never wraps or clips at the card edge. */
-  var ICON = { Coach: 'C', Mine: 'M', Strava: 'S', Stryd: 'D', 'from Season': 'R' };
+  /* #2222: the legend's icons (inline SVG, 12px) instead of the letters C/M/S/D/R. */
+  var _SV = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false" fill="currentColor">';
+  var ICON = {
+    Coach: _SV + '<path d="M8 1l1.8 4.2L14 6l-3 3 .8 4.5L8 11.4 4.2 13.5 5 9 2 6l4.2-.8z"/></svg>',
+    Mine: _SV + '<circle cx="8" cy="5" r="3"/><path d="M2.5 14c0-3 2.5-5 5.5-5s5.5 2 5.5 5z"/></svg>',
+    Strava: _SV + '<path d="M8 1.5L12.5 10H9.8L8 6.5 6.2 10H3.5zM11 10.5l1.4 2.7 1.4-2.7z"/></svg>',
+    Stryd: _SV + '<path d="M9.5 1L3 9h4l-1 6 7-8.5H9z"/></svg>',
+    'from Season': _SV + '<path d="M3 1.5h1.5V15H3zM5 2.5h8l-2 3 2 3H5z"/></svg>'
+  };
   function sourceHtml(c) {
     /* #2112: done cards show the activity's own source(s); a plan source only appears in the note line. */
     var keys = (c.sources && c.sources.length) ? c.sources : [c.source];
@@ -58,7 +66,7 @@
       seen[s[0]] = 1;
       var tip = s[1];
       return '<span class="sc-src-i sc-src-i--' + esc(key === 'user' ? 'mine' : key) + '" role="img" title="' + esc(tip) +
-        '" aria-label="' + esc(tip) + '">' + esc(ICON[s[0]] || s[0].charAt(0)) + '</span>';
+        '" aria-label="' + esc(tip) + '">' + (ICON[s[0]] || esc(s[0].charAt(0))) + '</span>';
     }).join('');
     return out ? '<span class="sc-src">' + out + '</span>' : '';
   }

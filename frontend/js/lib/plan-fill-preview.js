@@ -264,10 +264,10 @@
         var label = PART_LABEL[r.part] || r.part;
         return '<tr><td>' + esc(label) +
           '<span class="muscle-bar" style="width:' + w + '%"></span></td>' +
-          '<td class="num">' + tss.toFixed(1) + '</td>' +
+          '<td class="num">' + Math.round(tss) + '</td>' +
           '<td class="num">' + pct + '%</td></tr>';
       }).join('') +
-      '</tbody><tfoot><tr><td>Total</td><td class="num">' + total.toFixed(1) +
+      '</tbody><tfoot><tr><td>Total</td><td class="num">' + Math.round(total) +
       '</td><td class="num">100%</td></tr></tfoot></table>';
   }
 
@@ -298,8 +298,8 @@
         var sr = (x.sets != null && x.reps != null) ? (x.sets + ' × ' + x.reps) : '';
         return '<tr><td>' + esc(x.name || '') + '</td>' +
           '<td class="rx">' + esc(sr + (x.load ? ' · ' + x.load : '')) + '</td>' +
-          '<td class="num">' + (mins != null ? mins.toFixed(1) : '—') + '</td>' +
-          '<td class="num">' + (tss != null ? tss.toFixed(1) : '—') + '</td></tr>';
+          '<td class="num">' + (mins != null ? Math.round(mins) : '—') + '</td>' +
+          '<td class="num">' + (tss != null ? Math.round(tss) : '—') + '</td></tr>';
       }).join('');
       return '<div class="preview-block-sec">' +
         '<div class="preview-block-h">' + esc(b) + '</div>' +
@@ -310,7 +310,7 @@
     }).join('');
     return sections +
       '<div class="preview-spend"><span>Session spend</span>' +
-      '<span class="num">' + totalMin.toFixed(1) + ' min · ' + totalTss.toFixed(1) + ' TSS</span></div>';
+      '<span class="num">' + Math.round(totalMin) + ' min · ' + Math.round(totalTss) + ' TSS</span></div>';
   }
 
   function runBlockPrescription(b) {
@@ -345,14 +345,14 @@
       return '<tr><td>' + esc(b.phase || '') + '</td>' +
         '<td class="rx">' + esc(runBlockPrescription(b)) + '</td>' +
         '<td class="num">' + (mins != null ? mins.toFixed(0) : '—') + '</td>' +
-        '<td class="num">' + (tss != null ? tss.toFixed(1) : '—') + '</td></tr>';
+        '<td class="num">' + (tss != null ? Math.round(tss) : '—') + '</td></tr>';
     }).join('');
     return '<table class="preview-ex-table"><thead><tr>' +
       '<th>Phase</th><th>Prescription</th>' +
       '<th class="num">Min</th><th class="num">TSS</th></tr></thead><tbody>' + rows +
       '</tbody><tfoot><tr><td colspan="2">Session spend</td>' +
       '<td class="num">' + totalMin.toFixed(0) + '</td>' +
-      '<td class="num">' + totalTss.toFixed(1) + '</td></tr></tfoot></table>';
+      '<td class="num">' + Math.round(totalTss) + '</td></tr></tfoot></table>';
   }
 
   /**
