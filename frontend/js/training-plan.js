@@ -7354,9 +7354,10 @@ information about.
 
   function _startDraftQueuePoll(jobId) {
     _stopDraftQueuePoll();
-    var tries = 0;
+    // Time-based cap (#2210): the shared backoff made a 40-poll count last ~17 min.
+    var startedAt = Date.now();
+    var DRAFT_QUEUE_POLL_MAX_MS = 120000;
     function tick() {
-      tries++;
       return fetch('/api/queue?limit=40', { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : { jobs: [] }; })
         .then(function (data) {
@@ -7370,7 +7371,7 @@ information about.
             job = jobs.filter(function (j) { return j.job_type === 'plan_draft'; })[0];
           }
           if (!job) {
-            if (tries > 40) {
+            if (Date.now() - startedAt > DRAFT_QUEUE_POLL_MAX_MS) {
               _finishDraftQueueWait('timed out — check Settings → Queue');
               return { active: false, sig: '' };
             }
@@ -7389,8 +7390,10 @@ information about.
             }
           } else if (st === 'failed') {
             _finishDraftQueueWait('Draft job failed' + (job.error ? (': ' + job.error) : ''), true);
+          } else if (st === 'cancelled' || st === 'canceled') {
+            _finishDraftQueueWait('Draft job was cancelled', true);
           }
-          result.active = st !== 'done' && st !== 'failed';
+          result.active = st !== 'done' && st !== 'failed' && st !== 'cancelled' && st !== 'canceled';
           return result;
         })
         .catch(function () { return { active: true, sig: 'err' }; /* keep polling */ });
