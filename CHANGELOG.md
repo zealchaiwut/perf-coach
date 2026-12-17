@@ -2,7 +2,13 @@
 
 ## Sprint 178 — Phone app v2 foundations (sprint O): safe offline sync, never lose a gym session
 
-#2236 has no commits on the sprint branch and is not documented here.
+- #2236: `POST /api/mobile/sync` replays phone changes through the same service functions as the web, with one set of mutation kinds in `backend/services/mobile_sync.py`, all routed through the #2238 conflict rules.
+  - Kinds (`V2_KINDS`): `review.set_type`, `review.set_rpe`, `review.note`, `review.confirm_suggested`, `checkin.set`, `strength.log_session`, `gym.swap_recorded`, `planned.keep_draft`, `planned.discard_draft`. The older ops (`session_log`, `session_meta`, `weigh_in`, `move_session`, `review_session`, `check_in`) are still accepted and map onto the same handlers; there is no second handler per kind.
+  - Each mutation returns `ok` (with the new `record` and `version`), `conflict` (with `reason` and `choices`; a web edit newer than the phone's op gives `web_newer` with the values `kept`) or `rejected` (with `error` and `field`). Nothing is dropped silently. A replayed `client_mutation_id` returns the stored result (`processed_mutations`).
+  - Each applied v2 mutation invalidates the user's Home snapshot cache (`home_cache.invalidate`).
+  - `workout_review.mark_reviewed` no longer calls `session.flush()`; the caller owns the flush.
+  - The phone no longer calculates TSS: `frontend/js/m/tss.js` and `tests/js/test_m_tss.mjs` are removed, `gym.js` shows the server's value, and `sw.js` / `m-shell.html` drop the script.
+  - Test: `tests/test_mobile_sync_v2__2236.py` (TestClient).
 
 - #2237: the phone Gym session is saved on every action. New `frontend/js/m/gym-resume.js` (`MGymResume`) keeps the live session record, builds the resume summary (first section with an untouched set, plus round / exercise / set), recomputes the timer from the clock (not a tick counter) and holds a wake lock. After the app is closed, Gym offers resume, finish early or discard instead of losing the session. `gym.js`, `shell.js` and `m-shell.html` wire it in; `sw.js` caches the new script. Tests: `tests/frontend/gym-resume-2237.test.mjs`, `tests/e2e_sprint_o/test_gym_resume_2237.py` (Playwright).
 - #2238: sync conflict rules, decided on the server in `backend/services/mobile_sync.py` and replayed through the same service functions as the web.
