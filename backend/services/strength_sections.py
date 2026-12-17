@@ -252,3 +252,28 @@ def build_board(db, workout, logged: Optional[dict], plan: Optional[dict], plan_
         "sections": sections,
         "last3": fetch_last_three(db, workout.user_id, workout.workout_date, workout.id, anchor) if anchor else None,
     }
+
+
+def planned_strength_sections(p) -> list:
+    """#2118: section cards (names only, no sets) for a planned strength drawer.
+    Uses session_v2 when present, else converts the legacy structure; never raises."""
+    try:
+        import copy as _c
+        from backend.services import session_schema as _ss
+        
+        v2 = p.session_v2 if isinstance(p.session_v2, dict) and p.session_v2.get("sections") else None
+        if v2 is None and p.structure:
+            v2 = _ss.convert_legacy(p.structure, kind="strength")
+        if not v2 or not v2.get("sections"):
+            return []
+        v2 = _c.deepcopy(v2)
+        for sec in v2.get("sections") or []:
+            for ex in (sec or {}).get("exercises") or []:
+                ex["sets"] = []
+        out = build_sections(v2, None)
+        for sec in out:
+            for r in sec["rows"]:
+                r["chips"] = []
+        return out
+    except Exception:
+        return []

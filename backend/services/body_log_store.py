@@ -158,3 +158,28 @@ def body_log_week_rollup(session: Session, user_id: uuid.UUID, week_start: date)
         steps_by_date=steps,
         feet_by_date=feet,
     )
+
+
+def body_log_recent_days(session: Session, user_id: uuid.UUID, today: date, days: int = 7) -> list[dict[str, Any]]:
+    """Daily basics (weight, feet, steps) for the last ``days`` days, newest first. Two queries."""
+    start = today - timedelta(days=days - 1)
+    weights: dict[date, float] = {}
+    for d, w in sorted(_weight_rows(session, user_id, start, today), key=lambda r: r[0]):
+        weights[d] = round(w, 2)
+    dm = {
+        r.metric_date: r
+        for r in session.query(DailyMetric)
+        .filter(DailyMetric.user_id == user_id, DailyMetric.metric_date >= start, DailyMetric.metric_date <= today)
+        .all()
+    }
+    out = []
+    for i in range(days):
+        d = today - timedelta(days=i)
+        row = dm.get(d)
+        out.append({
+            "date": d.isoformat(),
+            "weight_kg": weights.get(d),
+            "feet": row.feet if row else None,
+            "steps": row.steps if row else None,
+        })
+    return out
