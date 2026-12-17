@@ -29,7 +29,7 @@ def test_ring_and_distance_name():
 
 def test_checklist_from_plan():
     out = rh._v4_race_checklist("Bangsaen21", [{"name": "Light strength", "date": "2026-12-14"}], 110, rh.date(2026, 12, 12))
-    assert out[0]["text"] == "Bangsaen21 week target 110 TSS" and out[1]["text"] == "Light strength Mon 14"
+    assert out[0]["text"] == "Bangsaen21 week target 110 TSS (race not included)" and out[1]["text"] == "Light strength Mon 14"
 
 
 def test_page_wiring_and_rules():
