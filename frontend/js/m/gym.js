@@ -409,6 +409,7 @@
         session_id: ctx.session.id,
         name: ctx.session.name,
         date: ctx.session.date,
+        planned_date: ctx.session.date,
         template_key: ctx.session.template_key || ctx.session.pattern_name || ctx.session.name,
         exercises: exercises,
         session_rpe: ctx.state.session_rpe,

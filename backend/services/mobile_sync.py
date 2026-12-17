@@ -19,7 +19,11 @@ from backend.services.session_versions import list_versions
 from backend.services.worker_client import delegate_precompute, precompute_on_write_enabled
 from backend.utils.time import today_bangkok
 
-SUPPORTED_OPS = frozenset({"session_log", "session_meta", "weigh_in", "move_session", "review_session"})
+SUPPORTED_OPS = frozenset({"session_log", "session_meta", "weigh_in", "move_session", "review_session", "check_in"})
+
+RES_UNPLANNED = "save_unplanned"
+RES_NEW_DATE = "count_for_new_date"
+CHECK_IN_FIELDS = ("resting_hr", "hrv", "sleep_hours", "sleep_quality", "energy", "mood", "notes")
 
 _RUN_SUBTYPE_VALUES = {"interval", "longrun", "easy", "tempo", "race"}
 _RUN_SUBTYPE_ALIASES = {
@@ -65,7 +69,9 @@ def _server_version(session: Session, workout: Workout) -> dict[str, Any]:
     }
 
 
-def _resolve_workout(session: Session, user_id, payload: dict) -> tuple[Optional[Workout], Optional[str]]:
+def _resolve_workout(
+    session: Session, user_id, payload: dict, *, create: bool = True
+) -> tuple[Optional[Workout], Optional[str]]:
     wid = _as_uuid(payload.get("workout_id") or payload.get("matched_workout_id"))
     if wid:
         w = session.get(Workout, wid)
@@ -74,6 +80,11 @@ def _resolve_workout(session: Session, user_id, payload: dict) -> tuple[Optional
         return w, None
     sid = _as_uuid(payload.get("session_id") or payload.get("planned_session_id"))
     planned = session.get(PlannedSession, sid) if sid else None
+    resolution = payload.get("resolution")
+    if resolution == RES_UNPLANNED:
+        planned = None
+    elif resolution == RES_NEW_DATE and planned is not None and planned.user_id == user_id:
+        payload = {**payload, "date": planned.planned_date.isoformat()}
     if planned is not None and planned.user_id == user_id and planned.matched_workout_id:
         w = session.get(Workout, planned.matched_workout_id)
         if w is not None:
@@ -83,13 +94,15 @@ def _resolve_workout(session: Session, user_id, payload: dict) -> tuple[Optional
         day = date.fromisoformat(str(day_raw)) if day_raw else today_bangkok()
     except ValueError:
         return None, "invalid date"
+    if not create:
+        return None, None
     name = (payload.get("name") or "Strength").strip() or "Strength"
     w = Workout(
         user_id=user_id,
         workout_date=day,
         name=name[:200],
         workout_type="strength",
-        source="pwa",
+        source="manual",  # the workouts source check constraint has no "pwa"
     )
     session.add(w)
     session.flush()
@@ -162,6 +175,53 @@ def _apply_session_log(session: Session, user_id, payload: dict) -> dict[str, An
     }
 
 
+def plan_conflict(session: Session, user_id, payload: dict) -> Optional[dict[str, Any]]:
+    """Moved-plan rule: the planned session the phone logged against changed on the web.
+
+    Returns ``{reason, message, choices, plan}`` or None. A resolution already
+    chosen on the phone (a follow-up mutation) is never a conflict again.
+    """
+    if payload.get("resolution") in (RES_UNPLANNED, RES_NEW_DATE):
+        return None
+    sid = _as_uuid(payload.get("session_id") or payload.get("planned_session_id"))
+    if sid is None or _as_uuid(payload.get("workout_id") or payload.get("matched_workout_id")):
+        return None
+    seen_date = payload.get("planned_date")
+    seen_updated = payload.get("plan_updated_at")
+    if not seen_date and not seen_updated:
+        return None  # the phone did not record what it saw; nothing to compare
+    planned = session.get(PlannedSession, sid)
+    if planned is not None and planned.user_id != user_id:
+        planned = None
+    if planned is None:
+        return {
+            "reason": "plan_deleted",
+            "message": "The planned session was deleted on the web while you trained.",
+            "choices": [{"id": RES_UNPLANNED, "label": "Save as unplanned"}],
+            "plan": None,
+        }
+    moved = bool(seen_date) and planned.planned_date.isoformat() != str(seen_date)[:10]
+    edited = False
+    if seen_updated and planned.updated_at is not None:
+        edited = planned.updated_at > _parse_dt(seen_updated)
+    if not moved and not edited:
+        return None
+    new_day = planned.planned_date
+    return {
+        "reason": "plan_moved" if moved else "plan_edited",
+        "message": (
+            f"The plan was changed on the web while you trained ({seen_date} → moved to {new_day.isoformat()})."
+            if moved
+            else "The plan was edited on the web while you trained."
+        ),
+        "choices": [
+            {"id": RES_UNPLANNED, "label": "Save as unplanned"},
+            {"id": RES_NEW_DATE, "label": f"Count for {new_day.isoformat()} plan", "date": new_day.isoformat()},
+        ],
+        "plan": {"id": str(planned.id), "planned_date": new_day.isoformat(), "name": planned.name},
+    }
+
+
 def _desktop_edited_after(session: Session, workout: Workout, base_version: Optional[str]) -> bool:
     if not base_version:
         return False
@@ -227,7 +287,17 @@ def _apply_review_session(session: Session, user_id, payload: dict, created_at: 
     if current is not None and current.tzinfo is None:
         current = current.replace(tzinfo=timezone.utc)
     if current is not None and current > incoming:
-        return {"applied": False, "reason": "older_meta", "workout_id": str(workout.id)}
+        return {
+            "applied": False,
+            "reason": "web_newer",
+            "workout_id": str(workout.id),
+            "kept": {
+                "run_subtype": workout.run_subtype,
+                "session_effort": workout.session_effort,
+                "notes": workout.remarks,
+                "updated_at": current.isoformat(),
+            },
+        }
     subtype = _canon_subtype(payload.get("run_subtype") or payload.get("type"))
     if subtype:
         workout.run_subtype = subtype
@@ -264,6 +334,60 @@ def _apply_weigh_in(session: Session, user_id, payload: dict) -> dict[str, Any]:
     return {"date": day.isoformat(), "kg": weight}
 
 
+def _apply_check_in(session: Session, user_id, payload: dict, created_at: datetime) -> dict[str, Any]:
+    """Field-by-field last-write-wins against the day's daily_metrics row.
+
+    ``base`` holds the values the phone saw when it started the check-in; a
+    field whose server value differs from both base and the new value was
+    changed on the web meanwhile. The later write (by ``updated_at`` / op
+    time) wins per field, and every overridden or kept field is reported.
+    """
+    from backend.models import DailyMetric
+
+    day_raw = payload.get("date")
+    try:
+        day = date.fromisoformat(str(day_raw)[:10]) if day_raw else today_bangkok()
+    except ValueError:
+        raise ValueError("invalid date")
+    incoming = {k: payload[k] for k in CHECK_IN_FIELDS if payload.get(k) is not None}
+    if not incoming:
+        raise ValueError("no check-in fields")
+    base = payload.get("base") or {}
+    when = _parse_dt(payload.get("updated_at") or created_at)
+    row = (
+        session.query(DailyMetric)
+        .filter(DailyMetric.user_id == user_id, DailyMetric.metric_date == day)
+        .first()
+    )
+    if row is None:
+        row = DailyMetric(user_id=user_id, metric_date=day)
+        session.add(row)
+        session.flush()
+    server_changed_at = row.updated_at
+    if server_changed_at is not None and server_changed_at.tzinfo is None:
+        server_changed_at = server_changed_at.replace(tzinfo=timezone.utc)
+    web_newer = server_changed_at is not None and server_changed_at > when
+    overwritten, kept = [], []
+    for field, new in incoming.items():
+        cur = getattr(row, field)
+        cur_cmp = float(cur) if field == "sleep_hours" and cur is not None else cur
+        changed_on_web = field in base and cur_cmp is not None and cur_cmp != base.get(field)
+        if changed_on_web and cur_cmp != new:
+            if web_newer:
+                kept.append({"field": field, "kept": cur_cmp, "phone": new})
+                continue
+            overwritten.append({"field": field, "replaced": cur_cmp, "with": new})
+        setattr(row, field, new)
+    row.updated_at = max(when, server_changed_at) if web_newer else when
+    bump_data_version(session, user_id)
+    return {
+        "date": day.isoformat(),
+        "fields": [f for f in incoming if f not in {k["field"] for k in kept}],
+        "overwritten": overwritten,
+        "kept": kept,
+    }
+
+
 def apply_op(session: Session, user_id, op: dict[str, Any]) -> dict[str, Any]:
     op_type = str(op.get("op_type") or "")
     mid = op.get("client_mutation_id")
@@ -277,7 +401,10 @@ def apply_op(session: Session, user_id, op: dict[str, Any]) -> dict[str, Any]:
 
     def _run():
         if op_type == "session_log":
-            workout, err = _resolve_workout(session, user_id, payload)
+            pc = plan_conflict(session, user_id, payload)
+            if pc is not None:
+                raise _Conflict(None, pc)
+            workout, err = _resolve_workout(session, user_id, payload, create=False)
             if err:
                 raise ValueError(err)
             if workout is not None and _desktop_edited_after(session, workout, base_version):
@@ -289,17 +416,33 @@ def apply_op(session: Session, user_id, op: dict[str, Any]) -> dict[str, Any]:
             return _apply_move_session(session, user_id, payload)
         if op_type == "review_session":
             return _apply_review_session(session, user_id, payload, created_at)
+        if op_type == "check_in":
+            return _apply_check_in(session, user_id, payload, created_at)
         return _apply_weigh_in(session, user_id, payload)
 
     try:
         result = apply_once(session, user_id, mid, op_type, _run)
     except _Conflict as conflict:
-        return {
+        row = {
             "status": "conflict",
             "client_mutation_id": str(mid),
             "op_type": op_type,
-            "server_version": _server_version(session, conflict.workout),
+            "server_version": _server_version(session, conflict.workout) if conflict.workout is not None else None,
         }
+        if conflict.detail:
+            row.update(
+                reason=conflict.detail["reason"],
+                message=conflict.detail["message"],
+                choices=conflict.detail["choices"],
+                plan=conflict.detail["plan"],
+            )
+        else:
+            row.update(
+                reason="web_edited",
+                message="This session was edited on the web while you trained.",
+                choices=[{"id": "keep_phone", "label": "Keep phone version"}, {"id": "use_server", "label": "Use server version"}],
+            )
+        return row
     except ValueError as exc:
         return {
             "status": "invalid",
@@ -320,9 +463,10 @@ def apply_op(session: Session, user_id, op: dict[str, Any]) -> dict[str, Any]:
 
 
 class _Conflict(Exception):
-    def __init__(self, workout: Workout):
+    def __init__(self, workout: Optional[Workout], detail: Optional[dict] = None):
         super().__init__("conflict")
         self.workout = workout
+        self.detail = detail
 
 
 def apply_ops(session: Session, user_id, ops: list[dict[str, Any]]) -> list[dict[str, Any]]:
