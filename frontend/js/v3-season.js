@@ -1532,7 +1532,6 @@
     if (del) del.onclick = function () {
       if (!confirm("Delete this race? A calibrating A race will recalibrate the projection.")) return;
       csrfFetch(RACES_API + "/" + encodeURIComponent(d.id), { method: "DELETE" })
-        .then(function () { return csrfFetch(LOAD_PLAN_APPLY, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); })
         .then(function () { location.reload(); });
     };
     paintPace();
@@ -1613,7 +1612,7 @@
     csrfFetch(url, { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then(function (r) {
         if (!r.ok) throw new Error("save failed");
-        return csrfFetch(LOAD_PLAN_APPLY, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        // #2234: the server recomputes the load plan on race writes.
       })
       .then(function () { return csrfFetch(OVERVIEW_API).then(function (r) { return r.json(); }); })
       .then(function (body) {
