@@ -1,17 +1,21 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0";
+var CACHE = "pc-shell-v0.2.0-r2";
 var PRECACHE = [
+  "/m/week",
   "/m/today",
   "/m/gym",
+  "/m/log",
   "/m/body",
   "/css/m.css",
   "/css/m-gym.css",
+  "/css/m-v3.css",
   "/js/lib/app-common.js",
+  "/js/lib/race-link.js",
+  "/js/lib/session-card.js",
   "/js/m/format.js",
   "/js/m/store.js",
   "/js/m/sync.js",
   "/js/m/status.js",
-  "/js/m/shell.js",
   "/js/m/today.js",
   "/js/m/gym-session.js",
   "/js/m/gym-resume.js",
@@ -20,15 +24,22 @@ var PRECACHE = [
   "/js/m/timer.js",
   "/js/m/body.js",
   "/js/m/tss.js",
+  "/js/m/week.js",
+  "/js/m/review.js",
+  "/js/m/shell.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/manifest.webmanifest"
 ];
 
+// Pages are all the same shell; the HTML links assets with ?v= cache-busters, so
+// lookups ignore the query string (the precache holds the current files).
+var MATCH = { ignoreSearch: true };
+
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(PRECACHE);
+      return cache.addAll(PRECACHE.map(function (u) { return new Request(u, { cache: "reload" }); }));
     }).catch(function () {
       return undefined;
     })
@@ -91,17 +102,17 @@ self.addEventListener("fetch", function (event) {
   }
 
   event.respondWith(
-    caches.match(req).then(function (hit) {
+    caches.match(req, MATCH).then(function (hit) {
       if (hit) return hit;
-      if (url.pathname.indexOf("/m/") === 0) {
-        return caches.match("/m/today").then(function (shell) {
+      if (url.pathname.indexOf("/m/") === 0 || url.pathname === "/m") {
+        return caches.match("/m/week", MATCH).then(function (shell) {
           return shell || fetch(req);
         });
       }
       return fetch(req).then(function (res) {
         return res;
       }).catch(function () {
-        return caches.match("/m/today");
+        return caches.match("/m/week", MATCH);
       });
     })
   );
