@@ -58,3 +58,11 @@ def test_env_parity_names_only(tmp_path):
     b = m.names_from_env_text("A=1\nE=zzz\n")
     assert a == {"A", "B"}
     assert m.compare(a, b) == {"missing_in_second": ["B"], "extra_in_second": ["E"]}
+
+
+def test_google_drive_required_only_when_sleep_sync_enabled():
+    from backend.config_required import missing_for
+
+    assert missing_for("google_drive", {}) == []
+    assert missing_for("google_drive", {"DRIVE_SLEEP_SYNC_ENABLED": "0"}) == []
+    assert "OAUTH_FERNET_KEY" in missing_for("google_drive", {"DRIVE_SLEEP_SYNC_ENABLED": "1"})
