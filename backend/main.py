@@ -15151,6 +15151,9 @@ def delete_race(race_id: str, user: User = Depends(resolve_user)):
         if race is not None and race.user_id != user.id:
             raise HTTPException(status_code=404, detail="race not found")
         if race is not None:
+            from backend.services.race_sync import delete_race_dependents
+
+            delete_race_dependents(session, user.id, rid)
             session.delete(race)
             session.commit()
         # Always bump derived caches. A 204 on a missing id is the
