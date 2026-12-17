@@ -73,6 +73,33 @@ def run_race_linker(uid) -> None:
         _logging.getLogger(__name__).warning("race linker failed for user %s: %s", uid, _exc, exc_info=True)
 
 
+def snapshot_run_ids(uid) -> set:
+    """Run ids before a sync (for the new-run push, #2241). Empty when push is off."""
+    try:
+        from backend.services import web_push
+
+        if not web_push.push_enabled():
+            return set()
+        with Session(engine) as _s:
+            return web_push.run_ids_snapshot(_s, uid)
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def run_push_notifier(uid, before: set) -> None:
+    """Post-sync pass (#2241): Web Push when the sync brought a new run. Never fails the sync."""
+    try:
+        from backend.services import web_push
+
+        if not web_push.push_enabled():
+            return
+        with Session(engine) as _s:
+            web_push.notify_new_runs(_s, uid, before)
+            _s.commit()
+    except Exception as _exc:  # noqa: BLE001
+        _logging.getLogger(__name__).warning("push notifier failed for user %s: %s", uid, _exc, exc_info=True)
+
+
 def run_plan_matcher(uid) -> None:
     """Post-sync pass: match planned_sessions against the freshly reconciled
     workouts. Runs after reconcile_workouts, before mark_success. Failures never
@@ -129,6 +156,7 @@ def run_strava_sync(
                 since_epoch = int(_calendar.timegm(_datetime(d.year, d.month, d.day, tzinfo=_timezone.utc).timetuple()))
             except ValueError:
                 pass
+    _runs_before = snapshot_run_ids(uid)
     try:
         recorder.set_phase(uid, "pulling_strava")
 
@@ -224,6 +252,7 @@ def run_strava_sync(
             )
         run_race_linker(uid)
         run_plan_matcher(uid)
+        run_push_notifier(uid, _runs_before)
         recorder.mark_success(uid)
         _persist_strava_sync_job(uid, ok=True, items_synced=len(synced_strava_ids))
         _post_sync_warm(str(uid))
@@ -313,6 +342,7 @@ def run_stryd_sync(
     """Pull Stryd activities, upsert, then reconcile."""
     from backend.services import stryd_sync as _stryd_sync
     uid = _uuid.UUID(user_id)
+    _runs_before = snapshot_run_ids(uid)
     since = None
     if since_date and not full:
         try:
@@ -350,6 +380,7 @@ def run_stryd_sync(
                 )
         run_race_linker(uid)
         run_plan_matcher(uid)
+        run_push_notifier(uid, _runs_before)
         # Extract running-dynamics into run_form_metrics (incremental path).
         # Uses the full stryd_activity_ids list (not DAILY_RECONCILE_LIMIT-trimmed)
         # so every newly upserted activity gets its form row, not just the last 10.

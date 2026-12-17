@@ -32,6 +32,11 @@ REQUIRED_ENV: dict[str, dict] = {
     },
     "hermes": {"label": "Hermes", "vars": ["HERMES_BASE_URL"], "optional": True},
     "revamp_ui": {"label": "REVAMP_UI flag", "vars": ["REVAMP_UI"], "optional": True},
+    "web_push": {
+        "label": "Web Push (VAPID keys; push stays off without them)",
+        "vars": ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"],
+        "optional": True,
+    },
     "worker": {"label": "Compute worker", "vars": ["WORKER_SHARED_SECRET", "WORKER_BASE_URL"], "optional": True},
 }
 

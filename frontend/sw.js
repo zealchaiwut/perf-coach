@@ -1,5 +1,5 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0-r2";
+var CACHE = "pc-shell-v0.2.0-r3";
 var PRECACHE = [
   "/m/week",
   "/m/today",
@@ -26,9 +26,14 @@ var PRECACHE = [
   "/js/m/tss.js",
   "/js/m/week.js",
   "/js/m/review.js",
+  "/js/m/more.js",
   "/js/m/shell.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/shortcut-gym-96.png",
+  "/icons/shortcut-review-96.png",
+  "/icons/shortcut-check-96.png",
+  "/icons/shortcut-race-96.png",
   "/manifest.webmanifest"
 ];
 
@@ -122,4 +127,21 @@ self.addEventListener("message", function (event) {
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
+});
+
+/* Web Push (#2241): the server sends fixed text; the phone only shows it. */
+self.addEventListener("push", function (event) {
+  var d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = {}; }
+  event.waitUntil(self.registration.showNotification(d.title || "perf-coach", {
+    body: d.body || "",
+    icon: "/icons/icon-192.png",
+    data: { url: d.url || "/m/week" }
+  }));
+});
+
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  var url = (event.notification.data && event.notification.data.url) || "/m/week";
+  event.waitUntil(self.clients.openWindow(url));
 });

@@ -86,6 +86,49 @@ def mobile_sync(body: _SyncIn, request: Request, user: User = Depends(resolve_us
         return resp
 
 
+class _PushSubIn(BaseModel):
+    endpoint: str
+    keys: dict[str, str] = Field(default_factory=dict)
+
+
+class _PushUnsubIn(BaseModel):
+    endpoint: str
+
+
+@router.get("/api/mobile/push/config")
+def mobile_push_config(user: User = Depends(resolve_user)):
+    """Public VAPID key for the More toggle. enabled=false hides the toggle (no keys set)."""
+    from backend.services.web_push import vapid_config
+
+    cfg = vapid_config()
+    return JSONResponse({"enabled": cfg is not None, "public_key": cfg["public"] if cfg else None})
+
+
+@router.post("/api/mobile/push/subscribe")
+def mobile_push_subscribe(body: _PushSubIn, user: User = Depends(resolve_user)):
+    from backend.services import web_push
+
+    if not web_push.push_enabled():
+        raise HTTPException(status_code=409, detail="push is not configured on this server")
+    with Session(engine) as db:
+        try:
+            web_push.save_subscription(db, user.id, body.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        db.commit()
+    return JSONResponse({"ok": True})
+
+
+@router.post("/api/mobile/push/unsubscribe")
+def mobile_push_unsubscribe(body: _PushUnsubIn, user: User = Depends(resolve_user)):
+    from backend.services import web_push
+
+    with Session(engine) as db:
+        n = web_push.remove_subscription(db, user.id, body.endpoint)
+        db.commit()
+    return JSONResponse({"ok": True, "removed": n})
+
+
 @router.get("/api/mobile/today-link")
 def mobile_today_link(user: User = Depends(resolve_user)):
     from backend.services.revamp_home import build_today_hero

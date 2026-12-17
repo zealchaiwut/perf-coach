@@ -7,7 +7,8 @@
 
   function sessionIdFromPath() {
     var m = location.pathname.match(/\/m\/gym\/([^/]+)/);
-    return m ? decodeURIComponent(m[1]) : null;
+    /* /m/gym/start is the Android shortcut: no id, so the resume / next-session path runs. */
+    return m && m[1] !== "start" ? decodeURIComponent(m[1]) : null;
   }
 
   function findSession(bundle, id) {

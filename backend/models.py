@@ -2709,6 +2709,23 @@ class DeviceSession(Base):
     )
 
 
+class PushSubscription(Base):
+    """Web Push subscription for the phone PWA (#2241). Off unless the user opts in."""
+
+    __tablename__ = "push_subscriptions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    endpoint = Column(Text, nullable=False, unique=True)
+    p256dh = Column(Text, nullable=False)
+    auth = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+    __table_args__ = (
+        Index("ix_push_subscriptions_user_id", "user_id"),
+    )
+
+
 class SessionTemplateOverride(Base):
     """Gym apply_to_future edits that the generator replays (PWA P3-8)."""
 
