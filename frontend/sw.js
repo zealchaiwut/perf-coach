@@ -14,6 +14,7 @@ var PRECACHE = [
   "/js/m/shell.js",
   "/js/m/today.js",
   "/js/m/gym-session.js",
+  "/js/m/gym-resume.js",
   "/js/m/gym.js",
   "/js/m/gym-swap.js",
   "/js/m/timer.js",
