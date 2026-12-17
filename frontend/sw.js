@@ -18,7 +18,6 @@ var PRECACHE = [
   "/js/m/gym-swap.js",
   "/js/m/timer.js",
   "/js/m/body.js",
-  "/js/m/tss.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/manifest.webmanifest"

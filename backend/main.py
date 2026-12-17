@@ -5034,13 +5034,11 @@ _RUN_SUBTYPE_ALIASES = {
 
 def _canonical_run_subtype(value: str | None) -> str | None:
     """Map a PATCH/UI label onto the stored run_subtype, or None if invalid."""
-    if value is None:
-        return None
-    key = value.strip().lower()
-    if not key:
-        return None
-    key = _RUN_SUBTYPE_ALIASES.get(key, key)
-    return key if key in _RUN_SUBTYPE_VALUES else None
+    from backend.services.workout_review import canonical_run_subtype
+
+    return canonical_run_subtype(value)
+
+
 # Self-reported effort feeling (issue #1241).
 _FEELING_VALUES = frozenset({"hard", "ok", "easy"})
 
@@ -5965,16 +5963,10 @@ def mark_workout_reviewed(workout_id: str, user: User = Depends(resolve_user)):
             raise HTTPException(status_code=404, detail="Workout not found")
         if w.user_id != user.id:
             raise HTTPException(status_code=403, detail="Forbidden")
-        if w.reviewed_at is None:
-            w.reviewed_at = _datetime.now(_timezone.utc)
-            # #2185: confirming a race-plan RPE suggestion makes it the user's RPE.
-            if w.session_effort is None:
-                from backend.models import Race as _Race
+        from backend.services.workout_review import mark_reviewed as _mark_reviewed
 
-                _race = session.query(_Race).filter(_Race.workout_id == w.id).first()
-                if _race is not None and _race.planned_rpe is not None:
-                    w.session_effort = _race.planned_rpe
-            session.commit()
+        _mark_reviewed(session, w)
+        session.commit()
         return JSONResponse({"id": str(w.id), "reviewed_at": w.reviewed_at.isoformat()})
 
 

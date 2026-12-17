@@ -372,7 +372,7 @@
   function renderFinish() {
     ctx.state.screen = "finish";
     var exercises = S.loggedExercises(ctx.session, ctx.state.results);
-    var est = (global.MTss && MTss.fromExercises(exercises)) || { tss: ctx.session.estimated_tss };
+    var est = { tss: ctx.session.estimated_tss }; // server value only; the final TSS arrives after sync
     var doneSets = Object.keys(ctx.state.results).filter(function (k) { return /^e\d+:\d+$/.test(k); }).length;
     var planned = exercises.reduce(function (a, e) { return a + e.sets.length; }, 0);
     var mins = Math.round((Date.now() - ctx.state.started_at) / 60000);
