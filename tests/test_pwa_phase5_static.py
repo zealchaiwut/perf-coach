@@ -8,7 +8,7 @@ from pathlib import Path
 
 from backend.services.axis_strength import trend_mass_from_entries
 from backend.services.body_log_store import patch_body_log
-from backend.services.mobile_sync import _apply_weigh_in
+from backend.services.mobile_sync import _checkin
 from backend.services.weight_ewma import compute_ewma
 
 REPO = Path(__file__).resolve().parents[1]
@@ -22,7 +22,7 @@ def test_trend_kg_equals_weight_ewma():
 def test_weigh_in_uses_upsert():
     src = inspect.getsource(patch_body_log)
     assert "on_conflict_do_update" in src
-    apply_src = inspect.getsource(_apply_weigh_in)
+    apply_src = inspect.getsource(_checkin)
     assert "patch_body_log" in apply_src
 
 
