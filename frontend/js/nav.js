@@ -146,6 +146,8 @@
     return _currentUserPromise;
   };
 
+  var _revampUiEnabled = false;
+
   // Every primary destination, shown inline in the bar (left → right).
   var LINKS = [
     { href: '/home',     label: 'Home',         icon: 'ti-home',         match: ['/', '/home', '/home.html'] },
@@ -169,7 +171,7 @@
     ".global-nav .gn-links{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;}",
     ".global-nav .gn-links::-webkit-scrollbar{display:none;}",
     ".global-nav .gn-link{padding:8px 14px;border-radius:999px;font-size:16px;font-weight:600;",
-    "color:#5c6886;text-decoration:none;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;flex-shrink:0;}",
+    "color:#46506b;text-decoration:none;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;flex-shrink:0;}",
     ".global-nav .gn-link i{font-size:17px;line-height:1;}",
     ".global-nav .gn-link:hover{background:rgba(13,30,67,0.05);color:#0b1530;}",
     ".global-nav .gn-link.active{background:#0b1530;color:#fff;}",
@@ -255,7 +257,7 @@
     ".global-nav .gn-copy-item-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;}",
     ".global-nav .gn-copy-item-title i{font-size:16px;line-height:1;flex-shrink:0;}",
     ".global-nav .gn-copy-item-title .ti-loader-2{animation:gn-copy-spin 0.8s linear infinite;}",
-    ".global-nav .gn-copy-item-desc{font-size:12px;font-weight:400;color:#5c6886;line-height:1.4;",
+    ".global-nav .gn-copy-item-desc{font-size:12px;font-weight:400;color:#46506b;line-height:1.4;",
     "padding-left:24px;}",
     "#gn-copy-toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(8px);",
     "max-width:min(92vw,460px);padding:10px 16px;border-radius:999px;background:#0b1530;color:#fff;",
@@ -349,11 +351,18 @@
     return window.AppCommon.escapeHtml(s);
   }
 
+  function navLinksForBar() {
+    return LINKS.filter(function (l) {
+      if (!_revampUiEnabled) return true;
+      return l.href !== "/habits" && l.href !== "/weight";
+    });
+  }
+
   function buildNav() {
     if (document.querySelector(".global-nav")) return;
     var path = window.location.pathname;
 
-    var linksHtml = LINKS.map(function (l) {
+    var linksHtml = navLinksForBar().map(function (l) {
       if (l.disabled) {
         return (
           '<span class="gn-link gn-link-disabled" aria-disabled="true" title="Coming soon">' +
@@ -465,8 +474,10 @@
       .addEventListener("click", function () {
         var btn = this;
         btn.disabled = true;
+        try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("pc_home_v4_snap:") === 0) localStorage.removeItem(k); }); } catch (e) {}
         fetch("/api/auth/logout", { method: "POST" })
           .then(function () {
+            try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("pc_home_v4_snap:") === 0) localStorage.removeItem(k); }); } catch (e) {}
             window.location.href = "/login";
           })
           .catch(function () {
@@ -1354,11 +1365,26 @@
     window.SyncPoller.checkNow();
   };
 
+  function loadRevampNavFlag() {
+    return fetch("/api/revamp-ui", { credentials: "same-origin" })
+      .then(function (r) {
+        return r.ok ? r.json() : { enabled: false };
+      })
+      .then(function (body) {
+        _revampUiEnabled = !!(body && body.enabled);
+      })
+      .catch(function () {
+        _revampUiEnabled = false;
+      });
+  }
+
   function init() {
     ensureIconFont();
     injectStyles();
-    buildNav();
-    buildSyncBar();
+    loadRevampNavFlag().then(function () {
+      buildNav();
+      buildSyncBar();
+    });
     window.addEventListener("resize", _positionGlobalNav);
     window.addEventListener("load", _positionGlobalNav);
     // One initial status check on load (picks up a sync started elsewhere);

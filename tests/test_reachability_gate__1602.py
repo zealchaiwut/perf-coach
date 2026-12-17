@@ -396,9 +396,38 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
         "in-page link in training.html. Same nav-absence-by-design as "
         "/run-builder."
     ),
+    "/v2/performance/season-road": (
+        "V3-20 redirect shim -> /v2/performance?tab=season. Old bookmarks "
+        "still land on Season; the page is deliberately unlinked from nav "
+        "and from Performance race cards."
+    ),
+    "/v2/settings/plan": (
+        "R-4: plan settings live in the Season drawer. This page stays "
+        "registered so old bookmarks still open; it is not linked from nav."
+    ),
+    "/v2/components": (
+        "Internal component gallery, typed by URL. Not linked from athlete nav."
+    ),
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
+    "/api/exercise-catalog": (
+        "Only caller was the old standalone strength-view.js renderer, deleted "
+        "in #2104 when the page was rebuilt on SessionDrawerView. Endpoint kept "
+        "(catalog SoT); a future editor may re-attach."
+    ),
+    "/api/exercise-catalog/lookup-batch": (
+        "Same as /api/exercise-catalog: sole caller removed with the old "
+        "strength-view.js renderer (#2104)."
+    ),
+    "/api/exercise-catalog/{name}": (
+        "Same as /api/exercise-catalog: sole caller removed with the old "
+        "strength-view.js renderer (#2104)."
+    ),
+    "/api/workouts/{workout_id}/compute-tss": (
+        "Sole caller was the old strength-view.js renderer (#2104); TSS is now "
+        "computed server-side into strength_board tiles."
+    ),
     "/auth/google/callback": (
         "OAuth redirect_uri registered with Google — the identity provider "
         "sends the browser here after consent. The frontend never constructs "
@@ -486,6 +515,9 @@ _PERMANENT_EXEMPT_API: dict[str, str] = {
         "composed in-process by get_plan_week_bundle. Direct FE callers "
         "removed on purpose — endpoint kept as the week-load SoT handler."
     ),
+    "/api/plan/rule-evaluate": (
+        "Called from v2-plan-week-board.js on drag/drop and keyboard move."
+    ),
     "/api/projection": (
         "FE unused; still called in-process by _compute_plan_bundle "
         "(plan/computed SoT). Gate does not see main.py callers — permanent "
@@ -515,6 +547,27 @@ _PERMANENT_EXEMPT_API: dict[str, str] = {
 _BASELINE_ORPHANS_PAGES: dict[str, str] = {}
 
 _BASELINE_ORPHANS_API: dict[str, str] = {
+    # #2155: callers were in the removed legacy Home JS (home*.js / v2-home.js).
+    # Routes kept (still covered by their own service tests / possible external
+    # use); listed here so the gate stays honest rather than silently orphaned.
+    "/api/body-log/weekly-rollup": "Only caller was removed v2-home.js (#2155); kept, no Home v4 consumer.",
+    "/api/body-modifier/guardrail": "Only caller was removed legacy home.js (#2155); kept, no Home v4 consumer.",
+    "/api/coach/brief": "Only callers were removed home-coach-strip.js/home-coach-digest.js (#2155); kept for coach export.",
+    "/api/home/weight-card": "Only caller was removed v2-home.js (#2155); kept, backed by body_log_weight_card service tests.",
+    "/api/plan/draft-status": "Only caller was removed home-brief-week-plan-card.js (#2155); kept.",
+    "/api/plan/revamp-road-chart": "Only caller was removed v2-home.js (#2155); kept.",
+    "/api/strava/sync-if-stale": "Only caller was removed legacy home.js (#2155); kept.",
+    "/api/plan/revamp-suggest/preview": (
+        "#2100: 'Suggest sessions' was replaced by 'Draft the rest of the week' "
+        "(/api/week-draft); the UI caller is gone, endpoint kept for API consumers."
+    ),
+    "/api/plan/revamp-suggest/apply": (
+        "#2100: same as /api/plan/revamp-suggest/preview — Suggest sessions UI removed."
+    ),
+    "/api/training-load/current": (
+        "#2064: Home now reads form (CTL/ATL/TSB) from the single /api/home/revamp "
+        "payload instead of this endpoint; kept for API consumers."
+    ),
     # ── Found by this gate, NOT in review doc §3.1 ──────────────────────────
     #
     # The review doc predicted this ("greps undercount, ratchet tests find
@@ -529,11 +582,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     # home.js fetches the consolidated /api/home/summary (line 751) instead
     # of any of these five granular siblings, which predate that
     # consolidation and were never deleted.
-    "/api/home/personal-records": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
-    "/api/home/readiness": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
-    "/api/home/recent-workouts": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
-    "/api/home/weekly-summary": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
-    "/api/home/weight-summary": "Superseded by /api/home/summary; no direct caller (see cluster note above).",
 
     # home-readiness-training-sleep.js and training-log.js both fetch the
     # bare GET /api/readiness. These three siblings — the POST CLAUDE.md
@@ -592,10 +640,8 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
 
     "/api/intensity-distribution/rolling": "No frontend caller. Formerly explained as 'trends.js calls the real one instead' but both trends.js and that sibling (/api/workouts/intensity-distribution) were deleted with the Trends page (feature/remove-trends-tab) — this route was always the unused one of the two.",
     "/api/sessions/{session_id}/intensity-distribution": "No frontend caller (see cluster note above) — same history as /api/intensity-distribution/rolling.",
-
     "/api/performance/backfill": "No frontend caller; training-performance.js reads /api/athletes/{id}/performance instead.",
-    "/api/performance/score-breakdown": "No frontend caller (see cluster note above).",
-    "/api/performance/score-history": "No frontend caller (see cluster note above).",
+    "/api/performance/bundle": "Orphan since the Performance revamp; tracked as #1602. No frontend caller.",
 
     "/api/personal-records/bulk": "home.js's own comment names the replacement directly: 'via /api/athletes/{id}/run-personal-records — NOT the old /api/personal-records'. This bulk sibling of that retired route is unused too.",
 
@@ -630,7 +676,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     # (see the PERMANENT_EXEMPT entry note and the checkpoints cluster
     # above). No frontend reference to the flat form survives. Phase E:
     # migrate tests then delete.
-    "/api/races/{race_id}/calibrate/accept": "No frontend caller (see above).",
     "/api/races/{race_id}/checkpoints": "Same flat-races family as /api/races above — no caller.",
     "/api/races/{race_id}/checkpoints/{checkpoint_id}": "Same flat-races family as /api/races above — no caller.",
     "/api/races/{race_id}/readiness": "training-performance.js's own comment (line 1374): 'the tab needs no separate /api/races/{id}/readiness call' — deliberately unused.",
@@ -642,7 +687,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     # training-log.js fetches /api/training-load/weekly; these four
     # maintenance/admin verbs have no frontend caller.
     "/api/training-load/backfill": "No frontend caller; training-log.js fetches /api/training-load/weekly instead.",
-    "/api/training-load/current": "No frontend caller (see cluster note above).",
     "/api/training-load/recompute": "No frontend caller (see cluster note above).",
     "/api/training-load/refresh": "No frontend caller (see cluster note above). The one 'refresh' hit anywhere in frontend is an unrelated <meta http-equiv=\"refresh\"> tag in preferences.html.",
 
@@ -688,6 +732,24 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     "/api/athletes/{athlete_id}/duration-curve": "No frontend caller (see cluster note above).",
     "/api/athletes/{athlete_id}/races": "No frontend caller (see cluster note above).",
 }
+
+_PAGE_SUPERSEDED = (
+    "Superseded by GET /api/performance/page (#1940). Kept registered until "
+    "Home stops using /radar and a follow-up deletes the per-region GETs (#1939)."
+)
+
+_PERMANENT_EXEMPT_API.update({
+    "/api/performance/hero": _PAGE_SUPERSEDED,
+    "/api/performance/score-cards": _PAGE_SUPERSEDED,
+    "/api/performance/a-race-readiness": _PAGE_SUPERSEDED,
+    "/api/performance/projection": _PAGE_SUPERSEDED,
+    "/api/performance/races": _PAGE_SUPERSEDED,
+    "/api/performance/coach-block": _PAGE_SUPERSEDED,
+    "/api/training/trends/revamp": (
+        "R-12: Trends now calls GET /api/trends. This route stays registered "
+        "for old clients; it is not linked from the v3 Trends page."
+    ),
+})
 
 _PERMANENT_EXEMPT: dict[str, str] = {**_PERMANENT_EXEMPT_PAGES, **_PERMANENT_EXEMPT_API}
 _BASELINE_ORPHANS: dict[str, str] = {**_BASELINE_ORPHANS_PAGES, **_BASELINE_ORPHANS_API}

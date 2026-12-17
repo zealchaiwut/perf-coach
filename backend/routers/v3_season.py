@@ -1,0 +1,230 @@
+"""V3 season, load plan, and plan-settings APIs."""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from backend.auth import resolve_user
+from backend.db import engine
+from backend.models import Race, User
+from backend.services.season import season_payload
+from backend.services.season_overview import build_overview, write_ui
+from backend.services.v3_load_plan import (
+    apply_load_plan,
+    merge_v3_settings,
+    plan_from_user,
+    settings_from_row,
+    week_from_applied,
+)
+from backend.utils.time import today_bangkok
+from backend.models import RevampLoadSettings
+from backend.services.weekly_rollup import normalize_week_start
+
+router = APIRouter()
+
+
+class _SettingsDraft(BaseModel):
+    peak_ctl: Optional[float] = None
+    max_ramp_ctl: Optional[float] = None
+    easier_every: Optional[int] = None
+    easier_pct: Optional[float] = None
+    a_taper_factors: Optional[list[float]] = None
+    b_mini_taper_days: Optional[int] = None
+    b_mini_taper_pct: Optional[float] = None
+    recovery_after_a_days: Optional[int] = None
+    recovery_after_b_days: Optional[int] = None
+    day_roles: Optional[list[str]] = None
+    hours_available: Optional[float] = None
+    strength_count: Optional[int] = None
+    plyo_count: Optional[int] = None
+    blocked_ranges: Optional[list[dict[str, Any]]] = None
+    c_train_through: Optional[bool] = None
+    guardrail_mult: Optional[float] = None
+    hard_days_apart_hours: Optional[int] = None
+
+
+def _today_q(raw: Optional[str]) -> date:
+    if not raw:
+        return today_bangkok()
+    try:
+        return date.fromisoformat(str(raw)[:10])
+    except ValueError:
+        raise HTTPException(status_code=422, detail={"field": "date", "error": "YYYY-MM-DD"})
+
+
+@router.get("/api/trends")
+def get_trends(range: Optional[str] = None, user: User = Depends(resolve_user)):
+    from backend.models import LoadPlanWeek
+    from backend.services.revamp_trends import normalize_range_key, trends_payload
+
+    rk = normalize_range_key(range or "8w")
+    today = today_bangkok()
+    with Session(engine) as db:
+        body = trends_payload(db, user.id, range_key=rk, today=today)
+        planned = [
+            {"week_start": w.week_start.isoformat(), "ctl_end": int(round(w.ctl_end or 0)), "target_tss": w.target_tss}
+            for w in db.query(LoadPlanWeek).filter(LoadPlanWeek.user_id == user.id).order_by(LoadPlanWeek.week_start).all()
+        ]
+        body.setdefault("fitness", {})["planned_ctl"] = planned
+        body["planned_weeks"] = planned
+        return JSONResponse(body)
+
+
+@router.get("/api/v2/season/overview")
+def get_season_overview(date_q: Optional[str] = None, user: User = Depends(resolve_user)):
+    from fastapi.encoders import jsonable_encoder
+
+    from backend.services import home_cache
+    from backend.services.season_overview import timed_build_overview
+
+    today = _today_q(date_q)
+
+    def _compute():
+        with Session(engine) as db:
+            return jsonable_encoder(timed_build_overview(db, user.id, today=today))
+
+    # #2215: durable SWR snapshot; the day key carries the requested date.
+    data, age = home_cache.get_swr(user.id, today.isoformat(), _compute, key=home_cache.SNAPSHOT_KEY_SEASON, write_async=True)
+    return JSONResponse(data, headers={"X-Snapshot-Age": str(int(age))})
+
+
+class _SeasonUi(BaseModel):
+    show_c_race_targets: Optional[bool] = None
+    show_completed_races: Optional[bool] = None
+    goal_check_keep: Optional[dict[str, Any]] = None
+
+
+@router.patch("/api/v2/season/ui")
+def patch_season_ui(body: _SeasonUi, user: User = Depends(resolve_user)):
+    patch = body.model_dump(exclude_none=True)
+    with Session(engine) as db:
+        ui = write_ui(db, user.id, patch)
+        db.commit()
+        return JSONResponse({"ui": ui})
+
+
+@router.get("/api/season")
+def get_season(date_q: Optional[str] = None, user: User = Depends(resolve_user)):
+    today = _today_q(date_q)
+    with Session(engine) as db:
+        row = db.get(RevampLoadSettings, user.id)
+        settings = settings_from_row(row)
+        return JSONResponse(season_payload(db, user.id, today=today, settings=settings))
+
+
+@router.get("/api/load-plan")
+def get_load_plan(
+    date_q: Optional[str] = None,
+    week: Optional[str] = None,
+    user: User = Depends(resolve_user),
+):
+    today = _today_q(date_q)
+    with Session(engine) as db:
+        if week:
+            try:
+                ws = date.fromisoformat(str(week)[:10])
+            except ValueError:
+                raise HTTPException(status_code=422, detail={"field": "week", "error": "YYYY-MM-DD"})
+            applied = week_from_applied(db, user.id, ws)
+            if applied is not None:
+                return JSONResponse({"week": applied, "source": "applied"})
+        plan = plan_from_user(db, user.id, today=today)
+        if week:
+            ws = normalize_week_start(date.fromisoformat(str(week)[:10]))
+            for row in plan.get("weeks") or []:
+                if row["week_start"] == ws:
+                    return JSONResponse({"week": {**row, "week_start": ws.isoformat()}, "source": "preview"})
+            raise HTTPException(status_code=404, detail="week not in plan")
+        serial = dict(plan)
+        serial["weeks"] = [
+            {**w, "week_start": w["week_start"].isoformat(), "week_end": w["week_end"].isoformat()}
+            for w in plan.get("weeks") or []
+        ]
+        return JSONResponse(serial)
+
+
+@router.post("/api/load-plan/preview")
+def preview_load_plan(body: _SettingsDraft, user: User = Depends(resolve_user)):
+    draft = body.model_dump(exclude_none=True)
+    with Session(engine) as db:
+        plan = plan_from_user(db, user.id, draft_settings=draft)
+        serial = dict(plan)
+        serial["weeks"] = [
+            {**w, "week_start": w["week_start"].isoformat(), "week_end": w["week_end"].isoformat()}
+            for w in plan.get("weeks") or []
+        ]
+        return JSONResponse(serial)
+
+
+@router.post("/api/load-plan/apply")
+def apply_plan(body: _SettingsDraft, user: User = Depends(resolve_user)):
+    draft = body.model_dump(exclude_none=True)
+    with Session(engine) as db:
+        plan = apply_load_plan(db, user.id, draft_settings=draft or None, persist_settings=bool(draft))
+        db.commit()
+        serial = dict(plan)
+        serial["weeks"] = [
+            {**w, "week_start": w["week_start"].isoformat(), "week_end": w["week_end"].isoformat()}
+            for w in plan.get("weeks") or []
+        ]
+        return JSONResponse(serial)
+
+
+@router.get("/api/plan-settings")
+def get_plan_settings(user: User = Depends(resolve_user)):
+    with Session(engine) as db:
+        row = db.get(RevampLoadSettings, user.id)
+        settings = settings_from_row(row)
+        from backend.services.v3_load_plan import _live_ctl
+
+        return JSONResponse(
+            {
+                "settings": settings,
+                "starting_ctl": _live_ctl(db, user.id, today_bangkok()),
+                "has_row": row is not None,
+            }
+        )
+
+
+class _WeekDraftIn(BaseModel):
+    week: Optional[str] = None
+    keep_user: bool = True
+
+
+@router.post("/api/week-draft/preview")
+def preview_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import preview_week
+
+    ws = _today_q(body.week)
+    with Session(engine) as db:
+        return JSONResponse(preview_week(db, user.id, ws, keep_user=body.keep_user))
+
+
+@router.post("/api/week-draft")
+def apply_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import apply_draft
+
+    ws = _today_q(body.week)
+    with Session(engine) as db:
+        out = apply_draft(db, user.id, ws, keep_user=body.keep_user)
+        db.commit()
+        return JSONResponse(out)
+
+
+@router.put("/api/plan-settings")
+def put_plan_settings(body: _SettingsDraft, user: User = Depends(resolve_user)):
+    draft = body.model_dump(exclude_none=True)
+    with Session(engine) as db:
+        plan = apply_load_plan(db, user.id, draft_settings=draft, persist_settings=True)
+        db.commit()
+        serial = dict(plan)
+        serial["weeks"] = [
+            {**w, "week_start": w["week_start"].isoformat(), "week_end": w["week_end"].isoformat()}
+            for w in plan.get("weeks") or []
+        ]
+        return JSONResponse({"saved": True, "plan": serial, "settings": merge_v3_settings({**settings_from_row(db.get(RevampLoadSettings, user.id)), **draft})})

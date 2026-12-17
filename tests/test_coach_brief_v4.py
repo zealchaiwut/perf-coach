@@ -207,13 +207,6 @@ def test_fe_open_cap_max_three():
     assert open_ids == ["a", "b", "c"]
 
 
-def test_digest_fe_hides_focus_rows():
-    """Slim digest: week verdict only — no .hc-f-row in rendered HTML."""
-    from pathlib import Path
-    src = Path("frontend/js/home-coach-digest.js").read_text()
-    assert "hc-f-row" not in src
-    assert "week_verdict" in src
-    assert "Full brief" in src
 
 
 def test_longrun_strip_says_enough_not_bare_dates():
@@ -302,13 +295,3 @@ def test_fmt_pace_and_duration():
     ).lower()
 
 
-def test_strip_fe_shows_todays_workout():
-    from pathlib import Path
-    src = Path("frontend/js/home-coach-strip.js").read_text()
-    assert "completed_workout" in src
-    assert "planned_today" in src
-    assert "hc-tag--done" in src
-    assert "hc-tag--rest" in src
-    assert "hc-sess-praise" in src
-    assert "hc-sess-stats" in src
-    assert "TODAY\\'S PLAN" in src or "TODAY'S PLAN" in src or "hc-sess--plan" in src

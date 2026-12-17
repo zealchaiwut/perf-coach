@@ -33,7 +33,7 @@ from backend.db import engine
 from backend.routers.admin import router as _admin_router
 from backend.services import job_queue
 from backend.services.daily_brief import extract_session_target as _extract_target
-from backend.services.queue_window import is_in_fast_window
+from backend.services.queue_window import get_fast_windows, is_in_fast_window
 
 logger = logging.getLogger("backend.worker_app")
 
@@ -57,6 +57,8 @@ _BANISTER_REFIT_INTERVAL_SECONDS = 7 * 24 * 3600  # weekly
 # The worker polls the Neon job_queue and claims work (FOR UPDATE SKIP LOCKED)
 # instead of being reached over HTTP — outbound-only, so home NAT is a non-issue.
 QUEUE_POLL_ENABLED = os.getenv("QUEUE_POLL_ENABLED", "1") == "1"
+# Strava runs on its own 2-hourly cadence (#2055), separate from WORKER_SYNC_TIMES.
+STRAVA_SYNC_INTERVAL_SECONDS = int(os.getenv("STRAVA_SYNC_INTERVAL_SECONDS", "7200"))
 QUEUE_POLL_INTERVAL_SECONDS = int(os.getenv("QUEUE_POLL_INTERVAL_SECONDS", "5"))
 QUEUE_POLL_IDLE_INTERVAL_SECONDS = int(os.getenv("QUEUE_POLL_IDLE_INTERVAL_SECONDS", "300"))
 # Within QUEUE_POLL_FAST_WINDOWS (see backend.services.queue_window), an idle
@@ -67,7 +69,20 @@ QUEUE_POLL_IDLE_INTERVAL_SECONDS = int(os.getenv("QUEUE_POLL_IDLE_INTERVAL_SECON
 QUEUE_POLL_FAST_INTERVAL_SECONDS = int(os.getenv("QUEUE_POLL_FAST_INTERVAL_SECONDS", "20"))
 QUEUE_LEASE_SECONDS = int(os.getenv("QUEUE_LEASE_SECONDS", "600"))
 _WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
+# requeue_stale (two UPDATEs) runs at most once per this many seconds; claim_next
+# still runs every tick. Lease is 10+ min so a 5 min sweep loses nothing.
+QUEUE_REQUEUE_STALE_INTERVAL_SECONDS = int(os.getenv("QUEUE_REQUEUE_STALE_INTERVAL_SECONDS", "300"))
+# Idle interval for ticks outside every QUEUE_POLL_FAST_WINDOWS window (only when
+# windows are configured). Default = QUEUE_POLL_IDLE_INTERVAL_SECONDS (no change).
+# 0 = no idle polling outside windows: wake only via /internal/queue/wake, a
+# scheduled sync, or the next window start.
+QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS = int(os.getenv(
+    "QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS", str(QUEUE_POLL_IDLE_INTERVAL_SECONDS)))
+
 _queue_wake = threading.Event()
+_last_requeue_at: float | None = None
+_requeue_lock = threading.Lock()
+_last_poll_state: tuple | None = None
 
 
 # ── Auth ─────────────────────────────────────────────────────────────────────
@@ -233,6 +248,56 @@ def _run_batch_sync(user_id: str | None, sources: list[str], full: bool, trigger
     return count
 
 
+def _enqueue_strava_interval_sync(now: datetime) -> int:
+    """Enqueue an incremental Strava sync per connected user for this 2-hour bucket.
+
+    The dedupe key carries the bucket so each 2h tick is its own job (a stuck
+    or finished job from an earlier tick can't swallow later ticks), while a
+    double-fire inside one bucket still collapses to one job.
+    """
+    bucket = int(now.timestamp()) // STRAVA_SYNC_INTERVAL_SECONDS
+    count = 0
+    for uid in _users_with_strava_tokens():
+        job_queue.enqueue(
+            "strava_sync",
+            {"user_id": uid, "full": False, "triggered_by": "schedule"},
+            enqueued_by="schedule",
+            dedupe_key=f"strava_sync:{uid}:{bucket}",
+        )
+        count += 1
+    return count
+
+
+HOME_SNAPSHOT_REFRESH_SECONDS = int(os.getenv("HOME_SNAPSHOT_REFRESH_SECONDS", "300"))  # < SNAPSHOT_MAX_AGE (600)
+
+
+def _home_snapshot_loop() -> None:
+    """#2215: keep every user's Home snapshot younger than SNAPSHOT_MAX_AGE so web loads are one SELECT."""
+    from backend.services.precompute import warm_home_snapshots
+
+    logger.info("home snapshot refresher started (every %ss)", HOME_SNAPSHOT_REFRESH_SECONDS)
+    while True:
+        try:
+            res = warm_home_snapshots()
+            logger.info("home snapshots refreshed: %d ok / %d", sum(1 for v in res.values() if v == "ok"), len(res))
+        except Exception as exc:
+            logger.error("home snapshot refresh failed: %s", exc, exc_info=True)
+        time.sleep(HOME_SNAPSHOT_REFRESH_SECONDS)
+
+
+def _strava_interval_loop() -> None:
+    """Every 2 hours, enqueue Strava syncs (independent of the WORKER_SYNC_TIMES sweep)."""
+    logger.info("strava interval scheduler started (every %ss)", STRAVA_SYNC_INTERVAL_SECONDS)
+    while True:
+        try:
+            n = _enqueue_strava_interval_sync(datetime.now(timezone.utc))
+            logger.info("scheduled strava interval sync enqueued: %d job(s)", n)
+            wake_queue_poll()
+        except Exception as exc:
+            logger.error("scheduled strava interval sync failed to enqueue: %s", exc, exc_info=True)
+        time.sleep(STRAVA_SYNC_INTERVAL_SECONDS)
+
+
 def _enqueue_batch_sync(user_id: str | None, sources: list[str], full: bool, enqueued_by: str) -> int:
     """Queue-mode analog of _run_batch_sync: expand to per-user jobs and ENQUEUE
     them (one row per source+user) instead of executing directly. The dedupe_key
@@ -312,6 +377,78 @@ def _run_banister_refit_batch() -> None:
     except Exception as exc:
         recorder.mark_error(None, str(exc))
         logger.error("job finish: banister_refit status=error: %s", exc, exc_info=True)
+
+
+def _run_axis_snapshot_batch() -> None:
+    """Daily Phase 4 axis snapshot for all active users (radar history, P4-2)."""
+    from backend.services.axis_snapshot import run_daily_snapshot
+
+    recorder = DbRecorder(job_type="axis_snapshot", user_id=None, triggered_by="schedule")
+    try:
+        results = run_daily_snapshot()
+        ok_count = sum(1 for v in results.values() if v == "ok")
+        recorder.mark_success(None, stats={"ok": ok_count, "total": len(results)})
+        logger.info("job finish: axis_snapshot status=success ok=%d/%d", ok_count, len(results))
+    except Exception as exc:
+        recorder.mark_error(None, str(exc))
+        logger.error("job finish: axis_snapshot status=error: %s", exc, exc_info=True)
+
+
+def _run_precompute_nightly_batch() -> None:
+    """Nightly derived-cache warm for every active user (#1938)."""
+    from backend.services.precompute import run_nightly_precompute
+
+    recorder = DbRecorder(job_type="precompute_nightly", user_id=None, triggered_by="schedule")
+    try:
+        results = run_nightly_precompute()
+        ok_count = sum(1 for v in results.values() if v == "ok")
+        recorder.mark_success(None, stats={"ok": ok_count, "total": len(results)})
+        logger.info(
+            "job finish: precompute_nightly status=success ok=%d/%d",
+            ok_count,
+            len(results),
+        )
+    except Exception as exc:
+        recorder.mark_error(None, str(exc))
+        logger.error("job finish: precompute_nightly status=error: %s", exc, exc_info=True)
+
+
+def _run_race_predictions_batch() -> None:
+    """Daily race_predictions upsert for every active user (#1937)."""
+    from backend.services.race_calibration import run_daily_predictions
+
+    recorder = DbRecorder(job_type="race_predictions", user_id=None, triggered_by="schedule")
+    try:
+        results = run_daily_predictions()
+        ok_count = sum(1 for v in results.values() if v == "ok")
+        recorder.mark_success(None, stats={"ok": ok_count, "total": len(results)})
+        logger.info(
+            "job finish: race_predictions status=success ok=%d/%d",
+            ok_count,
+            len(results),
+        )
+    except Exception as exc:
+        recorder.mark_error(None, str(exc))
+        logger.error("job finish: race_predictions status=error: %s", exc, exc_info=True)
+
+
+def _run_load_plan_snapshots_batch() -> None:
+    """Once-per-week freeze of started-week load-plan targets (#1924)."""
+    from backend.services.revamp_load_plan import ensure_snapshots_for_users
+
+    recorder = DbRecorder(job_type="load_plan_snapshots", user_id=None, triggered_by="schedule")
+    try:
+        results = ensure_snapshots_for_users()
+        ok_count = sum(1 for v in results.values() if v == "ok")
+        recorder.mark_success(None, stats={"ok": ok_count, "total": len(results)})
+        logger.info(
+            "job finish: load_plan_snapshots status=success ok=%d/%d",
+            ok_count,
+            len(results),
+        )
+    except Exception as exc:
+        recorder.mark_error(None, str(exc))
+        logger.error("job finish: load_plan_snapshots status=error: %s", exc, exc_info=True)
 
 
 def _daily_coach_message_exists(db, user_id, today) -> bool:
@@ -466,6 +603,37 @@ def _h_banister_refit(p: dict) -> None:
     _run_banister_refit_batch()
 
 
+def _h_axis_snapshot(p: dict) -> None:
+    _run_axis_snapshot_batch()
+
+
+def _h_load_plan_snapshots(p: dict) -> None:
+    _run_load_plan_snapshots_batch()
+
+
+def _h_race_predictions(p: dict) -> None:
+    _run_race_predictions_batch()
+
+
+def _prune_finished_jobs_safe() -> None:
+    """Nightly retention (#2208); never lets a prune failure break the batch."""
+    try:
+        from sqlalchemy.orm import Session
+
+        from backend.db import engine
+        from backend.job_retention import prune_finished_jobs
+
+        with Session(engine) as session:
+            prune_finished_jobs(session)
+    except Exception as exc:
+        logger.warning("job retention prune failed: %s", exc, exc_info=True)
+
+
+def _h_precompute_nightly(p: dict) -> None:
+    _run_precompute_nightly_batch()
+    _prune_finished_jobs_safe()
+
+
 def _h_daily_coach(p: dict) -> None:
     today = None
     raw = p.get("today") or p.get("as_of")
@@ -484,7 +652,7 @@ _h_weekly_coach = _h_daily_coach
 
 def _h_precompute(p: dict) -> None:
     from backend.services import precompute
-    precompute.precompute_user(p["user_id"], dates=p.get("dates"))
+    precompute.precompute_user(p["user_id"], dates=p.get("dates"), v2=True)
 
 
 def _h_garmin_sync(p: dict) -> None:
@@ -552,18 +720,62 @@ def _h_plan_draft(p: dict) -> None:
     run_plan_draft_job(p)
 
 
+def _h_week_draft(p: dict) -> None:
+    """Monday 00:05 Bangkok: draft current + next week when empty (R-1)."""
+    from backend.services.week_draft import auto_draft_all_users
+
+    recorder = DbRecorder(job_type="week_draft", user_id=None, triggered_by="schedule")
+    try:
+        with Session(engine) as db:
+            n = auto_draft_all_users(db)
+            db.commit()
+        recorder.mark_success(None, stats={"weeks": n})
+    except Exception as exc:
+        recorder.mark_error(None, str(exc))
+        logger.error("week_draft failed: %s", exc, exc_info=True)
+
+
+def _h_training_load_replay(p: dict) -> None:
+    """Replay CTL/ATL/TSB after strength session edits."""
+    from backend.models import Workout
+    from backend.services.training_load import recompute_user_snapshots
+
+    uid = p.get("user_id")
+    if not uid:
+        return
+    recompute_user_snapshots(str(uid))
+    wids = p.get("workout_ids") or []
+    if not wids:
+        return
+    with Session(engine) as session:
+        for wid in wids:
+            try:
+                row = session.get(Workout, uuid.UUID(str(wid)))
+            except ValueError:
+                continue
+            if row is not None:
+                row.recompute_pending = None
+        session.commit()
+
+
 _DISPATCH = {
     "strava_sync": _h_strava_sync,
     "stryd_sync": _h_stryd_sync,
     "backfill": _h_backfill,
     "form_metrics_backfill": _h_form_metrics_backfill,
     "banister_refit": _h_banister_refit,
+    "axis_snapshot": _h_axis_snapshot,
+    "load_plan_snapshots": _h_load_plan_snapshots,
+    "race_predictions": _h_race_predictions,
+    "precompute_nightly": _h_precompute_nightly,
     "daily_coach": _h_daily_coach,
     "weekly_coach": _h_weekly_coach,  # compat alias
     "precompute": _h_precompute,
     "garmin_sync": _h_garmin_sync,
     "coach_export": _h_coach_export,
     "plan_draft": _h_plan_draft,
+    "week_draft": _h_week_draft,
+    "training_load_replay": _h_training_load_replay,
 }
 
 
@@ -589,10 +801,63 @@ class _Heartbeat:
         self._stop.set()
 
 
+def _maybe_requeue_stale() -> bool:
+    """Run requeue_stale at most once per QUEUE_REQUEUE_STALE_INTERVAL_SECONDS."""
+    global _last_requeue_at
+    with _requeue_lock:
+        now = time.monotonic()
+        if (_last_requeue_at is not None
+                and now - _last_requeue_at < QUEUE_REQUEUE_STALE_INTERVAL_SECONDS):
+            return False
+        _last_requeue_at = now
+    job_queue.requeue_stale()
+    return True
+
+
+def _seconds_until_next_window(now: datetime | None = None) -> float | None:
+    """Seconds until the next fast-window start (Bangkok), or None if no windows."""
+    windows = get_fast_windows()
+    if not windows:
+        return None
+    now = datetime.now(BANGKOK_TZ) if now is None else now.astimezone(BANGKOK_TZ)
+    best = None
+    for start, _end in windows:
+        cand = now.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
+        if cand <= now:
+            cand += timedelta(days=1)
+        d = (cand - now).total_seconds()
+        best = d if best is None else min(best, d)
+    return best
+
+
+def _idle_wait_seconds(now: datetime | None = None) -> float:
+    """Wait before the next idle tick: fast inside a window, off-window interval
+    outside configured windows, idle interval when no windows are configured."""
+    windows = get_fast_windows()
+    if not windows:
+        return QUEUE_POLL_IDLE_INTERVAL_SECONDS
+    if is_in_fast_window(now, windows):
+        return QUEUE_POLL_FAST_INTERVAL_SECONDS
+    off = QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS
+    to_window = _seconds_until_next_window(now)
+    if off <= 0:
+        return to_window if to_window is not None else QUEUE_POLL_IDLE_INTERVAL_SECONDS
+    # Do not oversleep the start of the next window.
+    return min(off, to_window) if to_window is not None else off
+
+
+def _log_poll_state(interval: float, in_window: bool) -> None:
+    global _last_poll_state
+    state = (round(interval), in_window)
+    if state != _last_poll_state:
+        _last_poll_state = state
+        logger.info("queue poll cadence: interval=%ss in_fast_window=%s", round(interval), in_window)
+
+
 def _poll_once() -> bool:
     """Try to claim and dispatch one job. Returns True if a job was claimed."""
     job_types = list(_DISPATCH.keys())
-    job_queue.requeue_stale()
+    _maybe_requeue_stale()
     claimed = job_queue.claim_next(
         _WORKER_ID, lease_seconds=QUEUE_LEASE_SECONDS, job_types=job_types
     )
@@ -636,9 +901,10 @@ def _queue_poll_loop() -> None:
         return
     logger.info(
         "queue poll started: worker_id=%s active_interval=%ss fast_interval=%ss "
-        "idle_interval=%ss lease=%ss",
+        "idle_interval=%ss offwindow_interval=%ss requeue_interval=%ss lease=%ss",
         _WORKER_ID, QUEUE_POLL_INTERVAL_SECONDS, QUEUE_POLL_FAST_INTERVAL_SECONDS,
-        QUEUE_POLL_IDLE_INTERVAL_SECONDS, QUEUE_LEASE_SECONDS,
+        QUEUE_POLL_IDLE_INTERVAL_SECONDS, QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS,
+        QUEUE_REQUEUE_STALE_INTERVAL_SECONDS, QUEUE_LEASE_SECONDS,
     )
     while True:
         try:
@@ -647,10 +913,9 @@ def _queue_poll_loop() -> None:
                 drained = True
             if drained:
                 interval = QUEUE_POLL_INTERVAL_SECONDS
-            elif is_in_fast_window():
-                interval = QUEUE_POLL_FAST_INTERVAL_SECONDS
             else:
-                interval = QUEUE_POLL_IDLE_INTERVAL_SECONDS
+                interval = _idle_wait_seconds()
+            _log_poll_state(interval, is_in_fast_window())
             _queue_wake.wait(interval)
             _queue_wake.clear()
         except Exception as exc:
@@ -730,6 +995,27 @@ def form_metrics_backfill(body: dict):
 
     _executor.submit(_run_form_metrics_backfill, user_id)
     return {"started": True}
+
+
+@app.post("/internal/race-predictions/run", dependencies=[Depends(require_worker_secret)])
+def race_predictions_run(body: dict | None = None):
+    """Enqueue (or run) the daily race_predictions upsert (#1937).
+
+    Body (optional):
+      sync — if true, run inline on the thread pool instead of enqueueing
+    """
+    body = body or {}
+    day_key = datetime.now(BANGKOK_TZ).date().isoformat()
+    if body.get("sync"):
+        _executor.submit(_run_race_predictions_batch)
+        return {"started": True, "mode": "inline"}
+    job_queue.enqueue(
+        "race_predictions",
+        {"triggered_by": "manual"},
+        enqueued_by="manual",
+        dedupe_key=f"race_predictions:manual:{day_key}",
+    )
+    return {"queued": True}
 
 
 @app.post("/internal/daily-coach/run", dependencies=[Depends(require_worker_secret)])
@@ -937,6 +1223,7 @@ def plan_today(date: str | None = None, user: str | None = None):
         rows = (
             s.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == resolved_user.id,
                 PlannedSession.planned_date == plan_date,
             )
@@ -1503,6 +1790,11 @@ def _seconds_until_next(times: list[tuple[int, int]]) -> float:
         if candidate <= now:
             candidate += timedelta(days=1)
         candidates.append(candidate)
+    # R-1: Monday 00:05 Bangkok auto-draft.
+    monday_draft = now.replace(hour=0, minute=5, second=0, microsecond=0)
+    while monday_draft.weekday() != 0 or monday_draft <= now:
+        monday_draft += timedelta(days=1)
+    candidates.append(monday_draft)
     next_time = min(candidates)
     return (next_time - now).total_seconds()
 
@@ -1522,6 +1814,17 @@ def _scheduler_loop() -> None:
     while True:
         sleep_seconds = _seconds_until_next(times) if times else 3600
         time.sleep(max(sleep_seconds, 1))
+        now_bkk = datetime.now(BANGKOK_TZ)
+        if now_bkk.weekday() == 0 and now_bkk.hour == 0:
+            try:
+                job_queue.enqueue(
+                    "week_draft",
+                    {},
+                    enqueued_by="schedule",
+                    dedupe_key=f"week_draft:{now_bkk.date().isoformat()}",
+                )
+            except Exception as exc:
+                logger.error("scheduled week_draft failed to enqueue: %s", exc, exc_info=True)
         try:
             # Enqueue (don't execute) so scheduled + on-demand jobs flow through
             # the one pull-queue path; the poll loop below claims and runs them.
@@ -1536,6 +1839,53 @@ def _scheduler_loop() -> None:
                 job_queue.enqueue("banister_refit", {}, enqueued_by="schedule", dedupe_key="banister_refit")
             except Exception as exc:
                 logger.error("scheduled banister refit failed to enqueue: %s", exc, exc_info=True)
+
+        # Daily Phase 4 axis snapshot (radar history). Dedupe key is the Bangkok date so
+        # multiple wake times enqueue it once; the upsert is idempotent anyway.
+        try:
+            job_queue.enqueue(
+                "axis_snapshot",
+                {},
+                enqueued_by="schedule",
+                dedupe_key=f"axis_snapshot:{datetime.now(BANGKOK_TZ).date().isoformat()}",
+            )
+        except Exception as exc:
+            logger.error("scheduled axis_snapshot failed to enqueue: %s", exc, exc_info=True)
+
+        # Weekly load-plan snapshots: freeze started-week targets. Dedupe by
+        # ISO week so twice-daily wakes enqueue it once (#1924).
+        try:
+            iso = datetime.now(BANGKOK_TZ).isocalendar()
+            job_queue.enqueue(
+                "load_plan_snapshots",
+                {},
+                enqueued_by="schedule",
+                dedupe_key=f"load_plan_snapshots:{iso[0]}-W{iso[1]:02d}",
+            )
+        except Exception as exc:
+            logger.error("scheduled load_plan_snapshots failed to enqueue: %s", exc, exc_info=True)
+
+        # Daily race_predictions: one shown estimate per planned race (#1937).
+        try:
+            job_queue.enqueue(
+                "race_predictions",
+                {},
+                enqueued_by="schedule",
+                dedupe_key=f"race_predictions:{datetime.now(BANGKOK_TZ).date().isoformat()}",
+            )
+        except Exception as exc:
+            logger.error("scheduled race_predictions failed to enqueue: %s", exc, exc_info=True)
+
+        # Nightly v2 derived warm (radar, score cards, hero, projection) (#1938).
+        try:
+            job_queue.enqueue(
+                "precompute_nightly",
+                {},
+                enqueued_by="schedule",
+                dedupe_key=f"precompute_nightly:{datetime.now(BANGKOK_TZ).date().isoformat()}",
+            )
+        except Exception as exc:
+            logger.error("scheduled precompute_nightly failed to enqueue: %s", exc, exc_info=True)
 
         # Daily Home Coach — once per calendar day (Asia/Bangkok), enqueued at
         # the same wake times as the sync sweep. Dedupe key is the date so
@@ -1589,6 +1939,17 @@ def _scheduler_loop() -> None:
         # scheduled jobs run immediately instead of waiting out whatever idle
         # interval (fast- or slow-window) the poll loop happened to be sleeping.
         try:
+            from backend.services.processed_mutations import cleanup_old_mutations
+
+            with Session(engine) as _db:
+                n = cleanup_old_mutations(_db)
+                _db.commit()
+            if n:
+                logger.info("processed_mutations cleanup removed %s row(s)", n)
+        except Exception as exc:
+            logger.error("processed_mutations cleanup failed: %s", exc, exc_info=True)
+
+        try:
             wake_queue_poll()
         except Exception as exc:
             logger.error("post-schedule queue wake failed: %s", exc, exc_info=True)
@@ -1597,5 +1958,7 @@ def _scheduler_loop() -> None:
 @app.on_event("startup")
 def _start_scheduler() -> None:
     threading.Thread(target=_scheduler_loop, daemon=True, name="worker-scheduler").start()
+    threading.Thread(target=_strava_interval_loop, daemon=True, name="worker-strava-interval").start()
+    threading.Thread(target=_home_snapshot_loop, daemon=True, name="worker-home-snapshot").start()
     # Second daemon: the pull-queue poll loop (claims + runs enqueued jobs).
     threading.Thread(target=_queue_poll_loop, daemon=True, name="worker-queue-poll").start()

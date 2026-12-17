@@ -171,6 +171,7 @@
     longrun: "long run",
     easy: "easy",
     tempo: "tempo",
+    race: "race",
   };
 
   // Segment label → intensity key (timeline colors + segment dots), derived
@@ -519,7 +520,8 @@
       date: w.workout_date,
       type: w.workout_type,
       id: w.id,
-      title: w.name,
+      title: w.name_display || w.name,
+      subtitle: w.subtitle || null,
       duration_seconds: w.duration_seconds,
       duration_minutes:
         w.duration_seconds != null
@@ -2075,6 +2077,7 @@
     longrun: "Marked as long run",
     easy: "Marked as easy run",
     tempo: "Marked as tempo",
+    race: "Marked as race",
   };
 
   // issue: perf — the subtype tag is baked into the static HTML string that
@@ -3616,6 +3619,11 @@
           if (feelHost && w.id) {
             feelHost.innerHTML = "";
             feelHost.appendChild(buildFeelingRow(w.id, w.feeling, "dp-feel"));
+          }
+          var typeHost = document.getElementById("rd4-runtype");
+          if (typeHost && window.V2RunTypeButtons && w.id) {
+            typeHost.innerHTML = "";
+            window.V2RunTypeButtons.mount(typeHost, w.id, w.run_subtype);
           }
         }
       } catch (err) {
@@ -5772,7 +5780,8 @@
         }),
     ]).then(function (results) {
       var stravaConnected = results[0] && results[0].connected;
-      var strydConnected = results[1] && results[1].connected;
+      var strydSt = results[1];
+      var strydConnected = strydSt && strydSt.connected;
       var stravaBtn = document.getElementById("sync-btn-strava");
       var strydBtn = document.getElementById("sync-btn-stryd");
       var stravaTimeEl = document.getElementById("sync-time-strava");
@@ -5784,6 +5793,11 @@
       if (!strydConnected) {
         if (strydBtn) strydBtn.disabled = true;
         if (strydTimeEl) strydTimeEl.textContent = "Not connected";
+      } else if ((window.StrydState ? window.StrydState.isReauth(strydSt) : strydSt.status === "reauth_required")) {
+        if (strydBtn) strydBtn.disabled = true;
+        if (strydTimeEl) strydTimeEl.textContent = "Sign in again";
+      } else if (strydSt.status === "unreachable" && strydTimeEl) {
+        strydTimeEl.textContent = "Connected (Stryd unreachable)";
       }
     });
 
@@ -7200,6 +7214,7 @@
   var TF = window.TrainingFormat;
 
   var _athleteId = null;
+  var _athleteBrand = "";
   var _activePeriod = "week";
   var _when = "last"; // "last" (default) | "this"
   // Displayed calendar month (YYYY-MM) the monthly summary should follow, and

@@ -1,0 +1,45 @@
+/* #2107 phone Gym tab, from docs/revamp/mocks/v3/StrengthSession.dc.html (phone). */
+.mg { background: #f2f6ff; color: #0b1530; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; min-height: calc(100dvh - 24px); margin: 0 -16px; }
+.mg-head { background: #0b1530; color: #fff; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 6px; }
+.mg-kick { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #c9d2e3; }
+.mg-kick > span { flex: 1; }
+.mg-back, .mg-link { color: #c9d2e3 !important; text-decoration: none; background: none; border: 0; font-size: 13px; font-weight: 700; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.mg-title { font-size: 20px; font-weight: 700; }
+.mg-segs { display: flex; gap: 4px; }
+.mg-seg { flex: 1; height: 5px; border-radius: 3px; background: #5b6787; }
+.mg-seg.done, .mg-seg.now { background: #e4ff52; }
+.mg-seg.now { opacity: 0.6; }
+.mg-line { font-size: 11.5px; color: #c9d2e3; }
+.mg-line b { color: #e4ff52; }
+.mg-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.mg-mono { font-family: "JetBrains Mono", ui-monospace, monospace; letter-spacing: -0.03em; }
+.mg-card, .mg-sec { border-radius: 12px; background: #fff; border: 1px solid #e3e8f2; overflow: hidden; }
+.mg-card.now { border: 2px solid #0b1530; }
+.mg-ex { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; padding: 9px 12px; align-items: start; border-bottom: 1px solid #f2f4f9; }
+.mg-card .mg-ex { grid-template-columns: 34px minmax(0, 1fr); }
+.mg-lab { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #8792a8; padding-top: 2px; }
+.mg-en { font-size: 13.5px; font-weight: 600; }
+.mg-sp { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; font-weight: 400; color: #56627f; }
+.mg-tot { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; color: #56627f; white-space: nowrap; padding-top: 2px; }
+.mg-fields { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+.mg-in { width: 70px; height: 40px; border: 1px solid #c9d2e3; border-radius: 9px; padding: 0 10px; font-size: 14px; color: #0b1530; background: #fff; text-align: center; }
+.mg-tick { margin-left: auto; width: 44px; height: 44px; border-radius: 10px; border: 2px solid #c9d2e3; background: #fff; color: #8792a8; font-weight: 800; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.mg-tick.on { background: #2d8a3e; border-color: #2d8a3e; color: #fff; }
+.mg-check { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: 10px; padding: 9px 12px; align-items: center; border-bottom: 1px solid #f2f4f9; }
+.mg-chip { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; padding: 3px 7px; border-radius: 6px; background: #f3f5fa; color: #33405e; }
+.mg-rest { background: #0b1530; color: #fff; border-radius: 14px; padding: 14px; display: flex; justify-content: space-between; align-items: center; }
+.mg-rcol { display: flex; flex-direction: column; gap: 2px; }
+.mg-rlbl { font-size: 11px; color: #c9d2e3; letter-spacing: 0.08em; text-transform: uppercase; }
+.mg-big { font-size: 30px; font-weight: 700; color: #e4ff52; }
+.mg-rbtns, .mg-clock-btns { display: flex; gap: 6px; }
+.mg-btn { appearance: none; font: inherit; font-size: 13px; font-weight: 700; border-radius: 10px; min-height: 44px; padding: 7px 12px; background: #fff; color: #0b1530; border: 1px solid #c9d2e3; cursor: pointer; }
+.mg-btng { background: transparent; color: #fff; border-color: #5b6787; }
+.mg-btnp { background: #0b1530; color: #fff; border-color: #0b1530; margin: 10px 12px; }
+.mg-clock { background: #0b1530; color: #fff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.mg-clock--rest .mg-big { color: #c9d2e3; }
+.mg-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #5f6b84; text-transform: uppercase; }
+.mg-sech { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #eef1f7; }
+.mg-sect { display: flex; align-items: center; gap: 8px; }
+.mg-badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: 0.02em; }
+.mg-sn { font-size: 14px; font-weight: 700; }
+.mg .m-card, .mg .m-primary { margin: 12px; }

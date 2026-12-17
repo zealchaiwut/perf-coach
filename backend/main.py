@@ -6,6 +6,7 @@ import io as _io
 import json as _json
 import logging as _logging
 import os
+import re
 import secrets as _secrets
 import threading as _threading
 from concurrent.futures import ThreadPoolExecutor as _ThreadPoolExecutor
@@ -19,7 +20,7 @@ import urllib.request as _urllib_request
 import urllib.error as _urllib_error
 
 from fastapi import BackgroundTasks, Body, Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import cast as _sa_cast, exc as sa_exc, func, or_, select, text
@@ -30,6 +31,7 @@ from zoneinfo import ZoneInfo
 
 from backend.auth import require_admin
 from backend.db import check_db, engine, environment
+from backend.utils.query_log import logged as _query_logged
 from backend.utils.time import today_bangkok as _today_bangkok
 from backend.models import (
     AppConfig, BodyMeasurement, DailyMetric, DailyReadiness, DriveSleepConnection,
@@ -39,14 +41,45 @@ from backend.models import (
     TrainingLoadSnapshot, TrainingPlan, User, UserPreferences, VerdictHistory, WeightEntry,
     WeightTarget, Workout, WorkoutExercise, WorkoutFeel, WorkoutSplit,
     WorkoutTemplate, StrengthSession, PlyoSession, SummaryCache, PlannedSession,
+    PlanExercise, PendingExercise,
 )
-from backend.models import compute_goal_pace as _compute_goal_pace_tuple, RACE_TYPE_VALUES as _RACE_TYPE_VALUES
+from backend.models import (
+    compute_goal_pace as _compute_goal_pace_tuple,
+    RACE_TYPE_VALUES as _RACE_TYPE_VALUES,
+)
+from backend.services import race_list as _race_list_svc
+from backend.services.race_roles import (
+    ROLES as _RACE_ROLES,
+    ROLE_LABELS as _RACE_ROLE_LABELS,
+    RECALIBRATING_ROLES as _RECALIBRATING_ROLES,
+    compute_role_result as _compute_role_result,
+    pb_limit_warning as _pb_limit_warning,
+    race_role as _race_role,
+    try_auto_link_addon as _try_auto_link_addon,
+)
 from backend.services.workout_merge import compute_best_values
 from backend.services.workout_types import WORKOUT_TYPE_RUN, WORKOUT_TYPE_STRENGTH
 from backend.services.tss import compute_running_tss as _compute_running_tss
 from backend.services.tss import compute_strength_tss as _compute_strength_tss
 from backend.services.tss import STRENGTH_TSS_SCALE as _STRENGTH_TSS_SCALE, STRENGTH_TSS_MAX as _STRENGTH_TSS_MAX
 from backend.services.tss import persist_running_tss as _persist_running_tss
+from backend.services.session_tss import (
+    session_tss as _session_tss,
+    tss_dual_values_differ_notice as _tss_dual_values_differ_notice,
+)
+from backend.services.plan_match_payload import (
+    is_missed_planned as _is_missed_planned,
+    plan_match_map as _plan_match_map,
+    planned_item_status as _planned_item_status,
+    planned_source as _planned_source,
+    planned_tss_estimate as _planned_tss_estimate,
+)
+from backend.services.sync_provider_status import (
+    build_providers as _sync_build_providers,
+    decorate_sync_status as _decorate_sync_status,
+)
+from backend.services.training_month import training_month as _training_month
+from backend.services.training_month import skip_label as _skip_label
 from backend.services.tss import recompute_user_running_tss as _recompute_user_running_tss
 from backend.services.training_load import (
     current_load,
@@ -134,6 +167,10 @@ from backend.routers.coach import router as _coach_router
 from backend.routers.preferences import router as _preferences_router
 from backend.routers.decisions import router as _decisions_router
 from backend.routers.admin import router as _admin_router
+from backend.routers.performance_axes import router as _performance_axes_router
+from backend.routers.athlete_shoes import router as _athlete_shoes_router
+from backend.routers.mobile import router as _mobile_router
+from backend.routers.v3_season import router as _v3_season_router
 from backend.services.guardrail import get_guardrail_result
 from backend.services.body_modifier import get_body_modifier_guardrail_for_user
 from backend.services.lap_classify import aggregate_intensity_zones as _agg_zones
@@ -160,10 +197,50 @@ def _derive_goal_pace(goal_time_seconds, distance_km):
     return pace
 
 
+from contextlib import asynccontextmanager as _asynccontextmanager
+
 _start_time = time.monotonic()
 _log = _logging.getLogger(__name__)
 
-app = FastAPI()
+def _startup_config_check():
+    """#2213: log an error for each connected provider whose env secrets are missing."""
+    from backend.config_required import log_startup_check, missing_for
+
+    def _connected(key):
+        if not missing_for(key):
+            return False
+        model = {"strava": StravaToken, "stryd": StrydCredentials, "google_drive": GoogleOAuthCredentials}[key]
+        with Session(engine) as s:
+            return s.query(model).first() is not None
+
+    return log_startup_check(_log, _connected)
+
+
+@_asynccontextmanager
+async def _lifespan(_app):
+    """#2176: warm the DB pool and keep idle connections alive; stop cleanly."""
+    from backend import db as _dbmod
+    from starlette.concurrency import run_in_threadpool as _rtp
+
+    try:
+        await _rtp(_startup_config_check)
+    except Exception:
+        _log.warning("config start-up check failed", exc_info=True)
+
+    keepalive = _dbmod.PoolKeepAlive()
+    if os.getenv("DB_POOL_KEEPALIVE", "1").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            await _rtp(_dbmod.warm_pool)
+        except Exception:
+            _log.warning("pool warm-up failed", exc_info=True)
+        keepalive.start()
+    try:
+        yield
+    finally:
+        keepalive.stop()
+
+
+app = FastAPI(lifespan=_lifespan)
 app.include_router(_plan_router)
 app.include_router(_strength_sessions_router)
 app.include_router(_fuel_router)
@@ -172,6 +249,13 @@ app.include_router(_coach_router)
 app.include_router(_preferences_router)
 app.include_router(_decisions_router)
 app.include_router(_admin_router)
+app.include_router(_performance_axes_router)
+app.include_router(_athlete_shoes_router)
+app.include_router(_mobile_router)
+app.include_router(_v3_season_router)
+# UAT-only test login (#2067): registered only when APP_ENV=uat.
+from backend.routers.test_login import include_if_uat as _include_test_login
+_include_test_login(app)
 
 
 def _today_bkk() -> _date:
@@ -188,6 +272,7 @@ def _today_bkk() -> _date:
 _static_root = Path(__file__).parent.parent
 app.mount("/css", StaticFiles(directory=str(_static_root / "frontend" / "css")), name="css")
 app.mount("/js", StaticFiles(directory=str(_static_root / "frontend" / "js")), name="js")
+app.mount("/icons", StaticFiles(directory=str(_static_root / "frontend" / "icons")), name="icons")
 
 
 @app.middleware("http")
@@ -208,14 +293,65 @@ async def _no_cache_frontend(request, call_next):
     `no-cache` still permits 304s via ETag, so unchanged files aren't re-sent.
     """
     response = await call_next(request)
-    if not request.url.path.startswith("/api"):
+    path = request.url.path
+    if path.startswith(("/js/", "/css/")) and request.query_params.get("v") and response.status_code == 200:
+        # Content-versioned asset (#2178): the ?v= value changes with the file,
+        # so the browser never needs to revalidate.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif not path.startswith("/api"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+def _revamp_ui_enabled() -> bool:
+    raw = os.getenv("REVAMP_UI", "1").strip().lower()
+    return raw in ("1", "true", "yes")
+
+
+_REVAMP_ROUTE_REDIRECTS: dict[str, str] = {
+    "/home": "/v2/home",
+    "/log": "/v2/training/log",
+    "/training": "/v2/training/plan",
+    "/settings": "/v2/settings",
+}
+
+
+def _revamp_legacy_escape_allowed() -> bool:
+    deadline = os.getenv("REVAMP_LEGACY_DEADLINE", "2026-12-22").strip()
+    try:
+        from datetime import date as _date
+
+        end = _date.fromisoformat(deadline)
+    except ValueError:
+        return False
+    from datetime import date as _date
+
+    return _date.today() <= end
+
+
+@app.middleware("http")
+async def _revamp_cutover_redirect(request: Request, call_next):
+    """When revamp is default-on, send legacy app routes to /v2 (legacy=1 escape hatch)."""
+    if not _revamp_ui_enabled():
+        return await call_next(request)
+    path = request.url.path
+    target = _REVAMP_ROUTE_REDIRECTS.get(path)
+    if not target:
+        return await call_next(request)
+    if request.query_params.get("legacy") == "1" and _revamp_legacy_escape_allowed():
+        return await call_next(request)
+    q = request.url.query
+    url = target + (("?" + q) if q else "")
+    return RedirectResponse(url=url, status_code=302)
 
 
 def _is_guarded_path(path: str) -> bool:
     """Return True if this path requires authentication (HTML page guard only)."""
     if path == "/":
+        return True
+    if path == "/m" or path.startswith("/m/"):
+        return True
+    if path.startswith("/v2/") and _revamp_ui_enabled():
         return True
     clean = path.lstrip("/")
     if clean in _PAGES:
@@ -237,6 +373,10 @@ async def _auth_guard(request: Request, call_next):
             return await call_next(request)
         except ValueError:
             pass
+    from backend.services.device_sessions import DEVICE_COOKIE_NAME as _DEVICE_COOKIE
+
+    if request.cookies.get(_DEVICE_COOKIE):
+        return await call_next(request)
     accept = request.headers.get("accept", "")
     if "application/json" in accept:
         return JSONResponse({"detail": "Not authenticated"}, status_code=401)
@@ -249,7 +389,7 @@ _CSRF_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # username + password and *establishes* the session, so it has no pre-existing
 # authenticated state to protect. A stale/leftover `session` cookie (e.g. from a
 # prior deploy) must never lock a user out of re-authenticating.
-_CSRF_EXEMPT_PATHS = frozenset({"/api/auth/login"})
+_CSRF_EXEMPT_PATHS = frozenset({"/api/auth/login", "/auth/test-login"})
 
 
 @app.middleware("http")
@@ -261,13 +401,30 @@ async def _csrf_protect(request: Request, call_next):
     defense-in-depth on top of SameSite=Strict for admin-only endpoints.
     """
     if request.method not in _CSRF_SAFE_METHODS and request.url.path not in _CSRF_EXEMPT_PATHS:
+        from backend.services.device_sessions import DEVICE_COOKIE_NAME as _DEVICE_COOKIE
+
         has_auth_cookie = (
-            request.cookies.get(COOKIE_NAME) or request.cookies.get(ADMIN_COOKIE_NAME)
+            request.cookies.get(COOKIE_NAME)
+            or request.cookies.get(ADMIN_COOKIE_NAME)
+            or request.cookies.get(_DEVICE_COOKIE)
         )
         if has_auth_cookie:
             expected = request.cookies.get(CSRF_COOKIE_NAME)
             actual = request.headers.get("X-CSRF-Token")
-            if not expected or not actual or not _hmac.compare_digest(expected, actual):
+            ok = bool(expected and actual and _hmac.compare_digest(expected, actual))
+            if not ok and request.url.path.startswith("/api/mobile/"):
+                raw = request.cookies.get(_DEVICE_COOKIE)
+                if raw:
+                    from backend.db import engine as _eng
+                    from backend.services.device_sessions import csrf_header_ok, lookup_device
+                    from sqlalchemy.orm import Session as _Sess
+
+                    with _Sess(_eng) as _db:
+                        row = lookup_device(_db, raw)
+                        if row is not None and csrf_header_ok(row, actual, expected):
+                            ok = True
+                            request.state.device_session_row = row
+            if not ok:
                 return JSONResponse(
                     {"detail": "CSRF token missing or invalid"},
                     status_code=403,
@@ -351,6 +508,16 @@ def health_schema():
     return JSONResponse({"repo_head": repo_head, "db_head": db_head})
 
 
+@app.get("/api/health/config")
+def health_config():
+    """#2213: required-env status per provider/feature. Names only, never values."""
+    from backend.config_required import config_report
+
+    providers = config_report()
+    ok = all(v["status"] == "ok" for v in providers.values() if not v["optional"])
+    return JSONResponse({"status": "ok" if ok else "missing", "providers": providers})
+
+
 @app.get("/api/healthz")
 def healthz():
     """Render health check ping. Returns {ok, version, env}."""
@@ -429,6 +596,7 @@ from backend.auth import (  # noqa: E402
     read_admin_cookie,
     read_session_cookie,
     require_admin,
+    require_user_admin,
     require_write,
     resolve_user,
     set_admin_cookie,
@@ -2328,269 +2496,10 @@ _WEIGHT_SUMMARY_EMPTY = {
 }
 
 
-@app.get("/api/home/weight-summary")
-def get_home_weight_summary(user: User = Depends(resolve_user)):
-    uid = user.id
-    today = _today_bkk()
-    # today-36 covers 7-day MA windows for all 30 sparkline days; the
-    # current-weight rollup (avg_7d/delta_week/delta_month, below) needs its
-    # own wider fetch since its wide-lookback fallback can reach back
-    # _WEIGHT_ROLLUP_LOOKBACK_DAYS days from today-30 (delta_month's as-of).
-    fetch_from = today - _timedelta(days=max(36, _WEIGHT_ROLLUP_LOOKBACK_DAYS + 30))
-
-    try:
-        with Session(engine) as session:
-            entries = (
-                session.query(WeightEntry)
-                .filter(
-                    WeightEntry.user_id == uid,
-                    WeightEntry.entry_date >= fetch_from,
-                )
-                .order_by(WeightEntry.entry_date.asc())
-                .all()
-            )
-
-            active_target = (
-                session.query(WeightTarget)
-                .filter(
-                    WeightTarget.user_id == uid,
-                    WeightTarget.status == "active",
-                )
-                .first()
-            )
-    except sa_exc.OperationalError:
-        return JSONResponse(_WEIGHT_SUMMARY_EMPTY)
-
-    # Build date → [weights] map for moving-average computation
-    date_weights: dict = {}
-    for e in entries:
-        d = e.entry_date if isinstance(e.entry_date, _date) else _date.fromisoformat(str(e.entry_date))
-        date_weights.setdefault(d, []).append(float(e.weight_kg))
-
-    def _ma(day: _date):
-        """7-day moving average ending on day (inclusive window [day-6, day]).
-        Chart-only helper (ma30/sparkline dense series) — does NOT back any
-        headline "current weight" figure; those delegate to _weight_rollup
-        instead (see avg_7d/delta_week/delta_month below) so they can never
-        disagree with compute_gap's basis."""
-        vals = []
-        for offset in range(7):
-            di = day - _timedelta(days=6 - offset)
-            if di in date_weights:
-                vals.extend(date_weights[di])
-        return round(sum(vals) / len(vals), 2) if vals else None
-
-    # ma30: 30-day window of {date, value} items, nulls filtered out, oldest first
-    ma30 = []
-    for i in range(30):
-        day = today - _timedelta(days=29 - i)
-        v = _ma(day)
-        if v is not None:
-            ma30.append({"date": str(day), "value": v})
-
-    # Current weight from most recent entry
-    if entries:
-        last = entries[-1]
-        current_weight: Optional[float] = round(float(last.weight_kg), 2)
-    else:
-        current_weight = None
-
-    # avg_7d / delta_week / delta_month: the headline "current weight" figures
-    # delegate to _weight_rollup (>=2 entries in the trailing 7 days else a
-    # wider-lookback average, never a single raw entry) — the same rule
-    # compute_gap uses — instead of the chart-only _ma above.
-    _rollup_rows = [(d, w) for d, ws in date_weights.items() for w in ws]
-    avg_7d = _weight_current_rollup(_rollup_rows, today)["current_kg"]
-
-    delta_week = None
-    if avg_7d is not None:
-        rollup_7d_ago = _weight_current_rollup(_rollup_rows, today - _timedelta(days=7))["current_kg"]
-        if rollup_7d_ago is not None:
-            delta_week = round(avg_7d - rollup_7d_ago, 2)
-
-    delta_month = None
-    if avg_7d is not None:
-        rollup_30d_ago = _weight_current_rollup(_rollup_rows, today - _timedelta(days=30))["current_kg"]
-        if rollup_30d_ago is not None:
-            delta_month = round(avg_7d - rollup_30d_ago, 2)
-
-    # sparkline: last 7 days of actual daily average weights (non-null days only)
-    sparkline = []
-    for i in range(7):
-        day = today - _timedelta(days=6 - i)
-        if day in date_weights:
-            vals = date_weights[day]
-            sparkline.append({"date": str(day), "value": round(sum(vals) / len(vals), 2)})
-
-    # gap_kg and status_label at top level
-    top_status_label: Optional[str] = None
-    gap_kg: Optional[float] = None
-
-    target_info = None
-    if active_target:
-        status_label = _compute_status_label(active_target, avg_7d, today)
-        top_status_label = status_label
-        target_w = float(active_target.target_weight_kg)
-        start_w = float(active_target.start_weight_kg)
-        direction = "down" if target_w < start_w else "up"
-        total_kg = abs(start_w - target_w)
-        if total_kg != 0:
-            kg_changed = abs(start_w - (current_weight if current_weight is not None else start_w))
-            progress_pct = round(min(max(kg_changed / total_kg * 100, 0), 100), 2)
-        else:
-            progress_pct = 100.0
-        td = active_target.target_date if isinstance(active_target.target_date, _date) else _date.fromisoformat(str(active_target.target_date))
-        sd = active_target.start_date if isinstance(active_target.start_date, _date) else _date.fromisoformat(str(active_target.start_date))
-        total_days = (td - sd).days
-
-        # Compute gap_kg: avg_7d vs expected trajectory at today
-        if avg_7d is not None and total_days > 0:
-            elapsed = (today - sd).days
-            t_frac = elapsed / total_days
-            expected_today = start_w + (target_w - start_w) * t_frac
-            gap_kg = round(avg_7d - expected_today, 2)
-
-        # plan: 7-day expected trajectory points for the sparkline window
-        plan = []
-        if total_days > 0:
-            for i in range(7):
-                day = today - _timedelta(days=6 - i)
-                elapsed_i = (day - sd).days
-                t_i = elapsed_i / total_days
-                expected_i = start_w + (target_w - start_w) * t_i
-                plan.append({"date": str(day), "value": round(expected_i, 2)})
-        else:
-            plan = []
-
-        # kg_to_go: abs(current_weight - target_weight_kg)
-        kg_to_go = round(abs((current_weight if current_weight is not None else start_w) - target_w), 2)
-
-        target_info = {
-            "direction": direction,
-            "target_weight_kg": target_w,
-            "target_date": str(td),
-            "progress_pct": progress_pct,
-            "status_label": status_label,
-            "kg_to_go": kg_to_go,
-        }
-    else:
-        plan = []
-
-    return JSONResponse({
-        "current_weight": current_weight,
-        "last_entry_kg": current_weight,
-        "avg_7d": avg_7d,
-        "delta_week": delta_week,
-        "weekly_rate_kg": delta_week,
-        "delta_month": delta_month,
-        "status_label": top_status_label,
-        "gap_kg": gap_kg,
-        "sparkline": sparkline,
-        "plan": plan,
-        "target": target_info,
-        "ma30": ma30,
-    })
 
 
 # ── Home recent-workouts endpoint ─────────────────────────────────────────────
 
-@app.get("/api/home/recent-workouts")
-def get_home_recent_workouts(
-    limit: int = Query(default=5, ge=1, le=10),
-    current_user: User = Depends(resolve_user),
-):
-    uid = current_user.id
-
-    with Session(engine) as session:
-        user = session.get(User, uid)
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found")
-
-        rows = (
-            session.query(Workout)
-            .filter(Workout.user_id == uid)
-            .order_by(Workout.workout_date.desc(), Workout.created_at.desc())
-            .limit(limit + 1)
-            .all()
-        )
-
-    has_more = len(rows) > limit
-    rows = rows[:limit]
-
-    today = _today_bkk()
-
-    def _rel(d):
-        delta = (today - d).days
-        if delta == 0:
-            return "Today"
-        if delta == 1:
-            return "Yesterday"
-        if delta < 7:
-            return f"{delta} days ago"
-        return d.isoformat()
-
-    def _to_dict(w):
-        d = {}
-        try:
-            d["id"] = str(w.id)
-        except Exception:
-            pass
-        try:
-            d["workout_date"] = w.workout_date.isoformat()
-        except Exception:
-            pass
-        try:
-            d["workout_type"] = w.workout_type
-        except Exception:
-            pass
-        try:
-            d["name"] = w.name
-        except Exception:
-            pass
-        try:
-            if w.distance_km is not None:
-                d["distance_km"] = float(w.distance_km)
-        except Exception:
-            pass
-        try:
-            if w.duration_seconds is not None:
-                d["duration_seconds"] = int(w.duration_seconds)
-        except Exception:
-            pass
-        try:
-            if w.avg_hr is not None:
-                d["avg_hr"] = int(w.avg_hr)
-        except Exception:
-            pass
-        try:
-            if w.tss is not None:
-                d["tss"] = float(w.tss)
-        except Exception:
-            pass
-        try:
-            if w.source is not None:
-                d["source"] = w.source
-        except Exception:
-            pass
-        try:
-            d["is_stryd_synced"] = w.stryd_activity_pk is not None
-        except Exception:
-            pass
-        try:
-            d["relative_date"] = _rel(w.workout_date)
-        except Exception:
-            pass
-        try:
-            d["zone2_minutes"] = int(w.zone2_minutes) if w.zone2_minutes is not None else None
-        except Exception:
-            d["zone2_minutes"] = None
-        return d
-
-    return JSONResponse({
-        "workouts": [_to_dict(w) for w in rows],
-        "count": len(rows),
-        "has_more": has_more,
-    })
 
 
 # ── Home personal-records endpoint ────────────────────────────────────────────
@@ -2619,121 +2528,8 @@ def _format_pr_weight(kg: float) -> str:
     return f"{kg} kg"
 
 
-def _pr_trend(records, track_type: str) -> str:
-    if len(records) < 2:
-        return "no_data"
-    latest = float(records[0].value_numeric)
-    previous = float(records[1].value_numeric)
-    if previous == 0:
-        return "no_data"
-    diff_pct = abs(latest - previous) / previous
-    if diff_pct <= 0.01:
-        return "stable"
-    if track_type == "time":
-        return "improving" if latest < previous else "declining"
-    return "improving" if latest > previous else "declining"
 
 
-@app.get("/api/home/personal-records")
-def get_home_personal_records(
-    tracks: str = Query(default=None),
-    current_user: User = Depends(resolve_user),
-):
-    uid = current_user.id
-
-    track_list = [t.strip() for t in tracks.split(",")] if tracks else _PR_DEFAULT_TRACKS
-
-    with Session(engine) as session:
-        user = session.get(User, uid)
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found")
-
-        try:
-            all_records = (
-                session.query(PersonalRecord)
-                .filter(
-                    PersonalRecord.user_id == uid,
-                    PersonalRecord.track_key.in_(track_list),
-                )
-                .order_by(PersonalRecord.track_key, PersonalRecord.achieved_on.desc())
-                .all()
-            )
-        except Exception:
-            return JSONResponse({"tracks": []})
-
-    grouped: dict = {}
-    for r in all_records:
-        grouped.setdefault(r.track_key, []).append(r)
-
-    result = []
-    for tk in track_list:
-        meta = _PR_TRACK_META.get(tk, {})
-        recs = grouped.get(tk, [])
-
-        if not recs:
-            result.append({
-                "track_key": tk,
-                "track_name": meta.get("name", tk),
-                "track_type": meta.get("track_type", None),
-                "current_value": None,
-                "current_value_formatted": None,
-                "achieved_on": None,
-                "predicted_value": None,
-                "predicted_value_formatted": None,
-                "predicted_method": None,
-                "trend": "no_data",
-            })
-            continue
-
-        latest = recs[0]
-        track_type = latest.track_type
-        current_value = float(latest.value_numeric)
-        formatted = _format_pr_time(current_value) if track_type == "time" else _format_pr_weight(current_value)
-
-        # All-time best value
-        if track_type == "time":
-            pb_rec = min(recs, key=lambda r: float(r.value_numeric))
-        else:
-            pb_rec = max(recs, key=lambda r: float(r.value_numeric))
-        pb_value = float(pb_rec.value_numeric)
-        pb_formatted = _format_pr_time(pb_value) if track_type == "time" else _format_pr_weight(pb_value)
-        pb_date = pb_rec.achieved_on.isoformat() if pb_rec.achieved_on else None
-
-        # Improvement delta: only when latest entry IS the all-time best and a prior entry exists
-        delta_formatted = None
-        is_pr_improvement = False
-        if pb_rec.id == recs[0].id and len(recs) >= 2:
-            prev_val = float(recs[1].value_numeric)
-            if track_type == "time":
-                delta_secs = prev_val - pb_value
-                if delta_secs > 0:
-                    delta_formatted = "−" + _format_pr_time(delta_secs)
-                    is_pr_improvement = True
-            else:
-                delta_diff = pb_value - prev_val
-                if delta_diff > 0:
-                    delta_formatted = "+" + _format_pr_weight(delta_diff)
-                    is_pr_improvement = True
-
-        result.append({
-            "track_key": tk,
-            "track_name": latest.track_name,
-            "track_type": track_type,
-            "current_value": current_value,
-            "current_value_formatted": formatted,
-            "achieved_on": latest.achieved_on.isoformat() if latest.achieved_on else None,
-            "pb_value": pb_value,
-            "pb_value_formatted": pb_formatted,
-            "pb_date": pb_date,
-            "delta_formatted": delta_formatted,
-            "is_pr_improvement": is_pr_improvement,
-            "predicted_value": None,
-            "predicted_value_formatted": None,
-            "predicted_method": None,
-            "trend": _pr_trend(recs, track_type),
-        })
-
-    return JSONResponse({"tracks": result})
 
 
 # ── Home readiness endpoint ───────────────────────────────────────────────────
@@ -2754,155 +2550,6 @@ def _readiness_score_label(score: Optional[int]) -> str:
     return "Recovery"
 
 
-@app.get("/api/home/readiness")
-def get_home_readiness(
-    date: Optional[str] = Query(default=None),
-    current_user: User = Depends(resolve_user),
-):
-    uid = current_user.id
-
-    try:
-        query_date = _date.fromisoformat(date) if date else _today_bkk()
-    except ValueError:
-        raise HTTPException(status_code=422, detail="Invalid date format")
-
-    # Fetch today's metrics and enough history for both HRV (7d) and RHR (30d) baselines
-    rhr_baseline_start = query_date - _timedelta(days=_RDN_RHR_WINDOW)
-    hrv_baseline_start = query_date - _timedelta(days=_RDN_HRV_WINDOW)
-    baseline_end = query_date - _timedelta(days=1)
-
-    with Session(engine) as session:
-        user = session.get(User, uid)
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found")
-
-        metrics = (
-            session.query(DailyMetric)
-            .filter(
-                DailyMetric.user_id == uid,
-                DailyMetric.metric_date == query_date,
-            )
-            .first()
-        )
-
-        baseline_rows = (
-            session.query(DailyMetric)
-            .filter(
-                DailyMetric.user_id == uid,
-                DailyMetric.metric_date >= rhr_baseline_start,
-                DailyMetric.metric_date <= baseline_end,
-            )
-            .all()
-        )
-
-    def _avg(vals):
-        non_null = [v for v in vals if v is not None]
-        return round(sum(non_null) / len(non_null), 2) if non_null else None
-
-    hrv_baseline_vals = [float(r.hrv) for r in baseline_rows if r.hrv is not None and r.metric_date >= hrv_baseline_start]
-    rhr_baseline_vals = [float(r.resting_hr) for r in baseline_rows if r.resting_hr is not None]
-    hrv_7d_avg = _avg(hrv_baseline_vals) if hrv_baseline_vals else None
-    rhr_30d_avg = _avg(rhr_baseline_vals)
-    rhr_7d_avg = _avg([float(r.resting_hr) for r in baseline_rows if r.resting_hr is not None and r.metric_date >= hrv_baseline_start])
-    sleep_7d_avg_hours = _avg([float(r.sleep_hours) for r in baseline_rows if r.sleep_hours is not None and r.metric_date >= hrv_baseline_start])
-
-    rolling_baseline = {
-        "hrv_7d_avg": hrv_7d_avg,
-        "rhr_7d_avg": rhr_7d_avg,
-        "rhr_30d_avg": rhr_30d_avg,
-        "sleep_7d_avg_hours": sleep_7d_avg_hours,
-    }
-
-    if metrics is None:
-        contributors = [
-            {"factor": "hrv", "value": None, "weight": 0.40, "impact": "neutral"},
-            {"factor": "rhr", "value": None, "weight": 0.20, "impact": "neutral"},
-            {"factor": "sleep_quality", "value": None, "weight": 0.20, "impact": "neutral"},
-            {"factor": "energy", "value": None, "weight": 0.20, "impact": "neutral"},
-        ]
-        return JSONResponse({
-            "date": query_date.isoformat(),
-            "score": None,
-            "score_label": "No data",
-            "contributors": contributors,
-            "rolling_baseline": rolling_baseline,
-        })
-
-    result = _canonical_readiness(
-        hrv=float(metrics.hrv) if metrics.hrv is not None else None,
-        resting_hr=float(metrics.resting_hr) if metrics.resting_hr is not None else None,
-        sleep_quality=float(metrics.sleep_quality) if metrics.sleep_quality is not None else None,
-        energy=float(metrics.energy) if metrics.energy is not None else None,
-        hrv_baseline=hrv_baseline_vals,
-        rhr_baseline=rhr_baseline_vals,
-    )
-
-    if result is None:
-        contributors = [
-            {"factor": "hrv", "value": float(metrics.hrv) if metrics.hrv is not None else None, "weight": 0.40, "impact": "neutral"},
-            {"factor": "rhr", "value": float(metrics.resting_hr) if metrics.resting_hr is not None else None, "weight": 0.20, "impact": "neutral"},
-            {"factor": "sleep_quality", "value": float(metrics.sleep_quality) if metrics.sleep_quality is not None else None, "weight": 0.20, "impact": "neutral"},
-            {"factor": "energy", "value": float(metrics.energy) if metrics.energy is not None else None, "weight": 0.20, "impact": "neutral"},
-        ]
-        return JSONResponse({
-            "date": query_date.isoformat(),
-            "score": None,
-            "score_label": "No data",
-            "contributors": contributors,
-            "rolling_baseline": rolling_baseline,
-        })
-
-    score = int(round(result.score))
-    raw = result.raw_scores
-
-    def _impact(key: str) -> str:
-        v = raw.get(key, 50.0)
-        if v > 50:
-            return "positive"
-        if v < 50:
-            return "negative"
-        return "neutral"
-
-    contributors = [
-        {"factor": "hrv", "value": float(metrics.hrv) if metrics.hrv is not None else None, "weight": 0.40, "impact": _impact("hrv")},
-        {"factor": "rhr", "value": float(metrics.resting_hr) if metrics.resting_hr is not None else None, "weight": 0.20, "impact": _impact("rhr")},
-        {"factor": "sleep_quality", "value": float(metrics.sleep_quality) if metrics.sleep_quality is not None else None, "weight": 0.20, "impact": _impact("sleep")},
-        {"factor": "energy", "value": float(metrics.energy) if metrics.energy is not None else None, "weight": 0.20, "impact": _impact("energy")},
-    ]
-
-    factors_for_explanation = [
-        {"factor": k, "value": contributors[i]["value"], "score": raw.get(k2, 50.0), "impact": contributors[i]["impact"]}
-        for i, (k, k2) in enumerate([("hrv", "hrv"), ("rhr", "rhr"), ("sleep_quality", "sleep"), ("energy", "energy")])
-    ]
-    explanation_facts = {
-        "score": score,
-        "label": _readiness_score_label(score),
-        "sleep_hours": float(metrics.sleep_hours) if metrics.sleep_hours is not None else None,
-        "hrv": float(metrics.hrv) if metrics.hrv is not None else None,
-        "rhr": float(metrics.resting_hr) if metrics.resting_hr is not None else None,
-        "sleep_quality": float(metrics.sleep_quality) if metrics.sleep_quality is not None else None,
-        "energy": float(metrics.energy) if metrics.energy is not None else None,
-        "mood": float(metrics.mood) if metrics.mood is not None else None,
-        "sleep_hours_baseline": rolling_baseline["sleep_7d_avg_hours"],
-        "hrv_baseline": rolling_baseline["hrv_7d_avg"],
-        "rhr_baseline": rolling_baseline["rhr_30d_avg"],
-    }
-    from backend.services.readiness_explanation import get_readiness_explanation
-    explanation = get_readiness_explanation(
-        user_id=str(uid),
-        target_date=query_date.isoformat(),
-        facts=explanation_facts,
-        fallback_factors=factors_for_explanation,
-    )
-
-    return JSONResponse({
-        "date": query_date.isoformat(),
-        "score": score,
-        "score_label": _readiness_score_label(score),
-        "contributors": contributors,
-        "rolling_baseline": rolling_baseline,
-        "explanation": explanation,
-    })
 
 
 # ── Home weekly-summary endpoint ──────────────────────────────────────────────
@@ -2910,131 +2557,6 @@ def get_home_readiness(
 _WK_TYPE_BUCKETS = ("run", "lift", "wod", "bike")
 
 
-@app.get("/api/home/weekly-summary")
-def get_home_weekly_summary(
-    week_start: Optional[str] = Query(default=None),
-    current_user: User = Depends(resolve_user),
-):
-    uid = current_user.id
-
-    if week_start is None:
-        _bkk = ZoneInfo("Asia/Bangkok")
-        today_bkk = _datetime.now(_bkk).date()
-        ws = today_bkk - _timedelta(days=today_bkk.weekday())
-    else:
-        try:
-            ws = _date.fromisoformat(week_start)
-        except ValueError:
-            raise HTTPException(status_code=422, detail="Invalid week_start format")
-
-    we = ws + _timedelta(days=6)
-    prev_ws = ws - _timedelta(days=7)
-    prev_we = ws - _timedelta(days=1)
-
-    with Session(engine) as session:
-        user = session.get(User, uid)
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found")
-
-        all_workouts = (
-            session.query(Workout)
-            .filter(
-                Workout.user_id == uid,
-                Workout.workout_date >= prev_ws,
-                Workout.workout_date <= we,
-            )
-            .all()
-        )
-
-    current_week = [w for w in all_workouts if ws <= w.workout_date <= we]
-    prev_week = [w for w in all_workouts if prev_ws <= w.workout_date <= prev_we]
-
-    by_type = {k: 0 for k in _WK_TYPE_BUCKETS}
-    for w in current_week:
-        try:
-            wt = (w.workout_type or "").lower()
-            if wt in by_type:
-                by_type[wt] += 1
-        except Exception:
-            pass
-
-    def _safe_float(val):
-        try:
-            return float(val) if val is not None else None
-        except Exception:
-            return None
-
-    def _safe_int(val):
-        try:
-            return int(val) if val is not None else None
-        except Exception:
-            return None
-
-    def _sum_attr(workouts, attr, cast):
-        try:
-            vals = [cast(getattr(w, attr)) for w in workouts if getattr(w, attr, None) is not None]
-            return sum(vals) if vals else None
-        except Exception:
-            return None
-
-    distance_km = _sum_attr(current_week, "distance_km", _safe_float)
-    if distance_km is not None:
-        distance_km = round(distance_km, 3)
-
-    dur_sec = _sum_attr(current_week, "duration_seconds", _safe_int)
-    duration_minutes = round(dur_sec / 60.0, 1) if dur_sec is not None else None
-
-    total_tss = _sum_attr(current_week, "tss", _safe_float)
-    if total_tss is not None:
-        total_tss = round(total_tss, 2)
-
-    elevation_m = _sum_attr(current_week, "elevation_m", _safe_int)
-
-    workout_dates_current = set(w.workout_date for w in current_week)
-    rest_days = sum(
-        1 for i in range(7)
-        if (ws + _timedelta(days=i)) not in workout_dates_current
-    )
-
-    prev_distance = _sum_attr(prev_week, "distance_km", _safe_float) or 0.0
-    prev_tss = _sum_attr(prev_week, "tss", _safe_float) or 0.0
-    curr_distance_for_delta = distance_km if distance_km is not None else 0.0
-    curr_tss_for_delta = total_tss if total_tss is not None else 0.0
-
-    vs_prev_week = {
-        "total_delta": len(current_week) - len(prev_week),
-        "distance_km_delta": round(curr_distance_for_delta - prev_distance, 3),
-        "tss_delta": round(curr_tss_for_delta - prev_tss, 2),
-    }
-
-    daily_load = []
-    for i in range(7):
-        day = ws + _timedelta(days=i)
-        day_workouts = [w for w in current_week if w.workout_date == day]
-        day_tss = _sum_attr(day_workouts, "tss", _safe_float)
-        if day_tss is not None:
-            day_tss = round(day_tss, 2)
-        daily_load.append({
-            "date": day.isoformat(),
-            "tss": day_tss,
-            "is_rest": day not in workout_dates_current,
-        })
-
-    return JSONResponse({
-        "week_start": ws.isoformat(),
-        "week_end": we.isoformat(),
-        "workouts": {
-            "total": len(current_week),
-            "by_type": by_type,
-        },
-        "distance_km": distance_km,
-        "duration_minutes": duration_minutes,
-        "total_tss": total_tss,
-        "elevation_m": elevation_m,
-        "rest_days": rest_days,
-        "vs_prev_week": vs_prev_week,
-        "daily_load": daily_load,
-    })
 
 
 # ── Weekly summary narrative endpoint (issue #1314) ──────────────────────────
@@ -3222,436 +2744,12 @@ _HOME_SUMMARY_LOG = _logging.getLogger(__name__)
 _HOME_SUMMARY_TOP_N = 5
 
 
-def _build_habits_block(uid, today_bkk, ws):
-    """Return the habits block for the home summary, or None on any error."""
-    week_dates = [ws + _timedelta(days=i) for i in range(7)]
-
-    with Session(engine) as session:
-        active_habits = (
-            session.query(Habit)
-            .filter(Habit.user_id == uid, Habit.is_archived.is_(False))
-            .order_by(Habit.sort_order)
-            .all()
-        )
-        all_logs = (
-            session.query(HabitLog)
-            .filter(HabitLog.user_id == uid, HabitLog.log_week_start == ws)
-            .all()
-        )
-
-    if not active_habits:
-        return None
-
-    logs_by_habit: dict = {}
-    for log in all_logs:
-        logs_by_habit.setdefault(log.habit_id, []).append(log)
-
-    daily_habits = [h for h in active_habits if h.tracking_type == "daily_checkmark"]
-
-    # Compute day_scores for wheel
-    num_daily = len(daily_habits)
-    day_scores = []
-    for d in week_dates:
-        done = sum(
-            1 for h in daily_habits
-            if any(log.log_date == d for log in logs_by_habit.get(h.id, []))
-        )
-        day_scores.append({"date": d.isoformat(), "done": done, "of": num_daily})
-
-    # Build wheel
-    wheel = []
-    for i, d in enumerate(week_dates):
-        if d == today_bkk:
-            state = "today"
-        elif d > today_bkk:
-            state = "future"
-        else:
-            ds = day_scores[i]
-            if num_daily > 0 and ds["done"] == num_daily:
-                state = "full"
-            elif ds["done"] > 0:
-                state = "partial"
-            else:
-                state = "zero"
-        wheel.append({"date": d.isoformat(), "state": state})
-
-    # Week totals
-    elapsed_days = 0
-    done_in_elapsed = 0
-    done_total = 0
-    for i, d in enumerate(week_dates):
-        ds = day_scores[i]
-        done_total += ds["done"]
-        if d <= today_bkk:
-            elapsed_days += 1
-            done_in_elapsed += ds["done"]
-
-    max_elapsed = num_daily * elapsed_days
-    pct_elapsed = round(
-        (done_in_elapsed / max_elapsed * 100.0) if max_elapsed > 0 else 0.0, 2
-    )
-    week_totals = {
-        "daily_done": done_total,
-        "daily_habits_count": num_daily,
-        "pct_elapsed": pct_elapsed,
-    }
-
-    # Compute streaks for daily habits (one extra query, capped 365 days)
-    from backend.services.habit_stats import _current_streak_from_dates as _cs
-    streak_logs_by_habit: dict = {}
-    if daily_habits:
-        streak_lookback = today_bkk - _timedelta(days=365)
-        with Session(engine) as _streak_session:
-            streak_rows = (
-                _streak_session.query(HabitLog)
-                .filter(
-                    HabitLog.user_id == uid,
-                    HabitLog.habit_id.in_([h.id for h in daily_habits]),
-                    HabitLog.log_date >= streak_lookback,
-                    HabitLog.log_date <= today_bkk,
-                )
-                .all()
-            )
-        for lg in streak_rows:
-            streak_logs_by_habit.setdefault(lg.habit_id, set()).add(lg.log_date)
-
-    # Build daily_habits list with today_checked, week_count, streak, auto_fill_source
-    daily_habits_data = []
-    for h in daily_habits:
-        habit_logs = logs_by_habit.get(h.id, [])
-        logged_dates = {log.log_date for log in habit_logs}
-        today_checked = today_bkk in logged_dates
-        week_count = sum(1 for d in week_dates if d in logged_dates and d <= today_bkk)
-        streak = _cs(today_bkk, streak_logs_by_habit.get(h.id, set()))
-        daily_habits_data.append({
-            "id": str(h.id),
-            "name": h.name,
-            "icon": h.icon,
-            "color": h.color,
-            "today_checked": today_checked,
-            "week_count": week_count,
-            "streak": streak,
-            "auto_fill_source": h.auto_fill_source,
-            "section": str(h.section) if h.section is not None else "general",
-        })
-
-    top_habits = daily_habits_data[:_HOME_SUMMARY_TOP_N]
-    remaining_count = max(0, len(daily_habits_data) - _HOME_SUMMARY_TOP_N)
-
-    return {
-        "wheel": wheel,
-        "pct_elapsed": pct_elapsed,
-        "daily_habits": daily_habits_data,
-        "week_totals": week_totals,
-        "top_habits": top_habits,
-        "remaining_count": remaining_count,
-    }
 
 
-def _build_weight_block(uid, today_bkk):
-    """Return the weight block, or None when no active target exists."""
-    # 36 covers the 14-point sparkline's own 7-day MA windows; the
-    # current-weight rollup (seven_day_avg/weekly_rate_kg, below) needs its
-    # own wider fetch since its wide-lookback fallback can reach back
-    # _WEIGHT_ROLLUP_LOOKBACK_DAYS days from today-7 (weekly_rate_kg's as-of).
-    fetch_from = today_bkk - _timedelta(days=max(36, _WEIGHT_ROLLUP_LOOKBACK_DAYS + 7))
-
-    with Session(engine) as session:
-        entries = (
-            session.query(WeightEntry)
-            .filter(
-                WeightEntry.user_id == uid,
-                WeightEntry.entry_date >= fetch_from,
-            )
-            .order_by(WeightEntry.entry_date.asc())
-            .all()
-        )
-        active_target = (
-            session.query(WeightTarget)
-            .filter(WeightTarget.user_id == uid, WeightTarget.status == "active")
-            .first()
-        )
-
-    if active_target is None:
-        return None
-
-    date_weights: dict = {}
-    for e in entries:
-        d = e.entry_date if isinstance(e.entry_date, _date) else _date.fromisoformat(str(e.entry_date))
-        date_weights.setdefault(d, []).append(float(e.weight_kg))
-
-    def _ma(day):
-        """Chart-only helper (14-point sparkline) — does NOT back
-        seven_day_avg/weekly_rate_kg below; those delegate to _weight_rollup
-        so they can never disagree with compute_gap's basis."""
-        vals = []
-        for offset in range(7):
-            di = day - _timedelta(days=6 - offset)
-            if di in date_weights:
-                vals.extend(date_weights[di])
-        return round(sum(vals) / len(vals), 2) if vals else None
-
-    logged_today = today_bkk in date_weights
-    last_entry_kg = float(entries[-1].weight_kg) if entries else None
-    current_kg = last_entry_kg
-
-    # seven_day_avg / weekly_rate_kg: the headline "current weight" figures
-    # delegate to _weight_rollup (>=2 entries in the trailing 7 days else a
-    # wider-lookback average, never a single raw entry) — the same rule
-    # compute_gap uses.
-    _rollup_rows = [(d, w) for d, ws in date_weights.items() for w in ws]
-    seven_day_avg = _weight_current_rollup(_rollup_rows, today_bkk)["current_kg"]
-    rollup_7d_ago = _weight_current_rollup(_rollup_rows, today_bkk - _timedelta(days=7))["current_kg"]
-    weekly_rate_kg = round(seven_day_avg - rollup_7d_ago, 2) if (seven_day_avg is not None and rollup_7d_ago is not None) else None
-
-    # 14-point sparkline (recent trend)
-    sparkline = []
-    for i in range(14):
-        day = today_bkk - _timedelta(days=13 - i)
-        sparkline.append({"date": str(day), "value": _ma(day)})
-
-    # 7-day plan sparkline
-    plan_sparkline = []
-    week_start = today_bkk - _timedelta(days=today_bkk.weekday())
-    for i in range(7):
-        day = week_start + _timedelta(days=i)
-        plan_sparkline.append({
-            "date": str(day),
-            "plan_kg": float(round(_weight_plan_at(active_target, day), 2)),
-        })
-
-    # Gap analysis (inline to avoid extra DB session for compute_gap)
-    target_w = float(active_target.target_weight_kg)
-    start_w = float(active_target.start_weight_kg)
-    basis_kg = seven_day_avg if seven_day_avg is not None else current_kg
-
-    gap_kg = None
-    gap_direction = "no_data"
-    if basis_kg is not None:
-        plan_today = float(round(_weight_plan_at(active_target, today_bkk), 2))
-        raw_gap = round(basis_kg - plan_today, 2)
-        gap_kg = raw_gap
-        is_loss = target_w < start_w
-        if abs(raw_gap) <= 0.2:
-            gap_direction = "on_plan"
-        elif is_loss:
-            gap_direction = "behind" if raw_gap > 0 else "ahead"
-        else:
-            gap_direction = "ahead" if raw_gap > 0 else "behind"
-
-    # Progress toward target
-    total_kg = abs(start_w - target_w)
-    if total_kg != 0 and current_kg is not None:
-        kg_changed = abs(start_w - current_kg)
-        progress_pct = round(min(max(kg_changed / total_kg * 100, 0), 100), 2)
-    else:
-        progress_pct = 100.0 if total_kg == 0 else None
-
-    target_date = active_target.target_date if isinstance(active_target.target_date, _date) \
-        else _date.fromisoformat(str(active_target.target_date))
-    kg_to_go = round(abs(target_w - current_kg), 2) if current_kg is not None else None
-
-    return {
-        "current_kg": current_kg,
-        "basis_kg": basis_kg,
-        "gap_kg": gap_kg,
-        "gap_direction": gap_direction,
-        "sparkline": sparkline,
-        "plan_sparkline": plan_sparkline,
-        "seven_day_avg": seven_day_avg,
-        "weekly_rate_kg": weekly_rate_kg,
-        "progress_pct": progress_pct,
-        "target_kg": target_w,
-        "target_date": str(target_date),
-        "kg_to_go": kg_to_go,
-        "logged_today": logged_today,
-        "last_entry_kg": last_entry_kg,
-    }
 
 
-def _build_readiness_block(uid, today_bkk):
-    """Return readiness block for today, or {"logged": false} when no metrics exist."""
-    baseline_end = today_bkk - _timedelta(days=1)
-    rhr_baseline_start = today_bkk - _timedelta(days=_RDN_RHR_WINDOW)
-    hrv_baseline_start = today_bkk - _timedelta(days=_RDN_HRV_WINDOW)
-
-    with Session(engine) as session:
-        metrics = (
-            session.query(DailyMetric)
-            .filter(DailyMetric.user_id == uid, DailyMetric.metric_date == today_bkk)
-            .first()
-        )
-        baseline_rows = (
-            session.query(DailyMetric)
-            .filter(
-                DailyMetric.user_id == uid,
-                DailyMetric.metric_date >= rhr_baseline_start,
-                DailyMetric.metric_date <= baseline_end,
-            )
-            .all()
-        )
-
-    if metrics is None:
-        return {"logged": False}
-
-    def _avg(vals):
-        non_null = [v for v in vals if v is not None]
-        return round(sum(non_null) / len(non_null), 2) if non_null else None
-
-    hrv_baseline_vals = [float(r.hrv) for r in baseline_rows if r.hrv is not None and r.metric_date >= hrv_baseline_start]
-    rhr_baseline_vals = [float(r.resting_hr) for r in baseline_rows if r.resting_hr is not None]
-    hrv_7d_avg = _avg(hrv_baseline_vals) if hrv_baseline_vals else None
-    rhr_30d_avg = _avg(rhr_baseline_vals)
-    sleep_7d_avg = _avg([float(r.sleep_hours) for r in baseline_rows if r.sleep_hours is not None and r.metric_date >= hrv_baseline_start])
-
-    result = _canonical_readiness(
-        hrv=float(metrics.hrv) if metrics.hrv is not None else None,
-        resting_hr=float(metrics.resting_hr) if metrics.resting_hr is not None else None,
-        sleep_quality=float(metrics.sleep_quality) if metrics.sleep_quality is not None else None,
-        energy=float(metrics.energy) if metrics.energy is not None else None,
-        hrv_baseline=hrv_baseline_vals,
-        rhr_baseline=rhr_baseline_vals,
-    )
-
-    if result is None:
-        return {"logged": False}
-
-    score = int(round(result.score))
-    raw = result.raw_scores
-
-    def _impact(key: str) -> str:
-        v = raw.get(key, 50.0)
-        if v > 50:
-            return "positive"
-        if v < 50:
-            return "negative"
-        return "neutral"
-
-    factors = [
-        {"factor": "hrv", "value": float(metrics.hrv) if metrics.hrv is not None else None,
-         "impact": _impact("hrv"), "score": raw.get("hrv", 50.0)},
-        {"factor": "rhr", "value": float(metrics.resting_hr) if metrics.resting_hr is not None else None,
-         "impact": _impact("rhr"), "score": raw.get("rhr", 50.0)},
-        {"factor": "sleep_quality", "value": float(metrics.sleep_quality) if metrics.sleep_quality is not None else None,
-         "impact": _impact("sleep"), "score": raw.get("sleep", 50.0)},
-        {"factor": "energy", "value": float(metrics.energy) if metrics.energy is not None else None,
-         "impact": _impact("energy"), "score": raw.get("energy", 50.0)},
-    ]
-    top_factors = sorted(factors, key=lambda f: abs(f["score"] - 50), reverse=True)[:3]
-    top_factors_clean = [{"factor": f["factor"], "value": f["value"], "impact": f["impact"]} for f in top_factors]
-
-    explanation_facts = {
-        "score": score,
-        "label": _readiness_score_label(score),
-        "sleep_hours": float(metrics.sleep_hours) if metrics.sleep_hours is not None else None,
-        "hrv": float(metrics.hrv) if metrics.hrv is not None else None,
-        "rhr": float(metrics.resting_hr) if metrics.resting_hr is not None else None,
-        "sleep_quality": float(metrics.sleep_quality) if metrics.sleep_quality is not None else None,
-        "energy": float(metrics.energy) if metrics.energy is not None else None,
-        "mood": float(metrics.mood) if metrics.mood is not None else None,
-        "sleep_hours_baseline": sleep_7d_avg,
-        "hrv_baseline": hrv_7d_avg,
-        "rhr_baseline": rhr_30d_avg,
-    }
-    from backend.services.readiness_explanation import get_readiness_explanation
-    explanation = get_readiness_explanation(
-        user_id=str(uid),
-        target_date=str(today_bkk),
-        facts=explanation_facts,
-        fallback_factors=factors,
-    )
-
-    return {
-        "logged": True,
-        "score": score,
-        "label": _readiness_score_label(score),
-        "top_factors": top_factors_clean,
-        "explanation": explanation,
-        # Keys present in the canonical calculator's raw_scores after
-        # baseline/missing renormalization: hrv, rhr, sleep, energy.
-        "used_signals": sorted(raw.keys()),
-    }
 
 
-def _build_training_week_block(uid, today_bkk, ws):
-    """Return training_week block with 7-day daily_load array."""
-    we = ws + _timedelta(days=6)
-    prev_ws = ws - _timedelta(days=7)
-    prev_we = ws - _timedelta(days=1)
-
-    with Session(engine) as session:
-        all_workouts = (
-            session.query(Workout)
-            .filter(
-                Workout.user_id == uid,
-                Workout.workout_date >= prev_ws,
-                Workout.workout_date <= we,
-            )
-            .all()
-        )
-
-    current_week = [w for w in all_workouts if ws <= w.workout_date <= we]
-    prev_week = [w for w in all_workouts if prev_ws <= w.workout_date <= prev_we]
-
-    def _sf(val):
-        try:
-            return float(val) if val is not None else None
-        except Exception:
-            return None
-
-    def _si(val):
-        try:
-            return int(val) if val is not None else None
-        except Exception:
-            return None
-
-    def _sum_attr(workouts, attr, cast):
-        try:
-            vals = [cast(getattr(w, attr)) for w in workouts if getattr(w, attr, None) is not None]
-            return sum(vals) if vals else None
-        except Exception:
-            return None
-
-    distance_km = _sum_attr(current_week, "distance_km", _sf)
-    if distance_km is not None:
-        distance_km = round(distance_km, 3)
-
-    zone2_minutes = _sum_attr(current_week, "zone2_minutes", _si)
-
-    prev_distance = _sum_attr(prev_week, "distance_km", _sf) or 0.0
-    prev_zone2 = _sum_attr(prev_week, "zone2_minutes", _si) or 0
-
-    vs_last_week = {
-        "workouts_count": len(current_week) - len(prev_week),
-        "distance_km": round(
-            (distance_km if distance_km is not None else 0.0) - prev_distance, 3
-        ),
-        "zone2_minutes": (zone2_minutes if zone2_minutes is not None else 0) - prev_zone2,
-    }
-
-    # daily_load: exactly 7 entries, one per day of current Bangkok week
-    daily_load = []
-    workout_dates = {w.workout_date for w in current_week}
-    for i in range(7):
-        day = ws + _timedelta(days=i)
-        day_workouts = [w for w in current_week if w.workout_date == day]
-        day_tss_vals = [_sf(getattr(w, "tss", None)) for w in day_workouts if getattr(w, "tss", None) is not None]
-        day_tss = round(sum(day_tss_vals), 2) if day_tss_vals else None
-        day_z2 = _sum_attr(day_workouts, "zone2_minutes", _si)
-        daily_load.append({
-            "date": day.isoformat(),
-            "tss": day_tss,
-            "zone2_minutes": day_z2,
-            "is_rest": day not in workout_dates,
-        })
-
-    return {
-        "workouts_count": len(current_week),
-        "distance_km": distance_km,
-        "zone2_minutes": zone2_minutes,
-        "vs_last_week": vs_last_week,
-        "daily_load": daily_load,
-    }
 
 
 def _build_performance_block(uid):
@@ -3714,258 +2812,12 @@ def _build_performance_block(uid):
     return result if result else None
 
 
-def _build_recent_workouts_block(uid, today_bkk):
-    """Return the most recent workouts (up to 12), or empty list when none exist.
-
-    The Home "Next + Recent" card sizes itself to its grid track and backfills
-    with recent workouts to fill the space (see loadRecentWorkoutsCard), so it
-    needs more than the old fixed 3 to work with; the frontend caps how many it
-    actually shows based on available card height.
-    """
-    with Session(engine) as session:
-        rows = (
-            session.query(Workout)
-            .filter(Workout.user_id == uid)
-            .order_by(Workout.workout_date.desc(), Workout.created_at.desc())
-            .limit(12)
-            .all()
-        )
-
-    def _rel(d):
-        delta = (today_bkk - d).days
-        if delta == 0:
-            return "Today"
-        if delta == 1:
-            return "Yesterday"
-        if delta < 7:
-            return f"{delta} days ago"
-        return d.isoformat()
-
-    def _summary(w):
-        parts = []
-        try:
-            if w.distance_km is not None:
-                parts.append(f"{float(w.distance_km):.1f} km")
-        except Exception:
-            pass
-        try:
-            if w.duration_seconds is not None:
-                mins = int(w.duration_seconds) // 60
-                parts.append(f"{mins} min")
-        except Exception:
-            pass
-        return " · ".join(parts) if parts else ""
-
-    result = []
-    for w in rows:
-        try:
-            z2 = int(w.zone2_minutes) if getattr(w, "zone2_minutes", None) is not None else None
-        except Exception:
-            z2 = None
-        result.append({
-            "name": getattr(w, "name", None) or getattr(w, "workout_type", "Workout"),
-            "workout_type": getattr(w, "workout_type", None),
-            "relative_day": _rel(w.workout_date),
-            "summary": _summary(w),
-            "zone2_minutes": z2,
-        })
-    return result
 
 
-def _build_sleep_block(uid, today_bkk):
-    """Return last-night sleep data, or {"logged": false} when not logged."""
-    with Session(engine) as session:
-        metrics = (
-            session.query(DailyMetric)
-            .filter(DailyMetric.user_id == uid, DailyMetric.metric_date == today_bkk)
-            .first()
-        )
-
-    if metrics is None or metrics.sleep_hours is None:
-        return {"logged": False}
-
-    return {
-        "logged": True,
-        "hours": float(metrics.sleep_hours),
-        "quality": int(metrics.sleep_quality) if metrics.sleep_quality is not None else None,
-    }
 
 
-@app.get("/api/home/summary")
-def get_home_summary(current_user: User = Depends(resolve_user)):
-    """Aggregated home-page summary: all seven data blocks in one request.
-
-    Each block is computed independently; a failure in one block returns null
-    for that block without affecting the rest. All date/time boundaries use
-    Asia/Bangkok (UTC+7).
-    """
-    uid = current_user.id
-
-    _BKK = ZoneInfo("Asia/Bangkok")
-    today_bkk: _date = _datetime.now(_BKK).date()
-    ws = _week_start_bangkok(today_bkk)
-
-    with Session(engine) as session:
-        user = session.get(User, uid)
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    habits_block = None
-    try:
-        habits_block = _build_habits_block(uid, today_bkk, ws)
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary habits block error for user %s: %s", uid, _e)
-
-    weight_block = None
-    try:
-        weight_block = _build_weight_block(uid, today_bkk)
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary weight block error for user %s: %s", uid, _e)
-
-    readiness_block = None
-    try:
-        readiness_block = _build_readiness_block(uid, today_bkk)
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary readiness block error for user %s: %s", uid, _e)
-
-    training_week_block = None
-    try:
-        training_week_block = _build_training_week_block(uid, today_bkk, ws)
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary training_week block error for user %s: %s", uid, _e)
-
-    performance_block = None
-    try:
-        # Phase B: athlete Endurance/Speed scores (what HomeRTS actually renders).
-        # Replaces the unused PR-tracks block that no Home JS read.
-        performance_block = _resp_json_or_none(
-            get_athlete_performance(str(uid), user=current_user)
-        )
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary performance block error for user %s: %s", uid, _e)
-
-    recent_workouts_block = None
-    try:
-        recent_workouts_block = _build_recent_workouts_block(uid, today_bkk)
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary recent_workouts block error for user %s: %s", uid, _e)
-
-    sleep_block = None
-    try:
-        sleep_block = _build_sleep_block(uid, today_bkk)
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary sleep block error for user %s: %s", uid, _e)
-
-    week_days = None
-    try:
-        week_end = ws + _timedelta(days=6)
-        sessions = _resp_json_or_none(
-            get_planned_sessions(
-                from_date=ws.isoformat(), to_date=week_end.isoformat(), user=current_user
-            )
-        )
-        week_days = (sessions or {}).get("days") or []
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary week_days block error for user %s: %s", uid, _e)
-        week_days = []
-
-    training_load = None
-    try:
-        training_load = _resp_json_or_none(get_readiness(user=current_user))
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary training_load block error for user %s: %s", uid, _e)
-
-    if isinstance(readiness_block, dict) and training_load is not None:
-        readiness_block = dict(readiness_block)
-        readiness_block["training_load"] = training_load
-
-    race_block = None
-    try:
-        race_block = _home_slim_primary_race(current_user)
-    except Exception as _e:
-        _HOME_SUMMARY_LOG.error("home/summary race block error for user %s: %s", uid, _e)
-
-    return JSONResponse({
-        "habits": habits_block,
-        "weight": weight_block,
-        "readiness": readiness_block,
-        "training_week": training_week_block,
-        "performance": performance_block,
-        "recent_workouts": recent_workouts_block,
-        "sleep": sleep_block,
-        "week_days": week_days,
-        "race": race_block,
-    })
 
 
-def _home_slim_primary_race(user) -> dict | None:
-    """Primary A-race fields for the Home race card — never cold-computes the
-    full plan bundle. Prefer a warm ``computed_cache``; else metadata only.
-    """
-    today = _today_bkk()
-    with Session(engine) as session:
-        plan = (
-            session.query(TrainingPlan)
-            .filter(TrainingPlan.user_id == user.id)
-            .order_by(TrainingPlan.created_at.asc())
-            .first()
-        )
-        races = []
-        if plan and isinstance(plan.computed_cache, dict):
-            races = plan.computed_cache.get("races") or []
-        primary = None
-        for r in races:
-            if not isinstance(r, dict):
-                continue
-            if r.get("type") == "race" and r.get("priority") == "A" and r.get("status") != "done":
-                primary = r
-                break
-        if primary is None:
-            for r in races:
-                if isinstance(r, dict) and r.get("type") == "race" and r.get("status") != "done":
-                    primary = r
-                    break
-        if primary is not None:
-            return {
-                "id": primary.get("id"),
-                "name": primary.get("name"),
-                "date": primary.get("date"),
-                "distance": primary.get("distance"),
-                "priority": primary.get("priority"),
-                "status": primary.get("status"),
-                "type": primary.get("type"),
-                "created_at": primary.get("created_at"),
-                "goal_time_seconds": primary.get("goal_time_seconds"),
-                "computed": primary.get("computed") or {},
-            }
-
-        # Cold path: race row only (no readiness recompute on the Home request).
-        rows = (
-            session.query(Race)
-            .filter(
-                Race.user_id == user.id,
-                Race.race_type == "race",
-                Race.status != "done",
-                Race.race_date >= today,
-            )
-            .order_by(Race.race_date.asc())
-            .all()
-        )
-        row = next((r for r in rows if r.priority == "A"), rows[0] if rows else None)
-        if row is None:
-            return None
-        return {
-            "id": str(row.id),
-            "name": row.name,
-            "date": row.race_date.isoformat() if row.race_date else None,
-            "distance": float(row.distance_km) if row.distance_km is not None else None,
-            "priority": row.priority,
-            "status": row.status,
-            "type": row.race_type,
-            "created_at": row.created_at.isoformat() if row.created_at else None,
-            "goal_time_seconds": row.goal_time_seconds,
-            "computed": {"estimate": None},
-        }
 
 
 # ── Habit endpoints ───────────────────────────────────────────────────────────
@@ -5735,7 +4587,7 @@ def get_active_streak(current_user: User = Depends(resolve_user)):
 # Every page is served at a clean path (e.g. /home) AND its legacy .html path
 # (/home.html), both backed by the same file. Add new pages here only.
 _PAGES = {
-    "home": "home.html",
+    "home": "v2-home.html",
     "weight": "weight.html",
     "habits": "habits.html",
     "log": "training-log.html",
@@ -5762,8 +4614,37 @@ def _make_page_handler(filename: str):
     return _serve_page
 
 
+_HOME_BUNDLE_RE = re.compile(r"[ \t]*<!-- home-bundle:(js|css):start -->.*?<!-- home-bundle:\1:end -->\n?", re.S)
+
+
+def _render_home_page() -> Response:
+    """Serve v2-home.html with one JS + one CSS bundle (#2178).
+
+    The page source lists the separate files between home-bundle markers; when
+    the built bundles exist they replace those blocks, tagged ?v=<content hash>.
+    If a bundle is missing (dev, not built) the page is served unchanged.
+    """
+    page = _static_root / "frontend" / "pages" / "v2-home.html"
+    html = page.read_text(encoding="utf-8")
+    js = _static_root / "frontend" / "js" / "home-bundle.js"
+    css = _static_root / "frontend" / "css" / "home-bundle.css"
+    if js.is_file() and css.is_file():
+        def _v(f: Path) -> str:
+            return _hashlib.sha256(f.read_bytes()).hexdigest()[:12]
+        tags = {
+            "js": f'  <script src="/js/home-bundle.js?v={_v(js)}"></script>\n',
+            "css": f'  <link rel="stylesheet" href="/css/home-bundle.css?v={_v(css)}">\n',
+        }
+        html = _HOME_BUNDLE_RE.sub(lambda m: tags[m.group(1)], html)
+    return HTMLResponse(html)
+
+
+def _serve_home():
+    return _render_home_page()
+
+
 for _clean, _file in _PAGES.items():
-    _handler = _make_page_handler(_file)
+    _handler = _serve_home if _file == "v2-home.html" else _make_page_handler(_file)
     app.add_api_route("/" + _clean, _handler, include_in_schema=False)
     app.add_api_route("/" + _clean + ".html", _handler, include_in_schema=False)
 
@@ -5793,6 +4674,104 @@ def _serve_dev_mobile():
 
 
 app.add_api_route("/dev/mobile", _serve_dev_mobile, include_in_schema=False)
+
+
+_V2_ROUTE_FILES = {
+    "/v2/home": "v2-home.html",
+    "/v2/training/plan": "v2-training-plan.html",
+    "/v2/training/log": "v2-training-log.html",
+    "/v2/training/trends": "v2-training-trends.html",
+    "/v2/performance": "v2-performance.html",
+    "/v2/performance/check-in": "v2-weekly-check-in.html",
+    "/v2/components": "v2-components.html",
+    "/v2/settings/plan": "v2-settings-plan.html",
+    "/v2/settings": "v2-settings.html",
+}
+
+
+def _serve_v2_page(filename: str):
+    if not _revamp_ui_enabled():
+        raise HTTPException(status_code=404, detail="Not found")
+    if filename == "v2-home.html":
+        return _render_home_page()
+    return FileResponse(str(_static_root / "frontend" / "pages" / filename))
+
+
+def _redirect_v2_training_root():
+    if not _revamp_ui_enabled():
+        raise HTTPException(status_code=404, detail="Not found")
+    return RedirectResponse(url="/v2/training/plan", status_code=302)
+
+
+for _v2_path, _v2_file in _V2_ROUTE_FILES.items():
+    app.add_api_route(_v2_path, lambda f=_v2_file: _serve_v2_page(f), include_in_schema=False)
+
+
+def _redirect_season_road():
+    if not _revamp_ui_enabled():
+        raise HTTPException(status_code=404, detail="Not found")
+    return RedirectResponse(url="/v2/performance?tab=season", status_code=302)
+
+
+app.add_api_route("/v2/performance/season-road", _redirect_season_road, include_in_schema=False)
+
+
+def _redirect_v2_season(request: Request):
+    """Legacy /v2/season links and bookmarks: keep the query string, land on the season tab."""
+    from urllib.parse import urlencode
+
+    params = [(k, v) for k, v in request.query_params.multi_items() if k != "tab"]
+    return RedirectResponse(url="/v2/performance?" + urlencode([("tab", "season")] + params), status_code=302)
+
+
+app.add_api_route("/v2/season", _redirect_v2_season, include_in_schema=False)
+
+
+@app.get("/v2/training/admin", include_in_schema=False)
+async def serve_v2_training_admin(user: User = Depends(get_current_user)):
+    if not _revamp_ui_enabled():
+        raise HTTPException(status_code=404, detail="Not found")
+    if not user.is_admin:
+        forbidden = _static_root / "frontend" / "pages" / "v2-forbidden.html"
+        return HTMLResponse(forbidden.read_text(encoding="utf-8"), status_code=403)
+    return _serve_v2_page("v2-training-admin.html")
+
+
+app.add_api_route("/v2/training", _redirect_v2_training_root, include_in_schema=False)
+
+
+def _serve_sw():
+    resp = FileResponse(
+        str(_static_root / "frontend" / "sw.js"),
+        media_type="application/javascript",
+    )
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+def _serve_manifest():
+    return FileResponse(
+        str(_static_root / "frontend" / "manifest.webmanifest"),
+        media_type="application/manifest+json",
+    )
+
+
+def _serve_m_shell():
+    """Phone PWA shell — not gated by the revamp flag."""
+    return FileResponse(str(_static_root / "frontend" / "pages" / "m-shell.html"))
+
+
+app.add_api_route("/sw.js", _serve_sw, include_in_schema=False)
+app.add_api_route("/manifest.webmanifest", _serve_manifest, include_in_schema=False)
+app.add_api_route("/m", _serve_m_shell, include_in_schema=False)
+app.add_api_route("/m/", _serve_m_shell, include_in_schema=False)
+app.add_api_route("/m/{path:path}", _serve_m_shell, include_in_schema=False)
+
+
+@app.get("/api/revamp-ui")
+def get_revamp_ui_status():
+    return JSONResponse({"enabled": _revamp_ui_enabled()})
 
 
 def _serve_projection_redirect():
@@ -5868,6 +4847,9 @@ class WorkoutIn(BaseModel):
     source: Optional[str] = None
     strava_activity_url: Optional[str] = None
     exercises: list[ExerciseIn] = []
+    exercises_json: Optional[list] = None
+    session_effort: Optional[int] = None
+    strength_tss_method: Optional[str] = None
     # Stryd workout-level aggregates (Run Builder SYNC fields)
     avg_power: Optional[int] = None
     max_power: Optional[int] = None
@@ -5881,6 +4863,7 @@ class WorkoutIn(BaseModel):
     # unknown must never read as "no". Only consulted for long runs, by the
     # long-run-fuel habit.
     fuelled: Optional[bool] = None
+    first_gel_minute: Optional[int] = None
     # Running drills alongside this session — a duration only, no TSS.
     drills_minutes: Optional[int] = None
 
@@ -5913,14 +4896,25 @@ class WorkoutPatch(BaseModel):
     feeling: Optional[str] = None
     # Did this session take on fuel? null clears it back to unknown.
     fuelled: Optional[bool] = None
+    gel_count: Optional[int] = None
+    first_gel_minute: Optional[int] = None
+    fluid_level: Optional[str] = None
+    stomach_ok: Optional[bool] = None
+    shoe_id: Optional[str] = None
     # Running drills alongside this session. null clears it back to unknown.
     drills_minutes: Optional[int] = None
+    tss_method_override: Optional[str] = None
     # Full exercise list to replace this workout's exercises (same shape as
     # WorkoutIn.exercises / the /exercises/replace endpoint). The Form editor
     # has always sent this on edit; before this field existed pydantic silently
     # dropped it, so per-exercise edits (e.g. RPE) never saved. None = leave
     # exercises untouched.
     exercises: Optional[list[ExerciseIn]] = None
+    reset_synced_name: Optional[bool] = None
+    exercises_json: Optional[list] = None
+    session_effort: Optional[int] = None
+    strength_tss_method: Optional[str] = None
+    session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
 
 
 class WorkoutDuplicateIn(BaseModel):
@@ -6008,7 +5002,7 @@ def _normalize_workout_type(t: str | None) -> str | None:
 
     Runs must be stored as lowercase 'run' so run-scoped queries (scoring,
     guardrail) match. Other types are passed through trimmed, unchanged.
-    Run subtypes (interval/longrun/easy/tempo) are a SEPARATE column
+    Run subtypes (interval/longrun/easy/tempo/race) are a SEPARATE column
     (``run_subtype``) — workout_type stays 'run' so the row keeps the full run
     pipeline (detail layout, decoupling, PRs, run counts).
 
@@ -6029,7 +5023,24 @@ def _normalize_workout_type(t: str | None) -> str | None:
 
 
 # Allowed run-subtype values (issue: run subtype as its own column). None clears it.
-_RUN_SUBTYPE_VALUES = {"interval", "longrun", "easy", "tempo"}
+_RUN_SUBTYPE_VALUES = {"interval", "longrun", "easy", "tempo", "race"}
+_RUN_SUBTYPE_ALIASES = {
+    "intervals": "interval",
+    "long": "longrun",
+    "long_run": "longrun",
+    "long-run": "longrun",
+}
+
+
+def _canonical_run_subtype(value: str | None) -> str | None:
+    """Map a PATCH/UI label onto the stored run_subtype, or None if invalid."""
+    if value is None:
+        return None
+    key = value.strip().lower()
+    if not key:
+        return None
+    key = _RUN_SUBTYPE_ALIASES.get(key, key)
+    return key if key in _RUN_SUBTYPE_VALUES else None
 # Self-reported effort feeling (issue #1241).
 _FEELING_VALUES = frozenset({"hard", "ok", "easy"})
 
@@ -6049,24 +5060,32 @@ def _splits_by_workout_map(session, workout_ids: list) -> dict:
     return splits_by_workout_map(session, workout_ids)
 
 
-def _workout_signal_scores(session, workout) -> dict:
-    """Per-session endurance/speed scores for the signal card.
+def _workout_signal_scores(session, workout, exercises=None) -> dict:
+    """Per-session scores for the fitness-signal card.
 
-    Returns the athlete's score as of this workout's date (``*_current``) and
-    the delta that date contributed (current minus the score as of the day
-    before) as ``*_delta``. Any value is None when it can't be computed
-    (non-run, no prefs, insufficient data). Multiple runs on the same date are
-    attributed together (delta ≈ that day's contribution).
+    Legacy keys (``endurance_score_current`` / ``*_delta``) stay for one
+    release. The drawer reads ``axis_signal`` / ``axis_signal_summary``.
     """
     from backend.services.running_performance import (
         compute_endurance_score,
         compute_speed_score,
     )
+    from backend.services.session_axis_signal import axis_signal_summary, session_axis_signal
     from backend.services.zone_constants import make_zone_constants
     from backend.services.lap_classify import classify_laps
 
+    _today = _today_bkk()
+    endurance_result = None
+    speed_result = None
+    extra: dict = {}
+
     if (workout.workout_type or "").lower() != "run" or workout.workout_date is None:
-        return {}
+        rows = session_axis_signal(
+            session, workout, _today, exercises=exercises
+        )
+        extra["axis_signal"] = rows
+        extra["axis_signal_summary"] = axis_signal_summary(rows)
+        return extra
 
     prefs_row = (
         session.query(UserPreferences)
@@ -6088,7 +5107,6 @@ def _workout_signal_scores(session, workout) -> dict:
     except Exception:
         compute_decoupling = None
 
-    _today = _today_bkk()
     _window_start = _today - _timedelta(days=89)
     run_workouts = (
         session.query(Workout)
@@ -6204,22 +5222,36 @@ def _workout_signal_scores(session, workout) -> dict:
     today_runs = _build(_today)
     wid = str(workout.id)
 
-    def _score_and_delta(fn):
+    def _score_result(fn):
         r = fn(today_runs, prefs_dict or None, zone_constants, body_modifier=_bm, race_perf=_race_today)
-        if not isinstance(r, dict):
-            return None, None
+        return r if isinstance(r, dict) else {}
+
+    endurance_result = _score_result(compute_endurance_score)
+    speed_result = _score_result(compute_speed_score)
+
+    def _cur_delta(r):
         s = r.get("score")
         s = s if isinstance(s, (int, float)) and not isinstance(s, bool) else None
         delta = (r.get("run_contributions") or {}).get(wid)
         return s, delta
 
-    e_cur, e_delta = _score_and_delta(compute_endurance_score)
-    s_cur, s_delta = _score_and_delta(compute_speed_score)
+    e_cur, e_delta = _cur_delta(endurance_result)
+    s_cur, s_delta = _cur_delta(speed_result)
+    rows = session_axis_signal(
+        session,
+        workout,
+        _today,
+        endurance_result=endurance_result,
+        speed_result=speed_result,
+        exercises=exercises,
+    )
     return {
         "endurance_score_current": round(e_cur, 1) if e_cur is not None else None,
         "endurance_score_delta": round(e_delta, 1) if e_delta is not None else None,
         "speed_score_current": round(s_cur, 1) if s_cur is not None else None,
         "speed_score_delta": round(s_delta, 1) if s_delta is not None else None,
+        "axis_signal": rows,
+        "axis_signal_summary": axis_signal_summary(rows),
     }
 
 
@@ -6420,7 +5452,11 @@ def _compute_session_signals(w: Workout) -> dict:
     else:
         hint = "No signal recorded for this session."
 
+    from backend.services.score_reader import session_signal
+
+    block = session_signal(w)["session_signal"]
     return {
+        "session_signal": block,
         "endurance_signal": float(es) if es is not None else None,
         "endurance_signal_note": endurance_note,
         "speed_signal": float(ss) if ss is not None else None,
@@ -6429,8 +5465,21 @@ def _compute_session_signals(w: Workout) -> dict:
     }
 
 
-def _workout_dict(w: Workout, exercises: list) -> dict:
+def _inferred_subtype(w) -> str | None:
+    """#2123: laps/HR-inferred run type, only while unreviewed and unset."""
+    try:
+        from backend.services.run_type_inference import displayed_run_subtype
+        return None if w.run_subtype else displayed_run_subtype(w)
+    except Exception:
+        return None
+
+
+def _workout_dict(w: Workout, exercises: list, prefs: UserPreferences | None = None) -> dict:
+    from backend.services.strength_tss import canonical_from_workout_exercises
+
     strava_act = getattr(w, "strava_activity", None)
+    _canon = canonical_from_workout_exercises(exercises) if exercises else None
+    _tss = _session_tss(w, prefs=prefs, exercises=_canon)
     return {
         "id": str(w.id),
         "user_id": str(w.user_id),
@@ -6438,10 +5487,19 @@ def _workout_dict(w: Workout, exercises: list) -> dict:
         "workout_date": str(w.workout_date),
         "workout_type": w.workout_type,
         "run_subtype": w.run_subtype,
+        "inferred_run_subtype": _inferred_subtype(w),
         "remarks": w.remarks,
-        "tss": int(w.tss) if w.tss is not None else None,
+        "tss": int(_tss["tss"]) if _tss.get("tss") is not None else None,
         "tss_source": w.tss_source,
-        "tss_method": w.tss_method,
+        "tss_method": _tss.get("method") or w.tss_method,
+        "tss_power": int(_tss["tss_power"]) if _tss.get("tss_power") is not None else None,
+        "tss_stryd": int(_tss["tss_stryd"]) if _tss.get("tss_stryd") is not None else None,
+        "tss_method_override": getattr(w, "tss_method_override", None),
+        "strength_tss_method": getattr(w, "strength_tss_method", None) or _tss.get("strength_tss_method"),
+        "session_effort": getattr(w, "session_effort", None),
+        "strength_tss_exercises": _tss.get("tss_exercises"),
+        "strength_tss_effort_time": _tss.get("tss_effort_time"),
+        "strength_tss_per_exercise": _tss.get("per_exercise") or [],
         "source": w.source,
         "strava_activity_pk": str(w.strava_activity_pk) if w.strava_activity_pk else None,
         "stryd_activity_pk": str(w.stryd_activity_pk) if w.stryd_activity_pk else None,
@@ -6451,6 +5509,7 @@ def _workout_dict(w: Workout, exercises: list) -> dict:
         "has_stryd": "stryd" in (w.source or "") or w.stryd_activity_pk is not None,
         "distance_km": float(w.distance_km) if w.distance_km is not None else None,
         "duration_seconds": w.duration_seconds,
+        "elapsed_time_seconds": getattr(w, "elapsed_time_seconds", None),
         "avg_hr": w.avg_hr,
         "max_hr": w.max_hr,
         "elevation_m": w.elevation_m,
@@ -6467,9 +5526,17 @@ def _workout_dict(w: Workout, exercises: list) -> dict:
         "flat_equivalent_pace": float(w.flat_equivalent_pace) if w.flat_equivalent_pace is not None else None,
         "feeling": w.feeling,
         "fuelled": w.fuelled,
+        "gel_count": getattr(w, "gel_count", None),
+        "first_gel_minute": getattr(w, "first_gel_minute", None),
+        "fluid_level": getattr(w, "fluid_level", None),
+        "stomach_ok": getattr(w, "stomach_ok", None),
+        "shoe_id": str(w.shoe_id) if getattr(w, "shoe_id", None) else None,
         "drills_minutes": w.drills_minutes,
         "created_at": w.created_at.isoformat() if w.created_at else None,
         "exercises": [_exercise_dict(e) for e in exercises],
+        "exercises_json": getattr(w, "exercises_json", None),
+        "session_v2": _workout_session_v2(w),
+        "recompute_pending": w.recompute_pending.isoformat() if getattr(w, "recompute_pending", None) else None,
         **_best_values_dict(w),
         **_compute_session_signals(w),
     }
@@ -6727,6 +5794,11 @@ def _workout_list_dict(w: Workout, exercise_count: int) -> dict:
         "exercise_count": exercise_count,
         "feeling": w.feeling,
         "fuelled": w.fuelled,
+        "gel_count": getattr(w, "gel_count", None),
+        "first_gel_minute": getattr(w, "first_gel_minute", None),
+        "fluid_level": getattr(w, "fluid_level", None),
+        "stomach_ok": getattr(w, "stomach_ok", None),
+        "shoe_id": str(w.shoe_id) if getattr(w, "shoe_id", None) else None,
         "drills_minutes": w.drills_minutes,
         "created_at": w.created_at.isoformat() if w.created_at else None,
         **_best_values_dict(w),
@@ -6789,6 +5861,15 @@ def get_workouts(
             _workout_list_dict(w, exercise_counts.get(w.id, 0))
             for w in workouts
         ]
+        # #2221: one display name — the linked race's name, source name as subtitle.
+        from backend.models import Race
+        from backend.services.revamp_home import workout_display_name
+
+        races = {r.workout_id: r for r in session.query(Race).filter(
+            Race.user_id == uid, Race.workout_id.in_([w.id for w in workouts])).all()} if workouts else {}
+        for w, d in zip(workouts, result):
+            dn = workout_display_name(w, races.get(w.id))
+            d["name_display"], d["subtitle"] = dn["name"], dn["subtitle"]
         return JSONResponse(result)
 
 
@@ -6840,6 +5921,61 @@ def get_recent_workouts(
             .all()
         )
         return JSONResponse([_recent_workout_dict(w) for w in workouts])
+
+
+@app.get("/api/workouts/review-queue")
+def get_review_queue(user: User = Depends(resolve_user)):
+    """Unreviewed workouts dated in the last 7 days (Bangkok workout_date), oldest first (#2053).
+
+    Keyed on workout_date, not created_at, so a re-sync of old activities never
+    refills the queue.
+    """
+    from backend.services.review_queue import review_queue as _review_queue
+
+    with Session(engine) as session:
+        return JSONResponse(_review_queue(session, user.id, _today_bkk(), _plan_match_map))
+
+
+def _review_queue_dict(w, plan_match) -> dict:
+    return {
+        "id": str(w.id),
+        "date": w.workout_date.isoformat(),
+        "name": w.name,
+        "type": w.workout_type,
+        "run_subtype": w.run_subtype,
+        "km": float(w.distance_km) if w.distance_km is not None else None,
+        "duration_seconds": w.duration_seconds,
+        "tss": max(0, round(float(w.tss))) if w.tss is not None else None,
+        "session_effort": w.session_effort,
+        "remarks": w.remarks,
+        "plan_match": plan_match,
+    }
+
+
+@app.post("/api/workouts/{workout_id}/review")
+def mark_workout_reviewed(workout_id: str, user: User = Depends(resolve_user)):
+    """Mark a workout reviewed (Done · next / Skip review). No RPE needed (#2053)."""
+    try:
+        wid = _uuid.UUID(workout_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workout_id")
+    with Session(engine) as session:
+        w = session.get(Workout, wid)
+        if w is None:
+            raise HTTPException(status_code=404, detail="Workout not found")
+        if w.user_id != user.id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        if w.reviewed_at is None:
+            w.reviewed_at = _datetime.now(_timezone.utc)
+            # #2185: confirming a race-plan RPE suggestion makes it the user's RPE.
+            if w.session_effort is None:
+                from backend.models import Race as _Race
+
+                _race = session.query(_Race).filter(_Race.workout_id == w.id).first()
+                if _race is not None and _race.planned_rpe is not None:
+                    w.session_effort = _race.planned_rpe
+            session.commit()
+        return JSONResponse({"id": str(w.id), "reviewed_at": w.reviewed_at.isoformat()})
 
 
 @app.get("/api/workouts/recent-type")
@@ -6963,7 +6099,65 @@ def get_workout(workout_id: str, user: User = Depends(resolve_user)):
             .all()
         )
         data = _workout_dict(workout, exercises)
-        data.update(_workout_signal_scores(session, workout))
+        data.update(_workout_signal_scores(session, workout, exercises=exercises))
+        from backend.utils.workout_types import is_strength_workout as _is_str
+
+        _wt = (workout.workout_type or "").strip().lower()
+        data["plan_match"] = _plan_match_map(session, [wid]).get(str(wid))
+        if _is_str(workout.workout_type) or _wt in ("plyo", "mobility"):
+            from backend.services.strength_detail import build_detail, exercises_from_notes
+            from backend.services.strength_tss import canonical_from_workout_exercises
+
+            # exercises_json keeps superset section fields; rows are the fallback.
+            canon = getattr(workout, "exercises_json", None) or (
+                canonical_from_workout_exercises(exercises) if exercises else []
+            )
+            data["strength_detail"] = build_detail(
+                session, workout, canon, data.get("axis_signal") or []
+            )
+            data["notes_exercise_suggestion"] = (
+                exercises_from_notes(workout.remarks) if not exercises else []
+            )
+            try:  # #2104: strength board (tiles, section cards, anchor-lift history)
+                from backend.services import session_schema as _ss
+                from backend.services import strength_sections as _sts
+
+                logged_v2 = workout.session_v2 if isinstance(workout.session_v2, dict) and workout.session_v2.get("sections") else (
+                    _ss.convert_legacy(canon) if canon else None
+                )
+                _ps = (
+                    session.query(PlannedSession)
+                    .filter(PlannedSession.status != "draft", PlannedSession.matched_workout_id == wid, PlannedSession.user_id == workout.user_id)
+                    .first()
+                )
+                plan_v2 = _ps.session_v2 if _ps is not None and isinstance(_ps.session_v2, dict) and _ps.session_v2.get("sections") else None
+                data["strength_board"] = (
+                    _sts.build_board(
+                        session, workout, logged_v2, plan_v2,
+                        _ss.derive_duration_minutes(plan_v2) if plan_v2 else None,
+                    )
+                )
+            except Exception:
+                _logging.getLogger(__name__).exception("strength_board failed for %s", wid)
+                data["strength_board"] = None
+            try:  # #2117: what the strength editor opens with (session JSON, else its plan)
+                from backend.services.strength_editor_prefill import build_editor_prefill as _bep
+
+                _pm = data.get("plan_match") or {}
+                _pv2 = None
+                if _pm.get("planned_id"):
+                    _prow = session.get(PlannedSession, _uuid.UUID(_pm["planned_id"]))
+                    if _prow is not None and _prow.user_id == workout.user_id and isinstance(_prow.session_v2, dict):
+                        _pv2 = _prow.session_v2
+                data["editor_prefill"] = _bep(
+                    _workout_session_v2(workout), _pv2,
+                    duration_seconds=workout.duration_seconds,
+                    session_effort=workout.session_effort,
+                    tss=data.get("tss"),
+                )
+            except Exception:
+                _logging.getLogger(__name__).exception("editor_prefill failed for %s", wid)
+                data["editor_prefill"] = None
         return JSONResponse(data)
 
 
@@ -7017,6 +6211,23 @@ def get_workout_full(
             .order_by(WorkoutSplit.split_index)
             .all()
         )
+        if not split_rows:
+            from backend.services.reconcile import (
+                fill_strava_km_splits_if_missing as _fill_strava_km,
+                synthetic_split_rows as _synthetic_splits,
+            )
+            _sa = getattr(workout, "strava_activity", None)
+            _wtype = (workout.workout_type or "").lower()
+            _mapped = []
+            if _sa is not None and "run" in _wtype:
+                _mapped = _fill_strava_km(wid, _sa, user_id=str(user.id))
+            if _mapped:
+                split_rows = (
+                    session.query(WorkoutSplit)
+                    .filter(WorkoutSplit.workout_id == wid)
+                    .order_by(WorkoutSplit.split_index)
+                    .all()
+                ) or _synthetic_splits(wid, _mapped)
         prefs = (
             session.query(UserPreferences)
             .filter(UserPreferences.user_id == workout.user_id)
@@ -7149,7 +6360,7 @@ def get_workout_full(
         }
         intensity_zones = _agg_zones(split_rows, _prefs_dict_for_zones)
         _workout_block = _workout_dict(workout, exercises)
-        _workout_block.update(_workout_signal_scores(session, workout))
+        _workout_block.update(_workout_signal_scores(session, workout, exercises=exercises))
         if (
             _is_run
             and workout.tss_source != "manual"
@@ -7175,6 +6386,84 @@ def get_workout_full(
         }
         if _aerobic_reason is not None:
             response_body["aerobic_decoupling_reason"] = _aerobic_reason
+        # Stop detection + sensor glitches (revamp P6-2, #1876). Strava laps carry
+        # real moving/elapsed per lap; fall back to stored splits.
+        from backend.services import stop_detection as _sd
+        _sd_laps = _sd.laps_from_strava(unified["laps"]) or _sd.laps_from_splits(split_rows)
+        response_body["stop_detection"] = _sd.detect_stops_and_glitches(_sd_laps)
+        from backend.services.race_roles import race_for_workout as _race_for_workout
+        response_body["race"] = _race_for_workout(session, workout)  # #2186
+        _race = (
+            session.query(Race)
+            .filter(
+                Race.user_id == workout.user_id,
+                Race.race_date == workout.workout_date,
+                Race.race_type == "race",
+                Race.status == "done",
+            )
+            .first()
+        )
+        if _race is not None:
+            response_body["race_result"] = _sd.race_result_time(
+                _race.actual_time_seconds, workout.elapsed_time_seconds, workout.duration_seconds
+            )
+        _counted_tss = _session_tss(workout, prefs=prefs)
+        response_body["tss_block"] = {
+            **_counted_tss,
+            "tss_dual_notice": _tss_dual_values_differ_notice(
+                _counted_tss.get("tss_power"), _counted_tss.get("tss_stryd")
+            ),
+        }
+        plan_match = _plan_match_map(session, [wid]).get(str(wid))
+        response_body["plan_match"] = plan_match
+        try:  # #2103: run section cards (plan target + one done summary each)
+            from backend.services import plan_vs_done as _pvd
+            _ps = (
+                session.query(PlannedSession)
+                .filter(PlannedSession.status != "draft", PlannedSession.matched_workout_id == wid, PlannedSession.user_id == workout.user_id)
+                .first()
+            )
+            response_body["run_sections"] = _pvd.run_drawer_sections(_ps, split_rows) if _ps is not None else []
+        except Exception:
+            response_body["run_sections"] = []
+        if plan_match and plan_match.get("planned_tss") is not None:
+            actual_tss = _counted_tss.get("tss")
+            planned_tss = float(plan_match["planned_tss"])
+            delta = (float(actual_tss) - planned_tss) if actual_tss is not None else None
+            pct = (
+                round((delta / planned_tss) * 100, 1)
+                if delta is not None and planned_tss > 0
+                else None
+            )
+            response_body["plan_vs_actual"] = {
+                "planned_tss": planned_tss,
+                "actual_tss": actual_tss,
+                "delta_tss": round(delta, 1) if delta is not None else None,
+                "delta_pct": pct,
+                "warn": abs(pct or 0) > 10 if pct is not None else False,
+                "planned_name": plan_match.get("planned_name"),
+            }
+        else:
+            response_body["plan_vs_actual"] = None
+        form_row = (
+            session.query(RunFormMetrics)
+            .filter(RunFormMetrics.workout_id == wid, RunFormMetrics.user_id == workout.user_id)
+            .first()
+        )
+        if form_row is not None:
+            response_body["form"] = {
+                "gct_ms": float(form_row.gct_ms) if form_row.gct_ms is not None else None,
+                "lss_kn_m": float(form_row.lss_kn_m) if form_row.lss_kn_m is not None else None,
+                "vertical_oscillation_cm": (
+                    float(form_row.vertical_oscillation_cm)
+                    if form_row.vertical_oscillation_cm is not None
+                    else None
+                ),
+                "cadence_spm": float(form_row.cadence_spm) if form_row.cadence_spm is not None else None,
+            }
+        else:
+            response_body["form"] = None
+        response_body.update(_compute_session_signals(workout))
         return JSONResponse(response_body)
 
 
@@ -7228,6 +6517,8 @@ def post_workout(body: WorkoutIn, user: User = Depends(resolve_user)):
     if body.zone2_minutes is not None and not (0 <= body.zone2_minutes <= 600):
         raise HTTPException(status_code=422, detail="zone2_minutes must be between 0 and 600")
     _validate_drills_minutes(body.drills_minutes)
+    if body.first_gel_minute is not None and not (0 <= body.first_gel_minute <= 300):
+        raise HTTPException(status_code=422, detail="first_gel_minute must be 0–300")
     if body.source is not None and body.source not in _VALID_SOURCES:
         raise HTTPException(status_code=422, detail="source must be one of: " + ", ".join(sorted(_VALID_SOURCES)))
     if body.strava_activity_url is not None and body.strava_activity_url != "":
@@ -7260,6 +6551,7 @@ def post_workout(body: WorkoutIn, user: User = Depends(resolve_user)):
             temperature_c=body.temperature_c,
             humidity_pct=body.humidity_pct,
             fuelled=body.fuelled,
+            first_gel_minute=body.first_gel_minute,
             drills_minutes=body.drills_minutes,
         )
         session.add(workout)
@@ -7283,10 +6575,36 @@ def post_workout(body: WorkoutIn, user: User = Depends(resolve_user)):
             )
             session.add(e)
             exercises.append(e)
+        if body.exercises_json is not None:
+            from backend.services.session_strength_save import validate_and_apply_json
+
+            result, errors = validate_and_apply_json(
+                session,
+                workout,
+                exercises=body.exercises_json,
+                duration_seconds=body.duration_seconds,
+                session_effort=body.session_effort,
+                strength_tss_method=body.strength_tss_method,
+            )
+            if errors:
+                session.rollback()
+                raise HTTPException(status_code=422, detail={"errors": errors})
         session.commit()
         session.refresh(workout)
-        for e in exercises:
-            session.refresh(e)
+        exercises = (
+            session.query(WorkoutExercise)
+            .filter(WorkoutExercise.workout_id == workout.id)
+            .order_by(WorkoutExercise.display_order)
+            .all()
+        )
+        try:
+            from backend.services.race_roles import auto_link_races as _auto_link_races
+
+            if _auto_link_races(session, uid, dates=[workout.workout_date]):
+                session.commit()
+        except Exception as _rl_exc:
+            session.rollback()
+            _logging.getLogger(__name__).warning("race link on create failed: %s", _rl_exc)
         try:
             _persist_running_tss(workout.id, session)
             session.commit()
@@ -7341,13 +6659,18 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
             raise HTTPException(status_code=404, detail="Workout not found")
         if workout.user_id != user.id:
             raise HTTPException(status_code=403, detail="Forbidden")
+        from backend.services.workout_overrides import clear_override, set_override
+
         _old_workout_date = workout.workout_date
         _old_workout_type = workout.workout_type
+        if body.reset_synced_name:
+            clear_override(workout, "name")
         if body.name is not None:
             name = body.name.strip()
             if not name:
                 raise HTTPException(status_code=422, detail="Workout name is required")
             workout.name = name
+            set_override(workout, "name", name)
         if body.workout_date is not None:
             try:
                 d = _date.fromisoformat(body.workout_date)
@@ -7367,13 +6690,13 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
             if rs is None or (isinstance(rs, str) and rs.strip() == ""):
                 workout.run_subtype = None
             else:
-                rs = rs.strip().lower()
-                if rs not in _RUN_SUBTYPE_VALUES:
+                canon = _canonical_run_subtype(rs)
+                if canon is None:
                     raise HTTPException(
                         status_code=422,
                         detail="run_subtype must be one of: " + ", ".join(sorted(_RUN_SUBTYPE_VALUES)),
                     )
-                workout.run_subtype = rs
+                workout.run_subtype = canon
         if body.remarks is not None:
             workout.remarks = body.remarks.strip() or None
         if 'tss' in body.model_fields_set:
@@ -7389,14 +6712,26 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
             if body.distance_km is not None and body.distance_km < 0:
                 raise HTTPException(status_code=422, detail="distance_km must be >= 0")
             workout.distance_km = body.distance_km
+            if body.distance_km is not None:
+                set_override(workout, "distance_km", float(body.distance_km))
+            else:
+                clear_override(workout, "distance_km")
         if 'duration_seconds' in body.model_fields_set:
             if body.duration_seconds is not None and body.duration_seconds < 0:
                 raise HTTPException(status_code=422, detail="duration_seconds must be >= 0")
             workout.duration_seconds = body.duration_seconds
+            if body.duration_seconds is not None:
+                set_override(workout, "duration_seconds", int(body.duration_seconds))
+            else:
+                clear_override(workout, "duration_seconds")
         if 'avg_hr' in body.model_fields_set:
             if body.avg_hr is not None and not (20 <= body.avg_hr <= 250):
                 raise HTTPException(status_code=422, detail="avg_hr must be between 20 and 250")
             workout.avg_hr = body.avg_hr
+            if body.avg_hr is not None:
+                set_override(workout, "avg_hr", int(body.avg_hr))
+            else:
+                clear_override(workout, "avg_hr")
         if 'max_hr' in body.model_fields_set:
             if body.max_hr is not None and not (20 <= body.max_hr <= 250):
                 raise HTTPException(status_code=422, detail="max_hr must be between 20 and 250")
@@ -7434,6 +6769,47 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
             # Explicit null returns it to unknown rather than to "no" — the
             # long-run-fuel habit only ticks on a literal True.
             workout.fuelled = body.fuelled
+        if "gel_count" in body.model_fields_set:
+            if body.gel_count is not None and not (0 <= body.gel_count <= 12):
+                raise HTTPException(status_code=422, detail="gel_count must be 0–12")
+            workout.gel_count = body.gel_count
+            if body.gel_count is not None:
+                workout.fuelled = body.gel_count > 0
+        if "first_gel_minute" in body.model_fields_set:
+            fg = body.first_gel_minute
+            if fg is not None and not (0 <= fg <= 300):
+                raise HTTPException(status_code=422, detail="first_gel_minute must be 0–300")
+            workout.first_gel_minute = fg
+        if "fluid_level" in body.model_fields_set:
+            fl = body.fluid_level
+            if fl is not None:
+                fl = fl.strip().lower()
+                if fl not in ("low", "ok", "high"):
+                    raise HTTPException(status_code=422, detail="fluid_level must be low, ok, or high")
+                workout.fluid_level = fl
+            else:
+                workout.fluid_level = None
+        if "stomach_ok" in body.model_fields_set:
+            workout.stomach_ok = body.stomach_ok
+        if "shoe_id" in body.model_fields_set:
+            from backend.models import AthleteShoe
+            from backend.services.athlete_shoes import recompute_shoe_stats
+            old_shoe = workout.shoe_id
+            if body.shoe_id is None or body.shoe_id == "":
+                workout.shoe_id = None
+            else:
+                try:
+                    sid = _uuid.UUID(body.shoe_id)
+                except ValueError:
+                    raise HTTPException(status_code=422, detail="Invalid shoe_id") from None
+                shoe = session.get(AthleteShoe, sid)
+                if shoe is None or shoe.user_id != user.id:
+                    raise HTTPException(status_code=422, detail="Unknown shoe_id")
+                workout.shoe_id = sid
+            session.flush()
+            for sid in {old_shoe, workout.shoe_id}:
+                if sid:
+                    recompute_shoe_stats(session, user.id, sid)
         if 'drills_minutes' in body.model_fields_set:
             # Explicit null returns it to unknown, which is distinct from 0
             # ("logged the session, did no drills").
@@ -7452,6 +6828,18 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
                         detail="feeling must be one of: " + ", ".join(sorted(_FEELING_VALUES)),
                     )
                 workout.feeling = fl
+        if "tss_method_override" in body.model_fields_set:
+            ov = body.tss_method_override
+            if ov is None or (isinstance(ov, str) and ov.strip() == ""):
+                workout.tss_method_override = None
+            else:
+                ov = ov.strip().lower()
+                if ov not in ("power", "stryd"):
+                    raise HTTPException(
+                        status_code=422,
+                        detail="tss_method_override must be 'power' or 'stryd'",
+                    )
+                workout.tss_method_override = ov
         # Replace the exercise list when the client sent one (the Form editor
         # always does on edit) — same delete-and-recreate as /exercises/replace,
         # so per-exercise fields like rpe/sets_json actually persist.
@@ -7473,11 +6861,46 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
                     avg_hr=ex.avg_hr,
                     sets_json=ex.sets_json,
                 ))
+        if body.session_v2 is not None:
+            workout.session_v2 = _checked_session_v2(body.session_v2)
+        if body.exercises_json is not None:
+            from backend.services.session_strength_save import validate_and_apply_json
+
+            if "session_effort" in body.model_fields_set and body.session_effort is not None:
+                if not (1 <= body.session_effort <= 10):
+                    raise HTTPException(status_code=422, detail="session_effort must be 1–10")
+            if "strength_tss_method" in body.model_fields_set and body.strength_tss_method:
+                sm = body.strength_tss_method.strip().lower()
+                if sm not in ("exercises", "effort_time"):
+                    raise HTTPException(status_code=422, detail="strength_tss_method must be exercises or effort_time")
+            result, errors = validate_and_apply_json(
+                session,
+                workout,
+                exercises=body.exercises_json,
+                duration_seconds=body.duration_seconds if "duration_seconds" in body.model_fields_set else workout.duration_seconds,
+                session_effort=body.session_effort if "session_effort" in body.model_fields_set else workout.session_effort,
+                strength_tss_method=body.strength_tss_method if "strength_tss_method" in body.model_fields_set else workout.strength_tss_method,
+            )
+            if errors:
+                raise HTTPException(status_code=422, detail={"errors": errors})
+        elif "session_effort" in body.model_fields_set or "strength_tss_method" in body.model_fields_set:
+            if "session_effort" in body.model_fields_set:
+                if body.session_effort is not None and not (1 <= body.session_effort <= 10):
+                    raise HTTPException(status_code=422, detail="session_effort must be 1–10")
+                workout.session_effort = body.session_effort
+            if "strength_tss_method" in body.model_fields_set:
+                sm = (body.strength_tss_method or "").strip().lower() or None
+                if sm and sm not in ("exercises", "effort_time"):
+                    raise HTTPException(status_code=422, detail="strength_tss_method must be exercises or effort_time")
+                workout.strength_tss_method = sm
         # Stamp updated_at so edits (e.g. marking a run as an interval) change the
         # workout-set fingerprint — the summary/performance cache signature
         # includes MAX(updated_at), so a type edit busts the cache and the
         # Performance Speed feed refreshes without waiting for a new sync.
         workout.updated_at = _datetime.now(_timezone.utc)
+        from backend.services.data_version import bump_data_version
+
+        bump_data_version(session, user.id)
         session.commit()
         exercises = (
             session.query(WorkoutExercise)
@@ -7494,6 +6917,17 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
             _logging.getLogger(__name__).warning(
                 "persist_running_tss failed for workout %s: %s", wid, _tss_exc, exc_info=True
             )
+        if "session_effort" in body.model_fields_set:
+            try:
+                from backend.services.strength_tss import apply_effort_time_tss as _apply_effort_tss
+
+                if _apply_effort_tss(session, workout):
+                    session.commit()
+                    session.refresh(workout)
+            except Exception as _st_exc:
+                _logging.getLogger(__name__).warning(
+                    "apply_effort_time_tss failed for workout %s: %s", wid, _st_exc, exc_info=True
+                )
         _warm_load_after_write(workout.user_id, _old_workout_date, workout.workout_date)
         try:
             for _ws in {_week_start_bangkok(_old_workout_date), _week_start_bangkok(workout.workout_date)}:
@@ -7586,7 +7020,7 @@ def delete_workout(workout_id: str, user: User = Depends(resolve_user)):
 # Distinct from Projection's ramp/taper load model (TrainingPlan/PlannedLoad).
 # Link-only: matched_workout_id → workouts.id; Log tab unchanged.
 
-_PLANNED_SESSION_TYPES = {"run", "strength", "plyo", "stretch", "rest", "mobility"}
+_PLANNED_SESSION_TYPES = {"run", "strength", "plyo", "stretch", "rest", "mobility", "race"}
 _PLANNED_STATUSES = {
     "planned", "missed", "missed_auto", "missed_manual",
     "needs_review", "done_auto", "done_manual", "skipped",
@@ -7599,6 +7033,8 @@ class PlannedSessionIn(BaseModel):
     name: Optional[str] = None
     structure: Optional[dict] = None
     notes: Optional[str] = None
+    plan_source: Optional[str] = None
+    session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
 
 
 class PlannedSessionPatch(BaseModel):
@@ -7607,10 +7043,43 @@ class PlannedSessionPatch(BaseModel):
     name: Optional[str] = None
     structure: Optional[dict] = None
     notes: Optional[str] = None
+    confirm_warnings: Optional[bool] = False
+    session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
+
+
+class PlanRuleEvaluateIn(BaseModel):
+    action: str = "move"
+    session_id: Optional[str] = None
+    planned_date: str
+    session_type: Optional[str] = None
+    structure: Optional[dict] = None
+    source: Optional[str] = None
+    estimated_tss: Optional[float] = None
 
 
 class PlannedSessionMatchIn(BaseModel):
     workout_id: str
+
+
+def _validate_planned_tss(ptype: Optional[str], structure, session_v2=None) -> None:
+    """#2113: a planned run or strength session never takes a TSS <= 0."""
+    if (ptype or "").lower() not in ("run", "strength"):
+        return
+    for src in (structure, session_v2):
+        if not isinstance(src, dict):
+            continue
+        for key in ("target_tss", "estimated_tss", "tss"):
+            if key not in src or src[key] is None:
+                continue
+            try:
+                val = float(src[key])
+            except (TypeError, ValueError):
+                val = 0.0
+            if val <= 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"field": key, "error": "must be greater than 0 for planned runs and strength"},
+                )
 
 
 def _validate_planned_type(t: str) -> str:
@@ -7621,6 +7090,21 @@ def _validate_planned_type(t: str) -> str:
             detail={"field": "session_type", "error": "must be one of: " + ", ".join(sorted(_PLANNED_SESSION_TYPES))},
         )
     return t
+
+
+_PLAN_SOURCE_VALUES = frozenset({"coach", "support", "user", "mine"})
+
+
+def _validate_plan_source(s: Optional[str], *, default: str = "support") -> str:
+    if s is None or not str(s).strip():
+        return default
+    val = str(s).strip().lower()
+    if val not in _PLAN_SOURCE_VALUES:
+        raise HTTPException(
+            status_code=422,
+            detail={"field": "plan_source", "error": "must be one of: coach, support, user"},
+        )
+    return val
 
 
 def _validate_planned_date(s: str) -> _date:
@@ -7683,6 +7167,77 @@ def _workout_actual_summary(w) -> dict:
     }
 
 
+def _workout_session_v2(w) -> Optional[dict]:
+    """#2106: the logged session as schema 2 (stored copy, else converted from exercises_json)."""
+    v2 = getattr(w, "session_v2", None)
+    if isinstance(v2, dict) and v2.get("sections"):
+        return v2
+    canon = getattr(w, "exercises_json", None)
+    if not canon:
+        return None
+    try:
+        from backend.services.session_schema import convert_legacy
+
+        return convert_legacy(canon, kind="strength")
+    except Exception:
+        return None
+
+
+from backend.services.session_sections import mirror_structure  # noqa: E402
+
+
+def _checked_session_v2(raw: dict) -> dict:
+    """#2106: validate an editor session (schema 2); 422 with line numbers on error."""
+    from backend.services.session_schema import validate_and_derive
+
+    res = validate_and_derive(raw)
+    if not res.get("ok"):
+        raise HTTPException(status_code=422, detail={"errors": res["errors"]})
+    return raw
+
+
+def _planned_strength_sections(p) -> list:
+    """#2118: section cards (names only, no sets) for a planned strength drawer.
+    Uses session_v2 when present, else converts the legacy structure; never raises."""
+    try:
+        import copy as _c
+        from backend.services import session_schema as _ss
+        from backend.services import strength_sections as _sts
+
+        v2 = p.session_v2 if isinstance(p.session_v2, dict) and p.session_v2.get("sections") else None
+        if v2 is None and p.structure:
+            v2 = _ss.convert_legacy(p.structure, kind="strength")
+        if not v2 or not v2.get("sections"):
+            return []
+        v2 = _c.deepcopy(v2)
+        for sec in v2.get("sections") or []:
+            for ex in (sec or {}).get("exercises") or []:
+                ex["sets"] = []
+        out = _sts.build_sections(v2, None)
+        for sec in out:
+            for r in sec["rows"]:
+                r["chips"] = []
+        return out
+    except Exception:
+        return []
+
+
+def _strength_v2_tss(p) -> Optional[int]:
+    """#2130: TSS of a planned strength session from the one estimator
+    (session_schema.validate_and_derive), or None when it has no v2 sections."""
+    try:
+        if p.session_type != "strength":
+            return None
+        v2 = p.session_v2 if isinstance(p.session_v2, dict) and p.session_v2.get("sections") else None
+        if v2 is None:
+            return None
+        from backend.services import session_schema as _ss
+        r = _ss.validate_and_derive(v2)
+        return int(r["tss"]) if r.get("ok") else None
+    except Exception:
+        return None
+
+
 def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
     d = {
         "id": str(p.id),
@@ -7691,12 +7246,25 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "name": p.name,
         "structure": p.structure,
         "notes": p.notes,
+        "plan_source": (p.plan_source or "user"),
         "status": p.status,
         "matched_workout_id": str(p.matched_workout_id) if p.matched_workout_id else None,
+        "match_swapped": bool(getattr(p, "match_swapped", False)),
+        "skip_reason": getattr(p, "skip_reason", None),
+        "short_reason": getattr(p, "short_reason", None),
+        "count_as_done": bool(getattr(p, "count_as_done", False)),
         "actual": _workout_actual_summary(matched) if matched is not None else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
+    if (p.session_type or "").lower() in ("run", "interval", "tempo", "long_run", "easy", "race"):
+        try:  # #2103: header-only section cards for the session drawer
+            from backend.services import plan_vs_done as _pvd
+            d["run_sections"] = _pvd.run_drawer_sections(p, None)
+        except Exception:
+            d["run_sections"] = []
+    if (p.session_type or "").lower() in ("strength", "plyo", "mobility"):
+        d["strength_sections"] = _planned_strength_sections(p)
     # Exercise-level actual spend (non-skipped) — planned pin stays on structure.
     try:
         from backend.services.session_pins import structure_actual_spend
@@ -7725,6 +7293,9 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
     ):
         from backend.services.training_load import estimate_planned_session_metrics as _est
         d.update(_est(estimate_baseline, p.session_type, p.structure))
+        _v2_tss = _strength_v2_tss(p)
+        if _v2_tss is not None:
+            d["estimated_tss"] = _v2_tss  # #2130 one estimator: card, drawer and editor agree
     else:
         d["estimated_tss"] = None
         d["estimated_distance_km"] = None
@@ -7766,6 +7337,8 @@ def _get_planned_session_or_404(session, ps_id: str, user: User):
 def get_planned_sessions(
     from_date: Optional[str] = Query(default=None, alias="from"),
     to_date: Optional[str] = Query(default=None, alias="to"),
+    include_skipped: bool = Query(default=False),
+    include_drafts: bool = Query(default=False),
     user: User = Depends(resolve_user),
 ):
     """Week bundle: planned sessions (each with status + matched actual summary)
@@ -7796,6 +7369,7 @@ def get_planned_sessions(
         rows = (
             session.query(PlannedSession)
             .filter(
+                True if include_drafts else PlannedSession.status != "draft",  # #2214 drawer opens drafts
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date >= start,
                 PlannedSession.planned_date <= end,
@@ -7833,6 +7407,11 @@ def get_planned_sessions(
             bucket = by_day.get(r.planned_date)
             if bucket is None:
                 continue
+            if r.status == "skipped":
+                # #2081: hidden by default (Home, phone); counted for the UI.
+                bucket["skipped_count"] = bucket.get("skipped_count", 0) + 1
+                if include_skipped is not True:
+                    continue
             matched = matched_map.get(r.matched_workout_id) if r.matched_workout_id else None
             d = _planned_session_dict(r, matched, estimate_baseline)
             # Attach the ±1-day candidate pool so the UI can offer a confirm list
@@ -7891,14 +7470,24 @@ def get_planned_sessions(
 def create_planned_session(body: PlannedSessionIn, user: User = Depends(resolve_user)):
     ptype = _validate_planned_type(body.session_type)
     pdate = _validate_planned_date(body.planned_date)
+    _validate_planned_tss(ptype, body.structure, body.session_v2)
     with Session(engine) as session:
+        psrc = _validate_plan_source(body.plan_source)
+        if psrc == "coach":
+            raise HTTPException(status_code=403, detail="Coach source is set by import only.")
+        v2 = _checked_session_v2(body.session_v2) if body.session_v2 is not None else None
+        if v2 is None:
+            from backend.services.session_sections import build_session_v2
+            v2 = build_session_v2(ptype, body.name, body.structure, body.notes)
         row = PlannedSession(
             user_id=user.id,
             planned_date=pdate,
             session_type=ptype,
             name=(body.name or None),
-            structure=body.structure,
+            structure=(v2 if body.session_v2 is not None else mirror_structure(v2, body.structure)) if v2 is not None else body.structure,
+            session_v2=v2,
             notes=(body.notes.strip() if body.notes else None),
+            plan_source=psrc,
             status="planned",
         )
         session.add(row)
@@ -7916,13 +7505,19 @@ def create_planned_sessions_bulk(body: list[PlannedSessionIn], user: User = Depe
         for item in body:
             ptype = _validate_planned_type(item.session_type)
             pdate = _validate_planned_date(item.planned_date)
+            _validate_planned_tss(ptype, item.structure, item.session_v2)
+            psrc = _validate_plan_source(item.plan_source, default="support")
+            from backend.services.session_sections import build_session_v2
+            v2 = build_session_v2(ptype, item.name, item.structure, item.notes)
             row = PlannedSession(
                 user_id=user.id,
                 planned_date=pdate,
                 session_type=ptype,
                 name=(item.name or None),
-                structure=item.structure,
+                structure=mirror_structure(v2, item.structure) if v2 is not None else item.structure,
+                session_v2=v2,
                 notes=(item.notes.strip() if item.notes else None),
+                plan_source=psrc,
                 status="planned",
             )
             session.add(row)
@@ -7933,35 +7528,162 @@ def create_planned_sessions_bulk(body: list[PlannedSessionIn], user: User = Depe
         return JSONResponse(status_code=201, content=[_planned_session_dict(r) for r in created])
 
 
+def _attach_mutation_sections(
+    payload: dict,
+    session: Session,
+    user_id,
+    week_start: _date,
+    *,
+    today: Optional[_date] = None,
+    return_mode: Optional[str] = None,
+) -> dict:
+    """Merge `{board, week_load, road_column, warnings}` when `?return=sections` (#1929)."""
+    from backend.services.revamp_week import mutation_sections, wants_sections
+
+    if not wants_sections(return_mode):
+        return payload
+    extra = mutation_sections(session, user_id, week_start=week_start, today=today)
+    out = dict(payload)
+    out.update(extra)
+    return out
+
+
+def _refuse_race_day(session, user_id, day) -> None:
+    """#2101: a Season race fixes its day; planned/draft sessions cannot be dropped on it."""
+    from backend.models import Race
+
+    hit = session.query(Race.id).filter(Race.user_id == user_id, Race.race_date == day).first()
+    if hit is not None:
+        raise HTTPException(status_code=422, detail="Race days can't take another session.")
+
+
+class PlannedSessionDuplicateIn(BaseModel):
+    planned_date: Optional[str] = None
+
+
+@app.post("/api/planned-sessions/{ps_id}/duplicate", status_code=201)
+def duplicate_planned_session(
+    ps_id: str,
+    body: Optional[PlannedSessionDuplicateIn] = None,
+    user: User = Depends(resolve_user),
+):
+    """#2101: copy a planned/draft session (same day unless planned_date is given)."""
+    with Session(engine) as session:
+        src = _get_planned_session_or_404(session, ps_id, user)
+        day = _validate_planned_date(body.planned_date) if body and body.planned_date else src.planned_date
+        _refuse_race_day(session, user.id, day)
+        psrc = (src.plan_source or "user").lower()
+        import copy as _copy
+        from backend.services.session_sections import build_session_v2
+        _dup_v2 = _copy.deepcopy(src.session_v2) if src.session_v2 else build_session_v2(
+            src.session_type, src.name, src.structure, src.notes)
+        row = PlannedSession(
+            user_id=user.id,
+            planned_date=day,
+            session_type=src.session_type,
+            name=src.name,
+            structure=(_dup_v2 and mirror_structure(_dup_v2, src.structure)) or src.structure,
+            session_v2=_dup_v2,
+            notes=src.notes,
+            plan_source="draft" if psrc == "draft" else ("user" if psrc == "coach" else psrc),
+            # #2120: a duplicated draft stays a draft (it was landing as a kept, solid session)
+            status="draft" if psrc == "draft" else "planned",
+        )
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return JSONResponse(status_code=201, content=_planned_session_dict(row))
+
+
 @app.patch("/api/planned-sessions/{ps_id}")
-def patch_planned_session(ps_id: str, body: PlannedSessionPatch, user: User = Depends(resolve_user)):
+def patch_planned_session(
+    ps_id: str,
+    body: PlannedSessionPatch,
+    return_mode: Optional[str] = Query(default=None, alias="return"),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.plan_rules_engine import evaluate, summarize
+
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
+        if (row.plan_source or "user").lower() == "coach":
+            # #2101: a coach session may be moved to another day (drag / Move to…);
+            # its content stays read-only.
+            fields = body.model_fields_set - {"confirm_warnings", "planned_date"}
+            if fields:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Coach-planned sessions are read-only on the board.",
+                )
+        moving = False
+        new_date = None
         if body.planned_date is not None:
             new_date = _validate_planned_date(body.planned_date)
-            # Rescheduling a missed session resets it to planned (mock behavior).
+            moving = new_date != row.planned_date
+        if moving and new_date is not None:
+            _refuse_race_day(session, user.id, new_date)
+            change = {
+                "action": "move",
+                "session_id": str(row.id),
+                "planned_date": new_date.isoformat(),
+                "session_type": row.session_type,
+                "structure": row.structure,
+                "source": row.plan_source or "support",
+            }
+            results = evaluate(user.id, change, session)
+            level = summarize(results)
+            if level == "block":
+                raise HTTPException(status_code=422, detail={"plan_rules": results, "level": level})
+            if level == "warn" and not body.confirm_warnings:
+                raise HTTPException(
+                    status_code=409,
+                    detail={"plan_rules": results, "level": level, "needs_confirm": True},
+                )
+        if body.planned_date is not None and new_date is not None:
             if row.status == "missed" and new_date != row.planned_date:
                 row.status = "planned"
             row.planned_date = new_date
         if body.session_type is not None:
             row.session_type = _validate_planned_type(body.session_type)
+        _validate_planned_tss(
+            row.session_type,
+            body.structure if "structure" in body.model_fields_set else None,
+            body.session_v2,
+        )
         if body.name is not None:
             row.name = body.name or None
-        if "structure" in body.model_fields_set:
+        if body.session_v2 is not None:
+            # #2106: one JSON, every reader. structure mirrors it for the week board and phone.
+            v2 = _checked_session_v2(body.session_v2)
+            row.session_v2 = v2
+            row.structure = v2
+        elif "structure" in body.model_fields_set:
             row.structure = body.structure
         if body.notes is not None:
             row.notes = body.notes.strip() or None
+        if (row.plan_source or "") == "draft" and body.model_fields_set & {"session_type", "name", "structure", "notes"}:
+            # #2079: saving an edited draft turns it into a planned session.
+            from backend.services.week_draft import accept_draft_row
+
+            accept_draft_row(row)
         row.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(row)
         matched = session.get(Workout, row.matched_workout_id) if row.matched_workout_id else None
-        return JSONResponse(_planned_session_dict(row, matched))
+        payload = _planned_session_dict(row, matched)
+        ws = row.planned_date - _timedelta(days=row.planned_date.weekday())
+        payload = _attach_mutation_sections(
+            payload, session, user.id, ws, today=_today_bkk(), return_mode=return_mode
+        )
+        return JSONResponse(payload)
 
 
 @app.delete("/api/planned-sessions/{ps_id}", status_code=204)
 def delete_planned_session(ps_id: str, user: User = Depends(resolve_user)):
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
+        if (row.plan_source or "user").lower() == "coach":
+            raise HTTPException(status_code=409, detail="Coach-planned sessions cannot be deleted.")
         session.delete(row)
         session.commit()
     return Response(status_code=204)
@@ -7997,12 +7719,106 @@ def match_planned_session(ps_id: str, body: PlannedSessionMatchIn, user: User = 
 def unmatch_planned_session(ps_id: str, user: User = Depends(resolve_user)):
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
+        # #2108: "Not this plan · unlink" — the matcher must not re-pair them.
+        if row.matched_workout_id is not None:
+            row.excluded_workout_ids = sorted(set(row.excluded_workout_ids or []) | {str(row.matched_workout_id)})
         row.matched_workout_id = None
         row.status = "planned"
+        row.short_reason = None
+        row.count_as_done = False
         row.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(row)
         return JSONResponse(_planned_session_dict(row))
+
+
+# ── Drawer actions for partial / moved / missed / instead-of (#2108) ─────────
+class PlannedPartialIn(BaseModel):
+    action: str  # keep | count_as_done
+    short_reason: Optional[str] = None
+
+
+@app.post("/api/planned-sessions/{ps_id}/partial")
+def resolve_partial_session(ps_id: str, body: PlannedPartialIn, user: User = Depends(resolve_user)):
+    """Keep as partial (default) or Count as done; optional Why cut short?"""
+    from backend.services.plan_actions import SHORT_REASONS
+    if body.action not in ("keep", "count_as_done"):
+        raise HTTPException(status_code=422, detail="action must be keep or count_as_done")
+    if body.short_reason not in (None, "") and body.short_reason not in SHORT_REASONS:
+        raise HTTPException(status_code=422, detail="short_reason must be one of: " + ", ".join(SHORT_REASONS))
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        if row.matched_workout_id is None:
+            raise HTTPException(status_code=409, detail="Session is not linked to a workout")
+        row.count_as_done = body.action == "count_as_done"
+        row.short_reason = body.short_reason or None
+        row.updated_at = _datetime.now(_timezone.utc)
+        session.commit()
+        session.refresh(row)
+        return JSONResponse(_planned_session_dict(row))
+
+
+@app.post("/api/planned-sessions/{ps_id}/separate")
+def mark_separate_session(ps_id: str, user: User = Depends(resolve_user)):
+    """Instead-of: "It was a separate session" — unlink, plan goes back to open."""
+    return unmatch_planned_session(ps_id, user)
+
+
+@app.get("/api/planned-sessions/{ps_id}/drawer")
+def planned_session_drawer(ps_id: str, user: User = Depends(resolve_user)):
+    """What the drawer shows for a moved / partial / missed / instead-of session."""
+    from backend.services import plan_actions as _pa
+    from backend.services import plan_vs_done as _pvd
+    from backend.services.plan_match_payload import is_missed_planned, planned_tss_estimate
+    from backend.services.week_view import week_bounds
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        today = _today_bkk()
+        out: dict = {"planned_id": str(row.id), "name": row.name, "planned_date": row.planned_date.isoformat(),
+                     "plan_label": _pvd.day_label(row.planned_date), "state": "planned", "short_reasons": list(_pa.SHORT_REASONS),
+                     "skip_reasons": list(_pa.SKIP_REASONS), "short_reason": row.short_reason}
+        ptss = planned_tss_estimate(session, row)
+        w = session.get(Workout, row.matched_workout_id) if row.matched_workout_id else None
+        if w is not None:
+            share = _pvd.share_of_plan(row, w)
+            st, pct = _pvd.state_for_share(share)
+            if getattr(row, "match_swapped", False):
+                out["state"] = "instead_of"
+            elif st == "partial" and not row.count_as_done:
+                out["state"] = "partial"
+            else:
+                out["state"] = "done"
+            out["percent"] = pct
+            out["moved"] = w.workout_date != row.planned_date
+            out["match_reason"] = _pa.match_reason(row, w)
+            out["total"] = _pa.partial_total(row, w, ptss, w.tss)
+            out["workout_id"] = str(w.id)
+            out["workout_date"] = w.workout_date.isoformat()
+        elif row.status == "skipped":
+            out["state"] = "skipped"
+        elif is_missed_planned(row, today) or row.status in ("missed", "missed_auto", "missed_manual"):
+            # Never missed before the Bangkok day ends: is_missed_planned requires planned_date < today.
+            out["state"] = "missed" if row.planned_date < today else "planned"
+        if out["state"] == "missed":
+            ws, we = week_bounds(row.planned_date)
+            rows = session.query(PlannedSession).filter(
+                PlannedSession.status != "draft", PlannedSession.user_id == user.id, PlannedSession.planned_date >= ws,
+                PlannedSession.planned_date <= we + _timedelta(days=7), PlannedSession.status == "planned").all()
+            plan_by_day: dict = {}
+            for r in rows:
+                plan_by_day[r.planned_date] = plan_by_day.get(r.planned_date, 0) + (planned_tss_estimate(session, r) or 0)
+            done_by_day: dict = {}
+            done_total = 0
+            for wk in session.query(Workout).filter(Workout.user_id == user.id, Workout.workout_date >= ws,
+                                                    Workout.workout_date <= we + _timedelta(days=7)).all():
+                done_by_day[wk.workout_date] = done_by_day.get(wk.workout_date, 0) + float(wk.tss or 0)
+                if wk.workout_date <= we:
+                    done_total += int(round(float(wk.tss or 0)))
+            pt = int(round(ptss or 0))
+            out["planned_tss"] = pt
+            out["days"] = _pa.day_loads(ws, plan_by_day, done_by_day)
+            out["effects"] = {c: _pa.missed_effect(done_total, None, pt, c) for c in ("log", "move", "skip")}
+        return JSONResponse(out)
 
 
 @app.post("/api/planned-sessions/{ps_id}/miss")
@@ -8033,17 +7849,47 @@ def mark_done_planned_session(ps_id: str, user: User = Depends(resolve_user)):
         return JSONResponse(_planned_session_dict(row))
 
 
+_SKIP_REASONS = ("sick", "travel", "coach_changed", "other")
+
+
+class PlannedSkipIn(BaseModel):
+    reason: Optional[str] = None
+
+
 @app.post("/api/planned-sessions/{ps_id}/skip")
-def skip_planned_session(ps_id: str, user: User = Depends(resolve_user)):
-    """Skip an optional session (mobility) — never counted as missed."""
+def skip_planned_session(
+    ps_id: str,
+    body: Optional[PlannedSkipIn] = None,
+    user: User = Depends(resolve_user),
+):
+    """Skip any planned session, with an optional reason — never counted as
+    missed or in planned TSS. Rest days are a label and cannot be skipped."""
+    reason = body.reason if body else None
+    if reason is not None and reason not in _SKIP_REASONS:
+        raise HTTPException(status_code=422, detail="reason must be one of: " + ", ".join(_SKIP_REASONS))
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
-        if row.session_type != "mobility":
-            raise HTTPException(status_code=422, detail="only mobility sessions may be skipped")
+        if row.session_type == "rest":
+            raise HTTPException(status_code=422, detail="rest days cannot be skipped")
         row.status = "skipped"
+        row.skip_reason = reason
         row.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(row)
+        return JSONResponse(_planned_session_dict(row))
+
+
+@app.post("/api/planned-sessions/{ps_id}/unskip")
+def unskip_planned_session(ps_id: str, user: User = Depends(resolve_user)):
+    """Undo a skip (toast Undo, 8 s)."""
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        if row.status == "skipped":
+            row.status = "planned"
+            row.skip_reason = None
+            row.updated_at = _datetime.now(_timezone.utc)
+            session.commit()
+            session.refresh(row)
         return JSONResponse(_planned_session_dict(row))
 
 
@@ -8406,19 +8252,41 @@ def compute_workout_tss(workout_id: str, body: ComputeTSSIn, user: User = Depend
             def __getitem__(self, k):
                 return getattr(self, k)
 
-        proxy = _WorkoutProxy(workout, body.session_rpe)
-        prefs_proxy = _PrefsProxy(prefs)
-        result = _compute_strength_tss(proxy, exercises, prefs_proxy)
+        from backend.services.strength_tss import (
+            canonical_from_workout_exercises,
+            is_strength_workout,
+            strength_tss_block,
+        )
 
-        if result["tss"] is None:
-            raise HTTPException(
-                status_code=422,
-                detail="Cannot compute TSS: " + result.get("debug", {}).get("reason", "missing inputs")
-            )
+        if body.session_rpe is not None:
+            workout.session_effort = body.session_rpe
 
-        workout.tss = result["tss"]
-        workout.tss_source = "calculated"
-        workout.tss_method = result["method"]
+        if is_strength_workout(workout):
+            canon = canonical_from_workout_exercises(exercises)
+            result = strength_tss_block(workout, session=session, exercises=canon)
+            if result.get("tss") is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Cannot compute strength TSS: missing exercises or effort/duration",
+                )
+            workout.tss = float(result["tss"])
+            workout.tss_source = "calculated"
+            workout.tss_method = result["method"]
+            workout.strength_tss_method = result.get("strength_tss_method") or result["method"]
+        else:
+            proxy = _WorkoutProxy(workout, body.session_rpe)
+            prefs_proxy = _PrefsProxy(prefs)
+            result = _compute_strength_tss(proxy, exercises, prefs_proxy)
+
+            if result["tss"] is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Cannot compute TSS: " + result.get("debug", {}).get("reason", "missing inputs")
+                )
+
+            workout.tss = result["tss"]
+            workout.tss_source = "calculated"
+            workout.tss_method = result["method"]
         session.commit()
         session.refresh(workout)
         return JSONResponse({
@@ -8518,6 +8386,12 @@ def list_exercise_catalog(user: User = Depends(resolve_user)):
 class WorkoutTemplateIn(BaseModel):
     name: str
     exercises: list
+    session_type: Optional[str] = "strength"
+    tss_estimate: Optional[float] = None
+
+
+class WorkoutTemplatePatchIn(BaseModel):
+    name: Optional[str] = None
 
 
 def _template_dict(t: WorkoutTemplate) -> dict:
@@ -8526,6 +8400,9 @@ def _template_dict(t: WorkoutTemplate) -> dict:
         "user_id": str(t.user_id),
         "name": t.name,
         "exercises": t.exercises,
+        "session_type": getattr(t, "session_type", None) or "strength",
+        "tss_estimate": float(t.tss_estimate) if t.tss_estimate is not None else None,
+        "last_used_at": t.last_used_at.isoformat() if t.last_used_at else None,
         "created_at": t.created_at.isoformat() if t.created_at else None,
     }
 
@@ -8536,7 +8413,10 @@ def get_workout_templates(user: User = Depends(resolve_user)):
         templates = (
             session.query(WorkoutTemplate)
             .filter(WorkoutTemplate.user_id == user.id)
-            .order_by(WorkoutTemplate.created_at.desc())
+            .order_by(
+                WorkoutTemplate.last_used_at.desc().nullslast(),
+                WorkoutTemplate.created_at.desc(),
+            )
             .all()
         )
         return JSONResponse([_template_dict(t) for t in templates])
@@ -8567,12 +8447,63 @@ def post_workout_template(body: WorkoutTemplateIn, user: User = Depends(resolve_
     ]
     if not exercises:
         raise HTTPException(status_code=422, detail="Template must have at least one named exercise")
+    st = (body.session_type or "strength").strip().lower()
+    if st not in ("strength", "mobility", "plyo", "stretch"):
+        raise HTTPException(status_code=422, detail="session_type invalid")
     with Session(engine) as session:
-        tmpl = WorkoutTemplate(user_id=user.id, name=name, exercises=exercises)
+        tmpl = WorkoutTemplate(
+            user_id=user.id,
+            name=name,
+            exercises=exercises,
+            session_type=st,
+            tss_estimate=body.tss_estimate,
+        )
         session.add(tmpl)
         session.commit()
         session.refresh(tmpl)
         return JSONResponse(status_code=201, content=_template_dict(tmpl))
+
+
+@app.patch("/api/workout-templates/{template_id}")
+def patch_workout_template(
+    template_id: str, body: WorkoutTemplatePatchIn, user: User = Depends(resolve_user)
+):
+    try:
+        tid = _uuid.UUID(template_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid template_id")
+    with Session(engine) as session:
+        tmpl = session.get(WorkoutTemplate, tid)
+        if tmpl is None:
+            raise HTTPException(status_code=404, detail="Template not found")
+        if tmpl.user_id != user.id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        if body.name is not None:
+            name = body.name.strip()
+            if not name:
+                raise HTTPException(status_code=422, detail="Template name is required")
+            tmpl.name = name
+        session.commit()
+        session.refresh(tmpl)
+        return JSONResponse(_template_dict(tmpl))
+
+
+@app.post("/api/workout-templates/{template_id}/touch")
+def touch_workout_template(template_id: str, user: User = Depends(resolve_user)):
+    from datetime import datetime, timezone
+
+    try:
+        tid = _uuid.UUID(template_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid template_id")
+    with Session(engine) as session:
+        tmpl = session.get(WorkoutTemplate, tid)
+        if tmpl is None or tmpl.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Template not found")
+        tmpl.last_used_at = datetime.now(timezone.utc)
+        session.commit()
+        session.refresh(tmpl)
+        return JSONResponse(_template_dict(tmpl))
 
 
 @app.delete("/api/workout-templates/{template_id}", status_code=204)
@@ -8611,11 +8542,13 @@ class SplitsIn(BaseModel):
 
 def _split_dict(s: WorkoutSplit) -> dict:
     return {
-        "id": str(s.id),
+        "id": str(s.id) if getattr(s, "id", None) is not None else None,
         "workout_id": str(s.workout_id),
         "split_index": s.split_index,
         "distance_km": str(s.distance_km),
         "duration_seconds": s.duration_seconds,
+        "moving_time_seconds": s.moving_time_seconds,
+        "elapsed_time_seconds": s.elapsed_time_seconds,
         "avg_hr": s.avg_hr,
         "avg_power": s.avg_power,
         "cadence_spm": s.cadence_spm,
@@ -8804,9 +8737,129 @@ def _daily_metric_dict(m: DailyMetric) -> dict:
         "mood": m.mood,
         "notes": m.notes,
         "kcal_intake": m.kcal_intake,
+        "feet": m.feet,
+        "steps": m.steps,
+        "steps_source": m.steps_source,
         "created_at": m.created_at.isoformat() if m.created_at else None,
         "updated_at": m.updated_at.isoformat() if m.updated_at else None,
     }
+
+
+# ── Body log (P6-9) ─────────────────────────────────────────────────────────────
+
+
+class BodyLogPatchIn(BaseModel):
+    weight_kg: Optional[float] = None
+    lunch_rule: Optional[bool] = None  # accepted for old clients; stored, never read into a payload
+    feet: Optional[int] = None
+    steps: Optional[int] = None
+
+
+def _validate_body_log_fields(
+    *,
+    weight_kg: Optional[float] = None,
+    feet: Optional[int] = None,
+    steps: Optional[int] = None,
+) -> None:
+    from backend.services.body_log import BODY_LOG_FIELDS as _F
+
+    _w = _F["weight_kg"]
+    if weight_kg is not None and not (_w["min"] <= weight_kg <= _w["max"]):
+        raise HTTPException(status_code=422, detail={"field": "weight_kg", "error": f"weight_kg must be between {_w['min']} and {_w['max']}"})
+    if feet is not None and not (0 <= feet <= 3):
+        raise HTTPException(status_code=422, detail={"field": "feet", "error": "feet must be between 0 and 3"})
+    if steps is not None and steps < 0:
+        raise HTTPException(status_code=422, detail={"field": "steps", "error": "steps must be a non-negative integer"})
+
+
+@app.get("/api/body-log")
+def get_body_log(
+    log_date: Optional[str] = Query(default=None, alias="date"),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.body_log_store import body_log_day_payload
+
+    today = _today_bkk()
+    if log_date is None:
+        md = today
+    else:
+        try:
+            md = _date.fromisoformat(log_date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid date; use YYYY-MM-DD")
+    with Session(engine) as session:
+        return JSONResponse(body_log_day_payload(session, user.id, md))
+
+
+@app.patch("/api/body-log")
+def patch_body_log(
+    body: BodyLogPatchIn,
+    log_date: Optional[str] = Query(default=None, alias="date"),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.body_log_store import patch_body_log as _patch_body_log
+
+    if not body.model_fields_set:
+        raise HTTPException(status_code=422, detail="No fields to update")
+    today = _today_bkk()
+    if log_date is None:
+        md = today
+    else:
+        try:
+            md = _date.fromisoformat(log_date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid date; use YYYY-MM-DD")
+    _validate_body_log_fields(
+        weight_kg=body.weight_kg if "weight_kg" in body.model_fields_set else None,
+        feet=body.feet if "feet" in body.model_fields_set else None,
+        steps=body.steps if "steps" in body.model_fields_set else None,
+    )
+    with Session(engine) as session:
+        payload = _patch_body_log(
+            session,
+            user.id,
+            md,
+            weight_kg=body.weight_kg if "weight_kg" in body.model_fields_set else None,
+            lunch_rule=body.lunch_rule if "lunch_rule" in body.model_fields_set else None,
+            feet=body.feet if "feet" in body.model_fields_set else None,
+            steps=body.steps if "steps" in body.model_fields_set else None,
+        )
+    if "weight_kg" in body.model_fields_set:
+        _recompute_weigh_in_autofill(user.id, md)
+    return JSONResponse(payload)
+
+
+@app.get("/api/body-log/weekly-rollup")
+def get_body_log_weekly_rollup(
+    week_start: Optional[str] = Query(default=None),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.body_log_store import body_log_week_rollup
+
+    today = _today_bkk()
+    if week_start is None:
+        from backend.services.weekly_rollup import normalize_week_start
+
+        ws = normalize_week_start(today)
+    else:
+        try:
+            ws = _date.fromisoformat(week_start)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid week_start; use YYYY-MM-DD")
+    with Session(engine) as session:
+        return JSONResponse(body_log_week_rollup(session, user.id, ws))
+
+
+@app.get("/api/home/weight-card")
+def get_home_weight_card(user: User = Depends(resolve_user)):
+    from backend.services.body_log_store import _weight_rows
+    from backend.services.body_log_weight_card import weight_card_payload
+
+    today = _today_bkk()
+    fetch_from = today - _timedelta(days=120)
+    with Session(engine) as session:
+        rows = _weight_rows(session, user.id, fetch_from, today)
+        return JSONResponse(weight_card_payload(session, user.id, weight_rows=rows, today=today))
 
 
 @app.get("/api/daily-metrics")
@@ -10165,19 +10218,14 @@ def _pace(workout_type: str, duration_seconds, distance_km) -> float | None:
 
 
 def _workout_list_tss(w, splits, prefs) -> float | None:
-    """App-computed TSS for training-log list/chart rollups (read path — no DB write)."""
-    if w.tss_source == "manual" and w.tss is not None:
-        return float(w.tss)
-    wt = (w.workout_type or "").lower()
-    if "run" not in wt:
-        return float(w.tss) if w.tss is not None else None
-    computed = _compute_running_tss(w, splits or [], prefs or UserPreferences())
-    if computed.get("tss") is not None:
-        return float(computed["tss"])
-    return float(w.tss) if w.tss is not None else None
+    """Counted session TSS for training-log list/chart rollups (read path — no DB write)."""
+    del splits  # counted TSS uses stored dual-method values, not live recompute
+    val = _session_tss(w, prefs=prefs or None).get("tss")
+    return float(val) if val is not None else None
 
 
 @app.get("/api/training-log")
+@_query_logged("/api/training-log")
 def get_training_log(
     from_date: Optional[str] = Query(default=None, alias="from"),
     to_date: Optional[str] = Query(default=None, alias="to"),
@@ -10185,6 +10233,9 @@ def get_training_log(
     search: Optional[str] = Query(default=None),
     include_rest: bool = Query(default=False),
     include_load_context: bool = Query(default=False),
+    include_plan: bool = Query(default=False),
+    canonical_week_totals: bool = Query(default=False),
+    include_skipped: bool = Query(default=False),
     user: User = Depends(resolve_user),
 ):
     from datetime import timedelta
@@ -10266,6 +10317,7 @@ def get_training_log(
                     TrainingLoadSnapshot.snapshot_date == today,
                 ).first()
 
+        rollup_by_week: dict = {}
         splits_by_workout: dict = {}
         run_ids = [w.id for w in workouts if "run" in (w.workout_type or "").lower()]
         if run_ids:
@@ -10278,6 +10330,35 @@ def get_training_log(
         list_prefs = (
             session.query(UserPreferences).filter(UserPreferences.user_id == uid).first()
         )
+
+        exercise_counts: dict = {}
+        wids = [w.id for w in workouts]
+        if wids:
+            for row in (
+                session.query(WorkoutExercise.workout_id, func.count(WorkoutExercise.id))
+                .filter(WorkoutExercise.workout_id.in_(wids))
+                .group_by(WorkoutExercise.workout_id)
+            ):
+                exercise_counts[row[0]] = int(row[1])
+
+        # #2121: grouped sets summary for strength rows ("3×8 · 4×10").
+        sets_summaries: dict = {}
+        if exercise_counts:
+            groups: dict = {}
+            for ex in (
+                session.query(WorkoutExercise)
+                .filter(WorkoutExercise.workout_id.in_(list(exercise_counts)))
+            ):
+                if ex.sets and ex.reps:
+                    g = groups.setdefault(ex.workout_id, {})
+                    key = f"{int(ex.sets)}×{int(ex.reps)}"
+                    g[key] = g.get(key, 0) + 1
+            for wid_, g in groups.items():
+                sets_summaries[wid_] = " · ".join(
+                    k if n == 1 else f"{k} (×{n})" for k, n in g.items()
+                )
+
+        plan_matches = _plan_match_map(session, wids) if wids else {}
 
         if today_snap is not None:
             snap_ctl = round(today_snap.ctl, 1)
@@ -10307,10 +10388,105 @@ def get_training_log(
                 "has_stryd": "stryd" in (w.source or "") or w.stryd_activity_pk is not None,
                 "notes": w.remarks or "",
                 "feeling": w.feeling,
+                "session_effort": w.session_effort if isinstance(getattr(w, "session_effort", None), int) else None,
                 "weight_context": w.remarks,
+                "plan_match": plan_matches.get(str(w.id)),
+                "speed_signal": w.speed_signal,
+                "speed_signal_basis": w.speed_signal_basis,
+                "exercise_count": exercise_counts.get(w.id, 0),
+                "sets_summary": sets_summaries.get(w.id),
+                "start_time": w.start_time.isoformat() if w.start_time else None,
+                "avg_power": w.avg_power,
             }
             for w in workouts
         ]
+
+        if include_plan:
+            missed_rows = (
+                session.query(PlannedSession)
+                .filter(
+                    PlannedSession.status != "draft",
+                    PlannedSession.user_id == uid,
+                    PlannedSession.planned_date >= from_d,
+                    PlannedSession.planned_date <= to_d,
+                    PlannedSession.matched_workout_id.is_(None),
+                )
+                .all()
+            )
+            for p in missed_rows:
+                _is_skipped = (p.status or "") == "skipped"
+                if not _is_skipped and not _is_missed_planned(p, today):
+                    continue
+                if search:
+                    term = search.lower()
+                    hay = ((p.name or "") + " " + (p.notes or "")).lower()
+                    if term not in hay:
+                        continue
+                planned_tss = None if _is_skipped else _planned_tss_estimate(session, p)
+                planned_duration = None
+                try:
+                    from backend.services.training_load import _planned_duration_minutes as _pdm
+                    mins = _pdm(p.session_type, p.structure)
+                    if mins:
+                        planned_duration = int(round(float(mins) * 60))
+                except Exception:
+                    planned_duration = None
+                workout_entries.append(
+                    {
+                        "date": str(p.planned_date),
+                        "type": p.session_type,
+                        "run_subtype": None,
+                        "id": f"plan:{p.id}",
+                        "title": p.name or p.session_type.title(),
+                        "duration_seconds": planned_duration,
+                        "duration_minutes": round(planned_duration / 60, 2) if planned_duration else None,
+                        "distance_km": None,
+                        "avg_hr": None,
+                        "elevation_m": None,
+                        "average_pace_seconds_per_km": None,
+                        "tss": planned_tss,
+                        "source": _planned_source(p.session_type),
+                        "strava_activity_url": None,
+                        "is_stryd_synced": False,
+                        "has_strava": False,
+                        "has_stryd": False,
+                        "notes": p.notes or "",
+                        "feeling": None,
+                        "weight_context": None,
+                        # #2081: a skipped session never carries a Matched chip.
+                        "plan_match": None if _is_skipped else {
+                            "planned_id": str(p.id),
+                            "planned_name": p.name,
+                            "planned_tss": planned_tss,
+                            "source": _planned_source(p.session_type),
+                        },
+                        "planned_id": str(p.id),
+                        "speed_signal": None,
+                        "speed_signal_basis": None,
+                        "exercise_count": 0,
+                        "start_time": None,
+                        "avg_power": None,
+                        "row_kind": "skipped_plan" if _is_skipped else "missed_plan",
+                        "skip_reason": p.skip_reason if _is_skipped else None,
+                        "skip_label": _skip_label(p.skip_reason) if _is_skipped else None,
+                        "planned_status": _planned_item_status(p, today),
+                        "planned_structure": p.structure,
+                    }
+                )
+
+        if canonical_week_totals:
+            from backend.services.weekly_rollup import bangkok_week_start
+            from backend.services.week_view import week_views as _week_views
+            from backend.services.week_view import week_views as _week_views
+
+            for r in _week_views(
+                str(uid),
+                bangkok_week_start(from_d),
+                bangkok_week_start(to_d),
+                session=session,
+                today=today,
+            ):
+                rollup_by_week[r["week_start"]] = r
 
     all_entries = workout_entries + rest_entries
     all_entries.sort(key=lambda e: e["date"], reverse=True)
@@ -10328,8 +10504,15 @@ def get_training_log(
                 "label": _week_label(mon_key),
                 "entries": [],
                 "workouts": [],
+                "skipped": [],
             }
             week_order.append(mon_key)
+        if entry.get("row_kind") == "skipped_plan":
+            # #2081: hidden from entries by default; listed apart for the
+            # "N skipped" header link (or merged back with include_skipped).
+            weeks_map[mon_key]["skipped"].append(entry)
+            if not include_skipped:
+                continue
         weeks_map[mon_key]["entries"].append(entry)
         if entry["type"] != "rest":
             weeks_map[mon_key]["workouts"].append(entry)
@@ -10340,19 +10523,35 @@ def get_training_log(
     for key in week_order:
         wk = weeks_map[key]
         ws = wk["workouts"]
-        weeks.append({
+        week_row = {
             "week_start": wk["week_start"],
             "week_end": wk["week_end"],
             "label": wk["label"],
             "entries": wk["entries"],
             "workouts": ws,
+            "skipped": wk["skipped"],
+            "skipped_count": len(wk["skipped"]),
             "summary": {
                 "workout_count": len(ws),
                 "total_distance_km": sum((w.get("distance_km") or 0) for w in ws),
                 "total_tss": sum((w.get("tss") or 0) for w in ws),
                 "total_time_minutes": sum((w.get("duration_minutes") or 0) for w in ws),
             },
-        })
+        }
+        if canonical_week_totals:
+            rollup = rollup_by_week.get(key)
+            if rollup is None:
+                rollup = {}
+            week_row["rollup"] = rollup
+            week_row["summary"] = {
+                "workout_count": rollup.get("session_count", len(ws)),
+                "total_distance_km": rollup.get("distance_km", 0),
+                "total_tss": rollup.get("tss_total", 0),
+                "total_time_minutes": round((rollup.get("hours") or 0) * 60, 1),
+                "planned_tss": rollup.get("planned_tss"),
+                "target_tss": rollup.get("target_tss"),
+            }
+        weeks.append(week_row)
 
     response: dict = {"weeks": weeks}
     if include_load_context:
@@ -10870,10 +11069,16 @@ def strava_callback(
 
 # ── Stryd ──────────────────────────────────────────────────────────────────────
 
-from backend.services.stryd import _call_stryd_signin as _stryd_signin  # noqa: E402
+from backend.services.stryd import (  # noqa: E402
+    StrydAuthError,
+    StrydUnavailable,
+    _call_stryd_signin as _stryd_signin,
+    _expiry_from_signin,
+    mark_stryd_auth_failed,
+    refresh_stryd_session_if_needed,
+)
 from backend.services.crypto import encrypt_value as _encrypt_value, decrypt_oauth_token as _decrypt_oauth_token  # noqa: E402
 from backend.services.strava import refresh_token_if_needed  # noqa: E402
-from backend.services.stryd import refresh_stryd_session_if_needed  # noqa: E402
 
 
 class _StrydConnectIn(BaseModel):
@@ -10900,6 +11105,7 @@ def _upsert_stryd_credentials(
                 session_token=session_token,
                 session_token_expires_at=session_token_expires_at,
                 athlete_id=athlete_id,
+                auth_failed_at=None,
             )
             .on_conflict_do_update(
                 index_elements=["user_id"],
@@ -10909,6 +11115,7 @@ def _upsert_stryd_credentials(
                     "session_token": session_token,
                     "session_token_expires_at": session_token_expires_at,
                     "athlete_id": athlete_id,
+                    "auth_failed_at": None,
                     "updated_at": now,
                 },
             )
@@ -10920,15 +11127,20 @@ def _upsert_stryd_credentials(
 @app.post("/api/stryd/connect")
 def stryd_connect(body: _StrydConnectIn, user: User = Depends(resolve_user)):
     """Authenticate against Stryd, encrypt and store credentials, return connection status."""
-    resp = _stryd_signin(body.email, body.password)
+    try:
+        resp = _stryd_signin(body.email, body.password)
+    except StrydAuthError as exc:
+        raise HTTPException(status_code=401, detail=exc.detail)
+    except StrydUnavailable as exc:
+        raise HTTPException(status_code=502, detail=exc.detail)
 
     password_encrypted = _encrypt_value(body.password)
     now = _datetime.now(tz=_timezone.utc)
-    session_token_expires_at = now + _timedelta(days=25)
+    session_token = str(resp.get("token") or resp.get("session_token") or "")
+    session_token_expires_at = _expiry_from_signin(resp, session_token, now)
     # Stryd athlete id is a UUID string (not numeric) — store as-is, no int cast.
     athlete_id = resp.get("id") or resp.get("athlete_id") or None
     athlete_id = str(athlete_id) if athlete_id is not None else None
-    session_token = str(resp.get("token") or resp.get("session_token") or "")
     user_id = str(user.id)
 
     _upsert_stryd_credentials(
@@ -11038,8 +11250,17 @@ def strava_disconnect(user: User = Depends(resolve_user)):
 
 @app.get("/api/stryd/status")
 def stryd_status(user: User = Depends(resolve_user)):
-    """Return Stryd connection status; refresh session if near expiry. Deletes broken credentials."""
-    _null_response = {"connected": False, "athlete_id": None, "stryd_email": None, "session_expires_at": None}
+    """Return Stryd connection status; refresh session if near expiry (never deletes credentials)."""
+    _null_response = {
+        "connected": False,
+        "status": None,
+        "sync_state": "failed",
+        "status_reason": "Not connected",
+        "athlete_id": None,
+        "stryd_email": None,
+        "session_expires_at": None,
+        "auth_failed_at": None,
+    }
     user_id = str(user.id)
 
     with Session(engine) as session:
@@ -11049,28 +11270,66 @@ def stryd_status(user: User = Depends(resolve_user)):
         athlete_id = cred.athlete_id
         stryd_email = cred.stryd_email
         session_expires_at = cred.session_token_expires_at
+        auth_failed_at = cred.auth_failed_at
 
-    try:
-        refresh_stryd_session_if_needed(user_id)
-    except Exception:
-        with Session(engine) as session:
-            cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
-            if cred is not None:
-                session.delete(cred)
-                session.commit()
-        return JSONResponse(_null_response)
+    from backend.services.stryd_sync import probe_cached_token
+    from backend.services.sync_provider_status import stryd_state
+
+    unreachable = False
+    reauth = False
+    if auth_failed_at is not None:
+        # Try the cached token once before saying reauth_required; success clears the flag.
+        try:
+            probe_cached_token(user_id)
+        except StrydAuthError:
+            # No usable cached token: attempt a full sign-in with the stored password.
+            try:
+                refresh_stryd_session_if_needed(user_id, force=True)
+            except StrydAuthError:
+                mark_stryd_auth_failed(user_id)
+                reauth = True
+            except Exception:
+                unreachable = True
+        except Exception:
+            unreachable = True
+    else:
+        try:
+            refresh_stryd_session_if_needed(user_id)
+        except StrydAuthError:
+            mark_stryd_auth_failed(user_id)
+            reauth = True
+        except Exception:
+            unreachable = True
 
     with Session(engine) as session:
         cred = session.query(StrydCredentials).filter(StrydCredentials.user_id == user_id).first()
-        if cred is None:
-            return JSONResponse(_null_response)
-        session_expires_at = cred.session_token_expires_at
+        if cred is not None:
+            auth_failed_at = cred.auth_failed_at
+            session_expires_at = cred.session_token_expires_at
+            athlete_id = cred.athlete_id
 
+    state = stryd_state(
+        connected=True,
+        auth_failed=reauth,
+        token_usable=False,
+        unreachable=unreachable,
+        last_success_at=_datetime.now(_timezone.utc).isoformat(),
+    )
+    status = {"reauth": "reauth_required", "unreachable": "unreachable"}.get(state, "ok")
+
+    sync_state = {"reauth": "needs_signin", "unreachable": "failed"}.get(state, "ok")
     return JSONResponse({
         "connected": True,
+        "status": status,
+        "sync_state": sync_state,
+        "status_reason": (
+            "Sign in again" if sync_state == "needs_signin"
+            else "Stryd is unreachable" if sync_state == "failed" else None
+        ),
         "athlete_id": athlete_id,
         "stryd_email": stryd_email,
         "session_expires_at": session_expires_at.isoformat() if session_expires_at else None,
+        "auth_failed_at": auth_failed_at.isoformat() if auth_failed_at else None,
     })
 
 
@@ -11096,7 +11355,8 @@ def strava_configured():
         and os.getenv("STRAVA_CLIENT_SECRET")
         and os.getenv("STRAVA_STATE_SECRET")
     )
-    return JSONResponse({"configured": configured})
+    from backend.config_required import missing_for
+    return JSONResponse({"configured": configured, "missing": missing_for("strava")})
 
 
 @app.get("/api/stryd/configured")
@@ -11236,6 +11496,71 @@ def strava_sync(body: _StravaSyncBody = Body(default=None), user: User = Depends
 
     _sync_pool.submit(_strava_sync_worker, str(uid), since, full=full)
     return JSONResponse({"started": True}, status_code=202)
+
+
+def _scheduled_sync_health_for(user_id):
+    from sqlalchemy import select as _sel
+    from backend.models import WorkerJobRun as _W
+    from backend.services.sync_provider_status import scheduled_sync_health as _h
+
+    with Session(engine) as session:
+        run = session.execute(
+            _sel(_W)
+            .where(_W.user_id == user_id, _W.job_type == "strava_sync", _W.triggered_by == "schedule")
+            .order_by(_W.started_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        return _h(run)
+
+
+@app.get("/api/sync/scheduled-health")
+def sync_scheduled_health(user: User = Depends(resolve_user)):
+    """Last scheduled (worker) Strava run for the session user — Settings health line + Home alert."""
+    payload = _scheduled_sync_health_for(user.id)
+    # #2122: same single Stryd status value the pill, gear and Training read.
+    from backend.services.sync_provider_status import (
+        build_providers as _bp,
+        annotate_provider as _ann,
+    )
+
+    try:
+        with Session(engine) as session:
+            stryd = _ann(_bp(session, user.id)["stryd"])
+        payload["stryd"] = {
+            "sync_state": stryd["sync_state"],
+            "status_reason": stryd["status_reason"],
+        }
+    except Exception:
+        payload["stryd"] = None
+    return JSONResponse(payload)
+
+
+@app.post("/api/strava/sync-if-stale")
+def strava_sync_if_stale(user: User = Depends(resolve_user)):
+    """On-open catch-up (#2055): start a sync only if the last one is >6h old.
+
+    Never errors the page: a missing connection, a fresh sync, a reauth state
+    or an already-running job all return 200 with started=false.
+    """
+    from backend.services.sync_provider_status import (
+        build_providers as _bp,
+        strava_catchup_needed as _needed,
+    )
+
+    with Session(engine) as session:
+        p = _bp(session, user.id)["strava"]
+    if not p["connected"] or p["needs_reauth"] or p["running"]:
+        return JSONResponse({"started": False, "reason": "not_eligible"})
+    last = None
+    if p["last_success_at"]:
+        last = _datetime.fromisoformat(p["last_success_at"])
+    if not _needed(last):
+        return JSONResponse({"started": False, "reason": "fresh"})
+    try:
+        res = strava_sync(None, user)
+    except HTTPException:
+        return JSONResponse({"started": False, "reason": "busy"})
+    return JSONResponse({"started": res.status_code == 202, "reason": "stale"})
 
 
 def _stryd_sync_worker(user_id: str, since_date: Optional[str] = None, *, full: bool = False) -> None:
@@ -13004,9 +13329,10 @@ def get_training_load_weekly(
 
     Each week bucket contains only run_tss, strength_tss, total_tss, and
     total_distance_km — no per-workout serialization.  Week boundaries are
-    Monday-to-Sunday (ISO week semantics).
+    Monday-to-Sunday (Bangkok semantics via weekly_rollup).
     """
-    import re as _re
+    from backend.services.weekly_rollup import bangkok_week_start
+    from backend.services.week_view import week_views
 
     uid = current_user.id
     today = _today_bkk()
@@ -13023,68 +13349,127 @@ def get_training_load_weekly(
     if (to_d - from_d).days > 365:
         raise HTTPException(status_code=422, detail="Date range cannot exceed 365 days")
 
-    _RUN_RE = _re.compile(r"^run(ning)?$|^race$|^(bike|ride|cycl)", _re.IGNORECASE)
-    _LIFT_RE = _re.compile(r"^(lift|strength|wod|crossfit)", _re.IGNORECASE)
-
-    with Session(engine) as session:
-        # SQL-side GROUP BY (week_monday, workout_type) so we aggregate TSS and
-        # distance in the database rather than loading every Workout row.
-        week_monday = func.date_trunc(
-            "week", _sa_cast(Workout.workout_date, _sa_DateTime),
-        )
-        rows = (
-            session.query(
-                week_monday.label("week_mon"),
-                Workout.workout_type,
-                func.coalesce(func.sum(Workout.tss), 0).label("sum_tss"),
-                func.coalesce(func.sum(Workout.distance_km), 0).label("sum_dist"),
-            )
-            .filter(
-                Workout.user_id == uid,
-                Workout.workout_date >= from_d,
-                Workout.workout_date <= to_d,
-            )
-            .group_by(week_monday, Workout.workout_type)
-            .all()
-        )
-
-    weeks_map: dict = {}
-    for row in rows:
-        # date_trunc returns a datetime; convert to ISO date string (Monday)
-        wm = row.week_mon
-        if hasattr(wm, "date"):
-            mon_key = wm.date().isoformat()
-        else:
-            mon_key = str(wm)[:10]
-        if mon_key not in weeks_map:
-            weeks_map[mon_key] = {"run_tss": 0.0, "strength_tss": 0.0, "total_distance_km": 0.0}
-        tss = float(row.sum_tss or 0)
-        dist = float(row.sum_dist or 0)
-        wt = (row.workout_type or "").strip()
-        if _RUN_RE.match(wt):
-            weeks_map[mon_key]["run_tss"] += tss
-        elif _LIFT_RE.match(wt):
-            weeks_map[mon_key]["strength_tss"] += tss
-        elif dist > 0:
-            weeks_map[mon_key]["run_tss"] += tss
-        else:
-            weeks_map[mon_key]["strength_tss"] += tss
-        weeks_map[mon_key]["total_distance_km"] += dist
-
+    rollups = week_views(str(uid), bangkok_week_start(from_d), bangkok_week_start(to_d), today=today)
     weeks = []
-    for mon_key in sorted(weeks_map):
-        agg = weeks_map[mon_key]
-        run_tss = round(agg["run_tss"], 2)
-        strength_tss = round(agg["strength_tss"], 2)
+    for row in rollups:
+        strength_tss = round(row["tss_strength"] + row["tss_support_other"], 2)
         weeks.append({
-            "week_start": mon_key,
-            "run_tss": run_tss,
+            "week_start": row["week_start"],
+            "run_tss": row["tss_run"],
             "strength_tss": strength_tss,
-            "total_tss": round(run_tss + strength_tss, 2),
-            "total_distance_km": round(agg["total_distance_km"], 2),
+            "total_tss": row["tss_total"],
+            "total_distance_km": row["distance_km"],
         })
 
     return JSONResponse({"weeks": weeks})
+
+
+@app.get("/api/weekly-rollup")
+@_query_logged("/api/weekly-rollup")
+def get_weekly_rollup_endpoint(
+    request: Request,
+    week_start: Optional[str] = Query(default=None),
+    from_week: Optional[str] = Query(default=None, alias="from"),
+    to_week: Optional[str] = Query(default=None, alias="to"),
+    user: User = Depends(resolve_user),
+):
+    """Canonical week totals for plan/log headers (revamp P0-4)."""
+    from backend.services.log_etag import etag_headers, not_modified, not_modified_response, range_etag
+    from backend.services.weekly_rollup import (
+        next_race_brief,
+        upcoming_races_brief,
+        normalize_week_start,
+    )
+    from backend.services.week_view import week_view, week_views
+
+    today = _today_bkk()
+    if week_start is not None:
+        try:
+            ws = normalize_week_start(_date.fromisoformat(week_start))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+        we = ws + _timedelta(days=6)
+        params = f"week_start={ws.isoformat()}"
+        with Session(engine) as session:
+            etag = range_etag(session, user.id, ws, we, today, params)
+            if not_modified(request, etag):
+                return not_modified_response(etag)
+            body = week_view(session, user.id, ws, today=today)
+        return JSONResponse(body, headers=etag_headers(etag))
+
+    if from_week is not None and to_week is not None:
+        try:
+            fw = normalize_week_start(_date.fromisoformat(from_week))
+            tw = normalize_week_start(_date.fromisoformat(to_week))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="from/to must be YYYY-MM-DD")
+        we = tw + _timedelta(days=6)
+        params = f"from={fw.isoformat()}&to={tw.isoformat()}"
+        with Session(engine) as session:
+            etag = range_etag(session, user.id, fw, we, today, params)
+            if not_modified(request, etag):
+                return not_modified_response(etag)
+            from backend.services.revamp_plan_settings import plan_context
+
+            block_start = None
+            try:
+                ctx = plan_context(session, user.id, today=today)
+                bs = ctx.get("block_start") if ctx else None
+                if bs is not None:
+                    block_start = bs.isoformat() if hasattr(bs, "isoformat") else str(bs)
+            except Exception:
+                block_start = None
+            body = {
+                "weeks": [
+                    w
+                    for w in week_views(str(user.id), fw, tw, session=session, today=today)
+                ],
+                "next_race": next_race_brief(session, user.id, today),
+                "upcoming_races": upcoming_races_brief(session, user.id, today),
+                "block_start": block_start,
+            }
+        return JSONResponse(body, headers=etag_headers(etag))
+
+    ws = normalize_week_start(today)
+    we = ws + _timedelta(days=6)
+    params = "default"
+    with Session(engine) as session:
+        etag = range_etag(session, user.id, ws, we, today, params)
+        if not_modified(request, etag):
+            return not_modified_response(etag)
+        body = week_view(session, user.id, ws, today=today)
+    return JSONResponse(body, headers=etag_headers(etag))
+
+
+@app.get("/api/training/month")
+@_query_logged("/api/training/month")
+def get_training_month(
+    request: Request,
+    month: str = Query(..., description="YYYY-MM"),
+    include_skipped: bool = Query(default=False),
+    user: User = Depends(resolve_user),
+):
+    """Month board grid (revamp P1-3): full Mon–Sun weeks overlapping the month."""
+    from backend.services.log_etag import etag_headers, not_modified, not_modified_response, range_etag
+    from backend.services.training_month import grid_range
+
+    try:
+        parts = month.strip().split("-")
+        if len(parts) != 2:
+            raise ValueError
+        y, m = int(parts[0]), int(parts[1])
+        anchor = _date(y, m, 1)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="month must be YYYY-MM")
+    today = _today_bkk()
+    grid_start, grid_end = grid_range(anchor)
+    params = f"month={month.strip()}&include_skipped={int(include_skipped)}"
+    with Session(engine) as session:
+        etag = range_etag(session, user.id, grid_start, grid_end, today, params)
+        if not_modified(request, etag):
+            return not_modified_response(etag)
+        payload = _training_month(session, user.id, anchor, today=today, include_skipped=include_skipped)
+    return JSONResponse(payload, headers=etag_headers(etag))
 
 
 @app.post("/api/training-load/recompute")
@@ -13406,6 +13791,7 @@ def get_today_recommendation(user: User = Depends(resolve_user)):
         planned_rows = (
             db.query(PlannedSession)
             .filter(
+                PlannedSession.status != "draft",
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date == today,
                 PlannedSession.status.in_(["planned", "needs_review"]),
@@ -13715,8 +14101,30 @@ def post_plan_check(body: PlanCheckIn, current_user: User = Depends(resolve_user
 
 # ── Sync status endpoint ───────────────────────────────────────────────────────
 
+
+def _sync_status_with_providers(user: User, payload: dict) -> dict:
+    """Attach revamp per-provider sync fields without breaking legacy readers."""
+    out = dict(payload)
+    try:
+        with Session(engine) as session:
+            out["providers"] = _sync_build_providers(session, user.id, job_snapshot=out)
+        _decorate_sync_status(out)
+    except Exception as exc:
+        _logging.getLogger(__name__).warning("sync_status providers failed: %s", exc)
+    return out
+
+
 @app.get("/api/sync/status")
 async def get_sync_status(user: User = Depends(resolve_user)):
+    # #2176: the body does blocking DB queries; keep them off the event loop.
+    from starlette.concurrency import run_in_threadpool as _rtp
+
+    return await _rtp(_get_sync_status_blocking, user)
+
+
+def _get_sync_status_blocking(user: User):
+    from backend.services.sync_provider_status import snapshot_is_live_sync as _snapshot_is_live_sync
+
     job = _sync_jobs.snapshot(user.id)
     if job is not None:
         serialized = {
@@ -13724,13 +14132,15 @@ async def get_sync_status(user: User = Depends(resolve_user)):
             "started_at": job["started_at"].isoformat() if job["started_at"] else None,
             "finished_at": job["finished_at"].isoformat() if job["finished_at"] else None,
         }
-        return JSONResponse(serialized)
+        if job.get("status") != "running" or _snapshot_is_live_sync(serialized):
+            return JSONResponse(_sync_status_with_providers(user, serialized))
 
     # No in-process job — check worker_job_runs for a delegated job.
     from backend.models import WorkerJobRun as _WorkerJobRun
     from sqlalchemy import select as _sel, or_ as _or
     from datetime import datetime, timezone as _tz, timedelta as _td
-    _cutoff = datetime.now(_tz.utc) - _td(minutes=10)
+    _recent = datetime.now(_tz.utc) - _td(minutes=10)
+    _running_max = datetime.now(_tz.utc) - _td(hours=2)
     try:
         with Session(engine) as _db:
             wjr = _db.execute(
@@ -13738,15 +14148,16 @@ async def get_sync_status(user: User = Depends(resolve_user)):
                 .where(_WorkerJobRun.user_id == user.id)
                 .where(
                     _or(
-                        _WorkerJobRun.status == "running",
-                        _WorkerJobRun.started_at >= _cutoff,
+                        # A crashed worker can leave status=running forever.
+                        (_WorkerJobRun.status == "running") & (_WorkerJobRun.started_at >= _running_max),
+                        _WorkerJobRun.started_at >= _recent,
                     )
                 )
                 .order_by(_WorkerJobRun.started_at.desc())
                 .limit(1)
             ).scalar_one_or_none()
         if wjr is not None:
-            return JSONResponse({
+            wjr_payload = {
                 "status": wjr.status,
                 "phase": wjr.phase,
                 "source": "worker",
@@ -13755,7 +14166,10 @@ async def get_sync_status(user: User = Depends(resolve_user)):
                 "error": wjr.error,
                 "started_at": wjr.started_at.isoformat() if wjr.started_at else None,
                 "finished_at": wjr.finished_at.isoformat() if wjr.finished_at else None,
-            })
+            }
+            live = (wjr.status or "").lower() in ("running", "pending")
+            if not live or _snapshot_is_live_sync(wjr_payload):
+                return JSONResponse(_sync_status_with_providers(user, wjr_payload))
     except Exception as _wjr_exc:
         _logging.getLogger(__name__).warning(
             "sync_status: worker_job_runs query failed: %s", _wjr_exc
@@ -13769,16 +14183,18 @@ async def get_sync_status(user: User = Depends(resolve_user)):
         from backend.services import job_queue as _jq
         pending = _jq.pending_for_user(user.id)
         if pending is not None:
-            return JSONResponse({
+            q_payload = {
                 "status": "pending" if pending["status"] == "queued" else "running",
                 "source": "queue",
                 "job_type": pending["job_type"],
                 "enqueued_at": pending["created_at"].isoformat() if pending["created_at"] else None,
-            })
+            }
+            if _snapshot_is_live_sync(q_payload):
+                return JSONResponse(_sync_status_with_providers(user, q_payload))
     except Exception:
         pass
 
-    return JSONResponse({"status": "idle"})
+    return JSONResponse(_sync_status_with_providers(user, {"status": "idle"}))
 
 
 @app.get("/api/queue")
@@ -13879,6 +14295,7 @@ _PREFS_DEFAULTS = {
     "zone2_hr_min": 130,
     "zone2_hr_max": 155,
     "weekly_zone2_target_min": 150,
+    "tss_method_default": "power",
 }
 
 _PREFS_EDITABLE = {"ftp_w", "threshold_hr", "threshold_pace_seconds_per_km", "display_name", "week_start_day", "timezone"}
@@ -13893,6 +14310,7 @@ def _prefs_row_dict(prefs: UserPreferences) -> dict:
         "user_id": str(prefs.user_id),
         "ftp_w": prefs.ftp_w,
         "ftp_w_updated_at": _isoformat(getattr(prefs, "ftp_w_updated_at", None)),
+        "ftp_w_source": getattr(prefs, "ftp_w_source", None),
         "threshold_hr": prefs.threshold_hr,
         "threshold_hr_updated_at": _isoformat(getattr(prefs, "threshold_hr_updated_at", None)),
         "threshold_pace_seconds_per_km": prefs.threshold_pace_seconds_per_km,
@@ -13910,6 +14328,7 @@ def _prefs_row_dict(prefs: UserPreferences) -> dict:
         "timezone": prefs.timezone,
         "ctl_days": prefs.ctl_days,
         "atl_days": prefs.atl_days,
+        "tss_method_default": getattr(prefs, "tss_method_default", None) or "power",
     }
 
 
@@ -13990,6 +14409,7 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
     birth_date = body.get("birth_date", _PREFS_SENTINEL)
     height_cm = body.get("height_cm", _PREFS_SENTINEL)
     athlete_context = body.get("athlete_context", _PREFS_SENTINEL)
+    tss_method_default = body.get("tss_method_default", _PREFS_SENTINEL)
 
     errors = []
     if ftp_w is not _PREFS_SENTINEL and ftp_w is not None:
@@ -14048,6 +14468,12 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
                 "field": "athlete_context",
                 "msg": f"athlete_context must be ≤ {_ATHLETE_CONTEXT_MAX_CHARS} characters",
             })
+    if tss_method_default is not _PREFS_SENTINEL and tss_method_default is not None:
+        if tss_method_default not in ("power", "stryd"):
+            errors.append({
+                "field": "tss_method_default",
+                "msg": "tss_method_default must be 'power' or 'stryd'",
+            })
 
     if errors:
         raise HTTPException(status_code=422, detail=errors)
@@ -14060,6 +14486,11 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
 
         _now = _datetime.now(_timezone.utc)
         if ftp_w is not _PREFS_SENTINEL:
+            if ftp_w is not None and ftp_w != prefs.ftp_w:
+                from backend.services.cp_staleness import record_cp_history
+
+                record_cp_history(session, uid, ftp_w, prefs.ftp_w, "manual", _today_bkk())
+                prefs.ftp_w_source = "manual"
             prefs.ftp_w = ftp_w
             prefs.ftp_w_updated_at = _now
         if threshold_hr is not _PREFS_SENTINEL:
@@ -14084,6 +14515,9 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
             prefs.week_start_day = week_start_day
         if timezone is not _PREFS_SENTINEL:
             prefs.timezone = timezone
+        _prior_tss_method_default = getattr(prefs, "tss_method_default", None) or "power"
+        if tss_method_default is not _PREFS_SENTINEL:
+            prefs.tss_method_default = tss_method_default or "power"
 
         _identity_sent = any(
             f is not _PREFS_SENTINEL for f in (birth_date, height_cm, athlete_context)
@@ -14104,11 +14538,33 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
                 )
 
         prefs.updated_at = _datetime.now(_timezone.utc)
+        if weekly_zone2_target is not _PREFS_SENTINEL:
+            from backend.services.data_version import bump_data_version
+
+            bump_data_version(session, uid)
         _threshold_fields_changed = any(
             f is not _PREFS_SENTINEL for f in (ftp_w, threshold_hr, threshold_pace)
         )
+        _tss_method_default_changed = (
+            tss_method_default is not _PREFS_SENTINEL
+            and (tss_method_default or "power") != _prior_tss_method_default
+        )
         session.commit()
         session.refresh(prefs)
+        if _tss_method_default_changed:
+            from backend.services.session_tss import recompute_counted_tss_for_user
+
+            try:
+                recompute_counted_tss_for_user(session, uid)
+                session.commit()
+            except Exception as _tss_exc:
+                _logging.getLogger(__name__).warning(
+                    "recompute_counted_tss_for_user failed for user %s: %s",
+                    uid,
+                    _tss_exc,
+                    exc_info=True,
+                )
+            _trigger_performance_backfill_background(uid)
         if _threshold_fields_changed:
             try:
                 _recompute_user_running_tss(uid, session)
@@ -14141,6 +14597,17 @@ class _RaceCreateBody(BaseModel):
     priority: Optional[Literal["A", "B", "C"]] = None
     status: Optional[Literal["planned", "done", "abandoned"]] = None
     race_type: Optional[str] = None
+    role: Optional[Literal["a_race", "pb", "long_run", "fun"]] = None
+    power_cap_w: Optional[int] = None
+    addon_distance_km: Optional[float] = None
+    goal_band_low_seconds: Optional[int] = None
+    goal_band_high_seconds: Optional[int] = None
+    addon_workout_id: Optional[str] = None
+    long_run_need_seconds: Optional[int] = None
+    long_run_manual_target_seconds: Optional[int] = None
+    notes: Optional[str] = None
+    toilet_plan_done: Optional[bool] = None
+    planned_rpe: Optional[int] = None
 
 
 class _RaceUpdateBody(BaseModel):
@@ -14153,6 +14620,17 @@ class _RaceUpdateBody(BaseModel):
     priority: Optional[Literal["A", "B", "C"]] = None
     status: Optional[Literal["planned", "done", "abandoned"]] = None
     race_type: Optional[str] = None
+    role: Optional[Literal["a_race", "pb", "long_run", "fun"]] = None
+    power_cap_w: Optional[int] = None
+    addon_distance_km: Optional[float] = None
+    goal_band_low_seconds: Optional[int] = None
+    goal_band_high_seconds: Optional[int] = None
+    addon_workout_id: Optional[str] = None
+    long_run_need_seconds: Optional[int] = None
+    long_run_manual_target_seconds: Optional[int] = None
+    notes: Optional[str] = None
+    toilet_plan_done: Optional[bool] = None
+    planned_rpe: Optional[int] = None
 
 
 def _race_met_status(race: Race) -> str:
@@ -14165,7 +14643,78 @@ def _race_met_status(race: Race) -> str:
     return "upcoming"
 
 
-def _race_dict(race: Race) -> dict:
+def _validate_race_role(role: Optional[str]) -> None:
+    if role is not None and role not in _RACE_ROLES:
+        raise HTTPException(
+            status_code=422,
+            detail={"field": "role", "error": f"role must be one of {', '.join(_RACE_ROLES)}"},
+        )
+
+
+def _apply_race_role_fields(race: Race, body: _RaceUpdateBody, fields_set: set) -> None:
+    _validate_race_role(body.role)
+    if body.role is not None:
+        race.role = body.role
+    if "power_cap_w" in fields_set:
+        race.power_cap_w = body.power_cap_w
+    if "addon_distance_km" in fields_set:
+        race.addon_distance_km = body.addon_distance_km
+    if "goal_band_low_seconds" in fields_set:
+        race.goal_band_low_seconds = body.goal_band_low_seconds
+    if "goal_band_high_seconds" in fields_set:
+        race.goal_band_high_seconds = body.goal_band_high_seconds
+    if "addon_workout_id" in fields_set:
+        if body.addon_workout_id is None:
+            race.addon_workout_id = None
+        else:
+            try:
+                race.addon_workout_id = _uuid.UUID(body.addon_workout_id)
+            except (ValueError, AttributeError):
+                raise HTTPException(status_code=400, detail="invalid addon_workout_id")
+    if "long_run_need_seconds" in fields_set:
+        race.long_run_need_seconds = body.long_run_need_seconds
+    if "long_run_manual_target_seconds" in fields_set:
+        race.long_run_manual_target_seconds = body.long_run_manual_target_seconds
+
+
+def _race_day_workouts(session: Session, user_id, race_date: _date) -> list:
+    return (
+        session.query(Workout)
+        .filter(Workout.user_id == user_id, Workout.workout_date == race_date)
+        .all()
+    )
+
+
+def _race_main_workout(session: Session, race: Race, runs: list) -> Optional[Workout]:
+    if not race.distance_km:
+        return None
+    match = _race_list_svc.match_run(race.race_date, float(race.distance_km), runs)
+    if match is None or match.get("workout_id") is None:
+        return None
+    try:
+        wid = _uuid.UUID(match["workout_id"])
+    except (ValueError, AttributeError):
+        return None
+    return session.get(Workout, wid)
+
+
+def _maybe_autolink_addon(session: Session, user_id, race: Race) -> None:
+    if race.addon_workout_id is not None or _race_role(race) != "long_run":
+        return
+    runs = _race_day_workouts(session, user_id, race.race_date)
+    main_w = _race_main_workout(session, race, runs)
+    addon = _try_auto_link_addon(race, main_w, runs)
+    if addon is not None:
+        race.addon_workout_id = addon.id
+        session.commit()
+
+
+def _race_dict(
+    race: Race,
+    *,
+    pb_limit_warning: Optional[str] = None,
+    role_result: Optional[dict] = None,
+) -> dict:
     return {
         "id": str(race.id),
         "user_id": str(race.user_id),
@@ -14181,10 +14730,38 @@ def _race_dict(race: Race) -> dict:
         "priority": race.priority,
         "status": race.status,
         "race_type": race.race_type if race.race_type else "race",
+        "role": _race_role(race),
+        "power_cap_w": race.power_cap_w,
+        "addon_distance_km": float(race.addon_distance_km) if race.addon_distance_km is not None else None,
+        "goal_band_low_seconds": race.goal_band_low_seconds,
+        "goal_band_high_seconds": race.goal_band_high_seconds,
+        "addon_workout_id": str(race.addon_workout_id) if race.addon_workout_id else None,
+        "workout_id": str(race.workout_id) if getattr(race, "workout_id", None) else None,
+        "long_run_need_seconds": race.long_run_need_seconds,
+        "long_run_manual_target_seconds": race.long_run_manual_target_seconds,
+        "pb_limit_warning": pb_limit_warning,
+        "role_result": role_result,
         "met_status": _race_met_status(race),
         "created_at": race.created_at.isoformat() if race.created_at else None,
+        "notes": getattr(race, "notes", None),
+        "toilet_plan_done": bool(getattr(race, "toilet_plan_done", False)),
+        "planned_rpe": getattr(race, "planned_rpe", None),
         "updated_at": race.updated_at.isoformat() if race.updated_at else None,
     }
+
+
+def _race_dict_enriched(session: Session, user: User, race: Race, *, autolink: bool = True) -> dict:
+    if autolink:
+        _maybe_autolink_addon(session, user.id, race)
+    all_races = session.query(Race).filter(Race.user_id == user.id).all()
+    runs = _race_day_workouts(session, user.id, race.race_date)
+    main_w = _race_main_workout(session, race, runs)
+    addon_w = session.get(Workout, race.addon_workout_id) if race.addon_workout_id else None
+    return _race_dict(
+        race,
+        pb_limit_warning=_pb_limit_warning(all_races, race),
+        role_result=_compute_role_result(race, main_w, addon_w),
+    )
 
 
 def _validate_race_date(race_date_str: str) -> _date:
@@ -14249,12 +14826,34 @@ def create_race(body: _RaceCreateBody, user: User = Depends(resolve_user)):
             race_kwargs["priority"] = body.priority
         if body.status is not None:
             race_kwargs["status"] = body.status
+        if body.role is not None:
+            _validate_race_role(body.role)
+            race_kwargs["role"] = body.role
+        if body.power_cap_w is not None:
+            race_kwargs["power_cap_w"] = body.power_cap_w
+        if body.addon_distance_km is not None:
+            race_kwargs["addon_distance_km"] = body.addon_distance_km
+        if body.goal_band_low_seconds is not None:
+            race_kwargs["goal_band_low_seconds"] = body.goal_band_low_seconds
+        if body.goal_band_high_seconds is not None:
+            race_kwargs["goal_band_high_seconds"] = body.goal_band_high_seconds
+        if body.long_run_need_seconds is not None:
+            race_kwargs["long_run_need_seconds"] = body.long_run_need_seconds
+        if body.long_run_manual_target_seconds is not None:
+            race_kwargs["long_run_manual_target_seconds"] = body.long_run_manual_target_seconds
+        if body.planned_rpe is not None:
+            if body.planned_rpe < 1 or body.planned_rpe > 10:
+                raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
+            race_kwargs["planned_rpe"] = body.planned_rpe
         race = Race(**race_kwargs)
         race.goal_pace_seconds_per_km = pace
         session.add(race)
         session.commit()
         session.refresh(race)
-        return JSONResponse(status_code=201, content=_race_dict(race))
+        from backend.services.race_calibration import after_race_write as _after_race_write
+
+        _after_race_write(session, user.id)
+        return JSONResponse(status_code=201, content=_race_dict_enriched(session, user, race, autolink=False))
 
 
 @app.get("/api/races")
@@ -14266,7 +14865,7 @@ def list_races(user: User = Depends(resolve_user)):
             .order_by(Race.race_date)
             .all()
         )
-        return JSONResponse([_race_dict(r) for r in rows])
+        return JSONResponse([_race_dict_enriched(session, user, r) for r in rows])
 
 
 @app.get("/api/athletes/{athlete_id}/races")
@@ -14284,7 +14883,22 @@ def list_athlete_races(athlete_id: str, user: User = Depends(resolve_user)):
             .order_by(Race.race_date)
             .all()
         )
-        return JSONResponse([_race_dict(r) for r in rows])
+        return JSONResponse([_race_dict_enriched(session, user, r) for r in rows])
+
+
+@app.get("/api/races/roles")
+def list_race_roles(_user: User = Depends(resolve_user)):
+    """Catalog of race roles plus which ones recalibrate the projection."""
+    return JSONResponse({
+        "roles": [
+            {
+                "id": role,
+                "label": _RACE_ROLE_LABELS[role],
+                "recalibrates": role in _RECALIBRATING_ROLES,
+            }
+            for role in _RACE_ROLES
+        ]
+    })
 
 
 _RACE_CHANGES_RETENTION_DAYS = 30
@@ -14377,6 +14991,34 @@ def get_race_changes(
     })
 
 
+@app.post("/api/races/{race_id}/workout")
+def link_race_to_workout(race_id: str, body: dict = Body(default={}), user: User = Depends(resolve_user)):
+    """Link (``{"workout_id": id}``) or unlink (``{"workout_id": null}``) the race run (#2185).
+    Goes through race_roles.link_race_workout, the one owner."""
+    from backend.services.race_roles import link_race_workout
+    from backend.services import home_cache
+
+    try:
+        rid = _uuid.UUID(race_id)
+        wid = _uuid.UUID(str(body["workout_id"])) if body.get("workout_id") else None
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="invalid id")
+    with Session(engine) as session:
+        race = session.query(Race).filter(Race.id == rid, Race.user_id == user.id).first()
+        if race is None:
+            raise HTTPException(status_code=404, detail="race not found")
+        w = None
+        if wid is not None:
+            w = session.query(Workout).filter(Workout.id == wid, Workout.user_id == user.id).first()
+            if w is None:
+                raise HTTPException(status_code=404, detail="workout not found")
+            session.query(Race).filter(Race.workout_id == wid, Race.id != rid).update({"workout_id": None})
+        link_race_workout(session, race, w)
+        session.commit()
+        home_cache.invalidate(user.id)
+        return JSONResponse({"race_id": str(race.id), "workout_id": str(race.workout_id) if race.workout_id else None})
+
+
 @app.get("/api/races/{race_id}")
 def get_race(race_id: str, user: User = Depends(resolve_user)):
     try:
@@ -14387,7 +15029,7 @@ def get_race(race_id: str, user: User = Depends(resolve_user)):
         race = session.get(Race, rid)
         if race is None or race.user_id != user.id:
             raise HTTPException(status_code=404, detail="race not found")
-        return JSONResponse(_race_dict(race))
+        return JSONResponse(_race_dict_enriched(session, user, race))
 
 
 @app.put("/api/races/{race_id}")
@@ -14421,6 +15063,7 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
             race.status = body.status
         if body.race_type is not None and body.race_type in _RACE_TYPE_VALUES:
             race.race_type = body.race_type
+        _apply_race_role_fields(race, body, body.model_fields_set)
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,
@@ -14430,7 +15073,10 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
 
         session.commit()
         session.refresh(race)
-        return JSONResponse(_race_dict(race))
+        from backend.services.race_calibration import after_race_write as _after_race_write
+
+        _after_race_write(session, user.id)
+        return JSONResponse(_race_dict_enriched(session, user, race, autolink=False))
 
 
 @app.patch("/api/races/{race_id}")
@@ -14470,6 +15116,15 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
             race.status = body.status
         if body.race_type is not None and body.race_type in _RACE_TYPE_VALUES:
             race.race_type = body.race_type
+        _apply_race_role_fields(race, body, body.model_fields_set)
+        if "notes" in body.model_fields_set:
+            race.notes = body.notes
+        if "toilet_plan_done" in body.model_fields_set:
+            race.toilet_plan_done = bool(body.toilet_plan_done)
+        if "planned_rpe" in body.model_fields_set:
+            if body.planned_rpe is not None and (body.planned_rpe < 1 or body.planned_rpe > 10):
+                raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
+            race.planned_rpe = body.planned_rpe
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,
@@ -14479,7 +15134,10 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
 
         session.commit()
         session.refresh(race)
-        return JSONResponse(_race_dict(race))
+        from backend.services.race_calibration import after_race_write as _after_race_write
+
+        _after_race_write(session, user.id)
+        return JSONResponse(_race_dict_enriched(session, user, race, autolink=False))
 
 
 @app.delete("/api/races/{race_id}", status_code=204)
@@ -14490,10 +15148,17 @@ def delete_race(race_id: str, user: User = Depends(resolve_user)):
         raise HTTPException(status_code=400, detail="invalid race_id")
     with Session(engine) as session:
         race = session.get(Race, rid)
-        if race is None or race.user_id != user.id:
+        if race is not None and race.user_id != user.id:
             raise HTTPException(status_code=404, detail="race not found")
-        session.delete(race)
-        session.commit()
+        if race is not None:
+            session.delete(race)
+            session.commit()
+        # Always bump derived caches. A 204 on a missing id is the
+        # idempotent DELETE; without the bump the Performance list can
+        # keep serving the row from ``derived:race_list``.
+        from backend.services.race_calibration import after_race_write as _after_race_write
+
+        _after_race_write(session, user.id)
 
 
 # ── Race calibration ───────────────────────────────────────────────────────────
@@ -14604,6 +15269,16 @@ def calibrate_race(
         race.updated_at = _datetime.now(_timezone.utc)
         session.commit()
         session.refresh(race)
+        from backend.services.race_calibration import (
+            after_race_write as _after_race_write,
+            ensure_calibrations as _ensure_cals,
+        )
+
+        try:
+            _ensure_cals(str(user.id), session)
+        except Exception:
+            _log.warning("ensure_calibrations failed after calibrate_race", exc_info=True)
+        _after_race_write(session, user.id, force_from=race.race_date)
 
         # Load user preferences for current personal constants
         prefs = session.query(UserPreferences).filter(UserPreferences.user_id == user.id).first()
@@ -14670,6 +15345,9 @@ def accept_calibration(
 
         session.commit()
         session.refresh(prefs)
+        from backend.services.race_calibration import after_race_write as _after_race_write
+
+        _after_race_write(session, user.id)
 
         ctl_days = prefs.ctl_days
         atl_days = prefs.atl_days
@@ -15958,6 +16636,66 @@ def get_device_zones(user: User = Depends(resolve_user)):
         })
 
 
+# ── Critical Power staleness + confirmed update (#1877) ──────────────────────
+
+@app.get("/api/cp/staleness")
+def get_cp_staleness(user: User = Depends(resolve_user)):
+    """CP staleness verdict, suggested CP (if any) and Stryd CP for the session user."""
+    from backend.services.cp_staleness import get_cp_status
+
+    with Session(engine) as session:
+        return JSONResponse(get_cp_status(session, user.id, _today_bkk()))
+
+
+@app.get("/api/cp/history")
+def get_cp_history(user: User = Depends(resolve_user)):
+    from backend.services.cp_staleness import list_cp_history
+
+    with Session(engine) as session:
+        return JSONResponse({"history": list_cp_history(session, user.id)})
+
+
+@app.post("/api/cp/update")
+async def post_cp_update(request: Request, user: User = Depends(resolve_user)):
+    """Athlete-confirmed CP update. Body: ``{"cp_w": int, "source": "suggested"|"stryd"|"manual"}``.
+
+    CP is never changed automatically; this is the only write path for the
+    suggestion flow. Writes ftp_w/ftp_w_source/ftp_w_updated_at and a cp_history row.
+    """
+    from backend.services.cp_staleness import VALID_SOURCES, apply_cp_update, validate_cp
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=422, detail="Invalid JSON body")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="Invalid JSON body")
+    cp_w = body.get("cp_w")
+    source = body.get("source", "manual")
+    errors = []
+    msg = validate_cp(cp_w)
+    if msg:
+        errors.append({"field": "cp_w", "msg": msg})
+    if source not in VALID_SOURCES:
+        errors.append({"field": "source", "msg": f"source must be one of {', '.join(VALID_SOURCES)}"})
+    if errors:
+        raise HTTPException(status_code=422, detail=errors)
+
+    with Session(engine) as session:
+        result = apply_cp_update(session, user.id, cp_w, source, _today_bkk())
+        session.commit()
+        try:
+            _recompute_user_running_tss(user.id, session)
+            session.commit()
+        except Exception as _exc:
+            _logging.getLogger(__name__).warning(
+                "recompute_user_running_tss failed for user %s: %s", user.id, _exc, exc_info=True
+            )
+        _trigger_performance_backfill_background(user.id)
+        result["status"] = "fresh"
+        return JSONResponse(result)
+
+
 # ── Athlete duration curve ────────────────────────────────────────────────────
 
 @app.get("/api/athletes/{athlete_id}/duration-curve")
@@ -16399,6 +17137,7 @@ def get_performance_score_history(
     user: User = Depends(resolve_user),
     from_date: Optional[str] = Query(default=None, alias="from"),
     to_date: Optional[str] = Query(default=None, alias="to"),
+    axis: Optional[str] = Query(default=None),
 ):
     """Return the persisted performance score series for the session user (issue #1365).
 
@@ -16420,6 +17159,13 @@ def get_performance_score_history(
         raise HTTPException(status_code=422, detail=f"Invalid date: {exc}")
 
     with Session(engine) as session:
+        if axis:
+            from backend.services.axis_breakdown import ALL_AXES, score_history_for_axis
+
+            if axis not in ALL_AXES:
+                raise HTTPException(status_code=422, detail="axis must be a radar axis")
+            result = score_history_for_axis(session, user.id, axis, _from, _to)
+            return JSONResponse({"axis": axis, "history": result})
         rows = (
             session.query(PerformanceScoreHistory)
             .filter(
@@ -16445,7 +17191,10 @@ def get_performance_score_history(
 
 @app.get("/api/performance/score-breakdown")
 def get_score_breakdown(
-    metric: str = "endurance", window: str = "28d", user: User = Depends(resolve_user)
+    metric: Optional[str] = None,
+    axis: Optional[str] = None,
+    window: str = "28d",
+    user: User = Depends(resolve_user),
 ):
     """Decomposition of the score change over the window: score_then + decay
     + efforts + consistency = score_now (asserted — a breakdown that doesn't
@@ -16458,30 +17207,42 @@ def get_score_breakdown(
     BREAKDOWN_WINDOW_DAYS; a mismatched request is rejected rather than
     silently served with a different window.
     """
+    from backend.services.axis_breakdown import ALL_AXES, build_axis_breakdown
     from backend.services.running_performance import BREAKDOWN_WINDOW_DAYS
+    from backend.utils.time import today_bangkok
 
-    if metric not in ("endurance", "speed"):
-        raise HTTPException(status_code=422, detail="metric must be 'endurance' or 'speed'")
+    name = axis or metric or "endurance"
     expected = f"{BREAKDOWN_WINDOW_DAYS}d"
     if window != expected:
         raise HTTPException(status_code=422, detail=f"window must be {expected!r}")
+    if axis:
+        if axis not in ALL_AXES:
+            raise HTTPException(status_code=422, detail="axis must be a radar axis")
+    elif metric not in ("endurance", "speed"):
+        raise HTTPException(status_code=422, detail="metric must be 'endurance' or 'speed'")
 
-    from backend.services.performance_scores import get_performance_payload
+    if name in ("endurance", "speed"):
+        from backend.services.performance_scores import get_performance_payload
 
-    perf = get_performance_payload(user.id)
-    if perf.get("state") != "scored":
-        raise HTTPException(status_code=409, detail=f"scores not available: {perf.get('state')}")
-    block = (perf.get(metric) or {}).get("breakdown")
-    if block is None:
-        raise HTTPException(status_code=500, detail="breakdown unavailable")
-    if block.get("error") == "residual":
-        # The summation invariant failed (display clamp binding) — refuse to
-        # render an authoritative-looking decomposition that doesn't sum.
-        raise HTTPException(
-            status_code=500,
-            detail=f"breakdown residual {block.get('residual')} exceeds tolerance",
-        )
-    return JSONResponse({"metric": metric, **block})
+        perf = get_performance_payload(user.id)
+        if perf.get("state") != "scored":
+            raise HTTPException(status_code=409, detail=f"scores not available: {perf.get('state')}")
+        block = (perf.get(name) or {}).get("breakdown")
+        if block is None:
+            raise HTTPException(status_code=500, detail="breakdown unavailable")
+        if block.get("error") == "residual":
+            raise HTTPException(
+                status_code=500,
+                detail=f"breakdown residual {block.get('residual')} exceeds tolerance",
+            )
+        return JSONResponse({"metric": name, "axis": name, **block})
+
+    with Session(engine) as session:
+        try:
+            payload = build_axis_breakdown(session, user.id, name, today_bangkok())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return JSONResponse(payload)
 
 
 @app.get("/api/athletes/{athlete_id}/performance")
@@ -18200,6 +18961,566 @@ def get_plan_load_plan(user: User = Depends(resolve_user)):
         })
 
 
+class RevampPlanSettingsIn(BaseModel):
+    a_race_id: Optional[str] = None
+    block_start: Optional[str] = None
+    ramp_pct: Optional[float] = None
+    build_weeks: Optional[int] = None
+    peak_hold_weeks: Optional[int] = None
+    peak_tss: Optional[float] = None
+    taper_factors: Optional[list[float]] = None
+    race_week_factor: Optional[float] = None
+    recover_weeks: Optional[int] = None
+    rebuild_weeks: Optional[int] = None
+    rest_days: Optional[list[int]] = None
+    max_consecutive_days: Optional[int] = None
+    race_date: Optional[str] = None
+    distance_km: Optional[float] = None
+    shape: Optional[str] = None
+    taper_weeks: Optional[int] = None
+    weeks_available: Optional[int] = None
+
+
+class RevampFitPhasesIn(BaseModel):
+    weeks_available: int
+    shape: str = "standard"
+    taper_weeks: int = 2
+    build_weeks: Optional[int] = None
+    peak_hold_weeks: Optional[int] = None
+
+
+class RevampWeekCheckIn(BaseModel):
+    rest_days: list[int] = []
+    max_consecutive_days: int = 3
+
+
+def _revamp_settings_body_dict(body: RevampPlanSettingsIn) -> dict:
+    raw = body.model_dump(exclude_unset=True)
+    return {k: v for k, v in raw.items() if v is not None or k in ("peak_tss", "block_start", "a_race_id", "max_consecutive_days")}
+
+
+@app.get("/api/plan/revamp-settings")
+def get_plan_revamp_settings(user: User = Depends(resolve_user)):
+    """Current revamp load settings + A-race picks (P3-12)."""
+    from backend.services.revamp_plan_settings import settings_payload
+
+    with Session(engine) as db:
+        return JSONResponse(settings_payload(db, user.id))
+
+
+@app.get("/api/plan/template-overrides")
+def get_plan_template_overrides(user: User = Depends(resolve_user)):
+    from backend.services.session_template_overrides import list_overrides
+
+    with Session(engine) as db:
+        rows = list_overrides(db, user.id)
+        return JSONResponse({
+            "overrides": [
+                {
+                    "id": str(r.id),
+                    "template_key": r.template_key,
+                    "exercise_key": r.exercise_key,
+                    "override": r.override,
+                }
+                for r in rows
+            ]
+        })
+
+
+@app.delete("/api/plan/template-overrides/{override_id}")
+def delete_plan_template_override(override_id: str, user: User = Depends(resolve_user)):
+    from backend.services.session_template_overrides import delete_override
+
+    with Session(engine) as db:
+        ok = delete_override(db, user.id, override_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="override not found")
+        db.commit()
+    return JSONResponse({"ok": True})
+
+
+@app.post("/api/plan/revamp-settings/preview")
+def post_plan_revamp_settings_preview(body: RevampPlanSettingsIn, user: User = Depends(resolve_user)):
+    from backend.services.revamp_plan_settings import preview_settings_change
+
+    draft = _revamp_settings_body_dict(body)
+    with Session(engine) as db:
+        try:
+            return JSONResponse(preview_settings_change(db, user.id, draft))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/plan/revamp-settings/fit")
+def post_plan_revamp_settings_fit(body: RevampFitPhasesIn, user: User = Depends(resolve_user)):
+    from backend.services.revamp_load_plan import LoadPlanLayoutError
+    from backend.services.revamp_plan_settings import fit_phases
+
+    overrides = {}
+    if body.build_weeks is not None:
+        overrides["build_weeks"] = body.build_weeks
+    if body.peak_hold_weeks is not None:
+        overrides["peak_hold_weeks"] = body.peak_hold_weeks
+    if body.taper_weeks is not None:
+        overrides["taper_weeks"] = body.taper_weeks
+    try:
+        return JSONResponse(
+            fit_phases(
+                body.weeks_available,
+                body.shape,
+                taper_weeks=body.taper_weeks,
+                overrides=overrides or None,
+            )
+        )
+    except LoadPlanLayoutError as exc:
+        raise HTTPException(status_code=422, detail={"code": "layout_mismatch", "message": str(exc)})
+
+
+@app.post("/api/plan/revamp-settings/week-check")
+def post_plan_revamp_week_check(body: RevampWeekCheckIn, user: User = Depends(resolve_user)):
+    from backend.services.plan_rules_engine import typical_week_check
+
+    return JSONResponse(typical_week_check(body.rest_days, body.max_consecutive_days))
+
+
+@app.put("/api/plan/revamp-settings")
+def put_plan_revamp_settings(body: RevampPlanSettingsIn, user: User = Depends(resolve_user)):
+    from backend.services.revamp_load_plan import LoadPlanLayoutError
+    from backend.services.revamp_plan_settings import apply_settings
+
+    draft = _revamp_settings_body_dict(body)
+    with Session(engine) as db:
+        try:
+            out = apply_settings(db, user.id, draft)
+            db.commit()
+            return JSONResponse(out)
+        except LoadPlanLayoutError as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail={"code": "layout_mismatch", "message": str(exc)})
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.get("/api/plan/revamp-road-chart")
+@_query_logged("/api/plan/revamp-road-chart")
+def get_plan_revamp_road_chart(user: User = Depends(resolve_user)):
+    """Revamp Road-to chart: weekly target vs actual through the A race (P3-3)."""
+    from backend.services.revamp_load_plan import road_to_chart
+
+    with Session(engine) as db:
+        from backend.services.revamp_load_plan import generic_road_chart
+
+        payload = road_to_chart(user.id, session=db)
+        if payload is None:
+            payload = generic_road_chart(user.id, session=db, today=_today_bkk())
+    return JSONResponse(payload)
+
+
+class PlanWarningApplyIn(BaseModel):
+    warning_id: str
+
+
+@app.post("/api/plan/revamp-warnings/apply")
+def post_plan_revamp_warning_apply(
+    body: PlanWarningApplyIn,
+    return_mode: Optional[str] = Query(default=None, alias="return"),
+    user: User = Depends(resolve_user),
+):
+    """One-click reschedule for a post-race clash warning."""
+    from backend.services.plan_warnings import apply_clash_suggestion, revamp_warnings_payload
+
+    with Session(engine) as db:
+        try:
+            applied = apply_clash_suggestion(db, user.id, body.warning_id.strip())
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        db.commit()
+        payload = revamp_warnings_payload(db, user.id)
+        payload["applied"] = applied
+        raw = (applied or {}).get("planned_date")
+        try:
+            d = _date.fromisoformat(str(raw)[:10])
+        except (TypeError, ValueError):
+            d = _today_bkk()
+        ws = d - _timedelta(days=d.weekday())
+        payload = _attach_mutation_sections(
+            payload, db, user.id, ws, today=_today_bkk(), return_mode=return_mode
+        )
+        return JSONResponse(payload)
+
+
+class CoachWeekImportParseIn(BaseModel):
+    week_start: str
+    text: str
+
+
+class CoachWeekImportCommitIn(BaseModel):
+    week_start: str
+    rows: list[dict]
+
+
+@app.get("/api/plan/coach-week-import/photo-capabilities")
+def get_plan_coach_week_import_photo_capabilities(user: User = Depends(resolve_user)):
+    from backend.services.coach_week_photo import photo_import_capabilities
+
+    return JSONResponse(photo_import_capabilities())
+
+
+@app.post("/api/plan/coach-week-import/parse-photo")
+async def post_plan_coach_week_import_parse_photo(
+    week_start: str = Query(...),
+    file: UploadFile = File(...),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.coach_week_photo import parse_coach_week_photo
+
+    today = _today_bkk()
+    try:
+        ws = _date.fromisoformat(week_start.strip())
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+    ws = ws - _timedelta(days=ws.weekday())
+    mime = (file.content_type or "").lower()
+    data = await file.read()
+    with Session(engine) as db:
+        try:
+            out = parse_coach_week_photo(
+                db, user.id, week_start=ws, image_bytes=data, mime=mime, today=today
+            )
+            if not out.get("vision_enabled"):
+                db.rollback()
+                return JSONResponse(status_code=503, content=out)
+            db.commit()
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc))
+    return JSONResponse(out)
+
+
+@app.post("/api/plan/coach-week-import/parse")
+def post_plan_coach_week_import_parse(body: CoachWeekImportParseIn, user: User = Depends(resolve_user)):
+    from backend.services.coach_week_import import parse_coach_week_text
+
+    today = _today_bkk()
+    try:
+        ws = _date.fromisoformat(body.week_start.strip())
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+    ws = ws - _timedelta(days=ws.weekday())
+    with Session(engine) as db:
+        return JSONResponse(
+            parse_coach_week_text(db, user.id, week_start=ws, text=body.text, today=today)
+        )
+
+
+@app.post("/api/plan/coach-week-import/commit")
+def post_plan_coach_week_import_commit(
+    body: CoachWeekImportCommitIn,
+    return_mode: Optional[str] = Query(default=None, alias="return"),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.coach_week_import import apply_coach_week_import, row_from_commit_payload
+
+    today = _today_bkk()
+    try:
+        ws = _date.fromisoformat(body.week_start.strip())
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+    ws = ws - _timedelta(days=ws.weekday())
+    rows = [row_from_commit_payload(r) for r in (body.rows or [])]
+    with Session(engine) as db:
+        try:
+            out = apply_coach_week_import(db, user.id, week_start=ws, rows=rows, today=today)
+            db.commit()
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc))
+        out = _attach_mutation_sections(
+            out, db, user.id, ws, today=today, return_mode=return_mode
+        )
+    return JSONResponse(out)
+
+
+class RevampSuggestApplyIn(BaseModel):
+    proposed: list[dict]
+
+
+@app.post("/api/plan/revamp-suggest/preview")
+def post_plan_revamp_suggest_preview(
+    week_start: Optional[str] = Query(default=None),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.revamp_suggest_sessions import suggest_week_fill
+
+    today = _today_bkk()
+    ws = today - _timedelta(days=today.weekday())
+    if week_start:
+        try:
+            ws = _date.fromisoformat(week_start)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+        ws = ws - _timedelta(days=ws.weekday())
+    with Session(engine) as db:
+        return JSONResponse(suggest_week_fill(db, user.id, week_start=ws, today=today))
+
+
+@app.post("/api/plan/revamp-suggest/apply")
+def post_plan_revamp_suggest_apply(
+    body: RevampSuggestApplyIn,
+    return_mode: Optional[str] = Query(default=None, alias="return"),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.revamp_suggest_sessions import apply_week_suggestions
+
+    today = _today_bkk()
+    ws = today - _timedelta(days=today.weekday())
+    proposed = body.proposed or []
+    if proposed:
+        try:
+            d = _date.fromisoformat(str(proposed[0].get("planned_date") or "")[:10])
+            ws = d - _timedelta(days=d.weekday())
+        except (TypeError, ValueError):
+            pass
+    with Session(engine) as db:
+        out = apply_week_suggestions(db, user.id, proposed)
+        db.commit()
+        out = _attach_mutation_sections(
+            out, db, user.id, ws, today=today, return_mode=return_mode
+        )
+    return JSONResponse(out)
+
+
+@app.get("/api/home/revamp")
+def get_home_revamp(
+    request: Request,
+    part: str = Query(default="all", description="all | fast | slow (#2170: progressive paint)"),
+    user: User = Depends(resolve_user),
+):
+    """Home v4 sectioned payload (#2137). ETag + 304 for conditional refresh.
+
+    ``part=fast`` is the first-paint half (header, chips, kpis, your days, next race, week, check-in);
+    ``part=slow`` the rest (signal, load, trends, anchors, results, lower cards). Each carries its own
+    ``errors`` list; the two merged equal ``part=all``.
+    """
+    import hashlib
+
+    from fastapi.encoders import jsonable_encoder
+
+    from backend.services import home_cache
+    from backend.services.revamp_home import HOME_V4_PARTS, build_home_v4
+
+    if part not in HOME_V4_PARTS:
+        raise HTTPException(status_code=422, detail="part must be one of: all, fast, slow")
+    today = _today_bkk()
+
+    def _compute_v4():
+        with Session(engine) as db:
+            return jsonable_encoder(build_home_v4(db, user.id, today, part))
+
+    key = home_cache.PART_KEYS.get(part, home_cache.SNAPSHOT_KEY)
+    data, age = home_cache.get_swr(user.id, today.isoformat(), _compute_v4, key=key)  # #2179 SWR
+    body = _json.dumps(data, separators=(",", ":"), default=str).encode()
+    etag = '"' + hashlib.sha1(body).hexdigest() + '"'
+    hdrs = {"ETag": etag, "Cache-Control": "private, no-cache", "X-Snapshot-Age": str(int(age)), "X-User-Id": str(user.id)}
+    if etag in [t.strip() for t in (request.headers.get("if-none-match") or "").split(",")]:
+        return Response(status_code=304, headers=hdrs)
+    return Response(content=body, media_type="application/json", headers=hdrs)
+
+
+@app.middleware("http")
+async def _home_cache_invalidation(request: Request, call_next):
+    """#2086: any plan/sync/body-log write drops the cached Home payload."""
+    response = await call_next(request)
+    from backend.services import home_cache
+
+    if home_cache.should_invalidate(request.method, request.url.path):
+        from starlette.concurrency import run_in_threadpool
+
+        uid = home_cache.user_id_from_cookie(request.cookies.get("session"))
+        # #2169: scope to the writer; unknown identity (bearer token) clears all.
+        home_cache.invalidate(uid)
+        await run_in_threadpool(home_cache.snapshot_drop, uid)
+    return response
+
+
+@app.get("/api/training/trends/revamp")
+def get_training_trends_revamp(
+    range: Optional[str] = Query(default="3m", description="4w | 3m | 6m | 12m"),
+    user: User = Depends(resolve_user),
+):
+    """Revamp Training Trends: fitness chart + weekly load (P5-3)."""
+    from backend.services.revamp_trends import RANGE_KEYS, normalize_range_key, trends_payload
+
+    rk = normalize_range_key(range)
+    if (range or "").strip().lower() not in RANGE_KEYS and (range or "").strip():
+        raise HTTPException(status_code=422, detail="range must be one of: 4w, 3m, 6m, 12m")
+    today = _today_bkk()
+    with Session(engine) as db:
+        return JSONResponse(trends_payload(db, user.id, range_key=rk, today=today))
+
+
+@app.get("/api/plan/revamp-week")
+@_query_logged("/api/plan/revamp-week")
+def get_plan_revamp_week(
+    request: Request,
+    week_start: Optional[str] = Query(default=None),
+    sections: Optional[str] = Query(default=None),
+    include_skipped: bool = Query(default=False),
+    user: User = Depends(resolve_user),
+):
+    """One Plan-tab boot: selected sections share one session and plan context (#1927)."""
+    from backend.services.log_etag import etag_headers, not_modified, not_modified_response, revamp_week_etag
+    from backend.services.revamp_week import UnknownSectionError, build_revamp_week, parse_sections
+
+    today = _today_bkk()
+    ws = today - _timedelta(days=today.weekday())
+    if week_start:
+        try:
+            ws = _date.fromisoformat(week_start)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+        ws = ws - _timedelta(days=ws.weekday())
+    try:
+        wanted = parse_sections(sections)
+    except UnknownSectionError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"unknown": exc.unknown, "allowed": exc.allowed},
+        )
+    with Session(engine) as db:
+        etag = revamp_week_etag(db, user.id, today, ws, list(wanted) + (["+skipped"] if include_skipped else []))
+        if not_modified(request, etag):
+            return not_modified_response(etag)
+        body = build_revamp_week(
+            db, user.id, week_start=ws, sections=wanted, today=today, include_skipped=include_skipped,
+        )
+        return JSONResponse(body, headers=etag_headers(etag))
+
+
+# ── Plan drafts (A-1) ─────────────────────────────────────────────────────
+
+class PlanDraftAcceptIn(BaseModel):
+    planned_date: Optional[str] = None
+
+
+def _plan_week_start_or_422(week_start: str) -> _date:
+    try:
+        d = _date.fromisoformat(week_start)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+    return d - _timedelta(days=d.weekday())
+
+
+@app.post("/api/plan/drafts/{ps_id}/accept")
+def accept_plan_draft(
+    ps_id: str,
+    body: Optional[PlanDraftAcceptIn] = None,
+    user: User = Depends(resolve_user),
+):
+    from backend.services.week_draft import accept_draft_row
+
+    new_date = None
+    if body is not None and body.planned_date:
+        new_date = _validate_planned_date(body.planned_date)
+    with Session(engine) as session:
+        row = _get_planned_session_or_404(session, ps_id, user)
+        if (row.plan_source or "") != "draft":
+            raise HTTPException(status_code=409, detail="Session is not a draft")
+        accept_draft_row(row, new_date)
+        session.commit()
+        return JSONResponse(_planned_session_dict(row))
+
+
+@app.post("/api/plan/weeks/{week_start}/accept-drafts")
+def accept_plan_week_drafts(week_start: str, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import accept_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        ids: list = []
+        n = accept_week_drafts(session, user.id, ws, ids_out=ids)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "accepted": n, "ids": ids})
+
+
+class _RevertDraftsIn(BaseModel):
+    ids: list[str] = []
+
+
+@app.post("/api/plan/weeks/{week_start}/revert-drafts")
+def revert_plan_week_drafts(week_start: str, body: _RevertDraftsIn, user: User = Depends(resolve_user)):
+    """#2134: Undo for Keep all drafts."""
+    from backend.services.week_draft import revert_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = revert_week_drafts(session, user.id, body.ids)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "reverted": n})
+
+
+@app.delete("/api/plan/weeks/{week_start}/drafts")
+def discard_plan_week_drafts(week_start: str, user: User = Depends(resolve_user)):
+    from backend.services.week_draft import discard_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = discard_week_drafts(session, user.id, ws)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "discarded": n})
+
+
+@app.get("/api/plan/revamp-planned-editor/context")
+def get_plan_revamp_planned_editor_context(
+    planned_date: str = Query(...),
+    week_start: Optional[str] = Query(default=None),
+    session_id: Optional[str] = Query(default=None),
+    user: User = Depends(resolve_user),
+):
+    from backend.services.revamp_planned_editor import planned_editor_context
+
+    try:
+        pdate = _validate_planned_date(planned_date)
+    except HTTPException:
+        raise
+    ws = None
+    if week_start:
+        try:
+            raw = _date.fromisoformat(week_start.strip())
+            ws = raw - _timedelta(days=raw.weekday())
+        except ValueError:
+            raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
+    sid = None
+    if session_id:
+        try:
+            sid = _uuid.UUID(session_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid session id")
+    with Session(engine) as db:
+        return JSONResponse(
+            planned_editor_context(db, user.id, planned_date=pdate, session_id=sid, week_start=ws)
+        )
+
+
+@app.post("/api/plan/rule-evaluate")
+def post_plan_rule_evaluate(body: PlanRuleEvaluateIn, user: User = Depends(resolve_user)):
+    """Evaluate planning rule hits for a pending move or edit (P3-9)."""
+    from backend.services.plan_rules_engine import evaluate, summarize
+
+    try:
+        planned = _validate_planned_date(body.planned_date)
+    except HTTPException:
+        raise
+    change = body.model_dump()
+    change["planned_date"] = planned.isoformat()
+    if body.session_type:
+        change["session_type"] = _validate_planned_type(body.session_type)
+    with Session(engine) as db:
+        results = evaluate(user.id, change, db)
+    return JSONResponse({"level": summarize(results), "results": results})
+
+
 # ── Session load · this week (Plan-tab revamp, Part 2) ──────────────────────
 # See docs/calculations/load-plan.md. target_tss is read from the SAME
 # compute_load_plan series get_plan_load_plan builds — never recomputed here.
@@ -18232,6 +19553,7 @@ def _week_planned_tss(
     q = (
         db.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= week_start,
             PlannedSession.planned_date <= week_end,
@@ -18346,7 +19668,9 @@ def get_plan_week_load(
         clamped = target_week["clamped"] if target_week else False
         acwr_ceiling = target_week["ceiling"] if target_week else _static_acwr_ceiling
 
-        logged_tss = _get_weekly_volume(str(user.id), query_week_start, query_week_end)["total_tss"]
+        from backend.services.week_view import week_view as _week_view
+
+        logged_tss = _week_view(None, str(user.id), query_week_start, today=today)["tss_total"]
         planned_tss = _week_planned_tss(
             db, user.id, query_week_start, query_week_end, estimate_baseline, today
         )
@@ -18433,6 +19757,7 @@ def _resp_json_or_none(resp):
 
 
 @app.get("/api/plan/week-bundle")
+@_query_logged("/api/plan/week-bundle")
 def get_plan_week_bundle(
     week_start: Optional[str] = Query(default=None),
     include_load_plan: bool = Query(default=False),
@@ -19072,6 +20397,190 @@ def get_athlete_monthly_summary(
     return JSONResponse(_mpayload)
 
 
+# ── Session exercise JSON (revamp P2-1) ───────────────────────────────────────
+
+
+class ValidateExercisesBody(BaseModel):
+    text: Optional[str] = None
+    exercises: Optional[list] = None
+
+
+@app.post("/api/sessions/validate-exercises")
+def post_validate_exercises(body: ValidateExercisesBody, user: User = Depends(resolve_user)):
+    from backend.services.session_exercises import validate_session_exercises
+
+    with Session(engine) as session:
+        payload = validate_session_exercises(
+            session,
+            text=body.text,
+            exercises=body.exercises,
+        )
+    return JSONResponse(payload)
+
+
+class ValidateSessionBody(BaseModel):
+    session: Optional[dict] = None
+    text: Optional[str] = None
+
+
+@app.post("/api/sessions/validate")
+def post_validate_session(body: ValidateSessionBody, user: User = Depends(resolve_user)):
+    """Validate a schema_version 2 session; derive duration and TSS."""
+    import json as _json
+    from backend.services.session_schema import validate_and_derive
+    from backend.services.tss import get_user_thresholds
+
+    payload = body.session
+    if payload is None and body.text is not None:
+        try:
+            payload = _json.loads(body.text)
+        except ValueError as e:
+            return JSONResponse({"ok": False, "errors": [
+                {"path": "", "line": getattr(e, "lineno", 1), "message": f"invalid JSON: {e.msg}"}]})
+    if payload is None:
+        raise HTTPException(status_code=422, detail="session or text is required")
+    with Session(engine) as session:
+        ftp, _hr, tpace = get_user_thresholds(user.id, session)
+    return JSONResponse(validate_and_derive(
+        payload, threshold_pace_s_per_km=tpace, ftp_w=ftp))
+
+
+class SessionDryRunBody(BaseModel):
+    workout_id: Optional[str] = None
+    workout_date: Optional[str] = None
+    duration_seconds: Optional[int] = None
+    session_effort: Optional[int] = None
+    strength_tss_method: Optional[str] = None
+    text: Optional[str] = None
+    exercises: Optional[list] = None
+
+
+@app.post("/api/sessions/dry-run")
+def post_session_dry_run(body: SessionDryRunBody, user: User = Depends(resolve_user)):
+    from backend.services.session_strength_save import dry_run_strength_session
+    from datetime import date as _date
+
+    wid = None
+    if body.workout_id:
+        try:
+            wid = _uuid.UUID(body.workout_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid workout_id")
+    wdate = _today_bangkok()
+    if body.workout_date:
+        try:
+            wdate = _date.fromisoformat(body.workout_date)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="workout_date must be YYYY-MM-DD")
+    with Session(engine) as session:
+        if wid:
+            w = session.get(Workout, wid)
+            if w is None or w.user_id != user.id:
+                raise HTTPException(status_code=404, detail="Workout not found")
+            wdate = w.workout_date
+        payload = dry_run_strength_session(
+            session,
+            user.id,
+            workout_id=wid,
+            workout_date=wdate,
+            duration_seconds=body.duration_seconds,
+            session_effort=body.session_effort,
+            strength_tss_method=body.strength_tss_method,
+            exercises=body.exercises or [],
+            source_text=body.text,
+        )
+    if not payload.get("valid"):
+        raise HTTPException(status_code=422, detail=payload)
+    return JSONResponse(payload)
+
+
+@app.get("/api/exercises/library")
+def get_exercises_library(request: Request, user: User = Depends(resolve_user)):
+    """Full light pool listing (new endpoint; library-search stays for typeahead). ETag + memory cache."""
+    _ = user
+    from backend.services.revamp_planned_editor import exercise_library
+
+    with Session(engine) as session:
+        rows, etag = exercise_library(session)
+    hdr = {"ETag": etag, "Cache-Control": "private, max-age=0, must-revalidate"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=hdr)
+    return JSONResponse(rows, headers=hdr)
+
+
+@app.get("/api/exercises/library-search")
+def get_exercises_library_search(q: str = "", user: User = Depends(resolve_user)):
+    _ = user
+    term = (q or "").strip().lower()
+    with Session(engine) as session:
+        qry = session.query(PlanExercise).filter(PlanExercise.active.is_(True))
+        if term:
+            qry = qry.filter(PlanExercise.name.ilike(f"%{term}%"))
+        rows = qry.order_by(PlanExercise.name).limit(25).all()
+    return JSONResponse(
+        [
+            {
+                "id": str(r.id),
+                "name": r.name,
+                "tss_weight": float(r.tss_weight),
+                "default_block": r.default_block,
+            }
+            for r in rows
+        ]
+    )
+
+
+@app.get("/api/workouts/{workout_id}/session-versions")
+def get_workout_session_versions(workout_id: str, user: User = Depends(resolve_user)):
+    try:
+        wid = _uuid.UUID(workout_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workout_id")
+    from backend.services.session_versions import list_versions
+
+    with Session(engine) as session:
+        w = session.get(Workout, wid)
+        if w is None or w.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Workout not found")
+        versions = list_versions(session, wid)
+    return JSONResponse({"versions": versions})
+
+
+@app.get("/api/admin/pending-exercises")
+def get_admin_pending_exercises(user: User = Depends(require_user_admin)):
+    from backend.services.pending_exercises import list_pending
+
+    with Session(engine) as session:
+        rows = list_pending(session)
+    return JSONResponse({"pending": rows})
+
+
+class PendingRemapBody(BaseModel):
+    library_id: str
+
+
+@app.post("/api/admin/pending-exercises/{pending_id}/remap")
+def post_pending_remap(pending_id: str, body: PendingRemapBody, user: User = Depends(require_user_admin)):
+    _ = user
+    from backend.services.pending_exercises import remap_custom
+
+    try:
+        pid = _uuid.UUID(pending_id)
+        lib_id = _uuid.UUID(body.library_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid id")
+    with Session(engine) as session:
+        row = session.get(PendingExercise, pid)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Pending exercise not found")
+        try:
+            stats = remap_custom(session, name=row.display_name, library_id=lib_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        session.commit()
+    return JSONResponse(stats)
+
+
 # ── Session consult prompt (race debrief clipboard) ───────────────────────────
 
 
@@ -19287,12 +20796,20 @@ def _sleep_sync_scheduler_loop() -> None:
             _log.error("Sleep sync scheduler: unhandled error: %s", exc, exc_info=True)
 
 
-_sleep_sync_thread = _threading.Thread(
-    target=_sleep_sync_scheduler_loop,
-    daemon=True,
-    name="sleep-sync-scheduler",
-)
-_sleep_sync_thread.start()
+def _start_sleep_sync_thread():
+    """Start the hourly Drive sleep sync thread only when DRIVE_SLEEP_SYNC_ENABLED=1."""
+    if os.environ.get("DRIVE_SLEEP_SYNC_ENABLED", "0").strip() != "1":
+        return None
+    t = _threading.Thread(
+        target=_sleep_sync_scheduler_loop,
+        daemon=True,
+        name="sleep-sync-scheduler",
+    )
+    t.start()
+    return t
+
+
+_sleep_sync_thread = _start_sleep_sync_thread()
 
 
 # ── Banister refit scheduler ─────────────────────────────────────────────────

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit a race</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.f{display:flex;flex-direction:column;gap:6px}
+.f label,.f .fl{font-size:12.5px;font-weight:700;color:#33405e}
+.in{height:42px;box-sizing:border-box;border:1px solid #c9d2e3;border-radius:10px;padding:0 12px;font:inherit;font-size:14.5px;color:#0b1530;background:#ffffff;width:100%}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.sg{appearance:none;font:inherit;font-size:13.5px;font-weight:700;height:40px;padding:0 14px;border-radius:10px;border:1px solid #dfe5f1;background:#ffffff;color:#33405e;cursor:pointer}
+.sg.on{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.pri{appearance:none;font:inherit;text-align:left;flex:1;min-width:150px;border:1.5px solid #dfe5f1;border-radius:12px;padding:10px 12px;background:#ffffff;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.pri.on{border-color:#b45309;background:#fffaf2}
+.pr{width:26px;height:26px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#ffffff}
+.rpg{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.rp{appearance:none;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;height:38px;border-radius:9px;border:0;cursor:pointer}
+.btn{appearance:none;font:inherit;font-size:14px;font-weight:700;border-radius:10px;min-height:42px;padding:9px 16px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer}
+.btnp{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.pv{display:flex;justify-content:space-between;font-size:13.5px;padding:7px 0;border-bottom:1px solid #eef1f7}
+.pv:last-child{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 48px; background: rgba(11,21,48,0.72); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em; display: flex; justify-content: center; align-items: flex-start">
+  <div role="dialog" aria-label="Edit race" style="width: 100%; max-width: 1040px; background: #ffffff; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.35); display: flex; flex-direction: column">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 20px 24px; border-bottom: 1px solid #eef1f7">
+      <div style="display: flex; gap: 12px; align-items: center"><span class="pr" style="background: #b45309; width: 34px; height: 34px; font-size: 14px">B</span><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 21px; font-weight: 800">Edit race</span><span class="sub">Osaka Marathon season</span></div></div>
+      <button type="button" class="btn" aria-label="Close" style="width: 42px; padding: 0">✕</button>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 0">
+      <div style="flex: 3 1 520px; min-width: 0; padding: 22px 24px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px">
+          <div class="f"><label for="rn">Race name</label><input id="rn" class="in" value="Bangsaen21"></div>
+          <div class="f"><label for="rd">Date</label><input id="rd" class="in mono" value="Sun 20 Dec 2026"></div>
+        </div>
+        <div class="f"><span class="fl">Distance</span><div class="seg"><button type="button" class="sg">5K</button><button type="button" class="sg">10K</button><button type="button" class="sg on">21.1 km</button><button type="button" class="sg">42.2 km</button><button type="button" class="sg">Other…</button></div></div>
+
+        <div class="f"><span class="fl">Priority · what the plan does around it</span>
+          <div class="seg">
+            <button type="button" class="pri"><span style="display: flex; gap: 8px; align-items: center"><span class="pr" style="background: #0b1530">A</span><b style="font-size: 14px">Season target</b></span><span class="sub" style="font-size: 12px">Peak + full taper. Ends the season.</span></button>
+            <button type="button" class="pri on" aria-pressed="true"><span style="display: flex; gap: 8px; align-items: center"><span class="pr" style="background: #b45309">B</span><b style="font-size: 14px">Tune-up</b></span><span class="sub" style="font-size: 12px">3–5 day mini-taper. Recalibrates.</span></button>
+            <button type="button" class="pri"><span style="display: flex; gap: 8px; align-items: center"><span class="pr" style="background: #0f766e">C</span><b style="font-size: 14px">Train through</b></span><span class="sub" style="font-size: 12px">No taper. Replaces a key session.</span></button>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 16px; align-items: start">
+          <div class="f"><label for="rt">Target time</label><input id="rt" class="in mono" value="1:50:00" style="font-size: 18px; font-weight: 700"><span class="sub" style="font-size: 12px">5:13 /km</span></div>
+          <div class="f"><span class="fl">Planned effort · RPE</span>
+            <div class="rpg">
+              <button type="button" class="rp" style="background: #f1faee; color: #2d5e10">1</button><button type="button" class="rp" style="background: #f1faee; color: #2d5e10">2</button><button type="button" class="rp" style="background: #f1faee; color: #2d5e10">3</button><button type="button" class="rp" style="background: #fffaf2; color: #7a3a10">4</button><button type="button" class="rp" style="background: #fffaf2; color: #7a3a10">5</button><button type="button" class="rp" style="background: #fffaf2; color: #7a3a10">6</button><button type="button" class="rp" style="background: #fef2f2; color: #7a1a1a">7</button><button type="button" class="rp" style="background: #fef2f2; color: #7a1a1a">8</button><button type="button" class="rp" aria-pressed="true" style="background: #b91c1c; color: #ffffff">9</button><button type="button" class="rp" style="background: #fef2f2; color: #7a1a1a">10</button>
+            </div>
+            <span class="sub" style="font-size: 12px">9 = race effort. 5–6 = run it as a long run.</span>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 12px; align-items: center; background: #f7f9fd; border-radius: 12px; padding: 12px 14px; flex-wrap: wrap">
+          <span class="lbl" style="font-size: 11px">From Status</span>
+          <span style="font-size: 14px">All-out estimate <b class="mono" style="color: #b91c1c">1:58:20 ±3:01</b></span>
+          <span class="chip mono" style="background: #fde8e8; color: #7a1a1a">+8:20 vs target</span>
+        </div>
+
+        <div class="f"><label for="rno">Notes</label><input id="rno" class="in" placeholder="Course, start time, travel, shoes…" value="6:00 start · flat · bring 2 gels"></div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed #dfe5f1; padding-top: 14px">
+          <span class="lbl" style="font-size: 11px">After the race</span>
+          <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; align-items: end">
+            <div class="f"><label for="ra">Chip time</label><input id="ra" class="in mono" placeholder="h:mm:ss" disabled style="background: #f7f9fd"></div>
+            <span class="sub" style="font-size: 12.5px">Opens on race day. A synced run on that date is matched automatically.</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="flex: 2 1 320px; min-width: 0; background: #f7f9fd; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; border-radius: 0 0 18px 0">
+        <span class="lbl">What this changes</span>
+        <div style="background: #ffffff; border-radius: 12px; padding: 6px 14px">
+          <div class="pv"><span>Race TSS</span><b class="mono">~160</b></div>
+          <div class="pv"><span>Week of 14 Dec</span><b class="mono">350 → 270</b></div>
+          <div class="pv"><span>Mini-taper</span><b>15 – 19 Dec</b></div>
+          <div class="pv"><span>Recalibrates</span><b>yes, after the result</b></div>
+          <div class="pv"><span>Osaka race-day TSB</span><b class="mono">+18 → +17</b></div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: flex-start; background: #fff7ec; border-radius: 10px; padding: 10px 12px"><span class="chip" style="background: #b45309; color: #ffffff">note</span><span style="font-size: 13px; line-height: 1.45">Adda Half (C) is 7 days before. The plan keeps it at RPE 6 so it doesn't eat the taper.</span></div>
+        <span class="sub" style="font-size: 12px">Changes show on the Season chart as you edit and apply when you save.</span>
+      </div>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-top: 1px solid #eef1f7">
+      <button type="button" class="btn" style="color: #b91c1c; border-color: #f2c4c4">Delete race</button>
+      <div style="display: flex; gap: 8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn btnp">Save and update plan</button></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1150}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

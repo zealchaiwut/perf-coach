@@ -60,7 +60,9 @@ def test_strava_configured_all_vars_set():
         with patch.dict("os.environ", env, clear=False):
             res = client.get("/api/strava/configured")
         assert res.status_code == 200
-        assert res.json() == {"configured": True}
+        body = res.json()
+        assert body["configured"] is True
+        assert body["missing"] == []
     finally:
         _teardown()
 

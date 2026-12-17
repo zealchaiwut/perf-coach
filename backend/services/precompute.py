@@ -154,11 +154,180 @@ def _warm_plan_bundle(user_id: str) -> str:
     return "overlayed" if bundle.get("races") else "seeded"
 
 
+def _store_derived(session, uid, key: str, today: date, compute) -> None:
+    from backend.services.derived_cache import get_or_compute
+
+    get_or_compute(session, uid, key, today, compute)
+
+
+def _warm_home(user_id: str, today: date, *, session=None) -> None:
+    """Build Home v4 once and write the full + fast + slow snapshots (#2141 / #2170)."""
+    from fastapi.encoders import jsonable_encoder
+    from sqlalchemy.orm import Session
+
+    from backend.db import engine
+    from backend.services import home_cache, revamp_home
+
+    uid = _uuid.UUID(str(user_id))
+    own = session is None
+    s = Session(engine) if own else session
+    try:
+        full = jsonable_encoder(revamp_home.build_home_v4(s, uid, today))
+    finally:
+        if own:
+            s.close()
+    home_cache.snapshot_write(uid, today.isoformat(), full, key=home_cache.SNAPSHOT_KEY)
+    for part, pkey in home_cache.PART_KEYS.items():
+        half = {k: full[k] for k in revamp_home.HOME_V4_PARTS[part] if k in full}
+        if part == "fast":
+            half["errors"] = [e for e in full.get("errors") or [] if e not in _SLOW_SECTIONS]
+        else:
+            half["errors"] = [e for e in full.get("errors") or [] if e in _SLOW_SECTIONS]
+        home_cache.snapshot_write(uid, today.isoformat(), half, key=pkey)
+
+
+def _warm_v2_derived(user_id: str, today: date) -> dict:
+    """Warm revamp derived payloads (radar, scores, hero, projection, …)."""
+    from sqlalchemy.orm import Session
+
+    from backend.db import engine
+    from backend.services import (
+        projection_view,
+        race_hero,
+        race_list,
+        revamp_home,
+        score_cards,
+    )
+    from backend.services import axis_snapshot
+    from backend.services.derived_cache import (
+        DERIVED_HERO,
+        DERIVED_PROJECTION,
+        DERIVED_RACE_LIST,
+        DERIVED_SCORE_CARDS,
+    )
+    from backend.services.radar_cache import get_radar_payload
+
+    uid = _uuid.UUID(str(user_id))
+    warmed: list[str] = []
+    with Session(engine) as session:
+        try:
+            get_radar_payload(session, uid, today)
+            warmed.append("radar")
+        except Exception:
+            _log.exception("precompute v2 radar failed for %s", user_id)
+        try:
+            _store_derived(
+                session, uid, DERIVED_SCORE_CARDS, today,
+                lambda: score_cards.build_cards(uid, as_of=today),
+            )
+            warmed.append("score_cards")
+        except Exception:
+            _log.exception("precompute v2 score_cards failed for %s", user_id)
+        try:
+            axis_snapshot.snapshot_user(session, uid, today)
+            warmed.append("axis_snapshot")
+        except Exception:
+            _log.exception("precompute axis snapshot failed for %s", user_id)
+        try:
+            _store_derived(
+                session, uid, DERIVED_HERO, today,
+                lambda: race_hero.build_hero(session, uid, today),
+            )
+            warmed.append("hero")
+        except Exception:
+            _log.exception("precompute hero failed for %s", user_id)
+        try:
+            from backend.services.race_calibration import (
+                ensure_prediction_history,
+                record_todays_predictions,
+            )
+
+            record_todays_predictions(session, uid, today)
+            ensure_prediction_history(session, uid, today)
+            warmed.append("race_predictions")
+        except Exception:
+            _log.exception("precompute race predictions failed for %s", user_id)
+        try:
+            _store_derived(
+                session, uid, DERIVED_PROJECTION, today,
+                lambda: projection_view.build_projection(session, uid, today),
+            )
+            warmed.append("projection")
+        except Exception:
+            _log.exception("precompute projection failed for %s", user_id)
+        try:
+            _store_derived(
+                session, uid, DERIVED_RACE_LIST, today,
+                lambda: race_list.build_race_list(session, uid, today),
+            )
+            warmed.append("race_list")
+        except Exception:
+            _log.exception("precompute race_list failed for %s", user_id)
+        try:
+            _warm_home(user_id, today, session=session)
+            warmed.append("home_v4")
+        except Exception:
+            _log.exception("precompute home_v4 failed for %s", user_id)
+    return {"warmed": warmed}
+
+
+_SLOW_SECTIONS = {"signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards"}
+
+
+def warm_home_snapshots(as_of: Optional[date] = None) -> dict[str, str]:
+    """#2215: rewrite every active user's Home snapshots (full + fast + slow).
+
+    Root cause of "Home snapshot not served": ``home_cache.SNAPSHOT_MAX_AGE`` is 10 min but the only
+    writers were the nightly batch and the post-sync precompute, so for most of the day the stored
+    row was expired and the first request paid a live compute (~2.5 s). The worker runs this every
+    few minutes (``_home_snapshot_loop``) so a normal load is one SELECT.
+    """
+    from sqlalchemy.orm import Session
+
+    from backend.db import engine
+    from backend.models import User
+
+    day = as_of or today_bangkok()
+    with Session(engine) as s:
+        users = [r.id for r in s.query(User.id).filter(User.is_active.is_(True)).all()]
+    out: dict[str, str] = {}
+    for uid in users:
+        try:
+            _warm_home(str(uid), day)
+            out[str(uid)] = "ok"
+        except Exception:
+            _log.exception("home snapshot warm failed for %s", uid)
+            out[str(uid)] = "error"
+    return out
+
+
+def run_nightly_precompute(as_of: Optional[date] = None) -> dict[str, str]:
+    """Warm v2 derived caches for every active user (#1938)."""
+    from sqlalchemy.orm import Session
+
+    from backend.db import engine
+    from backend.models import User
+
+    day = as_of or today_bangkok()
+    results: dict[str, str] = {}
+    with Session(engine) as s:
+        users = [r.id for r in s.query(User.id).filter(User.is_active.is_(True)).all()]
+    for uid in users:
+        try:
+            precompute_user(str(uid), as_of=day, v2=True)
+            results[str(uid)] = "ok"
+        except Exception:
+            _log.exception("nightly precompute failed for %s", uid)
+            results[str(uid)] = "error"
+    return results
+
+
 def precompute_user(
     user_id: str,
     *,
     dates: Optional[Iterable[Any]] = None,
     as_of: Optional[date] = None,
+    v2: bool = False,
 ) -> dict:
     """Warm load snapshots and dashboard caches for ``user_id``.
 
@@ -192,5 +361,25 @@ def precompute_user(
     except Exception:
         _log.exception("precompute plan bundle failed for %s", user_id)
         out["plan_bundle"] = "error"
+
+    try:
+        from sqlalchemy.orm import Session as _Sess
+
+        from backend.db import engine as _eng
+        from backend.services.v3_load_plan import rebuild_if_ctl_moved
+
+        with _Sess(_eng) as _s:
+            out["load_plan"] = "rebuilt" if rebuild_if_ctl_moved(_s, _uuid.UUID(str(user_id)), today=end) else "ok"
+            _s.commit()
+    except Exception:
+        _log.exception("precompute load plan rebuild failed for %s", user_id)
+        out["load_plan"] = "error"
+
+    if v2:
+        try:
+            out["v2_derived"] = _warm_v2_derived(user_id, end)
+        except Exception:
+            _log.exception("precompute v2 derived failed for %s", user_id)
+            out["v2_derived"] = "error"
 
     return out

@@ -557,13 +557,16 @@
 
   // -- Delete --------------------------------------------------------------------
 
-  function confirmDeleteEntry(id, type, name) {
-    if (
-      !confirm(
-        'Delete "' + (name || "this exercise") + '"? This cannot be undone.',
-      )
-    )
-      return;
+  function confirmDeleteEntry(id, type, name, hostEl) {
+    if (!window.V2InlineConfirm || !hostEl) return;
+    window.V2InlineConfirm.ask(
+      hostEl,
+      { message: 'Delete "' + (name || "this exercise") + '"? This cannot be undone.', yes: "Delete", no: "Keep" },
+      function () { doDeleteEntry(id, type); },
+    );
+  }
+
+  function doDeleteEntry(id, type) {
     var endpoint =
       (type === "strength"
         ? "/api/strength-sessions/"
@@ -715,7 +718,7 @@
     });
     container.querySelectorAll(".se-ex-item-btn.del").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        confirmDeleteEntry(btn.dataset.id, btn.dataset.type, btn.dataset.name);
+        confirmDeleteEntry(btn.dataset.id, btn.dataset.type, btn.dataset.name, btn.parentNode);
       });
     });
   }

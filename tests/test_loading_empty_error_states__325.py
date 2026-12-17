@@ -15,14 +15,14 @@ JS   = ROOT / "frontend" / "js"
 PGS  = ROOT / "frontend" / "pages"
 
 UI_STATES = (JS / "ui-states.js").read_text()
-HOME_JS   = (JS / "home.js").read_text()
-HOME_WEIGHT_TREND_JS = (JS / "home-weight-trend.js").read_text() if (JS / "home-weight-trend.js").exists() else ""
+HOME_JS = ""  # #2155: legacy Home file removed
+HOME_WEIGHT_TREND_JS = ""  # #2155: legacy Home file removed
 WEIGHT_JS = (JS / "weight.js").read_text()
 HABITS_JS = (JS / "habits.js").read_text()
 TRAIN_JS  = (JS / "training.js").read_text()
 LOG_JS    = (JS / "training-log.js").read_text()
 
-HOME_HTML   = (PGS / "home.html").read_text()
+HOME_HTML = ""  # #2155: legacy Home file removed
 WEIGHT_HTML = (PGS / "weight.html").read_text()
 HABITS_HTML = (PGS / "habits.html").read_text()
 TRAIN_HTML  = (PGS / "training.html").read_text()
@@ -76,9 +76,6 @@ def _script_order_ok(html: str, page_script: str) -> bool:
     return ui_pos != -1 and page_pos != -1 and ui_pos < page_pos
 
 
-def test_home_loads_ui_states_before_home_js():
-    assert _script_order_ok(HOME_HTML, "home.js"), \
-        "home.html must load ui-states.js before home.js"
 
 
 def test_weight_loads_ui_states_before_weight_js():
@@ -123,18 +120,10 @@ def test_training_log_js_shows_toast_on_delete():
         "training-log.js must call UIStates.showToast on workout delete"
 
 
-def test_home_js_shows_toast_on_save():
-    assert "UIStates.showToast" in HOME_JS, \
-        "home.js must call UIStates.showToast on Log Today save"
 
 
 # ── AC-4: Loading helpers used across widgets ─────────────────────────────────
 
-def test_home_js_uses_loading_helper():
-    # Home widgets may live in home.js or split modules (e.g. weight trend).
-    home_modules = HOME_JS + HOME_WEIGHT_TREND_JS
-    assert "UIStates.loadingHTML" in home_modules or "UIStates.setLoading" in home_modules, \
-        "home page modules must use UIStates loading helpers"
 
 
 def test_weight_js_uses_loading_helper():

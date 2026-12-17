@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit planned session</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.btn{appearance:none;font:inherit;font-size:13.5px;font-weight:700;border-radius:10px;min-height:40px;padding:8px 14px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer;white-space:nowrap}
+.btnp{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.tb{appearance:none;font:inherit;font-size:13.5px;font-weight:700;padding:8px 14px;border-radius:8px;border:0;background:transparent;color:#3c4a6b;cursor:pointer}
+.tb.on{background:#0b1530;color:#ffffff}
+.sc{border:1px solid #e6ebf5;border-radius:14px;overflow:hidden}
+.sch{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:#f7f9fd;flex-wrap:wrap}
+.sel{appearance:none;font:inherit;font-size:13px;font-weight:700;height:32px;border-radius:8px;border:1px solid #c9d2e3;background:#ffffff;padding:0 10px;color:#0b1530}
+.ex{display:grid;grid-template-columns:18px minmax(0,1fr) auto 30px;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid #eef1f7;font-size:14px}
+.hd{color:#a3acbf;font-size:14px;cursor:grab}
+.nb{display:inline-flex;align-items:center;border:1px solid #dfe5f1;border-radius:8px;overflow:hidden}
+.nb button{appearance:none;width:26px;height:30px;border:0;background:#f3f6fc;font-weight:800;cursor:pointer;color:#0b1530}
+.nb span{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;padding:0 8px;min-width:30px;text-align:center}
+.x{appearance:none;width:30px;height:30px;border-radius:8px;border:1px solid #f2c4c4;background:#ffffff;color:#b91c1c;cursor:pointer}
+.add{appearance:none;font:inherit;font-size:13px;font-weight:700;color:#1f3b8a;background:transparent;border:0;padding:9px 12px;cursor:pointer;text-align:left;border-top:1px dashed #e6ebf5;width:100%}
+.lib{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eef1f7;font-size:13.5px}
+.lib:last-child{border-bottom:0}
+.rpe{appearance:none;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;width:34px;height:34px;border-radius:8px;border:1px solid #dfe5f1;background:#ffffff;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: rgba(11,21,48,0.72); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em; display: flex; justify-content: flex-end">
+  <div role="dialog" aria-label="Edit planned session" style="width: 100%; max-width: 860px; background: #ffffff; display: flex; flex-direction: column; box-shadow: -20px 0 50px rgba(0,0,0,0.3)">
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 18px 24px; border-bottom: 1px solid #eef1f7">
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <span style="display: flex; gap: 6px; align-items: center"><span class="chip" style="background: #eef3fd; color: #1f3b8a">PLANNED</span><span class="chip" style="background: #efe9fd; color: #5b3aa8">STRENGTH</span><span class="lbl" style="margin-left: 6px">Tue 1 Dec · Build 1 week 1</span></span>
+        <button type="button" class="btn" aria-label="Close" style="width: 40px; padding: 0">✕</button>
+      </div>
+      <label for="sn" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Session name</label>
+      <input id="sn" value="Strength A · lower" style="font: inherit; font-size: 24px; font-weight: 800; border: 0; border-bottom: 2px solid #eef1f7; padding: 4px 0; outline: none">
+    </div>
+
+    <div style="padding: 16px 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; background: #0b1530; color: #ffffff; border-radius: 14px; padding: 14px 16px">
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #a8b6d6">This session</span><span class="mono" style="font-size: 22px; font-weight: 700; color: #e4ff52">30 <span style="font-size: 12px; color: #a8b6d6">TSS · +4 since open</span></span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #a8b6d6">Tuesday</span><span class="mono" style="font-size: 22px; font-weight: 700">75 <span style="font-size: 12px; color: #a8b6d6">with Easy 45</span></span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #a8b6d6">Week</span><span class="mono" style="font-size: 22px; font-weight: 700">325 / 320 <span style="font-size: 12px; color: #a8b6d6">+5</span></span></div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; gap: 8px; align-items: center"><span class="chip" style="background: #dff5d6; color: #2d5e10">OK</span><span style="font-size: 13.5px">48 h before Sunday's long run</span></div>
+        <div style="display: flex; gap: 8px; align-items: center"><span class="chip" style="background: #fff4d8; color: #6b4408">WARN</span><span style="font-size: 13.5px">Wednesday is intervals: keep this at RPE 7 or less</span></div>
+      </div>
+
+      <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end">
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl" style="font-size: 11px">Kind</span><div style="display: inline-flex; background: #eef2fb; border-radius: 10px; padding: 3px; gap: 2px"><button type="button" class="tb">Run</button><button type="button" class="tb on">Strength</button><button type="button" class="tb">Plyo</button><button type="button" class="tb">Mobility</button></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl" style="font-size: 11px">Day · time · length</span><div style="display: flex; gap: 6px"><select class="sel" aria-label="Day"><option>Tue 1 Dec</option></select><select class="sel" aria-label="Time"><option>18:30</option></select><select class="sel" aria-label="Length"><option>45 min</option></select></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl" style="font-size: 11px">Target RPE</span><div style="display: flex; gap: 3px"><button type="button" class="rpe">5</button><button type="button" class="rpe">6</button><button type="button" class="rpe" style="background: #b91c1c; color: #ffffff; border-color: #b91c1c">7</button><button type="button" class="rpe">8</button><button type="button" class="rpe">9</button></div></div>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center"><span class="lbl">Blocks</span><span style="display: inline-flex; background: #eef2fb; border-radius: 10px; padding: 3px; gap: 2px"><button type="button" class="tb on">Form</button><button type="button" class="tb">JSON</button></span></div>
+
+      <div class="sc">
+        <div class="sch"><span style="display: flex; gap: 8px; align-items: center"><span class="hd">⋮⋮</span><b>Warm-up</b><select class="sel" aria-label="Block type"><option>Straight sets</option></select></span><span class="sub" style="font-size: 12px">no rest</span></div>
+        <div class="ex"><span class="hd">⋮⋮</span><span>Hip airplane</span><span style="display: flex; gap: 6px"><span class="nb"><button type="button" aria-label="Fewer sets">−</button><span>2</span><button type="button" aria-label="More sets">+</button></span><span class="sub">×</span><span class="nb"><button type="button" aria-label="Fewer reps">−</button><span>6/s</span><button type="button" aria-label="More reps">+</button></span></span><button type="button" class="x" aria-label="Remove">✕</button></div>
+        <div class="ex"><span class="hd">⋮⋮</span><span>Glute bridge</span><span style="display: flex; gap: 6px"><span class="nb"><button type="button" aria-label="Fewer sets">−</button><span>2</span><button type="button" aria-label="More sets">+</button></span><span class="sub">×</span><span class="nb"><button type="button" aria-label="Fewer reps">−</button><span>10</span><button type="button" aria-label="More reps">+</button></span></span><button type="button" class="x" aria-label="Remove">✕</button></div>
+        <button type="button" class="add">+ Exercise</button>
+      </div>
+
+      <div class="sc" style="border-color: #d8ccf7">
+        <div class="sch" style="background: #f7f4ff"><span style="display: flex; gap: 8px; align-items: center"><span class="hd">⋮⋮</span><b>Superset A</b><select class="sel" aria-label="Block type"><option>Superset</option></select></span><span style="display: flex; gap: 8px; align-items: center"><span class="sub" style="font-size: 12px">rounds</span><span class="nb"><button type="button" aria-label="Fewer rounds">−</button><span>4</span><button type="button" aria-label="More rounds">+</button></span><span class="sub" style="font-size: 12px">rest</span><span class="nb"><button type="button" aria-label="Less rest">−</button><span>90″</span><button type="button" aria-label="More rest">+</button></span></span></div>
+        <div class="ex"><span class="hd">⋮⋮</span><span><b>A1</b> Back squat</span><span style="display: flex; gap: 6px; align-items: center"><span class="nb"><button type="button" aria-label="Fewer reps">−</button><span>5</span><button type="button" aria-label="More reps">+</button></span><span class="sub">×</span><span class="nb"><button type="button" aria-label="Less weight">−</button><span>80 kg</span><button type="button" aria-label="More weight">+</button></span></span><button type="button" class="x" aria-label="Remove">✕</button></div>
+        <div class="ex"><span class="hd">⋮⋮</span><span><b>A2</b> Copenhagen plank</span><span style="display: flex; gap: 6px; align-items: center"><span class="nb"><button type="button" aria-label="Less time">−</button><span>20″/s</span><button type="button" aria-label="More time">+</button></span></span><button type="button" class="x" aria-label="Remove">✕</button></div>
+        <button type="button" class="add">+ Exercise to superset</button>
+      </div>
+
+      <div class="sc" style="border-color: #bfe3dc">
+        <div class="sch" style="background: #f1faf8"><span style="display: flex; gap: 8px; align-items: center"><span class="hd">⋮⋮</span><b>Plyo</b><select class="sel" aria-label="Block type"><option>EMOM</option></select></span><span style="display: flex; gap: 8px; align-items: center"><span class="sub" style="font-size: 12px">minutes</span><span class="nb"><button type="button" aria-label="Fewer">−</button><span>8</span><button type="button" aria-label="More">+</button></span></span></div>
+        <div class="ex"><span class="hd">⋮⋮</span><span><span class="chip" style="background: #e6f4f1; color: #0f766e">odd</span> Box jump</span><span class="nb"><button type="button" aria-label="Fewer reps">−</button><span>6</span><button type="button" aria-label="More reps">+</button></span><button type="button" class="x" aria-label="Remove">✕</button></div>
+        <div class="ex"><span class="hd">⋮⋮</span><span><span class="chip" style="background: #e6f4f1; color: #0f766e">even</span> Pogo jumps</span><span class="nb"><button type="button" aria-label="Fewer reps">−</button><span>10</span><button type="button" aria-label="More reps">+</button></span><button type="button" class="x" aria-label="Remove">✕</button></div>
+      </div>
+
+      <div class="sc" style="border-color: #bfe3dc">
+        <div class="sch" style="background: #f1faf8"><span style="display: flex; gap: 8px; align-items: center"><span class="hd">⋮⋮</span><b>Core</b><select class="sel" aria-label="Block type"><option>Hold</option></select></span><span style="display: flex; gap: 8px; align-items: center"><span class="sub" style="font-size: 12px">sets</span><span class="nb"><button type="button" aria-label="Fewer">−</button><span>3</span><button type="button" aria-label="More">+</button></span><span class="sub" style="font-size: 12px">rest</span><span class="nb"><button type="button" aria-label="Less">−</button><span>30″</span><button type="button" aria-label="More">+</button></span></span></div>
+        <div class="ex"><span class="hd">⋮⋮</span><span>Front plank</span><span class="nb"><button type="button" aria-label="Less time">−</button><span>45″</span><button type="button" aria-label="More time">+</button></span><button type="button" class="x" aria-label="Remove">✕</button></div>
+      </div>
+
+      <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center"><span class="sub">+ Add block:</span><button type="button" class="btn" style="min-height: 34px; padding: 4px 10px">Straight</button><button type="button" class="btn" style="min-height: 34px; padding: 4px 10px">Superset</button><button type="button" class="btn" style="min-height: 34px; padding: 4px 10px">EMOM</button><button type="button" class="btn" style="min-height: 34px; padding: 4px 10px">40 / 20</button><button type="button" class="btn" style="min-height: 34px; padding: 4px 10px">Hold</button><button type="button" class="btn" style="min-height: 34px; padding: 4px 10px">Circuit</button></div>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start">
+        <div style="display: flex; flex-direction: column; gap: 8px; background: #f7f9fd; border-radius: 12px; padding: 12px 14px">
+          <label for="lq" class="lbl" style="font-size: 11px">Add an exercise</label>
+          <input id="lq" placeholder="Search the library" style="height: 38px; box-sizing: border-box; border: 1px solid #c9d2e3; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px; background: #ffffff">
+          <div>
+            <div class="lib"><span>Romanian deadlift <span class="sub" style="font-size: 12px">· hinge</span></span><span class="mono sub" style="font-size: 12px">+6 → 331</span><button type="button" class="btn" style="min-height: 30px; padding: 3px 10px">Add</button></div>
+            <div class="lib"><span>1-leg calf raise <span class="sub" style="font-size: 12px">· for Economy</span></span><span class="mono sub" style="font-size: 12px">+4 → 329</span><button type="button" class="btn" style="min-height: 30px; padding: 3px 10px">Add</button></div>
+            <div class="lib" style="color: #8792a8"><span>Depth jump <span style="font-size: 12px">· blocked: Wed intervals next day</span></span><span class="mono" style="font-size: 12px">—</span><button type="button" class="btn" disabled style="min-height: 30px; padding: 3px 10px; color: #a3acbf">Add</button></div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; background: #f7f9fd; border-radius: 12px; padding: 12px 14px">
+          <span class="lbl" style="font-size: 11px">How TSS is worked out</span>
+          <div style="display: flex; justify-content: space-between; font-size: 13.5px"><span>From the blocks</span><b class="mono">30</b></div>
+          <div style="display: flex; justify-content: space-between; font-size: 13.5px"><span>RPE 7 × 45 min</span><b class="mono">32</b></div>
+          <span class="chip" style="background: #dff5d6; color: #2d5e10; align-self: flex-start">agree · using blocks</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-top: 1px solid #eef1f7; background: #f7f9fd">
+      <button type="button" class="btn" style="color: #b91c1c; border-color: #f2c4c4">Delete</button>
+      <div style="display: flex; gap: 8px"><button type="button" class="btn">Save as template</button><button type="button" class="btn btnp">Save</button></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

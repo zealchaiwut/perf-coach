@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What lives where</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.card{background:#ffffff;border-radius:14px;box-shadow:0 2px 12px rgba(13,30,67,0.10);padding:22px 24px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.col h3{margin:0;font-size:22px;letter-spacing:-0.02em}
+.li{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;color:#0b1530}
+.dot{width:7px;height:7px;border-radius:50%;margin-top:7px;flex-shrink:0;background:#1f3b8a}
+.out .dot{background:#c3cbdb}
+.out{color:#56627f}
+.step{flex:1 1 0;min-width:150px;background:#ffffff;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.arr{color:#e4ff52;font-size:22px;font-weight:800;display:flex;align-items:center}
+.tbl{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.6fr);font-size:13.5px}
+.tbl span{padding:9px 10px;border-bottom:1px solid #eef1f7}
+.th{font-size:11px !important;font-weight:700;letter-spacing:0.08em;color:#5f6b84;text-transform:uppercase}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 40px 48px 56px; background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em">
+<div style="max-width: 1344px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px">
+
+  <div style="color: #ffffff; display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 38px; font-weight: 800; letter-spacing: -0.03em">Races first. The week follows.</span>
+    <span style="font-size: 16px; color: #e3ecff; max-width: 900px; line-height: 1.5">You put the races in. The season is cut at each A race, the load plan (ramp, peak, taper) is calibrated from them, and Training only runs the week it is handed. Home is today. The phone is today, after a run, and the gym.</span>
+  </div>
+
+  <div style="display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap">
+    <div class="step"><span class="lbl">1 · Races</span><span style="font-size: 15px; font-weight: 700">Add races, set A / B / C</span><span class="sub">Performance › Season</span></div>
+    <span class="arr" aria-hidden="true">→</span>
+    <div class="step"><span class="lbl">2 · Season cut</span><span style="font-size: 15px; font-weight: 700">One season per A race</span><span class="sub">automatic</span></div>
+    <span class="arr" aria-hidden="true">→</span>
+    <div class="step"><span class="lbl">3 · Calibrate</span><span style="font-size: 15px; font-weight: 700">Ramp, peak, taper, mini-tapers</span><span class="sub">Performance › Season</span></div>
+    <span class="arr" aria-hidden="true">→</span>
+    <div class="step"><span class="lbl">4 · The week</span><span style="font-size: 15px; font-weight: 700">Target TSS → runs + strength</span><span class="sub">Training › Week</span></div>
+    <span class="arr" aria-hidden="true">→</span>
+    <div class="step"><span class="lbl">5 · Log</span><span style="font-size: 15px; font-weight: 700">Review: type, RPE, notes</span><span class="sub">Training › Log · phone</span></div>
+    <span class="arr" aria-hidden="true">→</span>
+    <div class="step" style="background: #0b1530; color: #ffffff"><span class="lbl" style="color: #e4ff52">6 · Recalibrate</span><span style="font-size: 15px; font-weight: 700">A/B results move the plan</span><span class="sub" style="color: #a8b6d6">back to step 3</span></div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start">
+    <div class="card col">
+      <span class="lbl">Home</span>
+      <h3>Today</h3>
+      <span class="sub">Open it in the morning. One screen, no decisions.</span>
+      <div class="li"><span class="dot"></span>Today's session, or "review today's run" once it synced</div>
+      <div class="li"><span class="dot"></span>This week: planned + done against the target</div>
+      <div class="li"><span class="dot"></span>Next race of any priority, then the A race</div>
+      <div class="li"><span class="dot"></span>Form (fitness, fatigue, freshness) and the season phase</div>
+      <div class="li"><span class="dot"></span>Daily basics</div>
+      <span class="lbl" style="margin-top: 6px">Moves out</span>
+      <div class="li out"><span class="dot"></span>The radar → one line "Focus: Economy ›"</div>
+      <div class="li out"><span class="dot"></span>Long-run ladder → Season readiness</div>
+      <div class="li out"><span class="dot"></span>Road to Osaka chart → Season</div>
+    </div>
+
+    <div class="card col">
+      <span class="lbl">Training</span>
+      <h3>This week, and what you did</h3>
+      <span class="sub">Week · Log · Trends. Never sets the season.</span>
+      <div class="li"><span class="dot"></span><span><b>Log first</b>: the session that just synced, ready to review (type, RPE, notes, did it match the plan)</span></div>
+      <div class="li"><span class="dot"></span><span><b>Week</b>: runs + strength per day, done and planned together, target read from Season</span></div>
+      <div class="li"><span class="dot"></span>Suggestions fill the gap to the target</div>
+      <div class="li"><span class="dot"></span>Trends: weekly volume, CTL, zones</div>
+      <span class="lbl" style="margin-top: 6px">Moves out</span>
+      <div class="li out"><span class="dot"></span>Load plan chart, ramp / peak / taper → Season</div>
+      <div class="li out"><span class="dot"></span>Plan setup wizard → Season setup</div>
+      <div class="li out"><span class="dot"></span>Weekly volume chart → Trends</div>
+    </div>
+
+    <div class="card col">
+      <span class="lbl">Performance</span>
+      <h3>Where you're going</h3>
+      <span class="sub">Season · Status. The only place that plans across weeks.</span>
+      <div class="li"><span class="dot"></span><span><b>Season</b>: races (A/B/C), season cut, calibrated load plan, projections</span></div>
+      <div class="li"><span class="dot"></span><span><b>Status</b>: radar, what to work on, A-race readiness</span></div>
+      <div class="li"><span class="dot"></span>Recalibrate after A and B results</div>
+      <div class="li"><span class="dot"></span>Apply → weekly targets land in Training</div>
+    </div>
+
+    <div class="card col">
+      <span class="lbl">Android PWA</span>
+      <h3>In your pocket</h3>
+      <span class="sub">Works offline. Installed from Chrome.</span>
+      <div class="li"><span class="dot"></span>Week first: every session stored on the phone</div>
+      <div class="li"><span class="dot"></span>A session block by block: straight, superset, EMOM, 40/20, hold</div>
+      <div class="li"><span class="dot"></span>Gym mode: kg × reps per set, timers, screen on</div>
+      <div class="li"><span class="dot"></span>Review after a session: type + RPE in two taps</div>
+      <div class="li"><span class="dot"></span>Works offline; changes sync later</div>
+      <span class="lbl" style="margin-top: 6px">Not on the phone</span>
+      <div class="li out"><span class="dot"></span>Calibrating the season, editing races in bulk</div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start">
+    <div class="card">
+      <span class="lbl">One owner per number</span>
+      <div class="tbl">
+        <span class="th">Number</span><span class="th">Owned by</span><span class="th">Shown read-only on</span>
+        <span>Race list and priority</span><span>Season</span><span>Home, Training week header, phone</span>
+        <span>Weekly TSS target</span><span>Season (calibrated)</span><span>Training › Week, Log week bars, Home</span>
+        <span>Phase (build / peak / taper)</span><span>Season</span><span>Training › Week, Home</span>
+        <span>Finish estimate</span><span>Season (projection)</span><span>Home, Status, phone</span>
+        <span>Sessions on a day</span><span>Training › Week</span><span>Home, phone</span>
+        <span>Type, RPE, notes</span><span>Log (desktop or phone)</span><span>Week, drawer</span>
+        <span style="border-bottom: 0">Axis scores</span><span style="border-bottom: 0">Status</span><span style="border-bottom: 0">drawer signal, Home focus line</span>
+      </div>
+    </div>
+    <div class="card">
+      <span class="lbl">Seen on develop today (29 Nov)</span>
+      <div class="li"><span class="dot" style="background: #b91c1c"></span>Plan says "B race in block: None", but Bangsaen21 is a B race on 20 Dec</div>
+      <div class="li"><span class="dot" style="background: #b91c1c"></span>"Rules in play: no race plan" while Osaka is set as the A race</div>
+      <div class="li"><span class="dot" style="background: #b91c1c"></span>Week board is empty though 284 TSS was logged this week</div>
+      <div class="li"><span class="dot" style="background: #b91c1c"></span>Every race gets the same "+ race" bar: no mini-taper for the B race, nothing for C</div>
+      <div class="li"><span class="dot" style="background: #b45309"></span>Home "Next race" skips Adda (14 days) and shows Osaka</div>
+      <div class="li"><span class="dot" style="background: #b45309"></span>Log hides sessions ("1 more sessions this week") and repeats them in a month calendar and a volume chart</div>
+      <div class="li"><span class="dot" style="background: #b45309"></span>Strava last synced 26 Nov</div>
+    </div>
+  </div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

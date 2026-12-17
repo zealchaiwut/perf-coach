@@ -101,6 +101,40 @@
 /* Quick-tag feeling row in the run header (shares .feel-row/.feel-btn from the
    log page's inline styles). */
 .rd4-feeling { margin-top: 8px; }
+.rd4-tags .rd4-feeling { margin-top: 0; }
+.rd4-feeling .rv-session-tags {
+  justify-content: flex-start;
+  max-width: none;
+}
+
+.rd4-tags {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.rd4-runtype {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rd4-runtype-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8792a8;
+  margin-right: 4px;
+}
+
+.rd4-typebadge--race {
+  background: #fef9c3;
+  color: #854d0e;
+}
 
 .rd4-duration {
   margin-top: 12px;
@@ -134,7 +168,7 @@
 }
 
 .rd4-stat-lbl {
-  font-size: 0.5625rem;
+  font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -613,6 +647,18 @@
 
 .rd4-srcbtn--strava { background: #fc4c02; }
 .rd4-srcbtn--stryd { background: #0f1830; }
+.rd4-srcbtn--missing {
+  background: #fff4d8;
+  color: #6b4408;
+}
+.rd4-src-missing {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #6b4408;
+  font-weight: 600;
+}
+.rd4-src-missing a { color: #1f3b8a; }
 
 @media (max-width: 599px) {
   .rd4-stat-grid { grid-template-columns: repeat(3, 1fr); }
@@ -806,142 +852,6 @@
 @media (max-width: 599px) {
   .rd4-int-table { font-size: 0.6875rem; }
   .rd4-int-table th, .rd4-int-table td { padding: 5px 4px; }
-}
-
-/* Session signal block (#1052) */
-/* Session-signal card — indigo/lavender treatment (matches design mock). */
-.rd4-signal {
-  background: #eef1fe;
-  border: 1px solid #dde2fb;
-}
-
-.rd4-new-badge {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: #dfe3fd;
-  color: #4f46e5;
-  font-size: 0.5625rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  vertical-align: middle;
-}
-
-.rd4-signal--link { cursor: pointer; transition: background 0.12s, border-color 0.12s; }
-.rd4-signal--link:hover { background: #e6eafe; border-color: #cdd4fb; }
-.rd4-signal--link:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
-.rd4-signal .rd4-sec-title { display: flex; align-items: center; }
-.rd4-signal-go {
-  margin-left: auto;
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  color: #4f46e5;
-}
-
-.rd4-signal-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.rd4-signal-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 10px 16px;
-}
-
-.rd4-signal-lbl {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--text-primary, #0b1530);
-  flex-shrink: 0;
-}
-
-.rd4-signal-vwrap {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 6px;
-  text-align: right;
-  min-width: 0;
-}
-
-.rd4-signal-val {
-  font-family: var(--mono, "JetBrains Mono", monospace);
-  font-size: 1rem;
-  font-weight: 700;
-  color: #4f46e5;
-  display: inline-grid;
-  grid-template-columns: 2.75ch auto;
-  align-items: baseline;
-  gap: 6px;
-}
-
-/* The shared current athlete score (today's, = Performance tab). */
-.rd4-signal-cur {
-  font-weight: 700;
-  color: #1b2340;
-  font-size: 1.05rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* This session's signed contribution to the score (the per-session figure). */
-.rd4-signal-contrib {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 6px;
-}
-.rd4-signal-contrib--up {
-  color: #16a34a;
-  background: #dcfce7;
-}
-.rd4-signal-contrib--down {
-  color: #dc2626;
-  background: #fee2e2;
-}
-.rd4-signal-contrib--flat {
-  color: #6b7280;
-  background: #f1f4fa;
-}
-
-/* Sub-label under the signal card title. */
-.rd4-signal-sub {
-  margin: 2px 0 10px;
-  font-size: 0.75rem;
-  color: var(--text-tertiary, #9aa3b2);
-  font-weight: 500;
-}
-
-.rd4-signal-note {
-  font-size: 0.8125rem;
-  color: #6366f1;
-  font-style: normal;
-}
-
-.rd4-signal-hint {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--text-secondary, #3d4a6a);
-  line-height: 1.45;
-  border-top: 1px solid #dde2fb;
-  padding-top: 10px;
-}
-
-.rd4-signal-none {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--text-secondary, #3d4a6a);
-}
-
-@media (max-width: 599px) {
-  .rd4-signal-lbl { min-width: 68px; }
 }
 
 /* ── Social share card (portrait IG/FB screenshot) ── */
@@ -1670,6 +1580,28 @@
 .rd4-simple-chart .rd4-gl-lbl,
 .rd4-simple-axis {
   display: none !important;
+}
+
+.dp-screenshot-capture {
+  font-family: "Inter Tight", system-ui, sans-serif;
+  color: var(--text-primary, #0b1530);
+}
+
+.dp-screenshot-capture .rd4-laps-controls,
+.dp-screenshot-capture .rd4-idcopy,
+.dp-screenshot-capture .rd4-tss-chev,
+.dp-screenshot-capture .rd4-tss-menu,
+.dp-screenshot-capture .rd4-name-edit,
+.dp-screenshot-capture .rd4-lap-tip {
+  display: none !important;
+}
+
+.dp-screenshot-capture .rd4-lap-scroll {
+  overflow: visible !important;
+}
+
+.dp-screenshot-capture--share {
+  background: #0a0a0a;
 }
 
 .dp-screenshot-capture--simple {

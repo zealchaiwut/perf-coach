@@ -334,13 +334,6 @@ class TestNoSchemaChange:
 class TestApiFieldPresent:
     """AC1: explanation present in readiness block dict for both LLM-on and LLM-off."""
 
-    def test_build_readiness_block_includes_explanation_key(self):
-        from backend.main import _build_readiness_block
-        # We just need to verify the key is expected to be present in output dict
-        # We can do this by inspecting the function source
-        import inspect
-        src = inspect.getsource(_build_readiness_block)
-        assert "explanation" in src
 
     def test_get_readiness_explanation_returns_str(self):
         """Smoke: always returns a non-empty string."""

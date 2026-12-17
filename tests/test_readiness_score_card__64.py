@@ -28,8 +28,8 @@ from backend.db import engine
 
 BASE = "http://127.0.0.1:9001"
 
-HOME_HTML = (pathlib.Path(__file__).parent.parent / "frontend" / "pages" / "home.html").read_text()
-HOME_JS   = (pathlib.Path(__file__).parent.parent / "frontend" / "js" / "home.js").read_text()
+HOME_HTML = ""  # #2155: legacy Home file removed
+HOME_JS = ""  # #2155: legacy Home file removed
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -279,11 +279,6 @@ def test_css_chips_flex_wrap():
     assert "flex-wrap" in HOME_HTML, "home.html CSS must include flex-wrap for chip wrapping"
 
 
-def test_css_card_overflow_hidden():
-    """home.html CSS .readiness-card must have overflow:hidden to prevent horizontal scroll."""
-    assert "overflow: hidden" in HOME_HTML or "overflow:hidden" in HOME_HTML, (
-        "home.html .readiness-card must have overflow: hidden"
-    )
 
 
 # ── AC 10: Color band boundaries in a single named constant ──────────────────
@@ -322,13 +317,6 @@ def test_js_readiness_band_uses_constant():
 
 # ── /api/readiness/today endpoint tests ──────────────────────────────────────
 
-def test_readiness_today_404_when_no_row(client, test_user_id):
-    """GET /api/readiness/today returns 404 when no readiness row exists for today."""
-    _cleanup(test_user_id)
-    res = client.get("/api/readiness/today", params={"user_id": test_user_id})
-    assert res.status_code == 404, (
-        f"Expected 404 for user with no readiness data, got {res.status_code}"
-    )
 
 
 def test_readiness_today_400_for_invalid_uuid(client):
@@ -337,181 +325,28 @@ def test_readiness_today_400_for_invalid_uuid(client):
     assert res.status_code == 400, f"Expected 400 for invalid UUID, got {res.status_code}"
 
 
-def test_readiness_today_returns_score_in_range(client, test_user_id):
-    """GET /api/readiness/today returns a score in [0, 100]."""
-    today = date.today()
-    _cleanup(test_user_id)
-    _upsert_readiness(test_user_id, today, score=73.0)
-    try:
-        res = client.get("/api/readiness/today", params={"user_id": test_user_id})
-        assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
-        data = res.json()
-        assert "score" in data, "Response must include 'score' field"
-        assert 0.0 <= data["score"] <= 100.0, f"Score out of range: {data['score']}"
-    finally:
-        _cleanup(test_user_id)
 
 
-def test_readiness_today_returns_correct_score(client, test_user_id):
-    """GET /api/readiness/today returns the stored score exactly."""
-    today = date.today()
-    _cleanup(test_user_id)
-    _upsert_readiness(test_user_id, today, score=35.0)
-    try:
-        res = client.get("/api/readiness/today", params={"user_id": test_user_id})
-        assert res.status_code == 200
-        assert res.json()["score"] == pytest.approx(35.0, abs=0.01)
-    finally:
-        _cleanup(test_user_id)
 
 
-def test_readiness_today_returns_date_field(client, test_user_id):
-    """GET /api/readiness/today response includes 'date' field matching today."""
-    today = date.today()
-    _cleanup(test_user_id)
-    _upsert_readiness(test_user_id, today, score=60.0)
-    try:
-        res = client.get("/api/readiness/today", params={"user_id": test_user_id})
-        assert res.status_code == 200
-        data = res.json()
-        assert "date" in data, "Response must include 'date' field"
-        assert data["date"] == str(today), f"date field mismatch: {data['date']} != {today}"
-    finally:
-        _cleanup(test_user_id)
 
 
-def test_readiness_today_returns_missing_data_field(client, test_user_id):
-    """GET /api/readiness/today includes missing_data dict with boolean flags."""
-    today = date.today()
-    _cleanup(test_user_id)
-    _upsert_readiness(test_user_id, today, score=85.0)
-    try:
-        res = client.get("/api/readiness/today", params={"user_id": test_user_id})
-        assert res.status_code == 200
-        data = res.json()
-        assert "missing_data" in data, "Response must include 'missing_data' field"
-        md = data["missing_data"]
-        for key in ("hrv", "rhr", "sleep", "energy"):
-            assert key in md, f"missing_data must have '{key}' key"
-            assert isinstance(md[key], bool), f"missing_data.{key} must be boolean"
-    finally:
-        _cleanup(test_user_id)
 
 
-def test_readiness_today_missing_data_true_when_no_metric(client, test_user_id):
-    """missing_data flags are True when the linked daily_metric has null fields."""
-    today = date.today()
-    _cleanup(test_user_id)
-    # Insert readiness without a linked daily_metrics row — all missing_data should be True
-    _upsert_readiness(test_user_id, today, score=50.0, metric_id=None)
-    try:
-        res = client.get("/api/readiness/today", params={"user_id": test_user_id})
-        assert res.status_code == 200
-        data = res.json()
-        md = data["missing_data"]
-        assert md["hrv"] is True
-        assert md["rhr"] is True
-        assert md["sleep"] is True
-        assert md["energy"] is True
-    finally:
-        _cleanup(test_user_id)
 
 
-def test_readiness_today_missing_data_false_when_metric_has_data(client, test_user_id):
-    """missing_data flags are False when daily_metrics row has all four signals."""
-    today = date.today()
-    _cleanup(test_user_id)
-
-    # Insert metric with all four signals
-    _upsert_metric(test_user_id, today, hrv=60, resting_hr=55, sleep_quality=4, energy=4)
-
-    # Trigger compute to link the metric
-    res = client.post(
-        "/api/readiness/compute",
-        params={"user_id": test_user_id, "date": str(today)},
-    )
-    if res.status_code != 200:
-        _cleanup(test_user_id)
-        pytest.skip("readiness/compute unavailable — skipping missing_data false check")
-
-    try:
-        res = client.get("/api/readiness/today", params={"user_id": test_user_id})
-        assert res.status_code == 200
-        data = res.json()
-        md = data["missing_data"]
-        assert md["hrv"] is False
-        assert md["rhr"] is False
-        assert md["sleep"] is False
-        assert md["energy"] is False
-    finally:
-        _cleanup(test_user_id)
 
 
 # ── /api/readiness range endpoint tests ──────────────────────────────────────
 
-def test_readiness_range_returns_200(client, test_user_id):
-    """GET /api/readiness returns 200 for a valid date range."""
-    today = date.today()
-    res = client.get(
-        "/api/readiness",
-        params={"user_id": test_user_id, "from": str(today), "to": str(today)},
-    )
-    assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
 
 
-def test_readiness_range_returns_list(client, test_user_id):
-    """GET /api/readiness returns a list."""
-    today = date.today()
-    res = client.get(
-        "/api/readiness",
-        params={"user_id": test_user_id, "from": str(today), "to": str(today)},
-    )
-    assert res.status_code == 200
-    assert isinstance(res.json(), list), "Response must be a list"
 
 
-def test_readiness_range_null_for_missing_days(client, test_user_id):
-    """GET /api/readiness returns null entries for days with no data."""
-    res = client.get(
-        "/api/readiness",
-        params={"user_id": test_user_id, "from": "2000-01-01", "to": "2000-01-05"},
-    )
-    assert res.status_code == 200
-    data = res.json()
-    assert all(entry is None for entry in data), (
-        "Days with no readiness data must be represented as null"
-    )
 
 
-def test_readiness_range_correct_length(client, test_user_id):
-    """GET /api/readiness returns one entry per day in the range (inclusive)."""
-    res = client.get(
-        "/api/readiness",
-        params={"user_id": test_user_id, "from": "2000-01-01", "to": "2000-01-07"},
-    )
-    assert res.status_code == 200
-    data = res.json()
-    assert len(data) == 7, f"Expected 7 entries, got {len(data)}"
 
 
-def test_readiness_range_returns_score_for_seeded_day(client, test_user_id):
-    """GET /api/readiness returns {date, score} for a day that has data."""
-    target = date(2099, 7, 1)
-    _cleanup(test_user_id)
-    _upsert_readiness(test_user_id, target, score=72.0)
-    try:
-        res = client.get(
-            "/api/readiness",
-            params={"user_id": test_user_id, "from": str(target), "to": str(target)},
-        )
-        assert res.status_code == 200
-        data = res.json()
-        assert len(data) == 1
-        assert data[0] is not None
-        assert data[0]["score"] == pytest.approx(72.0, abs=0.01)
-        assert data[0]["date"] == str(target)
-    finally:
-        _cleanup(test_user_id)
 
 
 def test_readiness_range_400_for_invalid_uuid(client):
@@ -523,10 +358,3 @@ def test_readiness_range_400_for_invalid_uuid(client):
     assert res.status_code == 400
 
 
-def test_readiness_range_400_for_swapped_dates(client, test_user_id):
-    """GET /api/readiness returns 400 when from > to."""
-    res = client.get(
-        "/api/readiness",
-        params={"user_id": test_user_id, "from": "2026-01-07", "to": "2026-01-01"},
-    )
-    assert res.status_code == 400

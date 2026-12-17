@@ -59,6 +59,20 @@ def default_strava_since_date(user_id: _uuid.UUID) -> str:
     return (_today_bangkok() - _timedelta(days=_STRAVA_DEFAULT_LOOKBACK_DAYS)).isoformat()
 
 
+def run_race_linker(uid) -> None:
+    """Post-sync pass (#2185): link race-day runs to their races. Never fails the sync."""
+    try:
+        from backend.services.race_roles import auto_link_races
+        from backend.services import home_cache
+
+        with Session(engine) as _s:
+            if auto_link_races(_s, uid):
+                _s.commit()
+                home_cache.invalidate(uid)
+    except Exception as _exc:  # noqa: BLE001
+        _logging.getLogger(__name__).warning("race linker failed for user %s: %s", uid, _exc, exc_info=True)
+
+
 def run_plan_matcher(uid) -> None:
     """Post-sync pass: match planned_sessions against the freshly reconciled
     workouts. Runs after reconcile_workouts, before mark_success. Failures never
@@ -71,6 +85,26 @@ def run_plan_matcher(uid) -> None:
     except Exception as _pm_exc:  # noqa: BLE001
         _logging.getLogger(__name__).warning(
             "plan matcher failed for user %s: %s", uid, _pm_exc, exc_info=True
+        )
+
+
+def _persist_strava_sync_job(
+    uid: _uuid.UUID,
+    *,
+    ok: bool,
+    error: Optional[str] = None,
+    items_synced: int = 0,
+) -> None:
+    """Durably record last-success/fail so the Log toolbar clock is not 'unknown'."""
+    try:
+        from backend.services.sync_provider_status import record_provider_sync_outcome
+
+        record_provider_sync_outcome(
+            uid, "strava", ok=ok, error=error, items_synced=items_synced
+        )
+    except Exception as exc:  # noqa: BLE001
+        _logging.getLogger(__name__).warning(
+            "persist Strava SyncJob failed for %s: %s", uid, exc
         )
 
 
@@ -101,6 +135,7 @@ def run_strava_sync(
         access_token = refresh_token_if_needed(user_id)
         if access_token is None:
             recorder.mark_error(uid, "Strava account not connected")
+            _persist_strava_sync_job(uid, ok=False, error="Strava account not connected")
             return
 
         page = 1
@@ -115,7 +150,9 @@ def run_strava_sync(
                 with _urllib_request.urlopen(req) as resp:
                     batch = _json.loads(resp.read())
             except _urllib_error.HTTPError as exc:
-                recorder.mark_error(uid, f"Strava API error: {exc.code}")
+                msg = f"Strava API error: {exc.code}"
+                recorder.mark_error(uid, msg)
+                _persist_strava_sync_job(uid, ok=False, error=msg)
                 return
 
             if not batch:
@@ -136,6 +173,7 @@ def run_strava_sync(
                     "name": act.get("name") or "Untitled",
                     "distance_km": round(float(act["distance"]) / 1000, 3) if act.get("distance") else None,
                     "duration_seconds": int(act["moving_time"]) if act.get("moving_time") else None,
+                    "elapsed_time_seconds": int(act["elapsed_time"]) if act.get("elapsed_time") else None,
                     "avg_hr": clean_hr(act.get("average_heartrate")),
                     "max_hr": clean_hr(act.get("max_heartrate")),
                     "elevation_m": int(act["total_elevation_gain"]) if act.get("total_elevation_gain") else None,
@@ -157,6 +195,7 @@ def run_strava_sync(
                         "activity_type": ins.excluded.activity_type,
                         "distance_km": ins.excluded.distance_km,
                         "duration_seconds": ins.excluded.duration_seconds,
+                        "elapsed_time_seconds": ins.excluded.elapsed_time_seconds,
                         "avg_hr": ins.excluded.avg_hr,
                         "max_hr": ins.excluded.max_hr,
                         "elevation_m": ins.excluded.elevation_m,
@@ -183,10 +222,14 @@ def run_strava_sync(
                 uid,
                 strava_activity_ids=synced_strava_ids[-_DAILY_RECONCILE_LIMIT:],
             )
+        run_race_linker(uid)
         run_plan_matcher(uid)
         recorder.mark_success(uid)
+        _persist_strava_sync_job(uid, ok=True, items_synced=len(synced_strava_ids))
+        _post_sync_warm(str(uid))
     except Exception as exc:  # noqa: BLE001
         recorder.mark_error(uid, str(exc))
+        _persist_strava_sync_job(uid, ok=False, error=str(exc))
 
 
 def _stryd_activity_ids_since(uid: _uuid.UUID, since: _date_cls) -> list[str]:
@@ -237,6 +280,29 @@ def _upsert_form_metrics_incremental(uid: _uuid.UUID, stryd_activity_ids: list) 
         )
 
 
+def _post_sync_warm(user_id: str) -> None:
+    """Bump data version and warm derived caches (web + worker sync path)."""
+    from backend.db import engine
+    from backend.services import precompute
+    from backend.services.data_version import bump_data_version
+
+    uid = _uuid.UUID(user_id)
+    try:
+        with Session(engine) as session:
+            bump_data_version(session, uid)
+            session.commit()
+    except Exception:
+        _logging.getLogger(__name__).warning(
+            "data_version bump failed after sync for %s", user_id, exc_info=True
+        )
+    try:
+        precompute.precompute_user(user_id, v2=True)
+    except Exception:
+        _logging.getLogger(__name__).warning(
+            "post-sync precompute failed for %s", user_id, exc_info=True
+        )
+
+
 def run_stryd_sync(
     user_id: str,
     since_date: Optional[str] = None,
@@ -282,6 +348,7 @@ def run_stryd_sync(
                     uid,
                     stryd_activity_ids=reconcile_ids,
                 )
+        run_race_linker(uid)
         run_plan_matcher(uid)
         # Extract running-dynamics into run_form_metrics (incremental path).
         # Uses the full stryd_activity_ids list (not DAILY_RECONCILE_LIMIT-trimmed)
@@ -291,5 +358,6 @@ def run_stryd_sync(
             result.get("stryd_activity_ids") or [],
         )
         recorder.mark_success(uid)
+        _post_sync_warm(str(uid))
     except Exception as exc:  # noqa: BLE001
         recorder.mark_error(uid, str(exc))

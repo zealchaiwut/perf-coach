@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Training · Trends</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.card{background:#ffffff;border-radius:14px;box-shadow:0 2px 12px rgba(13,30,67,0.10);padding:20px 22px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.tab{font-size:14px;font-weight:700;color:#e3ecff;text-decoration:none;padding:9px 16px;border-radius:10px}
+.tab.on{background:#ffffff;color:#0b1530}
+.sv{font-size:13.5px;font-weight:700;color:#3c4a6b;text-decoration:none;padding:8px 16px;border-radius:8px}
+.sv.on{background:#0b1530;color:#ffffff}
+.fc{appearance:none;font:inherit;font-size:13px;font-weight:700;border:1px solid #dfe5f1;background:#ffffff;color:#33405e;border-radius:999px;padding:6px 12px;cursor:pointer}
+.fc.on{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.k{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#56627f}
+.sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.st{display:flex;flex-direction:column;gap:2px}
+.st span:first-child{font-size:12px;color:#56627f;font-weight:600}
+.st b{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:22px}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 32px 48px 56px; background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em">
+<div style="max-width: 1344px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap">
+    <div style="color: #ffffff; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 34px; font-weight: 700; letter-spacing: -0.025em">Training</span>
+      <span style="font-size: 15px; color: #e3ecff">Trends · how the work adds up over weeks</span>
+    </div>
+    <nav aria-label="Primary" style="display: flex; gap: 4px; background: rgba(11,21,48,0.3); padding: 5px; border-radius: 13px">
+      <a href="Home.dc.html" class="tab">Home</a>
+      <a href="TrainingLog.dc.html" class="tab on">Training</a>
+      <a href="Season.dc.html" class="tab">Performance</a>
+    </nav>
+  </div>
+
+  <div class="card" style="padding: 12px 16px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap">
+    <nav aria-label="Training" style="display: inline-flex; background: #eef2fb; border-radius: 10px; padding: 3px; gap: 2px">
+      <a href="TrainingWeek.dc.html" class="sv">Week</a>
+      <a href="TrainingLog.dc.html" class="sv">Log</a>
+      <a href="Trends.dc.html" class="sv on">Trends</a>
+    </nav>
+    <div style="display: flex; gap: 6px"><button type="button" class="fc">8 wk</button><button type="button" class="fc on">16 wk</button><button type="button" class="fc">This season</button><button type="button" class="fc">1 yr</button></div>
+  </div>
+
+  <!-- Fitness -->
+  <div class="card">
+    <div class="row">
+      <div style="display: flex; flex-direction: column; gap: 4px"><span class="lbl">Fitness, fatigue, freshness</span><span class="sub">Solid lines are what happened. The dotted line is the plan from Season.</span></div>
+      <div style="display: flex; gap: 26px"><div class="st"><span>Fitness (CTL)</span><b style="color: #1f3b8a">41</b></div><div class="st"><span>Fatigue (ATL)</span><b>48</b></div><div class="st"><span>Freshness (TSB)</span><b style="color: #b45309">−7</b></div><div class="st"><span>Ramp, 4 wk</span><b>+0.6/wk</b></div></div>
+    </div>
+    <svg viewBox="0 0 1240 260" style="width: 100%; height: auto; display: block" role="img" aria-label="Fitness rose from 33 in August to 47 before Bangsaen42, dropped to 39 in recovery and is 41 now. The plan takes it to 58 in early February.">
+      <g font-family="JetBrains Mono, monospace" font-size="11" fill="#8792a8" text-anchor="end"><text x="44" y="34">60</text><text x="44" y="94">40</text><text x="44" y="154">20</text><text x="44" y="214">0</text></g>
+      <g stroke="#eef1f7"><line x1="54" y1="30" x2="1230" y2="30"></line><line x1="54" y1="90" x2="1230" y2="90"></line><line x1="54" y1="150" x2="1230" y2="150"></line></g>
+      <line x1="54" y1="210" x2="1230" y2="210" stroke="#dfe5f1"></line>
+      <line x1="54" y1="180" x2="1230" y2="180" stroke="#f2c99a" stroke-dasharray="3 3"></line>
+      <rect x="54" y="180" width="660" height="30" fill="#fff7ec" opacity="0.6"></rect>
+      <polyline points="54,111 110,105 170,99 230,96 290,93 350,87 410,84 470,72 500,69 530,87 590,93 650,90 714,87" fill="none" stroke="#1f3b8a" stroke-width="2.6" stroke-linejoin="round"></polyline>
+      <polyline points="54,104 110,96 170,92 230,95 290,84 350,80 410,78 470,52 500,58 530,104 590,96 650,82 714,66" fill="none" stroke="#b45309" stroke-width="1.8" stroke-linejoin="round" opacity="0.85"></polyline>
+      <polyline points="54,190 110,186 170,189 230,183 290,191 350,189 410,188 470,202 500,193 530,165 590,179 650,190 714,201" fill="none" stroke="#15803d" stroke-width="1.8" stroke-linejoin="round"></polyline>
+      <polyline points="714,87 800,78 880,72 960,60 1040,45 1100,36 1160,45 1230,57" fill="none" stroke="#1f3b8a" stroke-width="2.6" stroke-dasharray="2 5" stroke-linecap="round"></polyline>
+      <line x1="714" y1="20" x2="714" y2="210" stroke="#0b1530" stroke-width="1.2"></line>
+      <text x="720" y="32" font-size="12" font-weight="700" fill="#0b1530">Today</text>
+      <g font-family="Inter Tight, sans-serif" font-size="10" font-weight="800" fill="#ffffff" text-anchor="middle"><circle cx="500" cy="20" r="9" fill="#33405e"></circle><text x="500" y="24">A</text><circle cx="1230" cy="20" r="9" fill="#0b1530"></circle><text x="1230" y="24" fill="#e4ff52">A</text></g>
+      <g font-family="JetBrains Mono, monospace" font-size="11" fill="#56627f" text-anchor="middle"><text x="54" y="232">10 Aug</text><text x="230" y="232">7 Sep</text><text x="410" y="232">5 Oct</text><text x="500" y="232">15 Nov</text><text x="714" y="232">29 Nov</text><text x="960" y="232">10 Jan</text><text x="1210" y="232">28 Feb</text></g>
+      <text x="60" y="203" font-size="10.5" fill="#7a3a10">freshness band −10 … 0</text>
+    </svg>
+    <div style="display: flex; gap: 16px; flex-wrap: wrap"><span class="k"><span style="width: 16px; border-top: 2.6px solid #1f3b8a"></span>Fitness</span><span class="k"><span style="width: 16px; border-top: 2px solid #b45309"></span>Fatigue</span><span class="k"><span style="width: 16px; border-top: 2px solid #15803d"></span>Freshness</span><span class="k"><span style="width: 16px; border-top: 2.6px dotted #1f3b8a"></span>Planned fitness</span></div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: stretch">
+    <!-- Volume by type -->
+    <div class="card">
+      <div class="row"><span class="lbl">Weekly volume by kind</span><span style="display: flex; gap: 6px"><button type="button" class="fc on">TSS</button><button type="button" class="fc">km</button><button type="button" class="fc">hours</button></span></div>
+      <svg viewBox="0 0 700 250" style="width: 100%; height: auto; display: block" role="img" aria-label="Weekly TSS split into easy, quality, long, race and strength for the last 12 weeks.">
+        <line x1="30" y1="210" x2="690" y2="210" stroke="#dfe5f1"></line>
+        <g font-family="JetBrains Mono, monospace" font-size="10.5" fill="#8792a8" text-anchor="end"><text x="26" y="214">0</text><text x="26" y="124">200</text><text x="26" y="34">400</text></g>
+        <g stroke="#eef1f7"><line x1="30" y1="120" x2="690" y2="120"></line><line x1="30" y1="30" x2="690" y2="30"></line></g>
+        <g>
+          <rect x="40" y="150" width="34" height="60" fill="#7fc97f"></rect><rect x="40" y="120" width="34" height="30" fill="#e0574f"></rect><rect x="40" y="95" width="34" height="25" fill="#1f3b8a"></rect><rect x="40" y="78" width="34" height="17" fill="#d4e600"></rect>
+          <rect x="94" y="140" width="34" height="70" fill="#7fc97f"></rect><rect x="94" y="120" width="34" height="20" fill="#e0574f"></rect><rect x="94" y="110" width="34" height="10" fill="#8b6cf0"></rect>
+          <rect x="148" y="175" width="34" height="35" fill="#7fc97f"></rect><rect x="148" y="160" width="34" height="15" fill="#e0574f"></rect>
+          <rect x="202" y="145" width="34" height="65" fill="#7fc97f"></rect><rect x="202" y="125" width="34" height="20" fill="#e0574f"></rect><rect x="202" y="95" width="34" height="30" fill="#d4e600"></rect><rect x="202" y="86" width="34" height="9" fill="#8b6cf0"></rect>
+          <rect x="256" y="165" width="34" height="45" fill="#7fc97f"></rect><rect x="256" y="150" width="34" height="15" fill="#e0574f"></rect><rect x="256" y="70" width="34" height="80" fill="#d4e600"></rect>
+          <rect x="310" y="160" width="34" height="50" fill="#7fc97f"></rect><rect x="310" y="138" width="34" height="22" fill="#e0574f"></rect><rect x="310" y="105" width="34" height="33" fill="#1f3b8a"></rect>
+          <rect x="364" y="185" width="34" height="25" fill="#7fc97f"></rect><rect x="364" y="155" width="34" height="30" fill="#e0574f"></rect><rect x="364" y="21" width="34" height="134" fill="#d4e600"></rect>
+          <rect x="418" y="179" width="34" height="31" fill="#7fc97f"></rect><rect x="418" y="113" width="34" height="66" fill="#e0574f"></rect>
+          <rect x="472" y="160" width="34" height="50" fill="#7fc97f"></rect><rect x="472" y="82" width="34" height="78" fill="#e0574f"></rect>
+          <rect x="526" y="66" width="34" height="144" fill="#ffffff" stroke="#9fb0d0" stroke-width="1.5" stroke-dasharray="4 3"></rect>
+          <rect x="580" y="52" width="34" height="158" fill="#ffffff" stroke="#9fb0d0" stroke-width="1.5" stroke-dasharray="4 3"></rect><rect x="581" y="53" width="32" height="54" fill="#fbfde6"></rect>
+          <rect x="634" y="88" width="34" height="122" fill="#ffffff" stroke="#9fb0d0" stroke-width="1.5" stroke-dasharray="4 3"></rect><rect x="635" y="89" width="32" height="72" fill="#fbfde6"></rect>
+        </g>
+        <g font-family="JetBrains Mono, monospace" font-size="10.5" fill="#56627f" text-anchor="middle"><text x="57" y="228">28 Sep</text><text x="219" y="228">19 Oct</text><text x="381" y="228">9 Nov</text><text x="489" y="228" font-weight="700" fill="#0b1530">23 Nov</text><text x="597" y="228">7 Dec</text><text x="651" y="244">planned</text></g>
+      </svg>
+      <div style="display: flex; gap: 14px; flex-wrap: wrap"><span class="k"><span class="sw" style="background: #7fc97f"></span>Easy</span><span class="k"><span class="sw" style="background: #e0574f"></span>Quality</span><span class="k"><span class="sw" style="background: #1f3b8a"></span>Long</span><span class="k"><span class="sw" style="background: #d4e600"></span>Race</span><span class="k"><span class="sw" style="background: #8b6cf0"></span>Strength</span></div>
+    </div>
+    <!-- Intensity -->
+    <div class="card">
+      <div class="row"><span class="lbl">Intensity split</span><span style="display: flex; gap: 6px"><button type="button" class="fc on">Power</button><button type="button" class="fc">HR</button></span></div>
+      <span class="sub">Time in zone, last 4 weeks. For a marathon build, aim for about 80% easy.</span>
+      <div style="display: flex; height: 34px; border-radius: 9px; overflow: hidden">
+        <span style="width: 61%; background: #7fc97f"></span><span style="width: 13%; background: #c6e86a"></span><span style="width: 5%; background: #f5c542"></span><span style="width: 18%; background: #f08a3e"></span><span style="width: 3%; background: #e0574f"></span>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 14px; font-size: 13.5px">
+        <span><span class="sw" style="background: #7fc97f"></span> Easy</span><span class="mono">7h 40m</span><b class="mono">61%</b>
+        <span><span class="sw" style="background: #c6e86a"></span> Moderate</span><span class="mono">1h 38m</span><b class="mono">13%</b>
+        <span><span class="sw" style="background: #f5c542"></span> Threshold</span><span class="mono">0h 38m</span><b class="mono">5%</b>
+        <span><span class="sw" style="background: #f08a3e"></span> Interval</span><span class="mono">2h 15m</span><b class="mono">18%</b>
+        <span><span class="sw" style="background: #e0574f"></span> Repetition</span><span class="mono">0h 22m</span><b class="mono">3%</b>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: flex-start; background: #fff7ec; border-radius: 10px; padding: 10px 12px"><span class="chip" style="background: #b45309; color: #ffffff">note</span><span style="font-size: 13px; line-height: 1.45">Easy is 61%, below 80%. The incline "easy" runs drift into interval power.</span></div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch">
+    <div class="card">
+      <span class="lbl">Long run</span>
+      <span class="sub">Longest run each week. Osaka wants two of 3:30+.</span>
+      <svg viewBox="0 0 400 180" style="width: 100%; height: auto; display: block" role="img" aria-label="Longest run per week in hours, peaking at 5:29 in the Bangsaen42 week, then 1:18 now. Planned rises to 3:30 by February.">
+        <line x1="20" y1="150" x2="390" y2="150" stroke="#dfe5f1"></line>
+        <line x1="20" y1="62" x2="390" y2="62" stroke="#15803d" stroke-dasharray="5 4"></line><text x="24" y="56" font-size="10.5" fill="#15803d" font-weight="700">3:30</text>
+        <g fill="#1f3b8a"><rect x="28" y="102" width="20" height="48"></rect><rect x="58" y="110" width="20" height="40"></rect><rect x="88" y="124" width="20" height="26"></rect><rect x="118" y="96" width="20" height="54"></rect><rect x="148" y="100" width="20" height="50"></rect><rect x="178" y="97" width="20" height="53"></rect><rect x="208" y="18" width="20" height="132" fill="#d4e600"></rect><rect x="238" y="125" width="20" height="25"></rect><rect x="268" y="119" width="20" height="31"></rect></g>
+        <g fill="#ffffff" stroke="#9fb0d0" stroke-dasharray="3 3"><rect x="298" y="100" width="20" height="50"></rect><rect x="328" y="99" width="20" height="51"></rect><rect x="358" y="62" width="20" height="88"></rect></g>
+        <g font-family="JetBrains Mono, monospace" font-size="10" fill="#56627f" text-anchor="middle"><text x="38" y="166">28 Sep</text><text x="218" y="166">15 Nov</text><text x="278" y="166">29 Nov</text><text x="368" y="166">Feb</text></g>
+      </svg>
+      <span class="sub" style="font-size: 12px">0 of 2 done · first one planned 24 Jan.</span>
+    </div>
+    <div class="card">
+      <span class="lbl">Strength</span>
+      <span class="sub">Sessions per week and total load (kg × reps).</span>
+      <div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; align-items: end; height: 110px">
+        <span style="height: 40%; background: #8b6cf0; border-radius: 4px"></span><span style="height: 0%; background: #8b6cf0; border-radius: 4px"></span><span style="height: 40%; background: #8b6cf0; border-radius: 4px"></span><span style="height: 0%; background: #8b6cf0; border-radius: 4px"></span><span style="height: 45%; background: #8b6cf0; border-radius: 4px"></span><span style="height: 0%; background: #8b6cf0; border-radius: 4px"></span><span style="height: 0%; background: #8b6cf0; border-radius: 4px"></span><span style="height: 90%; background: #ffffff; border: 1.5px dashed #c2b2ef; border-radius: 4px"></span>
+      </div>
+      <div style="display: flex; justify-content: space-between" class="sub"><span>5 Oct</span><span>23 Nov</span><span>next</span></div>
+      <div style="display: flex; gap: 8px; align-items: flex-start; background: #f7f4ff; border-radius: 10px; padding: 10px 12px"><span style="font-size: 13px; line-height: 1.45">1 session in the last 4 weeks. The plan has 2 a week from Tuesday.</span></div>
+    </div>
+    <div class="card">
+      <span class="lbl">Run types</span>
+      <span class="sub">Last 4 weeks, by session count and TSS.</span>
+      <div style="display: grid; grid-template-columns: 82px minmax(0, 1fr) 40px; gap: 8px 10px; align-items: center; font-size: 13.5px">
+        <span>Easy</span><span style="height: 12px; border-radius: 999px; background: #eef2fb; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 44%; border-radius: 999px; background: #7fc97f"></span></span><b class="mono">5</b>
+        <span>Tempo</span><span style="height: 12px; border-radius: 999px; background: #eef2fb; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 26%; border-radius: 999px; background: #f5a142"></span></span><b class="mono">2</b>
+        <span>Intervals</span><span style="height: 12px; border-radius: 999px; background: #eef2fb; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 26%; border-radius: 999px; background: #e0574f"></span></span><b class="mono">3</b>
+        <span>Long</span><span style="height: 12px; border-radius: 999px; background: #eef2fb; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 999px; background: #1f3b8a"></span></span><b class="mono">0</b>
+        <span>Race</span><span style="height: 12px; border-radius: 999px; background: #eef2fb; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 30%; border-radius: 999px; background: #d4e600"></span></span><b class="mono">1</b>
+      </div>
+      <span class="sub" style="font-size: 12px">Set from the type pill in Log.</span>
+    </div>
+  </div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

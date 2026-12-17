@@ -21,7 +21,10 @@ until the EWMA "charges up" over several weeks.
 
 from __future__ import annotations
 
+from backend.services.request_memo import memoized
+import contextvars
 import math
+from contextlib import contextmanager
 import os
 import uuid as _uuid_mod
 from datetime import date, datetime, timedelta, timezone
@@ -143,6 +146,53 @@ def _acwr_ratio_for_window(tss_tail: list) -> Optional[float]:
     return compute_acwr(tss_tail).get("ratio")
 
 
+# #2177: request-scoped TSS window. Home v4 reads daily TSS for the same user from six
+# sections; while a scope is open one prefetched query serves every range inside it.
+_TSS_WINDOW: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar("tss_window", default=None)
+
+
+@contextmanager
+def tss_window_scope(user_id, from_date: date, to_date: date):
+    """Open a shared daily-TSS window (one query) for the calls made inside the block.
+
+    Context is copied into worker threads, so they share the same window dict. A prefetch
+    failure just leaves the window empty and every call queries as before.
+    """
+    win: dict = {"user": str(user_id), "from": None, "to": None, "by_date": {}}
+    token = _TSS_WINDOW.set(win)
+    try:
+        try:
+            _load_tss_window(win, from_date, to_date)
+        except Exception:
+            win["from"] = None
+        yield
+    finally:
+        _TSS_WINDOW.reset(token)
+
+
+def _tss_rows(user_id: str, from_date: date, to_date: date) -> dict[date, int]:
+    sql = text(
+        """
+        SELECT workout_date, COALESCE(SUM(tss), 0)::int AS total_tss
+        FROM workouts
+        WHERE user_id = :user_id
+          AND workout_date BETWEEN :from_date AND :to_date
+          AND tss IS NOT NULL
+        GROUP BY workout_date
+        """
+    )
+    with engine.connect() as conn:
+        rows = conn.execute(
+            sql, {"user_id": str(user_id), "from_date": from_date, "to_date": to_date},
+        ).fetchall()
+    return {row[0]: row[1] for row in rows}
+
+
+def _load_tss_window(win: dict, from_date: date, to_date: date) -> None:
+    by_date = _tss_rows(win["user"], from_date, to_date)
+    win.update({"from": from_date, "to": to_date, "by_date": by_date})
+
+
 def daily_tss_series(
     user_id: str,
     from_date: date,
@@ -162,23 +212,12 @@ def daily_tss_series(
     if from_date > today:
         raise ValueError(f"from_date {from_date} is in the future")
 
-    sql = text(
-        """
-        SELECT workout_date, COALESCE(SUM(tss), 0)::int AS total_tss
-        FROM workouts
-        WHERE user_id = :user_id
-          AND workout_date BETWEEN :from_date AND :to_date
-          AND tss IS NOT NULL
-        GROUP BY workout_date
-        """
-    )
-    with engine.connect() as conn:
-        rows = conn.execute(
-            sql,
-            {"user_id": str(user_id), "from_date": from_date, "to_date": to_date},
-        ).fetchall()
-
-    tss_by_date: dict[date, int] = {row[0]: row[1] for row in rows}
+    win = _TSS_WINDOW.get()
+    if (win is not None and win["from"] is not None and win["user"] == str(user_id)
+            and win["from"] <= from_date and to_date <= win["to"]):
+        tss_by_date: dict[date, int] = win["by_date"]
+    else:
+        tss_by_date = _tss_rows(user_id, from_date, to_date)
 
     series: list[tuple[date, int]] = []
     current = from_date
@@ -1422,28 +1461,29 @@ def get_weekly_volume(user_id: str, week_start: date, week_end: date) -> dict:
         vals = [_to_float(getattr(w, attr)) for w in workouts if getattr(w, attr, None) is not None]
         return round(sum(vals), 3) if vals else None
 
+    from backend.services.weekly_rollup import normalize_week_start
+    from backend.services.week_view import week_view
+
+    ws = normalize_week_start(week_start)
+
     with Session(engine) as session:
+        roll = week_view(session, str(uid), ws)
         workouts = (
             session.query(Workout)
             .filter(
                 Workout.user_id == uid,
-                Workout.workout_date >= week_start,
+                Workout.workout_date >= ws,
                 Workout.workout_date <= week_end,
             )
             .all()
         )
-
-    session_count = len(workouts)
-    raw_distance = _sum_float_attr(workouts, "distance_km")
-    raw_tss = _sum_float_attr(workouts, "tss")
-    raw_duration = _sum_float_attr(workouts, "duration_seconds")
-    workout_types = [w.workout_type for w in workouts]
+        workout_types = [w.workout_type for w in workouts]
 
     return {
-        "distance_km": raw_distance if raw_distance is not None else 0.0,
-        "total_tss": round(raw_tss, 2) if raw_tss is not None else 0.0,
-        "session_count": session_count,
-        "duration_seconds": raw_duration if raw_duration is not None else 0.0,
+        "distance_km": roll["distance_km"],
+        "total_tss": roll["tss_total"],
+        "session_count": roll["session_count"],
+        "duration_seconds": roll["hours"] * 3600.0,
         "workout_types": workout_types,
     }
 
@@ -1469,13 +1509,16 @@ _RUN_DURATION_BUCKETS = (("short", 0, 35), ("moderate", 35, 75), ("long", 75, No
 _STRENGTH_MIN_PER_EXERCISE = 5.0
 
 
-def estimate_historical_pace_and_tss(user_id, db=None) -> dict:
+@memoized("est_hist", skip=lambda *a, **k: k.get("workouts") is not None or len(a) > 2)
+def estimate_historical_pace_and_tss(user_id, db=None, workouts=None) -> dict:
     """Rough per-user baseline for estimate_planned_session_metrics(): average
     run pace (min/km) bucketed by duration, plus average TSS-per-minute for
     run and for strength/plyo, each from the trailing
     _PLANNED_ESTIMATE_LOOKBACK_DAYS of logged workouts. Any bucket with no
     supporting data returns None for that piece — callers must handle that
     (no data ⇒ no estimate, never a fabricated number).
+
+    Pass ``workouts`` to skip the lookback query (range rollup reuse).
     """
     uid = user_id if isinstance(user_id, _uuid_mod.UUID) else _uuid_mod.UUID(str(user_id))
     cutoff = today_bangkok() - timedelta(days=_PLANNED_ESTIMATE_LOOKBACK_DAYS)
@@ -1492,7 +1535,16 @@ def estimate_historical_pace_and_tss(user_id, db=None) -> dict:
             .all()
         )
 
-    if db is not None:
+    if workouts is not None:
+        workouts = [
+            w
+            for w in workouts
+            if getattr(w, "workout_date", None) is not None
+            and w.workout_date >= cutoff
+            and getattr(w, "duration_seconds", None)
+            and float(w.duration_seconds) > 0
+        ]
+    elif db is not None:
         workouts = _query(db)
     else:
         with Session(engine) as session:
@@ -1563,6 +1615,8 @@ def _planned_duration_minutes(workout_type: str, structure) -> Optional[float]:
                 dur = float(dur)
             except (TypeError, ValueError):
                 continue
+            if dur <= 0:  # negative/zero block duration (bad draft) — ignore (#2052)
+                continue
             repeat = b.get("repeat")
             try:
                 repeat = max(1, int(repeat)) if repeat is not None else 1
@@ -1570,7 +1624,7 @@ def _planned_duration_minutes(workout_type: str, structure) -> Optional[float]:
                 repeat = 1
             rest = b.get("rest_min")
             try:
-                rest = float(rest) if rest is not None else 0.0
+                rest = max(0.0, float(rest)) if rest is not None else 0.0
             except (TypeError, ValueError):
                 rest = 0.0
             total += dur * repeat + rest * max(0, repeat - 1)
@@ -1581,6 +1635,30 @@ def _planned_duration_minutes(workout_type: str, structure) -> Optional[float]:
         if not isinstance(exercises, list) or not exercises:
             return None
         return len(exercises) * _STRENGTH_MIN_PER_EXERCISE
+    return None
+
+
+# #2113: one intensity-based TSS formula for a planned session; TSS = minutes * IF^2 * 100 / 60.
+_RUN_IF = {"interval": 0.85, "tempo": 0.80, "longrun": 0.75, "easy": 0.70}
+_STRENGTH_TSS_PER_MIN = 0.6
+_PLYO_TSS_PER_MIN = 0.6
+
+
+def run_tss_from_minutes(minutes: float, subtype: Optional[str]) -> float:
+    iff = _RUN_IF.get(subtype or "easy", 0.70)
+    return round(float(minutes) * iff * iff * 100.0 / 60.0, 1)
+
+
+def intensity_tss(workout_type: str, structure, dur_min: Optional[float]) -> Optional[float]:
+    """TSS from type + duration + intensity. Always > 0 for a run/strength/plyo with a duration."""
+    if not dur_min or dur_min <= 0:
+        return None
+    wt = (workout_type or "").lower()
+    if wt == "run":
+        sub = structure.get("run_subtype") if isinstance(structure, dict) else None
+        return max(1.0, run_tss_from_minutes(dur_min, sub))
+    if wt in ("strength", "plyo"):
+        return max(1.0, round(dur_min * _STRENGTH_TSS_PER_MIN, 1))
     return None
 
 
@@ -1610,15 +1688,25 @@ def estimate_planned_session_metrics(baseline: dict, workout_type: str, structur
         except Exception:
             actual = None
         if actual is not None and actual.get("actual_tss") is not None:
-            out["estimated_tss"] = int(round(float(actual["actual_tss"])))
+            out["estimated_tss"] = max(0, int(round(float(actual["actual_tss"]))))
             return out
 
     pinned_tss = None
     if isinstance(structure, dict) and structure.get("target_tss") is not None:
         try:
-            pinned_tss = round(float(structure["target_tss"]))
+            pinned_tss = max(0, round(float(structure["target_tss"])))
         except (TypeError, ValueError):
             pinned_tss = None
+        if pinned_tss is not None and pinned_tss <= 0 and wt in ("run", "strength", "plyo"):
+            pinned_tss = None  # #2113: a 0 pin on a run/strength is "unset", never an estimate
+        # #2216 guard: an Easy run's TSS/hour stays within the easy range of the one
+        # intensity estimate; a budget-inflated pin is replaced by that estimate.
+        if (pinned_tss is not None and wt == "run"
+                and structure.get("run_subtype") == "easy"):
+            _dm = _planned_duration_minutes(workout_type, structure)
+            _cap = intensity_tss("run", structure, _dm) if _dm else None
+            if _cap is not None and pinned_tss > _cap * 1.25:
+                pinned_tss = None
 
     dur_min = _planned_duration_minutes(workout_type, structure)
 
@@ -1646,9 +1734,12 @@ def estimate_planned_session_metrics(baseline: dict, workout_type: str, structur
 
     if wt == "run":
         if baseline.get("run_tss_per_min"):
-            out["estimated_tss"] = round(dur_min * baseline["run_tss_per_min"])
+            out["estimated_tss"] = max(0, round(dur_min * baseline["run_tss_per_min"]))
     elif wt in ("strength", "plyo"):
         if baseline.get("strength_tss_per_min"):
-            out["estimated_tss"] = round(dur_min * baseline["strength_tss_per_min"])
+            out["estimated_tss"] = max(0, round(dur_min * baseline["strength_tss_per_min"]))
+    if wt in ("run", "strength", "plyo") and not out["estimated_tss"]:
+        fb = intensity_tss(wt, structure, dur_min)  # #2113: never 0 for a timed session
+        out["estimated_tss"] = int(round(fb)) if fb is not None else None
 
     return out

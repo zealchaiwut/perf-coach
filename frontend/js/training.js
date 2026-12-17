@@ -301,8 +301,8 @@
     set('str-volume', vol ? Math.round(vol).toLocaleString() : '0');
     set('str-sets', String(total));
     set('str-sets-sub', working + ' working');
-    var e1 = (topW && topReps) ? Math.round(topW * (1 + topReps / 30)) : null;
-    set('str-e1rm', e1 ? (e1 + ' kg') : '—');
+    var e1 = (topW && topReps) ? topW * (1 + topReps / 30) : null;
+    set('str-e1rm', e1 ? window.TrainingFormat.formatLoadKg(e1) : '—');
     renderStrengthProfile();
   }
 
@@ -1438,6 +1438,7 @@
     _setEl('workout-tss', '');
     _setEl('workout-drills', '');
     _setEl('workout-fuelled', '');
+    _setEl('workout-first-gel', '');
     _clearEl('exercises-tbody', 'innerHTML');
     _clearEl('exercises-error');
     _clearEl('name-error');
@@ -1461,6 +1462,7 @@
     _setEl('workout-tss', workout.tss != null ? workout.tss : '');
     _setEl('workout-drills', workout.drills_minutes != null ? workout.drills_minutes : '');
     _setEl('workout-fuelled', workout.fuelled == null ? '' : String(workout.fuelled));
+    _setEl('workout-first-gel', workout.first_gel_minute != null ? workout.first_gel_minute : '');
     _clearEl('exercises-tbody', 'innerHTML');
     _clearEl('exercises-error');
     _clearEl('name-error');
@@ -1685,6 +1687,8 @@
       document.getElementById('workout-tss').value = w.tss != null ? w.tss : '';
       document.getElementById('workout-drills').value = w.drills_minutes != null ? w.drills_minutes : '';
       document.getElementById('workout-fuelled').value = w.fuelled == null ? '' : String(w.fuelled);
+      var gelEl = document.getElementById('workout-first-gel');
+      if (gelEl) gelEl.value = w.first_gel_minute != null ? w.first_gel_minute : '';
       document.getElementById('exercises-tbody').innerHTML = '';
       document.getElementById('exercises-error').textContent = '';
       document.getElementById('name-error').textContent = '';
@@ -1836,6 +1840,7 @@
       // intFieldVal already returns null for an empty input.
       drills_minutes: intFieldVal('workout-drills'),
       fuelled: triStateVal('workout-fuelled'),
+      first_gel_minute: intFieldVal('workout-first-gel'),
     };
 
     // Simplified slide-over panel (issue #643) uses <select> — no run/exercise sections

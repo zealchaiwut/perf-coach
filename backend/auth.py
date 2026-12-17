@@ -291,6 +291,14 @@ async def require_admin(request: Request) -> None:
 
 
 async def get_current_user(request: Request) -> User:
+    # #2176: the user lookup is a blocking DB query; run it off the event loop so
+    # concurrent requests don't queue behind each other's connect/round trip.
+    from starlette.concurrency import run_in_threadpool
+
+    return await run_in_threadpool(_get_current_user_blocking, request)
+
+
+def _get_current_user_blocking(request: Request) -> User:
     token = request.cookies.get(COOKIE_NAME)
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")
@@ -374,7 +382,36 @@ async def resolve_user(
     token = request.cookies.get(COOKIE_NAME)
     if token:
         return await get_current_user(request)
+
+    from backend.services.device_sessions import DEVICE_COOKIE_NAME, lookup_device, touch_device, user_for_device
+
+    raw_device = request.cookies.get(DEVICE_COOKIE_NAME)
+    if raw_device:
+        with Session(engine) as db:
+            row = lookup_device(db, raw_device)
+            if row is None:
+                raise HTTPException(status_code=401, detail="Device session revoked or expired")
+            user = user_for_device(db, row)
+            if user is None or not getattr(user, "is_active", True):
+                raise HTTPException(status_code=401, detail="User not found")
+            touch_device(row)
+            db.commit()
+            # commit() expires both instances; reload then detach so they stay
+            # readable after this Session closes (else DetachedInstanceError).
+            db.refresh(user)
+            db.refresh(row)
+            db.expunge(user)
+            db.expunge(row)
+            request.state.device_session_row = row
+            return user
     raise HTTPException(status_code=401, detail="Not authenticated")
+
+
+async def require_user_admin(user: User = Depends(resolve_user)) -> User:
+    """Session user must have ``users.is_admin`` (revamp training library guard)."""
+    if not bool(user.is_admin):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    return user
 
 
 def require_write(request: Request, user: User = Depends(resolve_user)) -> User:

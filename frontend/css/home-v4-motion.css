@@ -1,0 +1,10 @@
+@property --h4n{syntax:'<integer>';inherits:false;initial-value:0}@property --h4a{syntax:'<angle>';inherits:false;initial-value:0deg}.h4-dots{inset:0;height:340px;background-image:radial-gradient(#fff2 1px,transparent 1px);background-size:22px 22px;mask-image:linear-gradient(180deg,#000,transparent);pointer-events:none}.h4-in{animation:h4-bf .7s var(--h4e) both;animation-delay:calc(var(--i,0) * 70ms + 50ms)}
+@keyframes h4-bf{from{opacity:0;filter:blur(6px);transform:translateY(8px)}to{opacity:1;filter:none;transform:none}}.h4-tick{animation:h4-cnt 1.4s var(--h4e) both;counter-reset:h4n var(--h4n)}.h4-tick::after{content:counter(h4n)}
+@keyframes h4-cnt{from{--h4n:0}}.h4-tick.h4-js::after{content:none}.h4-draw{stroke-dasharray:600;stroke-dashoffset:600;animation:h4-draw 1.6s .4s ease-out forwards}
+@keyframes h4-draw{to{stroke-dashoffset:0}}.h4-bar>i{display:block;height:100%;transform-origin:left;animation:h4-grow 1.2s .3s var(--h4e) both}
+@keyframes h4-grow{from{transform:scaleX(0)}}.h4-beam{inset:0;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--h4a),transparent 70%,#e4ff52 82%,#5a8dee 92%,transparent);mask-composite:exclude;animation:h4-spin 6s linear infinite}
+@keyframes h4-spin{to{--h4a:360deg}}.h4-card::before{content:'';inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(420px circle at var(--mx,70%) var(--my,0%),rgba(228,255,82,.07),transparent 60%)}
+@media (hover:hover) and (pointer:fine){.h4-card:hover::before{opacity:1}}
+@media (prefers-reduced-motion:reduce){.h4-in,.h4-tick,.h4-draw,.h4-bar>i,.h4-beam{animation:none!important}.h4-draw{stroke-dashoffset:0}.h4-ring{animation:none!important;stroke-dashoffset:var(--off)!important}.h4-beam,.h4-card::before{display:none}}.h4-ring{stroke-dasharray:327;stroke-dashoffset:327;stroke-linecap:round;animation:h4-ring 1.6s .3s var(--h4e) forwards}
+@keyframes h4-ring{to{stroke-dashoffset:var(--off)}}.h4-gap-fill{transform-origin:right}
+

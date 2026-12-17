@@ -159,10 +159,6 @@ def test_ac6_home_weight_widget_click_navigates_to_weight():
         "home.js weight widget click must navigate to /weight"
 
 
-def test_ac6_home_weight_widget_empty_state_links_to_weight():
-    # Empty-state /weight link lives in home-weight-trend.js after the split.
-    assert 'href="/weight"' in HOME_WEIGHT_TREND_JS or "href='/weight'" in HOME_WEIGHT_TREND_JS, \
-        "home-weight-trend.js empty state must link to /weight (not /weight.html)"
 
 
 def test_ac6_no_legacy_weight_html_link_in_home():

@@ -9,6 +9,7 @@
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/health` | Service health status |
+| GET | `/api/health/config` | Required-env status per provider (names only, #2213) |
 | GET | `/api/env` | Current environment (short) |
 | GET | `/api/environment` | Current environment (alias) |
 | GET | `/api/users` | List all users |

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Training · Log</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1f3b8a}a:hover{color:#0b1530}
+.card{background:#ffffff;border-radius:14px;box-shadow:0 2px 12px rgba(13,30,67,0.10);padding:22px 24px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;min-width:0}
+.lbl{font-size:12px;font-weight:700;letter-spacing:0.1em;color:#5f6b84;text-transform:uppercase}
+.sub{font-size:13px;color:#56627f;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.tab{font-size:14px;font-weight:700;color:#e3ecff;text-decoration:none;padding:9px 16px;border-radius:10px}
+.tab.on{background:#ffffff;color:#0b1530}
+.sv{font-size:13.5px;font-weight:700;color:#3c4a6b;text-decoration:none;padding:8px 16px;border-radius:8px}
+.sv.on{background:#0b1530;color:#ffffff}
+.btn{appearance:none;font:inherit;font-size:13.5px;font-weight:700;border-radius:10px;min-height:40px;padding:9px 14px;background:#ffffff;color:#0b1530;border:1px solid #c9d2e3;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center}
+.btnp{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.btna{background:#e4ff52;border-color:#e4ff52}
+.tp{appearance:none;font:inherit;font-size:12.5px;font-weight:700;border:1px solid transparent;border-radius:999px;padding:0 12px;height:30px;cursor:pointer;white-space:nowrap}
+.tpb{height:40px;font-size:14px;padding:0 16px}
+.met{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:13.5px;color:#7a869f}
+.met b{color:#0b1530;font-weight:700}
+.wkbar{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;background:#0b1530;color:#ffffff;border-radius:12px;padding:14px 20px}
+.big{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:28px;font-weight:700;line-height:1;color:#e4ff52}
+.it{display:grid;grid-template-columns:52px minmax(0,1fr) 200px 150px;gap:16px;align-items:center;padding:12px 16px;border-bottom:1px solid #eef1f7}
+.it:last-child{border-bottom:0}
+.nm{font-size:15.5px;font-weight:700}
+.tss{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.tssn{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:22px;font-weight:700;line-height:1;color:#1f3b8a}
+.sbar{width:100px;height:6px;border-radius:999px;background:#eef2fb;position:relative;overflow:hidden;display:inline-block}
+.sbar span{position:absolute;left:0;top:0;bottom:0;background:#1f3b8a;border-radius:999px}
+.fc{appearance:none;font:inherit;font-size:13px;font-weight:700;border:1px solid #dfe5f1;background:#ffffff;color:#33405e;border-radius:999px;padding:6px 12px;cursor:pointer}
+.fc.on{background:#0b1530;color:#ffffff;border-color:#0b1530}
+.cb{appearance:none;width:32px;height:32px;border-radius:8px;border:1px solid #dfe5f1;background:#ffffff;font-size:15px;font-weight:700;cursor:pointer}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 300px;gap:5px}
+.hb{position:relative;display:flex;height:12px;border-radius:4px;background:#e3e8f3;overflow:visible;margin:1px 0 4px}
+.hb .sg{height:100%;display:block}
+.hb .sg:first-child{border-radius:4px 0 0 4px}
+.hb.km{height:7px}
+.hb.km .sg{background:#8ba7e6}
+.hb .sg.pl{background:#ffffff !important;border:1.5px dashed #9fb0d0;box-sizing:border-box;border-radius:4px}
+.hb .tk{position:absolute;top:-3px;bottom:-3px;width:2px;background:#0b1530;border-radius:1px}
+.wl i{margin-left:auto}
+.cw.cur{outline:2px solid #0b1530}
+.wl{display:flex;align-items:baseline;gap:4px}
+.wl b{font-family:'JetBrains Mono',monospace;font-size:15px;letter-spacing:-0.04em}
+.bar.km span:first-child{background:#1f3b8a}
+.ch{font-size:10.5px;font-weight:700;letter-spacing:0.08em;color:#5f6b84;padding:0 4px}
+.cc{background:#f7f9fd;border-radius:8px;min-height:84px;padding:5px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;cursor:pointer;min-width:0}
+.cc.o .dn{color:#a3acbf}
+.cc.td{outline:2px solid #0b1530}
+.dn{font-family:'JetBrains Mono',monospace;font-size:11.5px;font-weight:700;color:#33405e;display:flex;justify-content:space-between;align-items:center}
+.today{font-family:'Inter Tight',sans-serif;font-size:9.5px;background:#0b1530;color:#e4ff52;padding:1px 6px;border-radius:999px}
+.se{display:flex;flex-direction:column;gap:1px;border-radius:6px;padding:4px 6px;min-width:0}
+.se i{font-style:normal;font-size:9px;font-weight:800;letter-spacing:0.06em;color:#56627f}
+.se b{font-size:11.5px;font-weight:700;line-height:1.2;color:#0b1530;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se em{font-style:normal;font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em;font-size:10.5px;color:#56627f}
+.se.run{background:#e9f6e4}.se.run i{color:#2d5e10}
+.se.q{background:#fde8e8}.se.q i{color:#7a1a1a}
+.se.str{background:#efe9fd}.se.str i{color:#5b3aa8}
+.se.race{background:#eefb9c}.se.race i{color:#4d5600}
+.se.pln{background:#ffffff;border:1.5px dashed #9fb0d0}
+.se.pln.str-p{border-color:#c2b2ef}.se.pln.str-p i{color:#5b3aa8}
+.se.pln.race-p{background:#fbfde6;border-color:#b9c400}.se.pln.race-p i{color:#4d5600}
+.cw{background:#eef2fb;border-radius:8px;min-height:84px;padding:7px 9px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.cw b{font-family:'JetBrains Mono',monospace;font-size:15px;letter-spacing:-0.04em}
+.cw em{font-style:normal;font-family:'JetBrains Mono',monospace;font-size:11px;color:#56627f}
+.cw i{font-style:normal;font-size:10.5px;font-weight:700;color:#56627f}
+.cw i.ok{color:#2d5e10}.cw i.lo{color:#7a3a10}.cw i.hi{color:#33405e}
+.cw.pw{background:#ffffff;border:1.5px dashed #c3cbdb}
+.cw.pw b{color:#8792a8}
+.bar{position:relative;height:6px;border-radius:999px;background:#dfe5f1;display:block;margin:2px 0}
+.bar span:first-child{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+.bar .tk{position:absolute;top:-3px;width:2px;height:12px;background:#0b1530;border-radius:1px}
+.k{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#56627f}
+.sw{width:11px;height:11px;border-radius:3px;display:inline-block;box-sizing:border-box}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 32px 48px 56px; background: radial-gradient(ellipse at top left, #5a8dee 0%, #1f3b8a 70%); font-family: 'Inter Tight', system-ui, sans-serif; color: #0b1530; letter-spacing: -0.01em">
+<div style="max-width: 1344px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap">
+    <div style="color: #ffffff; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 34px; font-weight: 700; letter-spacing: -0.025em">Training</span>
+      <span style="font-size: 15px; color: #e3ecff">Sunday 29 November · Recovery week 2 · Build 1 starts tomorrow</span>
+    </div>
+    <nav aria-label="Primary" style="display: flex; gap: 4px; background: rgba(11,21,48,0.3); padding: 5px; border-radius: 13px">
+      <a href="Home.dc.html" class="tab">Home</a>
+      <a href="TrainingLog.dc.html" class="tab on">Training</a>
+      <a href="Season.dc.html" class="tab">Performance</a>
+    </nav>
+  </div>
+
+  <div class="card" style="padding: 12px 16px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap">
+    <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">
+      <nav aria-label="Training" style="display: inline-flex; background: #eef2fb; border-radius: 10px; padding: 3px; gap: 2px">
+        <a href="TrainingWeek.dc.html" class="sv">Week</a>
+        <a href="TrainingLog.dc.html" class="sv on">Log</a>
+        <a href="Trends.dc.html" class="sv">Trends</a>
+      </nav>
+      <span class="sub"><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-right: 6px"></span>Strava and Stryd synced 07:58</span>
+    </div>
+    <button type="button" class="btn">+ Log a session</button>
+  </div>
+
+  <!-- Review card -->
+  <div class="card" style="gap: 16px; border: 2px solid #e4ff52">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+      <span style="display: flex; gap: 10px; align-items: center"><span class="lbl">Ready to review</span><span class="chip" style="background: #0b1530; color: #e4ff52">synced 07:58 · today</span></span>
+      <a href="#" style="font-size: 13px; font-weight: 700">2 more to review ›</a>
+    </div>
+    <div style="display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 28px; align-items: start">
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em">Tempo 5 × 6 mins</span>
+          <span class="met"><b>12.0</b> km · <b>1:18:09</b> · 6:29 /km · 231 W · HR 137</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <div style="background: #f7f9fd; border-radius: 11px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #56627f; font-weight: 600">TSS</span><span class="mono" style="font-size: 24px; font-weight: 700; color: #1f3b8a">102</span><span class="sub" style="font-size: 12px">36% of the week</span></div>
+          <div style="background: #f7f9fd; border-radius: 11px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #56627f; font-weight: 600">Against the plan</span><span style="font-size: 15px; font-weight: 700">Tempo 5 × 6 · 85 TSS</span><span class="chip mono" style="align-self: flex-start; background: #fff1dc; color: #7a3a10">+17 TSS</span></div>
+          <div style="background: #f7f9fd; border-radius: 11px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #56627f; font-weight: 600">Reps at target</span><span class="mono" style="font-size: 24px; font-weight: 700">5 / 5</span><span class="sub" style="font-size: 12px">avg 4:58 /km · 288 W</span></div>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center; background: #f2f6ff; border-radius: 11px; padding: 11px 14px; flex-wrap: wrap">
+          <span class="lbl" style="font-size: 11px">Fitness signal</span>
+          <span class="chip mono" style="background: #dff5d6; color: #2d5e10">Speed +1.2</span>
+          <span class="sub">6 others no change</span>
+          <a href="#" style="font-size: 13px; font-weight: 700; margin-left: auto">Details ›</a>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; font-weight: 600; color: #56627f">Type</span>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <button type="button" class="tp tpb" style="background: #ffffff; border-color: #dfe5f1; color: #33405e">Easy</button>
+            <button type="button" class="tp tpb" style="background: #ffffff; border-color: #dfe5f1; color: #33405e">Long</button>
+            <button type="button" class="tp tpb" aria-pressed="true" style="background: #fff1dc; color: #7a3a10">Tempo</button>
+            <button type="button" class="tp tpb" style="background: #ffffff; border-color: #dfe5f1; color: #33405e">Intervals</button>
+            <button type="button" class="tp tpb" style="background: #ffffff; border-color: #dfe5f1; color: #33405e">Race</button>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; font-weight: 600; color: #56627f">RPE · how hard did it feel</span>
+          <div role="group" aria-label="RPE" style="display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px">
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #f1faee; color: #2d5e10">1</button>
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #f1faee; color: #2d5e10">2</button>
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #f1faee; color: #2d5e10">3</button>
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #fffaf2; color: #7a3a10">4</button>
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #fffaf2; color: #7a3a10">5</button>
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #fffaf2; color: #7a3a10">6</button>
+            <button type="button" class="tp tpb mono" aria-pressed="true" style="padding: 0; background: #b91c1c; color: #ffffff">7</button>
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #fef2f2; color: #7a1a1a">8</button>
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #fef2f2; color: #7a1a1a">9</button>
+            <button type="button" class="tp tpb mono" style="padding: 0; background: #fef2f2; color: #7a1a1a">10</button>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <label for="nt" style="font-size: 12px; font-weight: 600; color: #56627f">Notes</label>
+          <input id="nt" placeholder="Legs, sleep, fuel, shoes…" style="height: 40px; box-sizing: border-box; border: 1px solid #c9d2e3; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px">
+        </div>
+        <div style="display: flex; gap: 8px"><button type="button" class="btn btnp" style="flex: 1; justify-content: center">Done · next to review</button><a href="#" class="btn">Open details</a></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Calendar with weekly volume merged into the week column -->
+  <div style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start">
+    <div class="card" style="gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap">
+        <div style="display: flex; gap: 6px; align-items: center"><button type="button" class="cb" aria-label="Earlier">‹</button><span style="font-size: 17px; font-weight: 800">November 2026</span><button type="button" class="cb" aria-label="Later">›</button><button type="button" class="fc" style="margin-left: 6px">Today</button></div>
+        <span class="mono sub" style="font-size: 12px">1464 TSS · 182 km · 16 sessions</span>
+      </div>
+      <div class="cal">
+        <span class="ch">MON</span><span class="ch">TUE</span><span class="ch">WED</span><span class="ch">THU</span><span class="ch">FRI</span><span class="ch">SAT</span><span class="ch">SUN</span><span class="ch" style="display: flex; justify-content: space-between"><span>WEEKLY VOLUME</span><span style="font-weight: 600; letter-spacing: 0">0 → 450 TSS · 60 km</span></span>
+
+        <span class="cc o"><span class="dn">26</span></span><span class="cc o"><span class="dn">27</span></span><span class="cc o"><span class="dn">28</span></span><span class="cc o"><span class="dn">29</span><span class="se run"><i>RUN</i><b>Morning Run</b><em>60 · 5.9 km</em></span></span><span class="cc o"><span class="dn">30</span><span class="se run"><i>RUN</i><b>Afternoon Run</b><em>57 · 7.5 km</em></span></span><span class="cc o"><span class="dn">31</span></span><span class="cc"><span class="dn">1</span><span class="se race"><i>RACE</i><b>Nan Half</b><em>194 · 21.9 km</em></span></span>
+        <span class="cw"><span class="wl"><b>311</b><em>/ 288 TSS</em><i class="ok">on target</i></span><span class="hb"><span class="sg" style="width: 26%; background: #1f3b8a"></span><span class="sg" style="width: 43.1%; background: #d4e600"></span><span class="tk" style="left: 64%"></span></span><span class="wl"><b>35.3</b><em>/ 34 km</em></span><span class="hb km"><span class="sg" style="width: 58.8%"></span><span class="tk" style="left: 56.7%"></span></span></span>
+
+        <span class="cc"><span class="dn">2</span></span><span class="cc"><span class="dn">3</span><span class="se str"><i>STRENGTH</i><b>Morning Workout</b><em>75 min</em></span></span><span class="cc"><span class="dn">4</span></span><span class="cc"><span class="dn">5</span><span class="se run"><i>RUN</i><b>Evening Run</b><em>79 · 9.7 km</em></span></span><span class="cc"><span class="dn">6</span></span><span class="cc"><span class="dn">7</span></span><span class="cc"><span class="dn">8</span><span class="se run"><i>LONG</i><b>Morning Run</b><em>153 · 19.7 km</em></span></span>
+        <span class="cw"><span class="wl"><b>232</b><em>/ 288 TSS</em><i class="lo">−56</i></span><span class="hb"><span class="sg" style="width: 47.1%; background: #1f3b8a"></span><span class="sg" style="width: 4.4%; background: #8b6cf0"></span><span class="tk" style="left: 64%"></span></span><span class="wl"><b>29.4</b><em>/ 36 km</em><i class="lo">−6.6</i></span><span class="hb km"><span class="sg" style="width: 49%"></span><span class="tk" style="left: 60%"></span></span></span>
+
+        <span class="cc"><span class="dn">9</span></span><span class="cc"><span class="dn">10</span><span class="se run"><i>RUN</i><b>Afternoon Run</b><em>58 · 7.6 km</em></span></span><span class="cc"><span class="dn">11</span><span class="se q"><i>QUALITY</i><b>Evening Run</b><em>67 · 7.9 km</em></span></span><span class="cc"><span class="dn">12</span></span><span class="cc"><span class="dn">13</span></span><span class="cc"><span class="dn">14</span></span><span class="cc"><span class="dn">15</span><span class="se race"><i>RACE · A</i><b>Bangsaen42</b><em>296 · 43.7 km</em></span></span>
+        <span class="cw"><span class="wl"><b>421</b><em>/ 288 TSS</em><i class="hi">A race week</i></span><span class="hb"><span class="sg" style="width: 27.8%; background: #1f3b8a"></span><span class="sg" style="width: 65.8%; background: #d4e600"></span><span class="tk" style="left: 64%"></span></span><span class="wl"><b>59.2</b><em>/ 58 km</em></span><span class="hb km"><span class="sg" style="width: 98.7%"></span><span class="tk" style="left: 96.7%"></span></span></span>
+
+        <span class="cc"><span class="dn">16</span></span><span class="cc"><span class="dn">17</span></span><span class="cc"><span class="dn">18</span><span class="se run"><i>RUN</i><b>Afternoon Run</b><em>69 · 8.9 km</em></span></span><span class="cc"><span class="dn">19</span></span><span class="cc"><span class="dn">20</span><span class="se q"><i>QUALITY</i><b>Evening Run</b><em>70 · 6.8 km</em></span></span><span class="cc"><span class="dn">21</span></span><span class="cc"><span class="dn">22</span><span class="se q"><i>TEMPO</i><b>Tempo 6 × 3</b><em>77 · 9.0 km</em></span></span>
+        <span class="cw"><span class="wl"><b>216</b><em>/ 220 TSS</em><i class="ok">recovery</i></span><span class="hb"><span class="sg" style="width: 48%; background: #1f3b8a"></span><span class="tk" style="left: 48.9%"></span></span><span class="wl"><b>24.7</b><em>/ 28 km</em></span><span class="hb km"><span class="sg" style="width: 41.2%"></span><span class="tk" style="left: 46.7%"></span></span></span>
+
+        <span class="cc"><span class="dn">23</span></span><span class="cc"><span class="dn">24</span><span class="se run"><i>EASY</i><b>Easy incline 4%</b><em>50 · 7.2 km</em></span></span><span class="cc"><span class="dn">25</span></span><span class="cc"><span class="dn">26</span><span class="se run"><i>EASY</i><b>Easy 45 mins</b><em>63 · 7.4 km</em></span></span><span class="cc"><span class="dn">27</span><span class="se q"><i>INTERVALS</i><b>8 × 1:30 incline</b><em>69 · 7.0 km</em></span></span><span class="cc"><span class="dn">28</span></span><span class="cc td"><span class="dn">29 <span class="today">TODAY</span></span><span class="se q"><i>TEMPO</i><b>Tempo 5 × 6</b><em>102 · 12.0 km</em></span></span>
+        <span class="cw cur"><span class="wl"><b>284</b><em>/ 288 TSS</em><i class="ok">99%</i></span><span class="hb"><span class="sg" style="width: 63.1%; background: #1f3b8a"></span><span class="tk" style="left: 64%"></span></span><span class="wl"><b>33.5</b><em>/ 35 km</em><i class="ok">96%</i></span><span class="hb km"><span class="sg" style="width: 55.8%"></span><span class="tk" style="left: 58.3%"></span></span></span>
+
+        <span class="cc"><span class="dn">30</span><span class="se pln"><i>MOBILITY</i><b>Hips + calves</b><em>8 · 20 min</em></span></span><span class="cc"><span class="dn">1</span><span class="se pln"><i>EASY</i><b>Easy 45</b><em>45</em></span><span class="se pln str-p"><i>STRENGTH</i><b>Strength A</b><em>30</em></span></span><span class="cc"><span class="dn">2</span><span class="se pln"><i>INTERVALS</i><b>6 × 800 m</b><em>70</em></span></span><span class="cc"><span class="dn">3</span><span class="se pln"><i>EASY</i><b>Easy 40</b><em>38</em></span><span class="se pln str-p"><i>PLYO</i><b>Plyo + calf</b><em>15</em></span></span><span class="cc"><span class="dn">4</span></span><span class="cc"><span class="dn">5</span><span class="se pln"><i>EASY</i><b>Easy 30</b><em>25</em></span></span><span class="cc"><span class="dn">6</span><span class="se pln"><i>LONG</i><b>Long 20 km</b><em>90</em></span></span>
+        <span class="cw pw"><span class="wl"><b>0</b><em>/ 320 TSS</em><i>Build 1 · planned</i></span><span class="hb"><span class="sg pl" style="width: 71.1%"></span><span class="tk" style="left: 71.1%"></span></span><span class="wl"><b>0</b><em>/ 42 km</em></span><span class="hb km"><span class="sg pl" style="width: 70%"></span><span class="tk" style="left: 70%"></span></span></span>
+      </div>
+      <div style="display: flex; gap: 14px; flex-wrap: wrap">
+        <span class="k"><span class="sw" style="background: #e9f6e4"></span>Run</span><span class="k"><span class="sw" style="background: #fde8e8"></span>Quality</span><span class="k"><span class="sw" style="background: #efe9fd"></span>Strength / plyo / mobility</span><span class="k"><span class="sw" style="background: #eefb9c"></span>Race</span><span class="k"><span class="sw" style="background: #ffffff; border: 1.5px dashed #9fb0d0"></span>Planned</span><span class="k"><span class="sw" style="background: #fbfde6; border: 1.5px dashed #b9c400"></span>Planned race</span><span class="k" style="margin-left: auto">Weekly volume: <span class="sw" style="background: #1f3b8a"></span>run TSS <span class="sw" style="background: #8b6cf0"></span>lift <span class="sw" style="background: #d4e600"></span>race <span style="width: 16px; height: 6px; border-radius: 999px; background: #8ba7e6"></span>km · <b style="color: #0b1530">|</b> target · same scale every week</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- List -->
+  <div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+        <button type="button" class="fc on">All</button><button type="button" class="fc">Runs</button><button type="button" class="fc">Strength</button><button type="button" class="fc">To review · 2</button><button type="button" class="fc">Missed</button>
+      </div>
+      <label for="sr" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search sessions</label>
+      <input id="sr" placeholder="Search sessions" style="width: 260px; height: 38px; box-sizing: border-box; border: 1px solid #dfe5f1; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px">
+    </div>
+
+    <div class="wkbar">
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 19px; font-weight: 700">23 – 29 Nov</span><span style="font-size: 12.5px; color: #c9d5ef">This week · Recovery 2 · 4 sessions</span></div>
+      <div style="display: flex; gap: 22px; align-items: center"><span><span class="big">284</span> <span style="font-size: 11px; font-weight: 700; color: #a8b6d6">TSS</span></span><span class="mono" style="font-size: 18px">33.5 <span style="font-size: 11px; color: #a8b6d6">KM</span></span>
+        <span style="display: flex; flex-direction: column; gap: 5px; width: 200px"><span style="height: 8px; border-radius: 999px; background: rgba(255,255,255,0.16); position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 98%; border-radius: 999px; background: #e4ff52"></span></span><span style="font-size: 12px; color: #c9d5ef"><b class="mono" style="color: #ffffff">99%</b> of 288 · from Season</span></span></div>
+    </div>
+    <div>
+      <div class="it" style="background: #fbfef0"><span style="display: flex; flex-direction: column; align-items: center"><span class="mono" style="font-size: 20px; font-weight: 700">29</span><span style="font-size: 11px; font-weight: 700; color: #7a869f">SUN</span></span><div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span class="nm">Tempo 5 × 6 mins <span class="chip" style="background: #e4ff52; color: #0b1530">to review</span></span><span class="met"><b>1:18:09</b> · 12.0 km · 6:29 /km · 231 W · HR 137</span></div><span style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" class="tp" style="background: #fff1dc; color: #7a3a10">Tempo ▾</button><button type="button" class="tp" style="background: #fde8e8; color: #7a1a1a">RPE 7 ▾</button></span><span class="tss"><span class="tssn">102</span><span style="display: flex; gap: 8px; align-items: center"><span class="sbar"><span style="width: 36%"></span></span><span class="mono" style="font-size: 11.5px; color: #56627f">36%</span></span></span></div>
+      <div class="it"><span style="display: flex; flex-direction: column; align-items: center"><span class="mono" style="font-size: 20px; font-weight: 700">27</span><span style="font-size: 11px; font-weight: 700; color: #7a869f">FRI</span></span><div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span class="nm">Intervals 8 × 1:30 · incline 4%</span><span class="met"><b>0:57:51</b> · 7.0 km · 8:18 /km · 210 W · HR 136</span></div><span style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" class="tp" style="background: #fde8e8; color: #7a1a1a">Intervals ▾</button><button type="button" class="tp" style="background: #fde8e8; color: #7a1a1a">RPE 8 ▾</button></span><span class="tss"><span class="tssn">69</span><span style="display: flex; gap: 8px; align-items: center"><span class="sbar"><span style="width: 24%"></span></span><span class="mono" style="font-size: 11.5px; color: #56627f">24%</span></span></span></div>
+      <div class="it"><span style="display: flex; flex-direction: column; align-items: center"><span class="mono" style="font-size: 20px; font-weight: 700">26</span><span style="font-size: 11px; font-weight: 700; color: #7a869f">THU</span></span><div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span class="nm">Easy 45 mins</span><span class="met"><b>0:52:22</b> · 7.4 km · 7:07 /km · HR 106</span></div><span style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" class="tp" style="background: #dff5d6; color: #2d5e10">Easy ▾</button><button type="button" class="tp" style="background: #fff1dc; color: #7a3a10">RPE 6 ▾</button></span><span class="tss"><span class="tssn">63</span><span style="display: flex; gap: 8px; align-items: center"><span class="sbar"><span style="width: 22%"></span></span><span class="mono" style="font-size: 11.5px; color: #56627f">22%</span></span></span></div>
+      <div class="it" style="background: #fbfef0"><span style="display: flex; flex-direction: column; align-items: center"><span class="mono" style="font-size: 20px; font-weight: 700">24</span><span style="font-size: 11px; font-weight: 700; color: #7a869f">TUE</span></span><div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span class="nm">Easy Run Incline 4% <span class="chip" style="background: #e4ff52; color: #0b1530">to review</span></span><span class="met"><b>1:01:00</b> · 7.2 km · 8:31 /km</span></div><span style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" class="tp" style="background: #dff5d6; color: #2d5e10">Easy ▾</button><button type="button" class="tp" style="background: #ffffff; border-color: #dfe5f1; color: #56627f">RPE ▾</button></span><span class="tss"><span class="tssn">50</span><span style="display: flex; gap: 8px; align-items: center"><span class="sbar"><span style="width: 18%"></span></span><span class="mono" style="font-size: 11.5px; color: #56627f">18%</span></span></span></div>
+    </div>
+
+    <div class="wkbar" style="background: #33405e">
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 19px; font-weight: 700">16 – 22 Nov</span><span style="font-size: 12.5px; color: #c9d5ef">Recovery 1 after Bangsaen42 · 3 sessions</span></div>
+      <div style="display: flex; gap: 22px; align-items: center"><span><span class="big" style="color: #ffffff">216</span> <span style="font-size: 11px; font-weight: 700; color: #a8b6d6">TSS</span></span><span class="mono" style="font-size: 18px">24.6 <span style="font-size: 11px; color: #a8b6d6">KM</span></span>
+        <span style="display: flex; flex-direction: column; gap: 5px; width: 200px"><span style="height: 8px; border-radius: 999px; background: rgba(255,255,255,0.16); position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 98%; border-radius: 999px; background: #c9d5ef"></span></span><span style="font-size: 12px; color: #c9d5ef"><b class="mono" style="color: #ffffff">98%</b> of 220 · recovery</span></span></div>
+    </div>
+    <div>
+      <div class="it"><span style="display: flex; flex-direction: column; align-items: center"><span class="mono" style="font-size: 20px; font-weight: 700">22</span><span style="font-size: 11px; font-weight: 700; color: #7a869f">SUN</span></span><div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span class="nm">Tempo 6 mins × 3</span><span class="met"><b>1:02:43</b> · 9.0 km · 6:58 /km · 215 W · HR 143</span></div><span style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" class="tp" style="background: #fff1dc; color: #7a3a10">Tempo ▾</button><button type="button" class="tp" style="background: #fde8e8; color: #7a1a1a">RPE 8 ▾</button></span><span class="tss"><span class="tssn">77</span><span style="display: flex; gap: 8px; align-items: center"><span class="sbar"><span style="width: 36%"></span></span><span class="mono" style="font-size: 11.5px; color: #56627f">36%</span></span></span></div>
+      <div class="it"><span style="display: flex; flex-direction: column; align-items: center"><span class="mono" style="font-size: 20px; font-weight: 700">20</span><span style="font-size: 11px; font-weight: 700; color: #7a869f">FRI</span></span><div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span class="nm">Evening Run</span><span class="met"><b>0:56:59</b> · 6.8 km · 8:26 /km · 224 W · HR 136</span></div><span style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" class="tp" style="background: #fde8e8; color: #7a1a1a">Intervals ▾</button><button type="button" class="tp" style="background: #fde8e8; color: #7a1a1a">RPE 8 ▾</button></span><span class="tss"><span class="tssn">70</span><span style="display: flex; gap: 8px; align-items: center"><span class="sbar"><span style="width: 32%"></span></span><span class="mono" style="font-size: 11.5px; color: #56627f">32%</span></span></span></div>
+      <div class="it"><span style="display: flex; flex-direction: column; align-items: center"><span class="mono" style="font-size: 20px; font-weight: 700">18</span><span style="font-size: 11px; font-weight: 700; color: #7a869f">WED</span></span><div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span class="nm">Afternoon Run</span><span class="met"><b>1:21:25</b> · 8.9 km · 9:09 /km · 198 W · HR 124</span></div><span style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" class="tp" style="background: #dff5d6; color: #2d5e10">Easy ▾</button><button type="button" class="tp" style="background: #fff1dc; color: #7a3a10">RPE 6 ▾</button></span><span class="tss"><span class="tssn">69</span><span style="display: flex; gap: 8px; align-items: center"><span class="sbar"><span style="width: 32%"></span></span><span class="mono" style="font-size: 11.5px; color: #56627f">32%</span></span></span></div>
+    </div>
+    <span class="sub" style="font-size: 12px">Every session shows; no "1 more this week".</span>
+  </div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

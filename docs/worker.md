@@ -208,12 +208,19 @@ GETs **select the last stored row** even when the signature is stale.
 - **After a sync**, each per-user `*_sync` handler enqueues a `precompute` for
   that user (`PRECOMPUTE_AFTER_SYNC_ENABLED`, default on), so the first
   post-sync dashboard load is a pure cache hit rather than paying the recompute.
+  A precompute failure is logged and never fails the sync job.
+- **Nightly** (`precompute_nightly`, same wake times as the sync sweep, dedupe
+  key `precompute_nightly:YYYY-MM-DD`) runs `precompute_user(..., v2=True)` for
+  every active user so `/v2/performance` and Home read warm `derived:*` rows
+  even without a same-day sync (#1938).
 - **The worker** runs `backend/services/precompute.py::precompute_user`, which
   warms:
   - today + yesterday (+ any edited dates) in `training_load_snapshots`
   - Endurance/Speed scores in `summary_cache` (`performance`)
   - this week + last week, this month + last month in `summary_cache`
   - performance + personal-records overlay on `training_plans.computed_cache`
+  - v2 derived keys: `derived:radar`, `derived:score_cards`, `derived:hero`,
+    `derived:projection`, `derived:race_list`
 
 **GET never recomputes when a row exists.** A post-sync signature bump used to
 force the browser to wait on endurance/speed scoring; it now returns the last
@@ -301,6 +308,13 @@ Timed schedules:
   `backend/main.py`'s `_banister_refit_scheduler_loop`, but the worker owns
   it going forward — set `BANISTER_REFIT_ENABLED=0` on the webapp (Render)
   once the worker's refit is confirmed running, to avoid double-running it.
+- **Race predictions** (#1937): at each sync-sweep wake the scheduler enqueues
+  a `race_predictions` job (dedupe key `race_predictions:YYYY-MM-DD`) that
+  upserts one `race_predictions` row per planned upcoming race per active
+  user. Manual:
+  `POST /internal/race-predictions/run` with `X-Worker-Secret`
+  (`{"sync": true}` runs inline). The webapp GET
+  `/api/performance/projection` never writes these rows.
 - **Daily Home Coach**: if `WORKER_DAILY_COACH_ENABLED=1` (default; falls
   back to legacy `WORKER_WEEKLY_COACH_ENABLED`), the scheduler enqueues a
   `daily_coach` job (dedupe key `daily_coach:YYYY-MM-DD`) at the same wake
@@ -358,6 +372,18 @@ so keep it running across logouts and sleep:
   it's harmless. On the busy shared UAT/PRD branch this rarely triggers. If cold
   starts become noticeable, raise `QUEUE_POLL_INTERVAL_SECONDS` (fewer wakeups)
   or disable scale-to-zero on that branch.
+- **Autosuspend maths.** Neon suspends compute only after it has been idle for
+  its autosuspend delay (default 5 min). Any periodic query at an interval
+  shorter than that delay resets the timer, so the compute never suspends.
+  Each idle tick runs `claim_next`; `requeue_stale` is throttled to once per
+  `QUEUE_REQUEUE_STALE_INTERVAL_SECONDS` (default 300). With
+  `QUEUE_POLL_FAST_WINDOWS` set, ticks outside every window use
+  `QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS` (default = `QUEUE_POLL_IDLE_INTERVAL_SECONDS`,
+  i.e. unchanged). Set it above the autosuspend delay to let Neon sleep, or `0`
+  for no idle polling outside windows (wake only by `/internal/queue/wake`,
+  scheduled syncs, or the next window start). Trade-off: on PRD the web cannot
+  wake the worker, so queued jobs wait until the next window. The chosen
+  interval and window state are logged at start and on change.
 - **One worker per environment.** `SKIP LOCKED` makes multiple workers safe (no
   two claim the same row), but run a single worker per DB unless you deliberately
   want horizontal fan-out.
@@ -475,6 +501,9 @@ queue poll started: worker_id=<host>:<pid> active_interval=5s idle_interval=300s
 | `QUEUE_POLL_ENABLED` | `1` | **must be `1`** or queued jobs are never claimed |
 | `QUEUE_POLL_INTERVAL_SECONDS` | `5` | drain rate while work remains |
 | `QUEUE_POLL_IDLE_INTERVAL_SECONDS` | `300` | quiet idle poll (5 min) |
+| `QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS` | = idle | idle poll outside fast windows; `0` = none |
+| `HOME_SNAPSHOT_REFRESH_SECONDS` | `300` | worker rewrites all active users' Home snapshots this often (#2215); keep below `home_cache.SNAPSHOT_MAX_AGE` (600) |
+| `QUEUE_REQUEUE_STALE_INTERVAL_SECONDS` | `300` | min gap between `requeue_stale` runs |
 | `WORKER_SYNC_TIMES` | `06:00,18:00` | leave **non-empty** — see below |
 | `WORKER_BANISTER_ENABLED` | `1` | |
 | `WORKER_API_TOKEN` | *(set)* | bearer token for the Hermes read/write API |
@@ -863,3 +892,30 @@ banister refit), `status` (`running` / `success` / `error`), `phase`,
 `items_synced`, `error`, `triggered_by` (`manual` / `schedule`), `stats`
 (JSONB, free-form per-job-type summary), `started_at`, `finished_at`. Query
 it directly for ops visibility, or via `GET /internal/jobs`.
+
+## Strava 2-hourly sync and token refresh (#2055)
+
+- A dedicated `worker-strava-interval` thread enqueues an incremental `strava_sync`
+  per connected user every `STRAVA_SYNC_INTERVAL_SECONDS` (default 7200). The dedupe
+  key includes the 2h bucket, so each tick is its own job and every run lands in
+  `sync_jobs` / `worker_job_runs` (the sync log) with its result.
+- The access token is refreshed before expiry in `services/strava.refresh_token_if_needed`.
+  A 400/401/403 from Strava raises `StravaReauthRequired`; the sync log records
+  "reconnect Strava", `needs_reauth` becomes true and the UI shows **Reconnect**.
+- On app open, Home calls `POST /api/strava/sync-if-stale`, which starts a sync only
+  when the last success is more than 6 hours old.
+
+## Drive sleep sync is opt-in (DRIVE_SLEEP_SYNC_ENABLED)
+
+The hourly Drive sleep sync scheduler thread in the web process is off by
+default to let Neon autosuspend. Set `DRIVE_SLEEP_SYNC_ENABLED=1` to start it.
+When unset or not 1, no thread starts and no query is made. The manual trigger
+path is unaffected. Declared in `.env.example` and `render.yaml` (value 0).
+
+## Job retention (#2208)
+
+The nightly precompute path (`_h_precompute_nightly`) also prunes finished rows
+from `job_queue` (done, failed, cancelled) and `worker_job_runs` (success, error)
+older than `JOB_RETENTION_DAYS` (default 30), in batches of 1000 with a commit per
+batch. Queued and running rows are never deleted. Counts are logged. Implementation:
+`backend/job_retention.py`.

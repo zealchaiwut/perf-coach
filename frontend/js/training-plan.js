@@ -7347,21 +7347,23 @@ information about.
 
   function _stopDraftQueuePoll() {
     if (_draftQueuePollTimer) {
-      clearInterval(_draftQueuePollTimer);
+      _draftQueuePollTimer.stop();
       _draftQueuePollTimer = null;
     }
   }
 
   function _startDraftQueuePoll(jobId) {
     _stopDraftQueuePoll();
-    var tries = 0;
+    // Time-based cap (#2210): the shared backoff made a 40-poll count last ~17 min.
+    var startedAt = Date.now();
+    var DRAFT_QUEUE_POLL_MAX_MS = 120000;
     function tick() {
-      tries++;
-      fetch('/api/queue?limit=40', { credentials: 'same-origin' })
+      return fetch('/api/queue?limit=40', { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : { jobs: [] }; })
         .then(function (data) {
           var jobs = data.jobs || [];
           var job = null;
+          var result = { active: true, sig: '' };
           if (jobId) {
             job = jobs.filter(function (j) { return String(j.id) === String(jobId); })[0];
           }
@@ -7369,12 +7371,14 @@ information about.
             job = jobs.filter(function (j) { return j.job_type === 'plan_draft'; })[0];
           }
           if (!job) {
-            if (tries > 40) {
+            if (Date.now() - startedAt > DRAFT_QUEUE_POLL_MAX_MS) {
               _finishDraftQueueWait('timed out — check Settings → Queue');
+              return { active: false, sig: '' };
             }
-            return;
+            return result;
           }
           var st = (job.status || '').toLowerCase();
+          result.sig = st;
           if (st === 'queued') {
             _setDraftQueueLock(true, 'Queued — waiting for the worker to claim the job…');
           } else if (st === 'running') {
@@ -7386,12 +7390,17 @@ information about.
             }
           } else if (st === 'failed') {
             _finishDraftQueueWait('Draft job failed' + (job.error ? (': ' + job.error) : ''), true);
+          } else if (st === 'cancelled' || st === 'canceled') {
+            _finishDraftQueueWait('Draft job was cancelled', true);
           }
+          result.active = st !== 'done' && st !== 'failed' && st !== 'cancelled' && st !== 'canceled';
+          return result;
         })
-        .catch(function () { /* keep polling */ });
+        .catch(function () { return { active: true, sig: 'err' }; /* keep polling */ });
     }
-    tick();
-    _draftQueuePollTimer = setInterval(tick, 3000);
+    // Shared visibility-aware loop (#2205): pauses when hidden, backs off.
+    _draftQueuePollTimer = window.VisibilityPoller.create({ poll: tick });
+    _draftQueuePollTimer.pollNow();
   }
 
   function _finishDraftQueueWait(message, isErr) {

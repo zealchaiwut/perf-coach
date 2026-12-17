@@ -188,27 +188,10 @@ def test_ac3_load_weight_section_function_in_js():
     assert "loadWeightSection" in js, "Missing loadWeightSection function in home.js"
 
 
-def test_ac3_last14days_function_in_js():
-    """home.js must have a last14Days (or equivalent) function to compute the 14-day cutoff."""
-    js = (pathlib.Path(__file__).parent.parent / "frontend" / "js" / "home.js").read_text()
-    assert "last14Days" in js or "14" in js, \
-        "home.js must reference 14-day cutoff logic for the weight mini chart"
 
 
-def test_ac3_weight_section_filters_to_14_days():
-    """home.js must filter weight entries to last 14 days (cutoff = today minus 13 days)."""
-    js = (pathlib.Path(__file__).parent.parent / "frontend" / "js" / "home.js").read_text()
-    # Check that the code uses 13 (today - 13 = 14 days inclusive) or 14 as range
-    assert "13" in js or "14" in js, \
-        "home.js must filter weight entries to a 14-day window"
 
 
-def test_ac3_weight_section_no_filter_control_in_html():
-    """Home page must not have a date filter control for the weight mini chart."""
-    html = (pathlib.Path(__file__).parent.parent / "frontend" / "pages" / "home.html").read_text()
-    # The weight page has a range filter; home must not
-    assert "weight-range" not in html, \
-        "home.html must NOT have a date range filter control for the mini chart (Home is fixed 14 days)"
 
 
 def test_ac3_weight_section_api_returns_last_14_days(client, alice_id):
@@ -291,14 +274,6 @@ def test_ac4_habit_stats_endpoint_returns_streak_and_rate(client, alice_id):
     assert "days_completed" in data, "stats response must have 'days_completed'"
 
 
-def test_ac4_habit_checkbox_read_only_no_click_handler():
-    """Habit checkboxes on Home are non-interactive — home.js must not attach click handlers."""
-    js = (pathlib.Path(__file__).parent.parent / "frontend" / "js" / "home.js").read_text()
-    section_start = js.find("loadHabitsSection")
-    section_body = js[section_start:section_start + 1500]
-    # Should not have addEventListener('click') on the checkbox in the habits section
-    assert "addEventListener('click'" not in section_body and 'addEventListener("click"' not in section_body, \
-        "Habit checkboxes on Home must be read-only (no click event listener in loadHabitsSection)"
 
 
 def test_ac4_habits_section_empty_state_in_js():
@@ -482,24 +457,6 @@ def test_ac6_user_changed_triggers_sections():
     ), "userChanged handler must refresh all three summary sections"
 
 
-def test_ac6_different_users_return_different_weight_data(client, alice_id, bob_id):
-    """Weight data is isolated per user — section would show different data per user."""
-    _clean_weight(client, alice_id)
-    _clean_weight(client, bob_id)
-
-    cutoff = (TODAY - datetime.timedelta(days=5)).isoformat()
-    _post_weight(client, alice_id, cutoff, 68.0)
-
-    alice_entries = [
-        e for e in client.get(f"/api/weight-entries?user_id={alice_id}").json()["entries"]
-        if e["entry_date"] >= cutoff
-    ]
-    bob_entries = [
-        e for e in client.get(f"/api/weight-entries?user_id={bob_id}").json()["entries"]
-        if e["entry_date"] >= cutoff
-    ]
-    assert len(alice_entries) >= 1, "Alice must have at least one weight entry in last 14 days"
-    assert alice_entries != bob_entries, "Alice and Bob must have different weight data"
 
 
 # ── AC-7: Empty states ─────────────────────────────────────────────────────────
@@ -577,7 +534,3 @@ def test_home_html_loads_chartjs():
         "home.html must include a Chart.js CDN <script> tag"
 
 
-def test_home_html_loads_home_js():
-    """home.html must load js/home.js."""
-    html = (pathlib.Path(__file__).parent.parent / "frontend" / "pages" / "home.html").read_text()
-    assert "js/home.js" in html, "home.html must include <script src='js/home.js'>"
