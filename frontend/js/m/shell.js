@@ -78,11 +78,19 @@
       });
     }
     if (r === "gym") MGym.mount();
-    else if (r === "body" && global.MBody) MBody.mount();
+    else if (global.MGym && MGym.offerResume && !global.__mResumeOffered) {
+      global.__mResumeOffered = true;
+      MGym.offerResume().then(function (shown) { if (!shown) mountTab(r); }, function () { mountTab(r); });
+    }
+    else mountTab(r);
+    registerSw();
+  }
+
+  function mountTab(r) {
+    if (r === "body" && global.MBody) MBody.mount();
     else if (r === "week" && global.MWeek) MWeek.mount();
     else if (r === "log" && global.MReview) MReview.open(null);
     else if (global.MToday) MToday.mount();
-    registerSw();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
