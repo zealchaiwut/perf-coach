@@ -14443,6 +14443,9 @@ def create_race(body: _RaceCreateBody, user: User = Depends(resolve_user)):
     pace = _derive_goal_pace(body.goal_time_seconds, body.distance_km)
 
     with Session(engine) as session:
+        from backend.services import race_guard as _race_guard
+
+        _race_guard.check_create(session, user.id, body.name, race_date)
         race_type_val = body.race_type if body.race_type in _RACE_TYPE_VALUES else "race"
         race_kwargs: dict = dict(
             user_id=user.id,
@@ -14732,6 +14735,13 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
         if race is None or race.user_id != user.id:
             raise HTTPException(status_code=404, detail="race not found")
 
+        from backend.services import race_guard as _race_guard
+
+        _race_guard.check_edit(
+            session, user.id, race.id,
+            body.name if body.name is not None else race.name,
+            _date.fromisoformat(raw_date) if raw_date is not None else race.race_date,
+        )
         if raw_date is not None:
             race.race_date = _date.fromisoformat(raw_date)
         if body.distance_km is not None:
@@ -14781,6 +14791,9 @@ def delete_race(race_id: str, user: User = Depends(resolve_user)):
         if race is not None and race.user_id != user.id:
             raise HTTPException(status_code=404, detail="race not found")
         if race is not None:
+            from backend.services.race_sync import delete_race_dependents
+
+            delete_race_dependents(session, user.id, rid)
             session.delete(race)
             session.commit()
         # Always bump derived caches. A 204 on a missing id is the

@@ -629,8 +629,24 @@ def _prune_finished_jobs_safe() -> None:
         logger.warning("job retention prune failed: %s", exc, exc_info=True)
 
 
+def _check_load_plan_consistency_safe() -> None:
+    """#2234: flag persisted load_plan_weeks that disagree with the race rows (log only)."""
+    try:
+        from sqlalchemy.orm import Session
+
+        from backend.db import engine
+        from backend.services.race_sync import check_all_users
+
+        with Session(engine) as s:
+            bad = check_all_users(s)
+        logger.info("load plan consistency: %d user(s) with mismatches", len(bad))
+    except Exception:
+        logger.warning("load plan consistency check failed", exc_info=True)
+
+
 def _h_precompute_nightly(p: dict) -> None:
     _run_precompute_nightly_batch()
+    _check_load_plan_consistency_safe()
     _prune_finished_jobs_safe()
 
 
