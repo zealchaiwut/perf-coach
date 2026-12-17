@@ -502,6 +502,7 @@ queue poll started: worker_id=<host>:<pid> active_interval=5s idle_interval=300s
 | `QUEUE_POLL_INTERVAL_SECONDS` | `5` | drain rate while work remains |
 | `QUEUE_POLL_IDLE_INTERVAL_SECONDS` | `300` | quiet idle poll (5 min) |
 | `QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS` | = idle | idle poll outside fast windows; `0` = none |
+| `HOME_SNAPSHOT_REFRESH_SECONDS` | `300` | worker rewrites all active users' Home snapshots this often (#2215); keep below `home_cache.SNAPSHOT_MAX_AGE` (600) |
 | `QUEUE_REQUEUE_STALE_INTERVAL_SECONDS` | `300` | min gap between `requeue_stale` runs |
 | `WORKER_SYNC_TIMES` | `06:00,18:00` | leave **non-empty** — see below |
 | `WORKER_BANISTER_ENABLED` | `1` | |

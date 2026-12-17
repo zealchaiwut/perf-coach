@@ -160,6 +160,32 @@ def _store_derived(session, uid, key: str, today: date, compute) -> None:
     get_or_compute(session, uid, key, today, compute)
 
 
+def _warm_home(user_id: str, today: date, *, session=None) -> None:
+    """Build Home v4 once and write the full + fast + slow snapshots (#2141 / #2170)."""
+    from fastapi.encoders import jsonable_encoder
+    from sqlalchemy.orm import Session
+
+    from backend.db import engine
+    from backend.services import home_cache, revamp_home
+
+    uid = _uuid.UUID(str(user_id))
+    own = session is None
+    s = Session(engine) if own else session
+    try:
+        full = jsonable_encoder(revamp_home.build_home_v4(s, uid, today))
+    finally:
+        if own:
+            s.close()
+    home_cache.snapshot_write(uid, today.isoformat(), full, key=home_cache.SNAPSHOT_KEY)
+    for part, pkey in home_cache.PART_KEYS.items():
+        half = {k: full[k] for k in revamp_home.HOME_V4_PARTS[part] if k in full}
+        if part == "fast":
+            half["errors"] = [e for e in full.get("errors") or [] if e not in _SLOW_SECTIONS]
+        else:
+            half["errors"] = [e for e in full.get("errors") or [] if e in _SLOW_SECTIONS]
+        home_cache.snapshot_write(uid, today.isoformat(), half, key=pkey)
+
+
 def _warm_v2_derived(user_id: str, today: date) -> dict:
     """Warm revamp derived payloads (radar, scores, hero, projection, …)."""
     from sqlalchemy.orm import Session
@@ -237,22 +263,8 @@ def _warm_v2_derived(user_id: str, today: date) -> dict:
             warmed.append("race_list")
         except Exception:
             _log.exception("precompute race_list failed for %s", user_id)
-        from backend.services import home_cache
-
         try:
-            # #2141: v4 snapshot; radar / race_list were warmed above and are read, not recomputed.
-            from fastapi.encoders import jsonable_encoder
-
-            full = jsonable_encoder(revamp_home.build_home_v4(session, uid, today))
-            home_cache.snapshot_write(uid, today.isoformat(), full, key=home_cache.SNAPSHOT_KEY)
-            # #2170: the two progressive-paint halves, split from the one build.
-            for part, pkey in home_cache.PART_KEYS.items():
-                half = {k: full[k] for k in revamp_home.HOME_V4_PARTS[part] if k in full}
-                if part == "fast":
-                    half["errors"] = [e for e in full.get("errors") or [] if e not in _SLOW_SECTIONS]
-                else:
-                    half["errors"] = [e for e in full.get("errors") or [] if e in _SLOW_SECTIONS]
-                home_cache.snapshot_write(uid, today.isoformat(), half, key=pkey)
+            _warm_home(user_id, today, session=session)
             warmed.append("home_v4")
         except Exception:
             _log.exception("precompute home_v4 failed for %s", user_id)
@@ -260,6 +272,33 @@ def _warm_v2_derived(user_id: str, today: date) -> dict:
 
 
 _SLOW_SECTIONS = {"signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards"}
+
+
+def warm_home_snapshots(as_of: Optional[date] = None) -> dict[str, str]:
+    """#2215: rewrite every active user's Home snapshots (full + fast + slow).
+
+    Root cause of "Home snapshot not served": ``home_cache.SNAPSHOT_MAX_AGE`` is 10 min but the only
+    writers were the nightly batch and the post-sync precompute, so for most of the day the stored
+    row was expired and the first request paid a live compute (~2.5 s). The worker runs this every
+    few minutes (``_home_snapshot_loop``) so a normal load is one SELECT.
+    """
+    from sqlalchemy.orm import Session
+
+    from backend.db import engine
+    from backend.models import User
+
+    day = as_of or today_bangkok()
+    with Session(engine) as s:
+        users = [r.id for r in s.query(User.id).filter(User.is_active.is_(True)).all()]
+    out: dict[str, str] = {}
+    for uid in users:
+        try:
+            _warm_home(str(uid), day)
+            out[str(uid)] = "ok"
+        except Exception:
+            _log.exception("home snapshot warm failed for %s", uid)
+            out[str(uid)] = "error"
+    return out
 
 
 def run_nightly_precompute(as_of: Optional[date] = None) -> dict[str, str]:

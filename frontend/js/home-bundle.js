@@ -6196,7 +6196,7 @@
   function titleBlock(d, variant) {
     var chips = '';
     if (variant === 'planned') {
-      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned');
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
       chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
@@ -6406,7 +6406,12 @@
     return h;
   }
 
-  function footer(variant) {
+  function footer(variant, isDraft) {
+    if (variant === 'planned' && isDraft) {
+      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link sd-danger" data-sd-act="discard">Discard</a></span><span class="sd-row">' +
+        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep">Keep</button></span></div>';
+    }
     if (variant === 'planned') {
       return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link" data-sd-act="skip">Skip…</a>' +
         '<a href="#" class="sd-link sd-danger" data-sd-act="delete">Delete</a></span><span class="sd-row">' +
@@ -6573,7 +6578,7 @@
   function frame(variant, bodyHtml) {
     var e = els();
     e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
-      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant)) + '</div>';
+      '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant, variant === 'planned' && !!(S.planned && S.planned.plan_source === 'draft'))) + '</div>';
     bindChrome();
     bindSameDay();
   }
@@ -6581,7 +6586,19 @@
     var row = '<div class="sd-sk-row"></div>';
     frame('loading', '<div class="sd-sk" aria-busy="true" aria-label="Loading session"><div class="sd-sk-head"></div><div class="sd-sk-tiles"><i></i><i></i><i></i><i></i></div>' + row + row + row + '</div>');
   }
-  function failed(msg) { frame('loading', '<p class="sd-sub" role="alert">' + esc(msg) + '</p>'); }
+  /* #2214 never a bare failure: show the reason, a Retry button, and log the response with the session id. */
+  function failed(msg, err) {
+    var c = S.ctx || {};
+    try { console.error('[session-drawer] load failed', { session: c.plannedId || c.workoutId, date: c.date, reason: msg, error: err && (err.response || err.message || String(err)) }); } catch (e) { /* ignore */ }
+    frame('loading', '<p class="sd-sub" role="alert">Could not load session: ' + esc(msg) + '</p>' +
+      '<p><button type="button" class="sd-btn sd-btnp" data-sd-act="retry">Retry</button></p>');
+  }
+  function reason(e) {
+    var m = (e && e.message) || '';
+    if (m === 'missing') return 'this session is no longer in the plan.';
+    if (m === 'planned') return 'the plan could not be read' + (e.status ? ' (HTTP ' + e.status + ')' : '') + '.';
+    return m || 'unexpected response.';
+  }
 
   function load(opts) {
     var seq = ++S.seq;
@@ -6593,7 +6610,7 @@
     } else if (opts.plannedId) p = loadPlanned(opts);
     else p = Promise.reject(new Error('nothing to open'));
     p.then(function (fn) { if (seq === S.seq) fn(); })
-      .catch(function () { if (seq === S.seq) failed('Could not load session.'); });
+      .catch(function (e) { if (seq === S.seq) failed(reason(e), e); });
   }
 
   // ── planned ────────────────────────────────────────────────────────────────
@@ -6616,8 +6633,8 @@
   }
   function loadPlanned(opts) {
     var date = opts.date || '';
-    return fetch('/api/planned-sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date), { credentials: 'same-origin' })
-      .then(function (r) { if (!r.ok) throw new Error('planned'); return r.json(); })
+    return fetch('/api/planned-sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date) + '&include_drafts=true', { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) { var er = new Error('planned'); er.status = r.status; throw er; } return r.json(); })
       .then(function (data) { return fetchAction(opts.plannedId).then(function (a) { return [data, a]; }); })
       .then(function (pair) {
         var data = pair[0], action = pair[1];
@@ -6635,7 +6652,7 @@
     var dur = st.duration_minutes || st.duration_min || row.estimated_duration_min || null;
     var tss = st.target_tss != null ? st.target_tss : (row.estimated_tss != null ? row.estimated_tss : row.planned_tss);
     var d = {
-      typeLabel: label, sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
+      typeLabel: label, draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
       durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], editable: !coach, action: action,
     };
@@ -6902,6 +6919,7 @@
   }
   function saved() { if (S.ctx.onSaved) S.ctx.onSaved(); }
   function act(name, el) {
+    if (name === 'retry') { load(S.ctx); return; }
     if (name === 'copy-ids') { V.copyIds(currentIds(), toastCopied); return; }
     var pid = S.planned ? S.planned.id : (S.data && S.data.plannedId);
     if (pid && S.data && S.data.action) {
@@ -6930,6 +6948,18 @@
       }
     }
     if (S.variant === 'planned') {
+      if (name === 'keep' && S.planned && S.planned.plan_source === 'draft') {
+        saveEdits().then(function () { return json('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {}); })
+          .then(function (r) { if (!r.ok) throw new Error(); toast('Kept'); changed(); close(); }).catch(function () { toast('Could not keep session'); });
+        return;
+      }
+      if (name === 'discard' && S.planned && S.planned.plan_source === 'draft') {
+        if (!global.V2InlineConfirm) return;
+        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Discard this draft?', yes: 'Discard', no: 'Keep' }, function () {
+          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); changed(); close(); }).catch(function () { toast('Could not discard draft'); });
+        });
+        return;
+      }
       if (name === 'done') { saveEdits().then(function (ok) { if (ok) { close(); saved(); } }); return; }
       if (name === 'skip') {
         json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); toast('Skipped'); close(); saved(); }).catch(function () { toast('Could not skip session'); });
@@ -8571,7 +8601,7 @@
   }
   function spark(trend) {
     var vals = (trend || []).map(function (t) { return t.value; }).filter(function (v) { return v != null; });
-    if (vals.length < 2) return '<svg width="100%" height="40" viewBox="0 0 260 40" aria-hidden="true"></svg>';
+    if (vals.length < 2) return '<span class="h4-sm h4-ck-empty" data-ck-trend-empty>Log a weight to start your trend</span>';
     var p = points(vals), line = p.map(function (q) { return q.join(","); }).join(" "), last = p[p.length - 1], c = "#0f766e";
     return '<svg width="100%" height="40" viewBox="0 0 260 40" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,40 ' + line +
       ' 260,40" fill="' + c + '" opacity="0.08"/><polyline class="h4-draw" points="' + line + '" fill="none" stroke="' + c +
@@ -8771,7 +8801,7 @@
     var f = a.first;
     $("anchors").innerHTML = head("Strength anchors", "/v2/performance", "Status ›") + (f ? '<div class="h4-hrow"><span class="h4-col"><b class="h4-t15">' + esc(f.label) + '</b><span class="h4-sm">estimated 1-rep max</span></span><span><b class="h4-bigd h4-b26">' +
       (f.value == null ? "–" : esc(f.value)) + '</b> <span class="h4-sm">kg</span>' + (f.change ? ' <span class="h4-up">' + esc(f.change) + "</span>" : "") + "</span></div>" +
-      '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
+      ((f.trend || []).length >= 2 ? '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" : "") + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
         return '<div class="h4-lift"><span>' + esc(o.label) + '</span><b class="h4-mono">' + (o.value == null ? "–" : esc(o.value) + " kg") + "</b></div>";
       }).join("") + "</div>" : '<span class="h4-sm">No anchor lifts yet.</span>');
   }

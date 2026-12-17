@@ -1027,7 +1027,7 @@ def _v4_race_checklist(race_name: str, sessions: list[dict[str, Any]], target_ts
         d = date.fromisoformat(it["date"])
         out.append({"state": "done" if d < today else "todo", "text": f"{it['name']} {d.strftime('%a')} {d.day}"})
     if target_tss is not None:
-        out.insert(0, {"state": "todo", "text": f"{race_name} week target {int(round(target_tss))} TSS"})
+        out.insert(0, {"state": "todo", "text": f"{race_name} week target {int(round(target_tss))} TSS (race not included)"})
     return out[:4]
 
 
@@ -1065,12 +1065,20 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         if r["priority"] == "A" or len(season_line) >= 4:
             break
 
-    next_ws = normalize_week_start(today) + timedelta(days=7)
-    wk = week_target_and_phase(uid, next_ws, session=session, today=today)
+    # Every race_week field (week_start, phase, target_tss, sessions) is sourced from the week
+    # containing the race. The target is the same owner the Week header uses.
+    race_ws = normalize_week_start(race.race_date)
+    wk = week_target_and_phase(uid, race_ws, session=session, today=today)
+    race_load = revamp_week_load(uid, race_ws, session=session, today=today)
+    race_target = (race_load or {}).get("target_tss")
+    if race_ws == normalize_week_start(today) + timedelta(days=7):
+        race_board = next_board  # already built for next week; reuse
+    else:
+        race_board = week_board(uid, race_ws, session=session, today=today)
     sessions = [
         {"date": d["date"], "id": it.get("id"), "kind": it.get("kind"), "name": it.get("name"),
          "tss": it.get("estimated_tss") if it.get("tss") is None else it.get("tss")}
-        for d in (next_board or {}).get("days") or [] for it in d.get("items") or []
+        for d in (race_board or {}).get("days") or [] for it in d.get("items") or []
     ]
     gap = row.get("goal_gap_sec")
     splits = [{**x, "label": format_race_time(x["split_sec"])} for x in panel["goal_splits"]]
@@ -1101,9 +1109,9 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         "estimate_pace_label": format_pace_seconds_per_km(est.get("pace_seconds_per_km")) if est.get("available") else None,
         "goal_splits": splits,
         "same_distance_trend": {"last_race": prev, "current_estimate_sec": est.get("est_sec") if est.get("available") else None},
-        "race_week": {"week_start": next_ws.isoformat(), "phase": (wk or {}).get("phase"),
-                      "target_tss": (wk or {}).get("target_tss"), "sessions": sessions},
-        "checklist": _v4_race_checklist(race.name, sessions, (wk or {}).get("target_tss"), today),
+        "race_week": {"week_start": race_ws.isoformat(), "phase": (wk or {}).get("phase"),
+                      "target_tss": race_target, "sessions": sessions},
+        "checklist": _v4_race_checklist(race.name, sessions, race_target, today),
         "season_line": season_line,
         "season_today": fmt_day_short(today),
     }

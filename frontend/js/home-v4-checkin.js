@@ -56,7 +56,7 @@
   }
   function spark(trend) {
     var vals = (trend || []).map(function (t) { return t.value; }).filter(function (v) { return v != null; });
-    if (vals.length < 2) return '<svg width="100%" height="40" viewBox="0 0 260 40" aria-hidden="true"></svg>';
+    if (vals.length < 2) return '<span class="h4-sm h4-ck-empty" data-ck-trend-empty>Log a weight to start your trend</span>';
     var p = points(vals), line = p.map(function (q) { return q.join(","); }).join(" "), last = p[p.length - 1], c = "#0f766e";
     return '<svg width="100%" height="40" viewBox="0 0 260 40" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,40 ' + line +
       ' 260,40" fill="' + c + '" opacity="0.08"/><polyline class="h4-draw" points="' + line + '" fill="none" stroke="' + c +

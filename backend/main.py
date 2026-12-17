@@ -202,11 +202,30 @@ from contextlib import asynccontextmanager as _asynccontextmanager
 _start_time = time.monotonic()
 _log = _logging.getLogger(__name__)
 
+def _startup_config_check():
+    """#2213: log an error for each connected provider whose env secrets are missing."""
+    from backend.config_required import log_startup_check, missing_for
+
+    def _connected(key):
+        if not missing_for(key):
+            return False
+        model = {"strava": StravaToken, "stryd": StrydCredentials, "google_drive": GoogleOAuthCredentials}[key]
+        with Session(engine) as s:
+            return s.query(model).first() is not None
+
+    return log_startup_check(_log, _connected)
+
+
 @_asynccontextmanager
 async def _lifespan(_app):
     """#2176: warm the DB pool and keep idle connections alive; stop cleanly."""
     from backend import db as _dbmod
     from starlette.concurrency import run_in_threadpool as _rtp
+
+    try:
+        await _rtp(_startup_config_check)
+    except Exception:
+        _log.warning("config start-up check failed", exc_info=True)
 
     keepalive = _dbmod.PoolKeepAlive()
     if os.getenv("DB_POOL_KEEPALIVE", "1").strip().lower() in ("1", "true", "yes", "on"):
@@ -487,6 +506,16 @@ def health_schema():
         db_head = None
 
     return JSONResponse({"repo_head": repo_head, "db_head": db_head})
+
+
+@app.get("/api/health/config")
+def health_config():
+    """#2213: required-env status per provider/feature. Names only, never values."""
+    from backend.config_required import config_report
+
+    providers = config_report()
+    ok = all(v["status"] == "ok" for v in providers.values() if not v["optional"])
+    return JSONResponse({"status": "ok" if ok else "missing", "providers": providers})
 
 
 @app.get("/api/healthz")
@@ -7309,6 +7338,7 @@ def get_planned_sessions(
     from_date: Optional[str] = Query(default=None, alias="from"),
     to_date: Optional[str] = Query(default=None, alias="to"),
     include_skipped: bool = Query(default=False),
+    include_drafts: bool = Query(default=False),
     user: User = Depends(resolve_user),
 ):
     """Week bundle: planned sessions (each with status + matched actual summary)
@@ -7339,7 +7369,7 @@ def get_planned_sessions(
         rows = (
             session.query(PlannedSession)
             .filter(
-                PlannedSession.status != "draft",
+                True if include_drafts else PlannedSession.status != "draft",  # #2214 drawer opens drafts
                 PlannedSession.user_id == uid,
                 PlannedSession.planned_date >= start,
                 PlannedSession.planned_date <= end,
@@ -11325,7 +11355,8 @@ def strava_configured():
         and os.getenv("STRAVA_CLIENT_SECRET")
         and os.getenv("STRAVA_STATE_SECRET")
     )
-    return JSONResponse({"configured": configured})
+    from backend.config_required import missing_for
+    return JSONResponse({"configured": configured, "missing": missing_for("strava")})
 
 
 @app.get("/api/stryd/configured")

@@ -85,7 +85,7 @@
     var f = a.first;
     $("anchors").innerHTML = head("Strength anchors", "/v2/performance", "Status ›") + (f ? '<div class="h4-hrow"><span class="h4-col"><b class="h4-t15">' + esc(f.label) + '</b><span class="h4-sm">estimated 1-rep max</span></span><span><b class="h4-bigd h4-b26">' +
       (f.value == null ? "–" : esc(f.value)) + '</b> <span class="h4-sm">kg</span>' + (f.change ? ' <span class="h4-up">' + esc(f.change) + "</span>" : "") + "</span></div>" +
-      '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
+      ((f.trend || []).length >= 2 ? '<div class="h4-fill">' + line(f.trend, "#4b2a9a", 260, 56, 8) + "</div>" : "") + '<div class="h4-lifts">' + (a.others || []).map(function (o) {
         return '<div class="h4-lift"><span>' + esc(o.label) + '</span><b class="h4-mono">' + (o.value == null ? "–" : esc(o.value) + " kg") + "</b></div>";
       }).join("") + "</div>" : '<span class="h4-sm">No anchor lifts yet.</span>');
   }
