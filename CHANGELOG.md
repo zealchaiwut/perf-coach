@@ -1,5 +1,19 @@
 # Changelog
 
+## Sprint 178 — Phone app v2 foundations (sprint O): safe offline sync, never lose a gym session
+
+Only #2237 and #2238 are on the sprint branch at documentation time; #2235, #2236, #2239, #2240 and #2241 have no commits there yet and are not documented here.
+
+- #2237: the phone Gym session is saved on every action. New `frontend/js/m/gym-resume.js` (`MGymResume`) keeps the live session record, builds the resume summary (first section with an untouched set, plus round / exercise / set), recomputes the timer from the clock (not a tick counter) and holds a wake lock. After the app is closed, Gym offers resume, finish early or discard instead of losing the session. `gym.js`, `shell.js` and `m-shell.html` wire it in; `sw.js` caches the new script. Tests: `tests/frontend/gym-resume-2237.test.mjs`, `tests/e2e_sprint_o/test_gym_resume_2237.py` (Playwright).
+- #2238: sync conflict rules, decided on the server in `backend/services/mobile_sync.py` and replayed through the same service functions as the web.
+  - `SUPPORTED_OPS` now also covers `move_session`, `review_session` and `check_in`.
+  - Moved or edited plan: `plan_conflict` compares the planned date and `updated_at` the phone saw with the server row. A moved or edited plan returns a conflict with `reason` (`plan_moved`, `plan_edited`, `plan_deleted`), `message`, `choices` and `plan`. The choices are `save_unplanned` or `count_for_new_date` (the plan was deleted: unplanned only). A resolution already chosen on the phone is never a conflict again.
+  - Review: when the web has a newer review, the op returns `applied: false`, `reason: web_newer` and the values kept.
+  - Check-in: `_apply_check_in` is last-write-wins per field against `daily_metrics`, using the `base` values the phone saw. The response lists `overwritten` and `kept` fields. A check-in with no fields is rejected.
+  - Phone: a needs-attention card in the status sheet (`status.js`) shows each conflict with its choices. A choice goes up as a new mutation (`MSync.resolveConflict`) and the old op is dropped. A 401 keeps every queued change, sets `needsSignIn`, shows "Sign in to send" and stops retrying; `MSync.signedIn()` resumes sending. Pull-down and the "Sync now" button sync, because iPhone has no background sync.
+  - Test: `tests/test_2238__sync_conflicts.py` (TestClient).
+- No schema migrations.
+
 ## Sprint 176 — Draft-queue poll capped by time
 
 - #2210: the draft-queue poll in `frontend/js/training-plan.js` (`_startDraftQueuePoll`) now gives up after about 2 minutes of elapsed time (`DRAFT_QUEUE_POLL_MAX_MS` = 120000) instead of 40 tries. With the shared visibility backoff (#2205), 40 tries took about 17 minutes. A `cancelled` (or `canceled`) job is now final: polling stops and the UI shows "Draft job was cancelled". The visibility backoff is unchanged. Test: `tests/frontend/draft-queue-poll-2210.test.mjs`.
