@@ -24,6 +24,8 @@
       return name + " · " + n + " sets logged";
     }
     if (op.op_type === "session_meta") return "Session notes";
+    if (op.op_type === "check_in") return "Check-in";
+    if (op.op_type === "review_session") return "Review";
     return op.op_type;
   }
 
@@ -34,7 +36,10 @@
     var conflicts = (ops || []).filter(function (o) { return o.conflict; });
     var failed = (ops || []).filter(function (o) { return (o.attempts || 0) >= 5; });
     pill.className = "m-pill";
-    if (conflicts.length || failed.length) {
+    if (sync && sync.needsSignIn) {
+      pill.classList.add("m-pill--bad");
+      pill.innerHTML = '<span class="m-dot m-dot--red"></span>Sign in to send · ' + n;
+    } else if (conflicts.length || failed.length) {
       pill.classList.add("m-pill--bad");
       pill.innerHTML = '<span class="m-dot m-dot--red"></span>Sync problem';
     } else if (sync && sync.waking) {
@@ -48,6 +53,8 @@
       pill.innerHTML = '<span class="m-dot m-dot--green"></span>Synced ' + hhmm(sync && sync.lastSyncedAt || Date.now());
     }
   }
+
+  function esc(v) { return AppCommon.escapeHtml(v == null ? "" : String(v)); }
 
   function openSheet() {
     var sheet = document.getElementById("m-sheet");
@@ -83,12 +90,27 @@
       }
       if (conflicts) {
         var bad = ops.filter(function (o) { return o.conflict; });
-        conflicts.innerHTML = bad.map(function (op) {
-          return '<div class="m-conflict"><div>' + opLabel(op).replace(/</g, "") +
-            '</div><div class="m-conflict-actions">' +
-            '<button type="button" data-keep="' + op.client_mutation_id + '">Keep phone version</button>' +
-            '<button type="button" data-drop="' + op.client_mutation_id + '">Use server version</button></div></div>';
+        var html = bad.map(function (op) {
+          var info = op.conflict_info || {};
+          var choices = info.choices && info.choices.length ? info.choices : [
+            { id: "keep_phone", label: "Keep phone version" }, { id: "use_server", label: "Use server version" }
+          ];
+          return '<div class="m-conflict" data-needs-attention="' + esc(op.client_mutation_id) + '"><div><strong>' +
+            esc(opLabel(op)) + '</strong></div><div class="m-muted">' +
+            esc(info.message || "Changed on the web while you were offline.") + '</div><div class="m-conflict-actions">' +
+            choices.map(function (c) {
+              return '<button type="button" data-choice="' + esc(c.id) + '" data-mid="' + esc(op.client_mutation_id) + '">' + esc(c.label) + "</button>";
+            }).join("") + "</div></div>";
         }).join("");
+        if (sync.needsSignIn) {
+          html += '<div class="m-conflict" id="m-signin-card"><div><strong>Signed out while offline</strong></div>' +
+            '<div class="m-muted">Your ' + ops.length + ' change' + (ops.length === 1 ? "" : "s") +
+            ' are kept on this phone. Sign in to send them.</div>' +
+            '<div class="m-conflict-actions"><a class="m-primary" href="/login?next=/m/today">Sign in</a></div></div>';
+        }
+        html += '<div class="m-muted">iPhone cannot sync in the background, so changes send when the app is next opened.</div>' +
+          '<button type="button" id="m-sync-now-btn">Sync now</button>';
+        conflicts.innerHTML = html;
       }
     });
   }
@@ -101,6 +123,18 @@
     var backdrop = document.getElementById("m-sheet-backdrop");
     if (backdrop) backdrop.addEventListener("click", closeSheet);
     document.addEventListener("click", function (e) {
+      var choiceBtn = e.target.closest("[data-choice]");
+      if (choiceBtn) {
+        var cid = choiceBtn.getAttribute("data-choice");
+        var mid = choiceBtn.getAttribute("data-mid");
+        if (cid === "keep_phone" || cid === "use_server") {
+          choiceBtn.setAttribute(cid === "keep_phone" ? "data-keep" : "data-drop", mid);
+        } else {
+          MSync.resolveConflict(mid, cid).then(renderSheet);
+          return;
+        }
+      }
+      if (e.target.closest("#m-sync-now-btn")) { MSync.syncNow(); return; }
       var keepBtn = e.target.closest("[data-keep]");
       var dropBtn = e.target.closest("[data-drop]");
       if (keepBtn) {
