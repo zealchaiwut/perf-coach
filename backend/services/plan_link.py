@@ -108,6 +108,7 @@ def _rows_for_span(session: Session, user_id, start: date, end: date) -> list:
     return (
         session.query(PlannedSession)
         .filter(
+            PlannedSession.status != "draft",
             PlannedSession.user_id == user_id,
             PlannedSession.planned_date >= start,
             PlannedSession.planned_date <= end,
@@ -245,7 +246,10 @@ def unlink(planned) -> None:
 def _current_link(session: Session, workout) -> Optional[Any]:
     return (
         session.query(PlannedSession)
-        .filter(PlannedSession.matched_workout_id == workout.id)
+        .filter(
+            PlannedSession.status != "draft",
+            PlannedSession.matched_workout_id == workout.id,
+        )
         .first()
     )
 

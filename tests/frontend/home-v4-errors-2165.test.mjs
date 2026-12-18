@@ -9,7 +9,7 @@ const el = (id) => (els[id] ||= { id, innerHTML: '', textContent: '', _l: {}, se
 const payload = { header: {}, chips: {}, kpis: {}, checkin: {}, your_days: { groups: [] }, next_race: {}, week_strip: {}, lower_cards: {}, errors: ['checkin', 'your_days'] };
 let fetches = 0;
 const noop = { render() {}, init() {}, tickerFallback() {}, spotlight() {} };
-const win = { AppCommon: { escapeHtml: (s) => s, TIMEZONE: 'Asia/Bangkok' }, HomeV4Checkin: noop, HomeV4Days: noop, HomeV4Race: noop, HomeV4Week: noop, HomeV4Lower: noop, HomeV4Motion: noop };
+const win = { AppCommon: { escapeHtml: (s) => s, TIMEZONE: 'Asia/Bangkok' }, addEventListener() {}, HomeV4Checkin: noop, HomeV4Days: noop, HomeV4Race: noop, HomeV4Week: noop, HomeV4Lower: noop, HomeV4Motion: noop };
 const doc = { getElementById: el, addEventListener: (e, f) => { if (e === 'DOMContentLoaded') doc._ready = f; } };
 const fetchStub = () => { fetches++; return Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: () => Promise.resolve(payload) }); };
 vm.runInNewContext(readFileSync(new URL('../../frontend/js/home-v4.js', import.meta.url), 'utf8'),

@@ -13,4 +13,4 @@ def test_parallel_parts_behaviour():
 
 def test_cache_buster_bumped():
     html = (ROOT / "frontend/pages/v2-home.html").read_text()
-    assert re.search(r"home-v4\.js\?v=20261214c", html)
+    assert re.search(r"home-v4\.js\?v=20261218r", html)

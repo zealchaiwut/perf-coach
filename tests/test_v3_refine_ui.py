@@ -180,9 +180,9 @@ def test_r2_7_status_history_dates_and_anchors():
 
 
 def test_r2_9_review_option_b_dropdowns():
-    assert "Save and next" in REVIEW_JS  # #2189
+    assert 'id="v3-review-save"' in REVIEW_JS  # #2189: Save, then Skip for the next card
     assert "V2SessionTags" in REVIEW_JS
-    assert "Unplanned" in REVIEW_JS
+    assert "Not on the plan" in REVIEW_JS
 
 
 def test_r2_10_calendar_dual_bars_and_days_to():

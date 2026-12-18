@@ -714,7 +714,7 @@
     var label = btn.textContent;
     btn.disabled = true;
     btn.textContent = "…";
-    csrfFetch(RACES_API + "/" + encodeURIComponent(id) + "/consult")
+    csrfFetch("/api/races/" + encodeURIComponent(id) + "/consult")
       .then(function (r) {
         if (!r.ok) throw new Error("export failed");
         return r.text();
@@ -1509,6 +1509,7 @@
       if (!host) return;
       host.hidden = false;
       var s = Object.assign({}, settingsOf());
+      var peakCtl = s.peak_ctl || 58;
       host.innerHTML =
         '<div class="v3-drawer-bg" data-close></div>' +
         '<div class="v3-drawer" role="dialog" aria-label="Plan settings">' +
@@ -1531,7 +1532,7 @@
         '<div class="v3-sec"><span class="rv-label">Load</span>' +
         '<div class="v3-rw"><div class="v3-rl"><b>Starting fitness</b><span>From your data today</span></div>' +
         '<span class="v3-mono" style="font-size:16px;font-weight:700">CTL ' + Math.round(state.startingCtl) + "</span></div>" +
-        stepperRow("Peak fitness to reach", "Suggested 56–60 for 4:30 from your history", "v3-peak", "CTL " + Math.round(s.peak_ctl || 58)) +
+        stepperRow("Peak fitness to reach", "Suggested 56–60 for 4:30 from your history", "v3-peak", "CTL " + Math.round(peakCtl)) +
         stepperRow("Max ramp", "Above +5 a week raises injury risk", "v3-ramp", "+" + (s.max_ramp_ctl || 4) + " / wk") +
         stepperRow("Deload week", "How often, and how much lighter", "v3-ez",
           (s.easier_every || 3) + "rd · −" + Math.round((s.easier_pct || 0.25) * 100) + "%") +
