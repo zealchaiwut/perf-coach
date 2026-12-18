@@ -22,7 +22,8 @@ def run(session, user_ids, dry_run: bool) -> list[tuple]:
     out = []
     for uid in user_ids:
         pairs = auto_link_races(session, uid)
-        out.extend((uid, r, w) for r, w in pairs)
+        # Format while the rows are still attached: a dry-run rollback expires them.
+        out.extend((uid, r.name, r.race_date, w.name, w.distance_km) for r, w in pairs)
     if dry_run:
         session.rollback()
     else:
@@ -48,8 +49,8 @@ def main() -> int:
     with Session(engine) as s:
         ids = [__import__("uuid").UUID(a.user_id)] if a.user_id else [u.id for u in s.query(User).all()]
         rows = run(s, ids, a.dry_run)
-    for uid, r, w in rows:
-        print(f"{'WOULD LINK' if a.dry_run else 'LINKED'} race '{r.name}' {r.race_date} <- '{w.name}' {w.distance_km} km (user {uid})")
+    for uid, race_name, race_date, run_name, km in rows:
+        print(f"{'WOULD LINK' if a.dry_run else 'LINKED'} race '{race_name}' {race_date} <- '{run_name}' {km} km (user {uid})")
     print(f"{len(rows)} race(s) {'would be ' if a.dry_run else ''}linked")
     return 0
 

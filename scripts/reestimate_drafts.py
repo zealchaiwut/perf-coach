@@ -5,10 +5,15 @@ Dry-run by default; prints a before/after report. --apply writes structure.targe
 """
 import argparse
 import copy
+import os
+import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from backend.db import SessionLocal
+from backend.db import engine
 from backend.models import PlannedSession
 from backend.services.training_load import (
     estimate_historical_pace_and_tss, estimate_planned_session_metrics, intensity_tss,
@@ -20,7 +25,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true")
     args = ap.parse_args()
-    db = SessionLocal()
+    db = Session(engine)
     baselines: dict = {}
     changed = 0
     try:
