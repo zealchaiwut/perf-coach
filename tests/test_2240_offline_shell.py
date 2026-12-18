@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend import main as m
 from backend.routers import mobile
+from backend.services.mobile_bundle import bundle_etag
 
 REPO = Path(__file__).resolve().parents[1]
 PAYLOAD = {"today": {"date": "2026-12-17"}, "home": {"a": 1}, "server_time": "t1", "as_of": {"home": "t1"}}
@@ -29,7 +30,10 @@ def client():
 
 
 def _get(client, headers=None, payload=PAYLOAD):
-    with patch.object(mobile, "build_bundle", side_effect=lambda *a, **k: dict(payload)), \
+    # The route compares a cheap ETag before it builds. These tests feed that
+    # comparison the payload hash, which ignores server_time and as_of.
+    with patch.object(mobile, "bundle_etag_cheap", return_value=bundle_etag(payload)), \
+            patch.object(mobile, "serve_bundle", side_effect=lambda *a, **k: dict(payload)), \
             patch.object(mobile, "_attach_csrf"):
         return client.get("/api/mobile/bundle", headers=headers or {})
 
