@@ -83,7 +83,7 @@
     var suggested = !pl.current_planned_id && pl.suggested_planned_id && choice === pl.suggested_planned_id;
     var solid = pl.current_planned_id && choice === pl.current_planned_id;
     if (!opt) {
-      return '<button type="button" class="lr-chip lr-chip--neutral" id="lr-plan" aria-haspopup="listbox">Not on the plan ▾</button>';
+      return '<button type="button" class="lr-chip lr-chip--neutral" id="lr-plan" aria-haspopup="listbox"><b>Not on the plan</b> ▾</button>';
     }
     var cls = "lr-chip lr-chip--plan" + (solid ? " lr-chip--solid" : " lr-chip--dash") + (suggested && !reduced() ? " lr-breathe" : "");
     var cap = suggested ? '<span class="lr-cap">PLAN · SUGGESTED</span>' : "";
@@ -118,8 +118,9 @@
       '<div class="sd-name lr-name">' + esc(w.name_display || w.name || "Session") + "</div>" +
       '<p class="lr-metrics">' + metrics(w) + "</p></div>" +
       '<div class="lr-mid"><div class="lr-chips">' +
-      '<button type="button" class="' + typeCls + '" id="lr-type" aria-haspopup="listbox"><span class="lr-chip-t">' + cap + "<b>" + esc(typeLabel(w)) + "</b></span><span aria-hidden=\"true\">▾</span></button>" +
-      planChipHtml(w) + "</div>" +
+      '<span class="lr-anchor"><button type="button" class="' + typeCls + '" id="lr-type" aria-haspopup="listbox"><span class="lr-chip-t">' + cap + '<b>' + esc(typeLabel(w)) + '</b></span><span class="lr-caret" aria-hidden="true">▾</span></button>' +
+      (picker === "type" ? menuHtml(w) : "") + "</span>" +
+      '<span class="lr-anchor">' + planChipHtml(w) + (picker === "plan" ? menuHtml(w) : "") + "</span></div>" +
       '<div class="lr-rpes" id="lr-pills" role="group" aria-label="RPE">' + rpeHtml(w) + "</div></div>" +
       '<div class="lr-acts"><button type="button" class="lr-save" id="v3-review-save">Save <span class="lr-check" aria-hidden="true">✓</span><span class="lr-enter">Enter</span></button>' +
       '<button type="button" class="lr-ghost" id="v3-review-skip">Skip →</button>' +
@@ -131,7 +132,7 @@
 
   function menuHtml(w) {
     if (picker === "type") {
-      var html = '<div class="lr-drop" id="lr-drop" role="listbox">';
+      var html = '<div class="lr-drop lr-drop--type" id="lr-drop" role="listbox">';
       TYPES.forEach(function (t, i) {
         html += '<button type="button" class="lr-opt' + (i === cursor ? " is-on" : "") + '" data-type="' + t.key + '" role="option">' + esc(t.label) + "</button>";
       });
@@ -161,7 +162,7 @@
     if (closed || !queue.length) { h.hidden = true; h.innerHTML = ""; return; }
     h.hidden = false;
     h.classList.remove("lr-done");
-    h.innerHTML = cardHtml(queue[0]) + menuHtml(queue[0]);
+    h.innerHTML = cardHtml(queue[0]);
     wire(queue[0]);
   }
 

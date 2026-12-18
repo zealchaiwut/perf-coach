@@ -170,11 +170,12 @@
       var aheadUnit = drafts && planned ? 'planned + draft' : (drafts ? 'draft' : 'planned');
       var target = Math.round(wl.target_tss || 0);
       var raceTss = Math.round(wl.race_tss || 0);
+      var plan = target + raceTss;
       var race = raceOfWeek(data);
       var raceSub = race ? (String(race.day.label || '').slice(0, 3) + ' · ' + String(race.item.name || '').split(' ')[0]) : 'none this week';
-      var scale = Math.max(target, done + ahead, 1);
+      var scale = Math.max(plan, done + ahead, 1);
       function pct(n) { return Math.round((n / scale) * 1000) / 10; }
-      var tick = target > 0 ? Math.min(100, (target / scale) * 100) : null;
+      var tick = plan > 0 ? Math.min(100, (plan / scale) * 100) : null;
       var phase = phaseLabel(wl.phase);
       var rel = weekRel(data.week_start, today);
       var raceBit = race ? (race.item.name || 'Race').replace(/\s+(half\s+)?marathon$/i, function (m, h) { return h ? ' Half' : ''; }) +
@@ -202,13 +203,26 @@
       function num(label, big, unit) {
         return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big">' + big + ' ' + unit + '</div></div>';
       }
+      function oneDp(n) {
+        var x = Math.round(Number(n) * 10) / 10;
+        if (!isFinite(x)) x = 0;
+        return Math.abs(x - Math.round(x)) < 0.05 ? String(Math.round(x)) : x.toFixed(1);
+      }
+      function cmpRow(label, now, last, unit) {
+        var scaleN = Math.max(Number(now) || 0, Number(last) || 0, 1);
+        var w = Math.round(((Number(now) || 0) / scaleN) * 1000) / 10;
+        return '<div class="wk-cmp-row"><span class="wk-cmp-k">' + label + '</span>' +
+          '<span class="wk-cmp-track" role="presentation"><i class="wk-cmp-now" style="width:' + w + '%"></i></span>' +
+          '<span class="wk-cmp-n"><b>' + now + '</b> / ' + last + ' ' + unit + '</span></div>';
+      }
       function prevWeekHtml(prev) {
         if (!prev) return '';
-        var tss = Math.round(Number(prev.tss) || 0);
-        var km = Number(prev.km);
-        var kmText = isFinite(km) ? (Math.round(km * 10) / 10) : 0;
-        kmText = Math.abs(kmText - Math.round(kmText)) < 0.05 ? String(Math.round(kmText)) : kmText.toFixed(1);
-        return '<div class="wk-prev">Last week <b>' + tss + '</b> TSS · <b>' + kmText + '</b> km</div>';
+        var lastTss = Math.round(Number(prev.tss) || 0);
+        var thisKm = oneDp(wl.distance_km);
+        var lastKm = oneDp(prev.km);
+        return '<div class="wk-cmp" aria-label="This week compared with last week">' +
+          cmpRow('TSS', done, lastTss, 'TSS') +
+          cmpRow('km', thisKm, lastKm, 'km') + '</div>';
       }
       return '<div class="rv-card wk-head">' +
         '<div class="wk-head-top">' +
@@ -230,7 +244,7 @@
         num('Done', done, '<span class="wk-unit">TSS</span>') +
         num('Still ahead', ahead, '<span class="wk-unit">' + aheadUnit + '</span>') +
         num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
-        '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big">' + (target || '—') +
+        '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big">' + (plan || '—') +
         ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a></div></div></div>' +
         prevWeekHtml(wl.prev_week) +
         '<div class="wk-prog"><div class="wk-barwrap"><div class="wk-bar" role="presentation">' +
@@ -242,7 +256,7 @@
         '<span class="wk-k"><span class="wk-sw wk-sw--done"></span>done ' + done + '</span>' +
         (planned ? '<span class="wk-k"><span class="wk-sw wk-sw--plan"></span>planned ' + planned + '</span>' : '') +
         '<span class="wk-k"><span class="wk-sw wk-sw--draft"></span>draft ' + drafts + '</span>' +
-        '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>target ' + target + ' (race not included)</span></div>' +
+        '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>season plan ' + plan + '</span></div>' +
         '<div class="wk-rules">' + rules + '</div></div>' +
         ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
         '</div></div>';
@@ -733,8 +747,13 @@
       if (btn) btn.onclick = refresh;
     }
 
+    function clearRefreshing() {
+      host.classList.remove("is-refreshing");
+      host.removeAttribute("aria-busy");
+    }
     function refresh() {
-      load().then(function (data) {
+      return load().then(function (data) {
+        clearRefreshing();
         if (!data) return;
         if (data.board) {
           applyPayload(data);
@@ -742,6 +761,7 @@
           render(data);
         }
       }).catch(function (e) {
+        clearRefreshing();
         showBoardError(e.message || friendlyBoardError());
       });
     }
@@ -868,6 +888,18 @@
       applyPayload(options.initial);
     } else if (!options.skipInitialFetch) {
       refresh();
+    }
+    if (!host._onLogRefresh) {
+      var logTimer = 0;
+      host._onLogRefresh = function () {
+        clearTimeout(logTimer);
+        logTimer = setTimeout(function () {
+          host.classList.add("is-refreshing");
+          host.setAttribute("aria-busy", "true");
+          afterSave();
+        }, 80);
+      };
+      window.addEventListener("v2:log-refresh", host._onLogRefresh);
     }
   }
 

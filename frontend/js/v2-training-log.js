@@ -1580,8 +1580,8 @@
 
   function loadList(force) {
     var el = document.getElementById('v2-list-body');
-    if (!el) return;
-    fetchInitialWeeks({ force: !!force });
+    if (!el) return Promise.resolve();
+    return fetchInitialWeeks({ force: !!force });
   }
 
   function searchBounds() {
@@ -1715,11 +1715,22 @@
     setTimeout(function () { t.classList.remove('is-visible'); }, 8000);
   }
 
+  function markRefreshing(on) {
+    ["v2-month-section", "v2-list-section"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle("is-refreshing", on);
+      if (on) el.setAttribute("aria-busy", "true");
+      else el.removeAttribute("aria-busy");
+    });
+  }
   function refreshAll() {
     if (window.V2SessionDrawer && window.V2SessionDrawer.clearLookups) window.V2SessionDrawer.clearLookups();
+    markRefreshing(true);
     loadMonth();
     loadChart();
-    loadList(true);
+    var listed = loadList(true);
+    Promise.resolve(listed).then(function () { markRefreshing(false); }, function () { markRefreshing(false); });
   }
 
   function init() {

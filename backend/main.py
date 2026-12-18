@@ -14260,6 +14260,7 @@ class _RaceCreateBody(BaseModel):
     notes: Optional[str] = None
     toilet_plan_done: Optional[bool] = None
     planned_rpe: Optional[int] = None
+    season_start: Optional[str] = None
 
 
 class _RaceUpdateBody(BaseModel):
@@ -14283,6 +14284,7 @@ class _RaceUpdateBody(BaseModel):
     notes: Optional[str] = None
     toilet_plan_done: Optional[bool] = None
     planned_rpe: Optional[int] = None
+    season_start: Optional[str] = None
 
 
 def _race_met_status(race: Race) -> str:
@@ -14398,6 +14400,7 @@ def _race_dict(
         "notes": getattr(race, "notes", None),
         "toilet_plan_done": bool(getattr(race, "toilet_plan_done", False)),
         "planned_rpe": getattr(race, "planned_rpe", None),
+        "season_start": race.season_start.isoformat() if getattr(race, "season_start", None) else None,
         "updated_at": race.updated_at.isoformat() if race.updated_at else None,
     }
 
@@ -14414,6 +14417,36 @@ def _race_dict_enriched(session: Session, user: User, race: Race, *, autolink: b
         pb_limit_warning=_pb_limit_warning(all_races, race),
         role_result=_compute_role_result(race, main_w, addon_w),
     )
+
+
+def _parse_season_start(raw, race_date: _date):
+    """Manual A-race season start. Empty clears it. Must fall before race day."""
+    if raw is None or str(raw).strip() == "":
+        return None
+    try:
+        start = _date.fromisoformat(str(raw)[:10])
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=422,
+            detail={"field": "season_start", "error": "season_start must be a valid YYYY-MM-DD date"},
+        )
+    if race_date and start >= race_date:
+        raise HTTPException(
+            status_code=422,
+            detail={"field": "season_start", "error": "Season start must be before the race"},
+        )
+    return start
+
+
+def _apply_season_start(race: Race, body, fields_set: set) -> None:
+    priority = body.priority if getattr(body, "priority", None) is not None else race.priority
+    if priority != "A":
+        if "season_start" in fields_set or getattr(body, "priority", None) not in (None, "A"):
+            race.season_start = None
+        return
+    if "season_start" not in fields_set:
+        return
+    race.season_start = _parse_season_start(body.season_start, race.race_date)
 
 
 def _validate_race_date(race_date_str: str) -> _date:
@@ -14501,6 +14534,7 @@ def create_race(body: _RaceCreateBody, user: User = Depends(resolve_user)):
                 raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
             race_kwargs["planned_rpe"] = body.planned_rpe
         race = Race(**race_kwargs)
+        _apply_season_start(race, body, body.model_fields_set)
         race.goal_pace_seconds_per_km = pace
         session.add(race)
         session.commit()
@@ -14736,6 +14770,7 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
         if body.race_type is not None and body.race_type in _RACE_TYPE_VALUES:
             race.race_type = body.race_type
         _apply_race_role_fields(race, body, body.model_fields_set)
+        _apply_season_start(race, body, body.model_fields_set)
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,
@@ -14804,6 +14839,7 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
             if body.planned_rpe is not None and (body.planned_rpe < 1 or body.planned_rpe > 10):
                 raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
             race.planned_rpe = body.planned_rpe
+        _apply_season_start(race, body, body.model_fields_set)
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,

@@ -21,7 +21,7 @@ def test_header_card_four_numbers_labels():
 
 
 def test_header_bar_and_legend():
-    assert "race not included" in BOARD
+    assert "season plan " in BOARD
     assert "wk-bar" in BOARD and "wk-tick" in BOARD
     assert "Hard days 48 h apart" in BOARD and "Long run share" in BOARD
 
@@ -92,9 +92,9 @@ console.log(JSON.stringify(h));
     assert "Done 107 TSS" in text
     assert "Still ahead 40 draft" in text
     assert "Race 121 Sun · Adda" in text
-    assert "Week target 196" in text
-    assert "done 107" in text and "draft 40" in text and "target 196 (race not included)" in text
-    assert "width:54.6%" in html and "width:20.4%" in html
+    assert "Week target 317" in text
+    assert "done 107" in text and "draft 40" in text and "season plan 317" in text
+    assert "width:33.8%" in html and "width:12.6%" in html
     assert "Last week" not in text
 
 
@@ -117,9 +117,9 @@ console.log(JSON.stringify(h));
     html = json.loads(out.stdout)
     import re
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-    assert "Done 115 TSS" in text and "Week target 111" in text
-    assert "Last week 293 TSS · 39.6 km" in text
-    assert "wk-nums" in html and html.index("wk-nums") < html.index("wk-prev") < html.index("wk-prog")
+    assert "Done 115 TSS" in text and "Week target 272" in text
+    assert "115 / 293 TSS" in text and "0 / 39.6 km" in text
+    assert "wk-nums" in html and html.index("wk-nums") < html.index("wk-cmp") < html.index("wk-prog")
 
 
 def test_prev_week_compare_reads_week_view_totals():

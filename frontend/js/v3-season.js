@@ -42,7 +42,7 @@
   var state = {
     season: null, plan: null, settings: null, startingCtl: 41, previewTimer: 0, raceDraft: null,
     overview: null, selectedRaceId: null, hoverWeek: null, gearOpen: false, dirty: false,
-    savedSettings: null, weeksTable: false, howOpen: false, hoverTimer: 0, pastOpen: false
+    savedSettings: null, weeksTable: false, hoverTimer: 0, pastOpen: false
   };
 
   function tab() {
@@ -228,7 +228,7 @@
       renderPlanCard(weeks, range, applied) +
       '<div class="v3-v4-split">' +
       renderRaceList() +
-      '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderGoalCheck() + "</div>" +
+      '<div class="v3-v4-right">' + renderRaceDetail(sel) + "</div>" +
       "</div></div>";
     bindV4();
     syncRaceCardHeight();
@@ -245,7 +245,8 @@
       '" id="v3-gear" aria-label="Load plan settings" aria-expanded="' + (state.gearOpen ? "true" : "false") +
       '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0 1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06.06a2 2 0 1 1 2.83 2.83l.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button></div></div>' +
       renderTimeline() +
-      '<div class="v3-chart-block"><div class="v3-legend">' +
+      '<div class="v3-chart-block"><div class="v3-chart-scroll">' + renderPlanChart(weeks) + '</div>' +
+      '<div class="v3-legend">' +
       '<span class="v3-k"><i class="v3-sw" style="background:#6b7280"></i>done (past)</span>' +
       '<span class="v3-k"><i class="v3-sw v3-sw--dash"></i>planned (past)</span>' +
       '<span class="v3-k"><i class="v3-sw" style="background:#374151"></i>race done</span>' +
@@ -254,9 +255,7 @@
       '<span class="v3-k"><i class="v3-sw v3-sw--race"></i>race ahead</span>' +
       '<span class="v3-k"><i class="v3-sw" style="background:#0F4C81"></i>planned training</span>' +
       '<span class="v3-k"><i class="v3-sw" style="background:#7aa6d6"></i>planned race</span>' +
-      '<span class="v3-k"><i class="v3-sw v3-sw--ctl"></i>fitness (CTL)</span>' +
-      '<span class="v3-k"><i class="v3-sw" style="background:#e3f6dc"></i>+50 / <i class="v3-sw" style="background:#fde4e4"></i>\u221218 done vs plan</span></div>' +
-      '<div class="v3-chart-scroll">' + renderPlanChart(weeks) + "</div></div>" +
+      '<span class="v3-k"><i class="v3-sw" style="background:#e3f6dc"></i>+50 / <i class="v3-sw" style="background:#fde4e4"></i>\u221218 done vs plan</span></div></div>' +
       renderOutcome(weeks) +
       (state.weeksTable ? renderWeeksTable(weeks) : "") +
       (state.gearOpen ? renderCalibratePopover() : "") +
@@ -303,13 +302,6 @@
     var races = listedRaces();
     if (showCompleted()) return races;
     return races.filter(function (r) { return !r.done; });
-  }
-
-  function weekCtl(w) {
-    if (!w) return null;
-    var v = w.ctl_end != null ? w.ctl_end : w.ctl_projected;
-    v = Number(v);
-    return isFinite(v) ? v : null;
   }
 
   function tssChip(r) {
@@ -448,12 +440,13 @@
       }
     }
     var chart = (pri === "A" || pri === "B") && !done ? renderEstimateChart(r) : "";
-    return '<section class="rv-card v3-card v3-v4-race-panel"><div class="v3-card-h"><div style="display:flex;gap:12px;align-items:center">' +
+    var goalCheck = (pri === "A" || pri === "B") && !done ? renderGoalCheck(r) : "";
+    return '<section class="rv-card v3-card v3-v4-race-panel"><div class="v3-card-h v3-race-head"><div class="v3-race-id">' +
       badgeHtml(pri, done).replace("v3-pr", "v3-pr v3-pr-lg") +
-      '<div><span style="font-size:22px;font-weight:700">' + esc(r.name) + '</span><span class="v3-rm" style="display:block;font-size:12.5px">' + esc(meta) + "</span></div></div>" +
-      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
+      '<div class="v3-race-name"><span class="v3-race-title">' + esc(r.name) + '</span><span class="v3-rm v3-race-meta">' + esc(meta) + "</span></div></div>" +
+      '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
       ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate" style="min-height:36px">Recalibrate</button>' : "") +
-      "</span></div>" + tiles + chart + "</section>";
+      "</span></div>" + tiles + chart + goalCheck + "</section>";
   }
 
   function pillName(name) {
@@ -514,7 +507,7 @@
     gmin = ticks[0];
     gmax = ticks[ticks.length - 1];
     var plotTop = 48, plotH = 280, plotBot = plotTop + plotH, x0 = 88, x1 = 1148, svgW = 1400, plotW = x1 - x0;
-    function x(iso) { return G.xForDate(iso, start, end, x0, x1); }
+    function x(iso) { return G.xForDate(iso, start, end, x0, x1, todayIso, 0.1); }
     function y(gap) {
       return plotTop + ((gmax - gap) / Math.max(1e-6, gmax - gmin)) * plotH;
     }
@@ -599,7 +592,7 @@
         '" font-family="JetBrains Mono, monospace" font-size="16" fill="#8792a8">' + esc(clock(now)) + "</text>";
       if (lo != null && hi != null && gapLo != null && gapHi != null) {
         var rawYs = [y(gapHi), y(gapNow), y(gapLo)];
-        var placedYs = G.placeForecastLabels(rawYs, 10, plotTop + 10, plotBot - 6);
+        var placedYs = G.placeForecastLabels(rawYs, 20, plotTop + 14, plotBot - 8);
         var labs = [
           { y: placedYs[0], fill: "#56627f", t: G.formatGapMinutes(gapHi) + " (" + clock(hi) + ")" },
           { y: placedYs[1], fill: "#0b1530", t: G.formatGapMinutes(gapNow) + " (" + clock(now) + ")" },
@@ -654,20 +647,22 @@
     if (series.length < 2 || (proj.history_start && proj.history_start > start)) {
       svg += '<span class="rv-subtitle">Estimate history starts ' + esc(fmtDay(proj.history_start || (series[0] && series[0].date) || todayIso)) + "</span>";
     }
-    var how = proj.how || {};
-    var howLine = "Endurance " + Math.round(how.endurance || 0) + " + Speed " + Math.round(how.speed || 0) +
-      " · race-day fitness ×" + (how.race_day_fitness != null ? Number(how.race_day_fitness).toFixed(2) : "—") +
-      " · correction ×" + (how.model_correction != null ? Number(how.model_correction).toFixed(2) : "—");
-    return svg +
-      '<div class="v3-how"><span>How it\'s built · <span class="v3-mono" style="color:#56627f">' + esc(howLine) +
-      '</span></span><button type="button" class="v3-lk" id="v3-how-toggle">' + (state.howOpen ? "Hide details" : "Show details ›") + "</button></div>" +
-      (state.howOpen ? '<div class="rv-subtitle">Base paces, blend, race-day fitness and model correction come from Status. Recalibration uses A and B results.</div>' : "");
+    return svg;
   }
 
-  function renderGoalCheck() {
-    var gc = (ov().goal_checks || [])[0];
+  function goalCheckFor(r) {
+    if (!r) return null;
+    var checks = ov().goal_checks || [];
+    for (var i = 0; i < checks.length; i++) {
+      if (String(checks[i].race_id) === String(r.id)) return checks[i];
+    }
+    return null;
+  }
+
+  function renderGoalCheck(r) {
+    var gc = goalCheckFor(r);
     if (!gc) return "";
-    return '<section class="rv-card v3-card" id="v3-goal-check"><div class="v3-card-h"><span class="rv-label">' +
+    return '<div class="v3-gc" id="v3-goal-check"><div class="v3-gc-h"><span class="rv-label">' +
       esc(gc.name) + " · goal check</span>" +
       '<span class="v3-chip-bad">+' + esc(clock(gc.gap_sec)) + "</span></div>" +
       '<span class="v3-rm">Goal ' + esc(clock(gc.goal_sec)) + " · Estimate <b style=\"color:#b91c1c\">" + esc(clock(gc.estimate_sec)) +
@@ -675,7 +670,7 @@
       '<div class="v3-gc-body"><span style="font-size:13px;line-height:1.5">' + esc(gc.reason) + "</span>" +
       '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-keep-goal">Keep ' +
       esc(clock(gc.goal_sec).replace(/:00$/, "").replace(/^(\d+:\d+):\d+$/, "$1")) + "</button>" +
-      '<button type="button" class="rv-btn" id="v3-set-goal">Set goal ' + esc(clock(gc.suggested_sec)) + "</button></span></div></section>";
+      '<button type="button" class="rv-btn rv-btn--primary" id="v3-set-goal">Set goal ' + esc(clock(gc.suggested_sec)) + "</button></span></div></div>";
   }
 
   function renderCalibratePopover() {
@@ -809,11 +804,9 @@
       csrfFetch(RACES_API + "/" + encodeURIComponent(r.id) + "/calibrate", { method: "POST" })
         .then(function () { load(); });
     };
-    var how = document.getElementById("v3-how-toggle");
-    if (how) how.onclick = function () { state.howOpen = !state.howOpen; renderSeason(); };
     var keep = document.getElementById("v3-keep-goal");
     if (keep) keep.onclick = function () {
-      var gc = (ov().goal_checks || [])[0];
+      var gc = goalCheckFor(selectedRace());
       if (!gc) return;
       var body = { goal_check_keep: {} };
       body.goal_check_keep[gc.race_id] = gc.estimate_sec;
@@ -822,7 +815,7 @@
     };
     var setg = document.getElementById("v3-set-goal");
     if (setg) setg.onclick = function () {
-      var gc = (ov().goal_checks || [])[0];
+      var gc = goalCheckFor(selectedRace());
       if (!gc) return;
       csrfFetch(RACES_API + "/" + encodeURIComponent(gc.race_id), {
         method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -893,11 +886,14 @@
     var tip = document.getElementById("v3-week-tip");
     if (tip) tip.remove();
     if (!state.hoverWeek) return;
-    var host = document.querySelector(".v3-chart-scroll");
+    var host = document.querySelector(".v3-plan-card .v3-chart-scroll");
     if (!host) return;
     var w = state.hoverWeek;
     var tot = (w.training_tss || 0) + (w.race_tss || 0);
-    var sess = (w.key_sessions || "").split(" · ").filter(Boolean);
+    var raceNames = (w.races || []).map(function (rr) { return String(rr.name || "").trim(); }).filter(Boolean);
+    var sess = (w.key_sessions || "").split(" · ").filter(Boolean).filter(function (s) {
+      return raceNames.indexOf(String(s).trim()) < 0;
+    });
     var raceLine = (w.races || []).map(function (rr) { return (rr.name || "") + " · " + (rr.priority || ""); }).join(" · ");
     var div = document.createElement("div");
     div.id = "v3-week-tip";
@@ -907,6 +903,34 @@
       Math.round(w.race_tss || 0) + " race = " + Math.round(tot) + " TSS</div>" +
       sess.map(function (s) { return "<div>" + esc(s) + "</div>"; }).join("") +
       (raceLine ? '<div style="color:#e4ff52;font-weight:700">' + esc(raceLine) + "</div>" : "");
+    var tipW = 260;
+    var ws = String(w.week_start || "").slice(0, 10);
+    var g = host.querySelector('[data-week="' + ws + '"]');
+    var band = host.querySelector("[data-this-week]");
+    var hostBox = host.getBoundingClientRect();
+    function toHost(x) { return x - hostBox.left + host.scrollLeft; }
+    var left = 12;
+    if (g && band) {
+      var gb = g.getBoundingClientRect();
+      var bb = band.getBoundingClientRect();
+      var barMid = gb.left + gb.width / 2;
+      var thisL = toHost(bb.left);
+      var thisR = toHost(bb.right);
+      if (barMid >= bb.right - 1) left = Math.max(toHost(gb.left), thisR + 10);
+      else if (barMid <= bb.left + 1) left = Math.min(toHost(gb.left), thisL - tipW - 10);
+      else left = thisR + 10;
+      var overlaps = left < thisR && (left + tipW) > thisL;
+      if (overlaps) {
+        if (host.scrollWidth - thisR >= tipW + 16) left = thisR + 10;
+        else left = Math.max(8, thisL - tipW - 10);
+      }
+    }
+    var maxL = Math.max(8, host.scrollWidth - tipW - 8);
+    if (left < 8) left = 8;
+    if (left > maxL) left = maxL;
+    div.style.left = left + "px";
+    div.style.top = "48px";
+    div.style.width = tipW + "px";
     host.appendChild(div);
   }
 
@@ -940,23 +964,56 @@
     var seasons = (ov().seasons || (state.season && state.season.seasons) || []);
     var races = listedRaces();
     if (!seasons.length && !races.length) return '<p class="rv-subtitle">No A race yet.</p>';
-    var t0 = Date.UTC(2026, 7, 1), t1 = Date.UTC(2027, 2, 15);
-    function tx(iso) {
-      var t = Date.parse(String(iso).slice(0, 10) + "T00:00:00Z");
-      return 60 + ((t - t0) / (t1 - t0)) * 1130;
+    function utcMs(iso) {
+      var t = Date.parse(String(iso || "").slice(0, 10) + "T00:00:00Z");
+      return isNaN(t) ? null : t;
     }
-    var months = ["Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
-    var monthX = [60, 226, 387, 553, 714, 880, 1046, 1180];
+    var stamps = [];
+    seasons.forEach(function (s) {
+      [s.start, s.end].forEach(function (iso) {
+        var t = utcMs(iso);
+        if (t != null) stamps.push(t);
+      });
+    });
+    races.forEach(function (r) {
+      var t = utcMs(r.date || r.race_date);
+      if (t != null) stamps.push(t);
+    });
+    var todayIso = ov().today || (state.season && state.season.today);
+    var todayMs = utcMs(todayIso);
+    if (todayMs != null) stamps.push(todayMs);
+    if (!stamps.length) stamps.push(Date.UTC(2026, 7, 1), Date.UTC(2027, 1, 28));
+    var minT = Math.min.apply(null, stamps);
+    var maxT = Math.max.apply(null, stamps);
+    var minD = new Date(minT);
+    var t0 = Date.UTC(minD.getUTCFullYear(), minD.getUTCMonth(), 1);
+    var t1 = maxT;
+    if (t1 <= t0) t1 = t0 + 86400000 * 28;
+    var plotL = 60, plotR = 1190, span = plotR - plotL;
+    function tx(iso) {
+      var t = utcMs(iso);
+      if (t == null) return plotL;
+      return plotL + ((t - t0) / (t1 - t0)) * span;
+    }
+    var monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var months = [];
+    var cursor = t0;
+    while (cursor <= t1) {
+      var md = new Date(cursor);
+      months.push({ label: monthNames[md.getUTCMonth()], x: plotL + ((cursor - t0) / (t1 - t0)) * span });
+      cursor = Date.UTC(md.getUTCFullYear(), md.getUTCMonth() + 1, 1);
+    }
     var svg = '<svg class="v3-svg" viewBox="0 0 1240 150" role="img" aria-label="Season timeline">';
     svg += '<g font-family="JetBrains Mono, monospace" font-size="12" fill="#56627f">';
-    months.forEach(function (m, i) { svg += '<text x="' + monthX[i] + '" y="140">' + m + "</text>"; });
+    months.forEach(function (m) { svg += '<text x="' + m.x.toFixed(1) + '" y="140">' + m.label + "</text>"; });
     svg += "</g>";
-    [226, 387, 553, 714, 880, 1046].forEach(function (x) {
-      svg += '<line x1="' + x + '" y1="20" x2="' + x + '" y2="122" stroke="#eef1f7"></line>';
+    months.forEach(function (m, i) {
+      if (!i || m.x >= plotR - 1) return;
+      svg += '<line x1="' + m.x.toFixed(1) + '" y1="20" x2="' + m.x.toFixed(1) + '" y2="122" stroke="#eef1f7"></line>';
     });
     seasons.forEach(function (s, i) {
       if (!s.start || !s.end) return;
-      var x = Math.max(60, tx(s.start)), x2 = Math.min(1190, tx(s.end));
+      var x = Math.max(plotL, tx(s.start)), x2 = Math.min(plotR, tx(s.end));
       var barW = Math.max(20, x2 - x);
       var fill = s.is_current ? "#0b1530" : "#dfe5f1";
       var ink = s.is_current ? "#e4ff52" : "#33405e";
@@ -995,7 +1052,7 @@
     var placed = [];
     races.forEach(function (r) {
       var iso = r.date || r.race_date;
-      var x = Math.max(70, Math.min(1190, tx(iso)));
+      var x = Math.max(plotL + 10, Math.min(plotR, tx(iso)));
       var last = placed[placed.length - 1];
       if (last && Math.abs(x - last.x) < 12) {
         last.n += 1;
@@ -1118,7 +1175,7 @@
       svg += '<text x="' + (pastX + 10).toFixed(1) + '" y="58" font-size="11" font-weight="800" fill="#7a8499" letter-spacing="1.2">PAST</text>';
     }
     if (current) {
-      svg += '<rect x="' + thisX.toFixed(1) + '" y="30" width="' + thisW.toFixed(1) + '" height="564" rx="14" fill="#fff4ee" stroke="#FF6F3C" stroke-width="1.5"></rect>';
+      svg += '<rect data-this-week="1" x="' + thisX.toFixed(1) + '" y="30" width="' + thisW.toFixed(1) + '" height="564" rx="14" fill="#fff4ee" stroke="#FF6F3C" stroke-width="1.5"></rect>';
     }
     if (future.length) {
       svg += '<rect x="' + futX.toFixed(1) + '" y="40" width="' + futW.toFixed(1) + '" height="550" rx="10" fill="#f3f7fc"></rect>';
@@ -1169,11 +1226,11 @@
       svg += '<g data-week="' + esc(String(w.week_start).slice(0, 10)) + '" tabindex="0" role="img">';
       svg += "<title>" + esc(weekTitle(w)) + "</title>";
       if (train > 0) {
-        var trainY = base - hTss(train) - (race > 0 ? hTss(race) : 0);
+        var trainY = base - hTss(train);
         svg += '<rect x="' + g.bx.toFixed(1) + '" y="' + trainY.toFixed(1) + '" width="' + g.bw.toFixed(1) + '" height="' + hTss(train).toFixed(1) + '" fill="#0F4C81" rx="3"></rect>';
       }
       if (race > 0) {
-        var raceY = yTss(total);
+        var raceY = base - hTss(train) - hTss(race);
         svg += '<rect x="' + g.bx.toFixed(1) + '" y="' + raceY.toFixed(1) + '" width="' + g.bw.toFixed(1) + '" height="' + hTss(race).toFixed(1) + '" fill="#7aa6d6" rx="3"></rect>';
         if (hTss(race) >= 28) {
           svg += '<text x="' + g.cx.toFixed(1) + '" y="' + (raceY + Math.min(hTss(race) / 2, 22) + 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">\uD83C\uDFC1 ' + Math.round(race) + "</text>";
@@ -1186,30 +1243,6 @@
       svg += "</g>";
     });
 
-    var ctlPtsPast = [], ctlPtsFut = [], peak = null;
-    function ctlY(v) { return base - (n(v) / 80) * (base - axisTop); }
-    function pushCtl(list, w, origin, i) {
-      var v = weekCtl(w);
-      if (v == null) return;
-      var g = barGeom(i, origin);
-      var pt = { x: g.cx, y: ctlY(v), v: v };
-      list.push(pt);
-      if (!peak || v >= peak.v) peak = pt;
-    }
-    past.forEach(function (w, i) { pushCtl(ctlPtsPast, w, pastX, i); });
-    future.forEach(function (w, i) { pushCtl(ctlPtsFut, w, futX, i); });
-    function ctlPath(pts) {
-      if (!pts.length) return;
-      var d = pts.map(function (p, i) { return (i ? "L" : "M") + p.x.toFixed(1) + "," + p.y.toFixed(1); }).join("");
-      svg += '<path d="' + d + '" fill="none" stroke="#0b1530" stroke-width="2" opacity="0.55"></path>';
-    }
-    ctlPath(ctlPtsPast);
-    ctlPath(ctlPtsFut);
-    if (peak) {
-      svg += '<circle cx="' + peak.x.toFixed(1) + '" cy="' + peak.y.toFixed(1) + '" r="4" fill="#0b1530"></circle>';
-      svg += '<text x="' + (peak.x + 8).toFixed(1) + '" y="' + (peak.y - 8).toFixed(1) + '" font-size="11" font-weight="700" fill="#0b1530">fitness ' + Math.round(peak.v) + "</text>";
-    }
-
     if (current) {
       var info = cw || {};
       var ws = String(info.week_start || current.week_start || "").slice(0, 10);
@@ -1221,22 +1254,23 @@
       var plannedN = Math.round(n(info.planned_remaining_tss));
       var missedN = Math.round(n(info.missed_tss));
       var raceN = Math.round(n(info.race_tss != null ? info.race_tss : current.race_tss));
-      var pct = info.pace_pct != null ? info.pace_pct : (targetN ? Math.round(100 * doneN / targetN) : null);
+      var planN = (targetN == null ? 0 : targetN) + raceN;
+      var pct = planN ? Math.round(100 * doneN / planN) : (info.pace_pct != null ? info.pace_pct : null);
       var pace = info.pace || "on pace";
       var missedInk = missedN > 0 ? "#b91c1c" : "#2d8a3e";
       svg += '<g data-week="' + esc(ws) + '" tabindex="0" role="img">';
       svg += "<title>" + esc(weekTitle(current)) + "</title>";
       svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="52" font-size="11" font-weight="800" fill="#FF6F3C">' + esc(head) + "</text>";
       svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="84" font-size="26" font-weight="700" fill="#0b1530" font-family="JetBrains Mono, ui-monospace, monospace">' + doneN;
-      svg += '<tspan font-size="14" font-weight="600" fill="#7a8499"> / ' + (targetN == null ? "\u2014" : targetN) + " TSS</tspan></text>";
+      svg += '<tspan font-size="14" font-weight="600" fill="#7a8499"> / ' + (planN ? planN : "\u2014") + " TSS</tspan></text>";
       if (pct != null) {
         svg += '<text x="' + (thisX + thisW - 14).toFixed(1) + '" y="72" text-anchor="end" font-size="12" font-weight="800" fill="#FF6F3C">' + pct + "% \u00b7 " + esc(pace) + "</text>";
       }
       var trackX = thisX + 14, trackW = Math.max(40, thisW - 28), trackY = 96;
       var doneW = 0, planW = 0;
-      if (targetN) {
-        doneW = Math.max(0, Math.min(trackW, trackW * doneN / targetN));
-        planW = Math.max(0, Math.min(trackW - doneW, trackW * plannedN / targetN));
+      if (planN) {
+        doneW = Math.max(0, Math.min(trackW, trackW * doneN / planN));
+        planW = Math.max(0, Math.min(trackW - doneW, trackW * plannedN / planN));
       }
       svg += '<rect x="' + trackX.toFixed(1) + '" y="' + trackY + '" width="' + trackW.toFixed(1) + '" height="10" rx="5" fill="#ffe4d6"></rect>';
       if (doneW > 0) svg += '<rect x="' + trackX.toFixed(1) + '" y="' + trackY + '" width="' + doneW.toFixed(1) + '" height="10" rx="5" fill="#FF6F3C"></rect>';
@@ -1657,6 +1691,45 @@
     return found;
   }
 
+  function addDaysISO(iso, n) {
+    var p = String(iso || "").slice(0, 10).split("-");
+    if (p.length < 3) return "";
+    var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+    if (isNaN(d.getTime())) return "";
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function monthsBeforeISO(iso, months) {
+    var p = String(iso || "").slice(0, 10).split("-");
+    if (p.length < 3) return "";
+    var y = +p[0];
+    var m = +p[1] - 1 - months;
+    var day = +p[2];
+    var first = new Date(Date.UTC(y, m, 1));
+    var last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    first.setUTCDate(Math.min(day, last));
+    return first.toISOString().slice(0, 10);
+  }
+
+  function suggestSeasonStart(raceDate, raceId) {
+    var seasons = (ov().seasons) || [];
+    var prev = null;
+    seasons.forEach(function (s) {
+      if (!s || !s.end) return;
+      if (raceId && String(s.a_race_id) === String(raceId)) return;
+      if (raceDate && String(s.end).slice(0, 10) >= String(raceDate).slice(0, 10)) return;
+      if (!prev || String(s.end) > String(prev.end)) prev = s;
+    });
+    if (prev) {
+      var after = prev.recovery && prev.recovery.end
+        ? addDaysISO(prev.recovery.end, 1)
+        : addDaysISO(prev.end, 1);
+      if (after && (!raceDate || after < raceDate)) return after;
+    }
+    return monthsBeforeISO(raceDate, 6);
+  }
+
   function openRaceModal(id) {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
@@ -1673,7 +1746,9 @@
       planned_rpe: r.planned_rpe || 6,
       goal_time_seconds: r.goal_time_seconds || r.target_sec || r.goal_sec || null,
       notes: r.run_as != null ? "" : (r.notes || ""),
-      status_estimate_sec: r.status_estimate_sec || r.estimate_sec
+      status_estimate_sec: r.status_estimate_sec || r.estimate_sec,
+      season_start: r.season_start || "",
+      season_start_custom: !!r.season_start
     };
     paintRaceModal(host, existing);
   }
@@ -1705,6 +1780,11 @@
       priCard("B", "Tune-up", "3–5 day mini-taper. Recalibrates.", d.priority) +
       priCard("C", "Train through", "No taper. Replaces a key session.", d.priority) +
       "</div></div>" +
+      (d.priority === "A"
+        ? '<label class="v3-f">Season starts<input class="v3-in v3-mono" id="v3-r-season-start" type="date" value="' +
+          esc(d.season_start_custom ? (d.season_start || "") : suggestSeasonStart(d.race_date, d.id)) + '">' +
+          '<span class="rv-subtitle">6 months before this race, or the day after the previous A race. Change the date to set it yourself.</span></label>'
+        : "") +
       '<div class="v3-grid-2b"><label class="v3-f">Target time<input class="v3-in v3-mono" id="v3-r-goal" value="' +
       esc(d.goal_time_seconds ? clock(d.goal_time_seconds) : "") + '" placeholder="h:mm:ss" style="font-size:18px;font-weight:700">' +
       '<span class="rv-subtitle" id="v3-r-pace"></span></label>' +
@@ -1712,7 +1792,7 @@
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
         return '<button type="button" class="v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
       }).join("") + "</div><span class=\"rv-subtitle\">" + esc(rpeHint) + "</span></div></div>" +
-      (d.priority !== "C" ? statusEstBox(d) : "") +
+      statusEstBox(d) +
       '<label class="v3-f">Notes<input class="v3-in" id="v3-r-notes" placeholder="Course, start time, travel, shoes…" value="' + esc(d.notes || "") + '"></label>' +
       (raceDay
         ? '<div class="v3-after"><span class="rv-label">After the race</span><div class="v3-grid-2">' +
@@ -1727,12 +1807,24 @@
       '<div class="v3-modal-foot">' +
       (d.id ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-r-del">Delete race</button>' : "<span></span>") +
       '<div class="v3-calibrate"><button type="button" class="rv-btn rv-btn--secondary" data-close>Cancel</button>' +
-      '<button type="button" class="rv-btn" id="v3-r-save">Save and update plan</button></div></div></div>';
+      '<button type="button" class="rv-btn rv-btn--primary" id="v3-r-save">Save and update plan</button></div></div></div>';
     host.querySelectorAll("[data-close]").forEach(function (el) {
       el.onclick = function () { host.hidden = true; host.innerHTML = ""; };
     });
     document.getElementById("v3-r-name").oninput = function (e) { d.name = e.target.value; };
-    document.getElementById("v3-r-date").oninput = function (e) { d.race_date = e.target.value; debouncePreview(); };
+    document.getElementById("v3-r-date").oninput = function (e) {
+      d.race_date = e.target.value;
+      if (d.priority === "A" && !d.season_start_custom) {
+        var startEl = document.getElementById("v3-r-season-start");
+        if (startEl) startEl.value = suggestSeasonStart(d.race_date, d.id);
+      }
+      debouncePreview();
+    };
+    var seasonStartEl = document.getElementById("v3-r-season-start");
+    if (seasonStartEl) seasonStartEl.oninput = function (e) {
+      d.season_start = e.target.value;
+      d.season_start_custom = true;
+    };
     document.getElementById("v3-r-goal").oninput = function (e) {
       d.goal_time_seconds = parseClock(e.target.value);
       paintPace();
@@ -1774,6 +1866,9 @@
   }
 
   function statusEstBox(d) {
+    if (d.priority === "C") {
+      return '<div class="v3-est"><span class="rv-label">From Status</span><span>Train through. No taper on the estimate.</span></div>';
+    }
     var est = clock(d.status_estimate_sec);
     var gap = d.status_estimate_sec != null && d.goal_time_seconds
       ? d.status_estimate_sec - d.goal_time_seconds : null;
@@ -1838,7 +1933,8 @@
       priority: d.priority,
       goal_time_seconds: d.goal_time_seconds,
       planned_rpe: d.planned_rpe,
-      notes: d.notes
+      notes: d.notes,
+      season_start: d.priority === "A" && d.season_start_custom ? (d.season_start || null) : null
     };
     var url = id ? (RACES_API + "/" + encodeURIComponent(id)) : RACES_API;
     state.saving = true;

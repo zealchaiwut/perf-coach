@@ -365,10 +365,8 @@ def _goal_check(race, est_sec: Optional[int], keep: dict, races: list, today: da
             pass
     gap = est_sec - goal
     km = float(race.distance_km or 0)
-    if km >= 20:
-        suggested = int(round((est_sec * 0.98) / 300.0) * 300)
-    else:
-        suggested = int(round((est_sec * 0.98) / 60.0) * 60)
+    # Nearest minute of the estimate: a time this race can actually be run.
+    suggested = int(round(est_sec / 60.0) * 60)
     weeks = max(0, (race.race_date - today).days // 7)
     pb_line = ""
     recent = None
@@ -702,6 +700,7 @@ def build_overview(
                 "result_time": _clock(fields.get("result_sec")),
                 "result_sec": fields.get("result_sec"),
                 "notes": notes,
+                "season_start": race.season_start.isoformat() if getattr(race, "season_start", None) else None,
                 "days": (race.race_date - today).days,
                 "estimate_move": _estimate_move(session, race, today, est),
             }
