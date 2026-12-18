@@ -165,6 +165,7 @@ def test_bundle_shape_keys_in_source():
     for key in (
         '"today"',
         '"sessions"',
+        '"gym"',
         '"last_numbers"',
         '"anchors"',
         '"library"',
@@ -173,7 +174,8 @@ def test_bundle_shape_keys_in_source():
         '"body"',
         '"server_time"',
         '"bundle_version"',
-        '"zone2_week"',
+        '"race_day"',
+        '"session_detail"',
     ):
         assert key in src
 

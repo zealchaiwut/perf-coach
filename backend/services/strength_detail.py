@@ -51,7 +51,15 @@ def _load_summary(ex: Any) -> dict[str, Any]:
             loads.append(float(set_kg(s)))
         except (TypeError, ValueError):
             pass
-    return {"top_kg": max(loads) if loads else None, "sets": len(sets)}
+    top_reps = None
+    for s_ in sets:
+        try:
+            if loads and float(set_kg(s_)) == max(loads):
+                top_reps = parse_reps(s_.get("reps")) if isinstance(s_, dict) else None
+                break
+        except (TypeError, ValueError):
+            pass
+    return {"top_kg": max(loads) if loads else None, "sets": len(sets), "top_reps": top_reps}
 
 
 def _fmt_kg(v: Optional[float]) -> Optional[float]:
@@ -152,7 +160,76 @@ def fetch_prior(session, user_id, before_date, workout_id, names: list[str]) -> 
             "date": d.isoformat(),
             "e1rm": best_set_e1rm(exercise_sets(e)),
             "top_kg": _load_summary(e)["top_kg"],
+            "top_reps": _load_summary(e)["top_reps"],
         })
+    return out
+
+
+def last_numbers_for(session, user_id, names: list[str], as_of=None) -> dict[str, dict[str, Any]]:
+    """Newest logged top set per exercise name (one query). The one 'last numbers' reader:
+    same rows and same top-set rule as the strength drawer's ``fetch_prior`` history."""
+    from sqlalchemy import or_
+    from backend.models import Workout as W, WorkoutExercise as E
+
+    wanted = {n.strip() for n in names if n and n.strip()}
+    if not wanted:
+        return {}
+    keys = {_norm(n): n for n in wanted}
+    q = (
+        session.query(W.workout_date, E)
+        .join(E, E.workout_id == W.id)
+        .filter(W.user_id == user_id, or_(*[E.name.ilike(n) for n in wanted]))
+    )
+    if as_of is not None:
+        q = q.filter(W.workout_date <= as_of)
+    q = q.order_by(W.workout_date.desc(), W.created_at.desc()).limit(1500)
+    out: dict[str, dict[str, Any]] = {}
+    for d, e in q.all():
+        k = _norm(e.name)
+        if k not in keys or keys[k] in out:
+            continue
+        summ = _load_summary(e)
+        out[keys[k]] = {"date": d.isoformat(), "kg": _fmt_kg(summ["top_kg"]), "reps": summ["top_reps"],
+                        "sets": summ["sets"], "e1rm": best_set_e1rm(exercise_sets(e))}
+    return out
+
+
+def prior_for_workouts(session, user_id, workouts: list[Any], names_by_wid: dict) -> dict:
+    """``fetch_prior`` for many workouts in ONE query (phone bundle, no query in a loop).
+
+    Returns ``{workout_id: {norm_name: [{date, e1rm, top_kg, top_reps}]}}`` with the same
+    rule as ``fetch_prior``: newest first, up to 3 sessions on or before the workout date,
+    never the workout itself.
+    """
+    from sqlalchemy import or_
+    from backend.models import Workout as W, WorkoutExercise as E
+
+    all_names = {n.strip() for ns in names_by_wid.values() for n in ns if n}
+    if not all_names or not workouts:
+        return {}
+    q = (
+        session.query(W.id, W.workout_date, E)
+        .join(E, E.workout_id == W.id)
+        .filter(W.user_id == user_id, or_(*[E.name.ilike(n) for n in all_names]))
+        .order_by(W.workout_date.desc(), W.created_at.desc())
+        .limit(3000)
+    )
+    rows = [(wid, d, e) for wid, d, e in q.all()]
+    out: dict = {}
+    for w in workouts:
+        keys = {_norm(n) for n in names_by_wid.get(w.id, []) if n}
+        per: dict = {}
+        for wid, d, e in rows:
+            k = _norm(e.name)
+            if k not in keys or wid == w.id or d > w.workout_date:
+                continue
+            lst = per.setdefault(k, [])
+            if len(lst) >= 3:
+                continue
+            summ = _load_summary(e)
+            lst.append({"date": d.isoformat(), "e1rm": best_set_e1rm(exercise_sets(e)),
+                        "top_kg": summ["top_kg"], "top_reps": summ["top_reps"]})
+        out[w.id] = per
     return out
 
 
@@ -169,9 +246,10 @@ def fitness_signal_block(axis_signal: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def build_detail(session, workout, exercises: list[Any], axis_signal: list[dict[str, Any]]) -> dict[str, Any]:
+def build_detail(session, workout, exercises: list[Any], axis_signal: list[dict[str, Any]], prior: Optional[dict] = None) -> dict[str, Any]:
     names = [str(_ex_get(e, "name") or "") for e in exercises]
-    prior = fetch_prior(session, workout.user_id, workout.workout_date, workout.id, names)
+    if prior is None:
+        prior = fetch_prior(session, workout.user_id, workout.workout_date, workout.id, names)
     history = []
     for n in dict.fromkeys(names):
         loads = [h["top_kg"] for h in prior.get(_norm(n), []) if h.get("top_kg") is not None]

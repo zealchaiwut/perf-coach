@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/m.css?v=0.2.0">
   <link rel="stylesheet" href="/css/m-gym.css?v=0.1.0">
-  <link rel="stylesheet" href="/css/v3.css?v=20261210a">
+  <link rel="stylesheet" href="/css/m-v3.css?v=20261217a">
 </head>
 <body class="m-app">
   <header class="m-head">
@@ -25,12 +25,14 @@
     <button type="button" class="m-pill" id="m-pill" aria-label="Sync status">Synced</button>
   </header>
   <div class="m-toast" id="m-toast" hidden></div>
+  <div class="m-offline-banner" id="m-offline-banner" role="status" hidden></div>
   <main class="m-main" id="m-main"></main>
   <nav class="m-tabbar" id="m-tabbar" aria-label="Phone">
     <a href="/m/week" data-tab="week">Week</a>
     <a href="/m/gym" data-tab="gym">Gym</a>
     <a href="/m/log" data-tab="log">Log</a>
     <a href="/m/body" data-tab="body">Body</a>
+    <a href="/m/more" data-tab="more">More</a>
   </nav>
   <div class="m-sheet-backdrop" id="m-sheet-backdrop" hidden></div>
   <div class="m-sheet" id="m-sheet" role="dialog" aria-labelledby="m-sheet-title" hidden>
@@ -57,15 +59,16 @@
   <script src="/js/m/status.js?v=0.2.0"></script>
   <script src="/js/m/today.js?v=0.2.0"></script>
   <script src="/js/m/gym-session.js?v=0.1.0"></script>
-  <script src="/js/m/gym.js?v=0.6.0"></script>
+  <script src="/js/m/gym-resume.js?v=0.1.0"></script>
+  <script src="/js/m/gym.js?v=0.6.1"></script>
   <script src="/js/m/gym-swap.js?v=0.2.0"></script>
   <script src="/js/m/timer.js?v=0.2.0"></script>
   <script src="/js/m/body.js?v=0.2.1"></script>
-  <script src="/js/m/tss.js?v=0.2.0"></script>
   <script src="/js/lib/race-link.js?v=20261214a"></script>
   <script src="/js/lib/session-card.js?v=20261213a"></script>
   <script src="/js/m/week.js?v=0.6.0"></script>
   <script src="/js/m/review.js?v=0.5.0"></script>
+  <script src="/js/m/more.js?v=0.1.0"></script>
   <script src="/js/m/shell.js?v=0.4.0"></script>
 </body>
 </html>

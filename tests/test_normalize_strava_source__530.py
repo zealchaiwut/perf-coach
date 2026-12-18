@@ -123,9 +123,9 @@ def test_ac4_ac6_both_views_share_one_helper():
 # ── AC7: backend list payload includes strava_activity_url ──────────────────
 def _workout_entries_block():
     """Return the source of the `workout_entries = [...]` list-comprehension."""
-    text = MAIN_PY.read_text()
+    text = (REPO / "backend" / "services" / "training_log.py").read_text()  # moved by #2235
     m = re.search(r"workout_entries\s*=\s*\[", text)
-    assert m, "workout_entries list-comprehension not found in backend/main.py"
+    assert m, "workout_entries list-comprehension not found in backend/services/training_log.py"
     # Walk to the matching close bracket of the comprehension.
     start = m.end()
     depth = 1

@@ -62,8 +62,10 @@ def test_apply_to_future_gated():
     assert "upsert_from_edit_log" in src
 
 
-def test_timer_and_tss_harnesses():
-    for name in ("test_m_timer.mjs", "test_m_tss.mjs"):
+def test_timer_harness():
+    # The phone TSS harness (test_m_tss.mjs) was removed with frontend/js/m/tss.js:
+    # the phone no longer computes TSS; the server does on sync (sprint O, #2236).
+    for name in ("test_m_timer.mjs",):
         proc = subprocess.run(
             ["node", "--test", str(REPO / "tests" / "js" / name)],
             cwd=str(REPO),

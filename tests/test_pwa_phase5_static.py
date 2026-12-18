@@ -8,8 +8,7 @@ from pathlib import Path
 
 from backend.services.axis_strength import trend_mass_from_entries
 from backend.services.body_log_store import patch_body_log
-from backend.services.mobile_bundle import build_zone2_week
-from backend.services.mobile_sync import _apply_weigh_in
+from backend.services.mobile_sync import _checkin
 from backend.services.weight_ewma import compute_ewma
 
 REPO = Path(__file__).resolve().parents[1]
@@ -20,28 +19,10 @@ def test_trend_kg_equals_weight_ewma():
     assert round(float(trend_mass_from_entries(entries)), 2) == round(compute_ewma(entries)[-1], 2)
 
 
-def test_zone2_total_is_logged_easy_minutes_only():
-    today = date(2026, 11, 24)  # Tuesday
-    logged = {
-        date(2026, 11, 24): 40,
-        date(2026, 11, 23): 22,
-    }
-    planned = {date(2026, 11, 29): 50}
-    out = build_zone2_week(today, logged, planned, target=150, hr_ceiling=155)
-    assert out["total"] == 62
-    assert out["target"] == 150
-    assert out["hr_ceiling"] == 155
-    assert out["days"][0]["label"] == "M"
-    sun = out["days"][6]
-    assert sun["planned_min"] == 50
-    assert sun["logged_min"] == 0
-    assert out["total"] == 62
-
-
 def test_weigh_in_uses_upsert():
     src = inspect.getsource(patch_body_log)
     assert "on_conflict_do_update" in src
-    apply_src = inspect.getsource(_apply_weigh_in)
+    apply_src = inspect.getsource(_checkin)
     assert "patch_body_log" in apply_src
 
 

@@ -7,7 +7,8 @@
 
   function sessionIdFromPath() {
     var m = location.pathname.match(/\/m\/gym\/([^/]+)/);
-    return m ? decodeURIComponent(m[1]) : null;
+    /* /m/gym/start is the Android shortcut: no id, so the resume / next-session path runs. */
+    return m && m[1] !== "start" ? decodeURIComponent(m[1]) : null;
   }
 
   function findSession(bundle, id) {
@@ -40,6 +41,7 @@
 
   function persist() {
     ctx.state.active = true;
+    if (global.MGymResume && ctx.session) MGymResume.snapshot(ctx.state, ctx.session, Date.now());
     return Promise.all([
       MStore.setSession(ctx.state),
       MStore.setMeta("session-active", true)
@@ -70,7 +72,7 @@
   }
 
   function elapsedText() {
-    return S.clock((Date.now() - (ctx.state.started_at || Date.now())) / 1000);
+    return S.clock((Date.now() - (ctx.state.started_at || Date.now()) - (ctx.state.pause_accum || 0)) / 1000);
   }
 
   /* ── header ─────────────────────────────────────────────────────────────── */
@@ -90,6 +92,7 @@
     return '<div class="mg-head"><div class="mg-kick"><a href="/m/week" class="mg-back" aria-label="Back">‹</a>' +
       '<span>Gym · ' + esc(ctx.session.name || "Strength") + ' · <span id="mg-elapsed">' + elapsedText() + '</span> elapsed</span>' +
       '<button type="button" id="mg-edit" class="mg-link">Edit</button></div>' +
+      '<div class="mg-sp" id="mg-awake-note"' + (ctx.awakeNote ? "" : " hidden") + '>Keep the screen on during the session.</div>' +
       '<div class="mg-title">' + esc(title) + '</div><div class="mg-segs">' + segs + '</div>' +
       '<div class="mg-line">' + line + "</div></div>";
   }
@@ -372,7 +375,7 @@
   function renderFinish() {
     ctx.state.screen = "finish";
     var exercises = S.loggedExercises(ctx.session, ctx.state.results);
-    var est = (global.MTss && MTss.fromExercises(exercises)) || { tss: ctx.session.estimated_tss };
+    var est = { tss: ctx.session.estimated_tss };  // server planned estimate; the server computes the logged TSS on sync
     var doneSets = Object.keys(ctx.state.results).filter(function (k) { return /^e\d+:\d+$/.test(k); }).length;
     var planned = exercises.reduce(function (a, e) { return a + e.sets.length; }, 0);
     var mins = Math.round((Date.now() - ctx.state.started_at) / 60000);
@@ -407,6 +410,7 @@
         session_id: ctx.session.id,
         name: ctx.session.name,
         date: ctx.session.date,
+        planned_date: ctx.session.date,
         template_key: ctx.session.template_key || ctx.session.pattern_name || ctx.session.name,
         exercises: exercises,
         session_rpe: ctx.state.session_rpe,
@@ -460,7 +464,11 @@
   function mount() {
     ctx.root = document.getElementById("m-main");
     var id = sessionIdFromPath();
-    MStore.getBundle().then(function (row) {
+    MStore.getSession().then(function (saved) {
+      /* An unfinished session wins when the Gym tab is opened without an id. */
+      if (!id && saved && saved.active !== false && saved.screen !== "finish_saved") id = saved.session_id;
+      return MStore.getBundle();
+    }).then(function (row) {
       ctx.bundle = (row && row.payload) || { sessions: [] };
       ctx.session = id ? findSession(ctx.bundle, id) : null;
       if (!ctx.session) {
@@ -472,19 +480,123 @@
         }
       }
       return MStore.getSession().then(function (saved) {
-        ctx.state = saved && saved.session_id === ctx.session.id ? saved : emptyState(ctx.session);
-        ctx.state.active = true;
-        ctx.state.results = ctx.state.results || {};
-        persist().then(function () {
-          if (ctx.state.screen === "finish") renderFinish();
-          else paintPlay();
-        });
+        var same = saved && saved.session_id === ctx.session.id && saved.active !== false;
+        if (same && saved.screen !== "finish_saved") {
+          ctx.state = saved;
+          ctx.state.results = ctx.state.results || {};
+          return showResume(true);
+        }
+        ctx.state = emptyState(ctx.session);
+        return begin();
+      });
+    });
+  }
+
+  function begin() {
+    ctx.state.active = true;
+    ctx.state.results = ctx.state.results || {};
+    startAwake();
+    return persist().then(function () {
+      if (ctx.state.screen === "finish") renderFinish();
+      else paintPlay();
+    });
+  }
+
+  /* ── keep awake (#2237) ─────────────────────────────────────────────────── */
+  function startAwake() {
+    if (ctx.awake || !global.MGymResume) return;
+    ctx.awake = MGymResume.keepAwake(document, global.navigator, function (noteOn) {
+      var el = document.getElementById("mg-awake-note");
+      if (el) el.hidden = !noteOn;
+      ctx.awakeNote = !!noteOn;
+    });
+    document.addEventListener("visibilitychange", onVisibility);
+    global.addEventListener("pagehide", markAway);
+  }
+
+  function markAway() {
+    if (!ctx.state || ctx.state.active === false || ctx.state.paused_at) return;
+    ctx.state.paused_at = Date.now();
+    persist();
+  }
+
+  /** Back in the foreground: timers recompute from the clock; paused time leaves the elapsed count. */
+  function onVisibility() {
+    if (!ctx.state || ctx.state.active === false) return;
+    if (document.visibilityState === "hidden") return markAway();
+    if (ctx.state.paused_at) {
+      ctx.state.pause_accum = (ctx.state.pause_accum || 0) + (Date.now() - ctx.state.paused_at);
+      ctx.state.paused_at = null;
+    }
+    if (ctx.state.screen === "finish") return;
+    persist().then(paintPlay);
+  }
+
+  /* ── resume sheet (board 17k) ───────────────────────────────────────────── */
+  function showResume(ownRoot) {
+    var info = MGymResume.summary(ctx.state, ctx.session, Date.now());
+    var root = ctx.root;
+    root.innerHTML = '<div class="mg mg-resume" id="mg-resume" role="dialog" aria-label="Resume session">' +
+      '<div class="m-kicker">SESSION IN PROGRESS</div><h1>' + esc(info.name) + "</h1>" +
+      '<div class="m-card"><div>Paused <b class="m-mono" id="mg-r-paused">' + S.clock(info.paused_for_s) + '</b></div>' +
+      '<div>Elapsed <b class="m-mono" id="mg-r-elapsed">' + S.clock(info.elapsed_s) + '</b></div>' +
+      '<div>Sets saved <b class="m-mono" id="mg-r-sets">' + info.sets_saved + '</b></div>' +
+      '<div>Continues at <b id="mg-r-where">' + esc(info.continue_at) + "</b></div></div>" +
+      '<button type="button" class="m-primary" id="mg-r-resume">Resume</button>' +
+      '<button type="button" class="mg-btn" id="mg-r-finish">Finish early</button>' +
+      '<div id="mg-r-discard-box"><button type="button" class="mg-btn" id="mg-r-discard">Discard</button></div></div>';
+    document.getElementById("mg-r-resume").addEventListener("click", function () {
+      if (ctx.state.paused_at) {
+        ctx.state.pause_accum = (ctx.state.pause_accum || 0) + (Date.now() - ctx.state.paused_at);
+        ctx.state.paused_at = null;
+      }
+      if (!ownRoot) { location.href = "/m/gym/" + encodeURIComponent(ctx.session.id); return; }
+      begin();
+    });
+    document.getElementById("mg-r-finish").addEventListener("click", function () {
+      finishEarly().then(function () { location.href = "/m/today"; });
+    });
+    document.getElementById("mg-r-discard").addEventListener("click", function () {
+      document.getElementById("mg-r-discard-box").innerHTML = '<span>Discard this session? Sets saved so far are lost.</span> ' +
+        '<button type="button" class="mg-btn" id="mg-r-discard-yes">Yes, discard</button> ' +
+        '<button type="button" class="mg-btn" id="mg-r-discard-no">Keep</button>';
+      document.getElementById("mg-r-discard-no").addEventListener("click", function () { showResume(ownRoot); });
+      document.getElementById("mg-r-discard-yes").addEventListener("click", function () {
+        Promise.all([MStore.clearSession(), MStore.setMeta("session-active", false)]).then(function () { location.href = "/m/today"; });
+      });
+    });
+    return Promise.resolve();
+  }
+
+  /** Finish early: same session_log op a normal finish queues, for the sets done. */
+  function finishEarly() {
+    var exercises = S.loggedExercises(ctx.session, ctx.state.results);
+    var est = { tss: ctx.session.estimated_tss };  // server planned estimate; the server computes the logged TSS on sync
+    var payload = MGymResume.finishEarlyPayload(ctx.state, ctx.session, Date.now(), est.tss);
+    var op = MStore.newOp("session_log", payload, ctx.session.version_id);
+    ctx.state.active = false;
+    ctx.state.screen = "finish_saved";
+    return Promise.all([MSync.enqueue(op), MStore.setSession(ctx.state), MStore.setMeta("session-active", false)]);
+  }
+
+  /** App open on any tab with an unfinished session: offer the resume sheet. */
+  function offerResume() {
+    return MStore.getSession().then(function (saved) {
+      if (!saved || saved.active === false || saved.screen === "finish_saved") return false;
+      return MStore.getBundle().then(function (row) {
+        var session = findSession(row && row.payload, saved.session_id);
+        if (!session) return false;
+        ctx.bundle = row.payload; ctx.session = session; ctx.state = saved;
+        ctx.root = document.getElementById("m-main");
+        showResume(false);
+        return true;
       });
     });
   }
 
   global.MGym = {
     mount: mount,
+    offerResume: offerResume,
     persist: persist,
     emptyState: emptyState,
     findSession: findSession,

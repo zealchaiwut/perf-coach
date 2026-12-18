@@ -1,33 +1,49 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0";
+var CACHE = "pc-shell-v0.2.0-r4";
 var PRECACHE = [
+  "/m/week",
   "/m/today",
   "/m/gym",
+  "/m/log",
   "/m/body",
   "/css/m.css",
   "/css/m-gym.css",
+  "/css/m-v3.css",
   "/js/lib/app-common.js",
+  "/js/lib/race-link.js",
+  "/js/lib/session-card.js",
   "/js/m/format.js",
   "/js/m/store.js",
   "/js/m/sync.js",
   "/js/m/status.js",
-  "/js/m/shell.js",
   "/js/m/today.js",
   "/js/m/gym-session.js",
+  "/js/m/gym-resume.js",
   "/js/m/gym.js",
   "/js/m/gym-swap.js",
   "/js/m/timer.js",
   "/js/m/body.js",
-  "/js/m/tss.js",
+  "/js/m/week.js",
+  "/js/m/review.js",
+  "/js/m/more.js",
+  "/js/m/shell.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/shortcut-gym-96.png",
+  "/icons/shortcut-review-96.png",
+  "/icons/shortcut-check-96.png",
+  "/icons/shortcut-race-96.png",
   "/manifest.webmanifest"
 ];
+
+// Pages are all the same shell; the HTML links assets with ?v= cache-busters, so
+// lookups ignore the query string (the precache holds the current files).
+var MATCH = { ignoreSearch: true };
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(PRECACHE);
+      return cache.addAll(PRECACHE.map(function (u) { return new Request(u, { cache: "reload" }); }));
     }).catch(function () {
       return undefined;
     })
@@ -90,17 +106,17 @@ self.addEventListener("fetch", function (event) {
   }
 
   event.respondWith(
-    caches.match(req).then(function (hit) {
+    caches.match(req, MATCH).then(function (hit) {
       if (hit) return hit;
-      if (url.pathname.indexOf("/m/") === 0) {
-        return caches.match("/m/today").then(function (shell) {
+      if (url.pathname.indexOf("/m/") === 0 || url.pathname === "/m") {
+        return caches.match("/m/week", MATCH).then(function (shell) {
           return shell || fetch(req);
         });
       }
       return fetch(req).then(function (res) {
         return res;
       }).catch(function () {
-        return caches.match("/m/today");
+        return caches.match("/m/week", MATCH);
       });
     })
   );
@@ -110,4 +126,21 @@ self.addEventListener("message", function (event) {
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
+});
+
+/* Web Push (#2241): the server sends fixed text; the phone only shows it. */
+self.addEventListener("push", function (event) {
+  var d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = {}; }
+  event.waitUntil(self.registration.showNotification(d.title || "perf-coach", {
+    body: d.body || "",
+    icon: "/icons/icon-192.png",
+    data: { url: d.url || "/m/week" }
+  }));
+});
+
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  var url = (event.notification.data && event.notification.data.url) || "/m/week";
+  event.waitUntil(self.clients.openWindow(url));
 });
