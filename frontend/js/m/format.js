@@ -38,7 +38,10 @@
   function weekDays(payload, today) {
     payload = payload || {};
     var byDate = {};
-    var wk = (payload.week && payload.week.days) || (payload.board && payload.board.days) || [];
+    var week = payload.week || {};
+    var wk = (week.this_week && week.this_week.days)
+      ? week.this_week.days.concat((week.next_week && week.next_week.days) || [])
+      : (week.days || (payload.board && payload.board.days) || []);
     wk.forEach(function (d) {
       var date = d.date || d.iso;
       if (!date || date < today) return;

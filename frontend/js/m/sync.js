@@ -7,10 +7,14 @@
     wakingSince: 0,
     lastSyncedAt: null,
     lastError: null,
-    needsSignIn: false
+    needsSignIn: false,
+    offlineCopy: false,
+    offlineAt: null
   };
   var flushTimer = null;
   var flushing = false;
+  var bundleTimer = null;
+  var bundleAttempts = 0;
 
   function emit() {
     global.dispatchEvent(new CustomEvent("pc:sync", { detail: snapshot() }));
@@ -22,7 +26,9 @@
       wakingSince: state.wakingSince,
       lastSyncedAt: state.lastSyncedAt,
       lastError: state.lastError,
-      needsSignIn: state.needsSignIn
+      needsSignIn: state.needsSignIn,
+      offlineCopy: state.offlineCopy,
+      offlineAt: state.offlineAt
     };
   }
 
@@ -167,16 +173,37 @@
     return flush().then(refreshBundle);
   }
 
+  function scheduleBundleRetry() {
+    if (bundleTimer) return;
+    bundleTimer = setTimeout(function () {
+      bundleTimer = null;
+      refreshBundle();
+    }, nextDelay(bundleAttempts));
+    bundleAttempts += 1;
+  }
+
+  function showStored(row) {
+    state.offlineCopy = true;
+    state.offlineAt = (row && row.fetched_at) || state.lastSyncedAt || Date.now();
+    state.waking = false;
+    state.wakingSince = 0;
+    emit();
+    scheduleBundleRetry();
+    return row && row.payload;
+  }
+
   function refreshBundle() {
     return MStore.getBundle().then(function (row) {
       var headers = {};
+      var first = !row || !row.payload;
       if (row && row.etag) headers["If-None-Match"] = row.etag;
-      var started = Date.now();
-      return timedFetch("/api/mobile/bundle?days=7", { headers: headers }, 4000).then(function (r) {
-        if (Date.now() - started > 3000) markWaking(true);
-        else markWaking(false);
+      if (first) headers["X-Bundle-First"] = "1";
+      return timedFetch("/api/mobile/bundle?days=7", { headers: headers }, first ? 10000 : 4000).then(function (r) {
         if (r.status === 304) {
+          state.offlineCopy = false;
+          bundleAttempts = 0;
           state.lastSyncedAt = Date.now();
+          markWaking(false);
           emit();
           return row && row.payload;
         }
@@ -184,15 +211,20 @@
         var etag = r.headers.get("etag");
         return r.json().then(function (payload) {
           return MStore.setBundle(payload, etag).then(function () {
+            state.offlineCopy = false;
+            bundleAttempts = 0;
             state.lastSyncedAt = Date.now();
+            markWaking(false);
             global.dispatchEvent(new CustomEvent("pc:bundle", { detail: payload }));
             emit();
             return payload;
           });
         });
       }).catch(function () {
+        if (row && row.payload) return showStored(row);
         markWaking(true);
-        return row && row.payload;
+        scheduleBundleRetry();
+        return null;
       });
     });
   }

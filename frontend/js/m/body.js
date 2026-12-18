@@ -63,8 +63,8 @@
 
   function render(root, bundle) {
     var body = (bundle && bundle.body) || {};
-    var last = (body.last_weigh_in && body.last_weigh_in.kg) || body.trend_kg || 70;
-    var kg = last;
+    var last = (body.last_weigh_in && body.last_weigh_in.kg != null) ? body.last_weigh_in.kg : body.trend_kg;
+    var kg = last == null ? null : Number(last);
     var z = body.zone2_week;
     var ch = body.change_28d_kg;
     var trendLabel = body.trend_est ? " est." : "";
@@ -75,7 +75,7 @@
       '<div class="m-card" id="m-weigh-card"><span class="m-kicker m-kicker--grey">WEIGH-IN</span>' +
       '<p class="m-muted">Morning, after the toilet.</p>' +
       '<div class="m-stepper m-stepper--lg"><button type="button" id="m-kg-down" aria-label="Minus 0.1 kg">−</button>' +
-      '<button type="button" class="m-kg-num" id="m-kg-num">' + Number(kg).toFixed(1) +
+      '<button type="button" class="m-kg-num" id="m-kg-num">' + (kg == null ? "—" : Number(kg).toFixed(1)) +
       '</button><button type="button" id="m-kg-up" aria-label="Plus 0.1 kg">+</button></div>' +
       '<button type="button" class="m-primary" id="m-save-w">Save weigh-in</button></div>' +
       '<div class="m-card"><span class="m-kicker m-kicker--grey">TREND WEIGHT · 8 WEEKS</span>' +
@@ -91,11 +91,16 @@
     });
 
     function setKg(v) {
+      if (v == null || isNaN(v)) {
+        kg = null;
+        document.getElementById("m-kg-num").textContent = "—";
+        return;
+      }
       kg = Math.round(v * 10) / 10;
       document.getElementById("m-kg-num").textContent = kg.toFixed(1);
     }
-    document.getElementById("m-kg-down").addEventListener("click", function () { setKg(kg - 0.1); });
-    document.getElementById("m-kg-up").addEventListener("click", function () { setKg(kg + 0.1); });
+    document.getElementById("m-kg-down").addEventListener("click", function () { if (kg != null) setKg(kg - 0.1); });
+    document.getElementById("m-kg-up").addEventListener("click", function () { if (kg != null) setKg(kg + 0.1); });
     document.getElementById("m-kg-num").addEventListener("click", function () {
       var typed = prompt("Weight (kg)", kg.toFixed(1));
       if (typed) setKg(parseFloat(typed));

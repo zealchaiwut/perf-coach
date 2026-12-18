@@ -17,6 +17,7 @@ estimate or plan match.
 """
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import logging
@@ -81,6 +82,55 @@ def bundle_etag(payload: dict[str, Any]) -> str:
     return hashlib.sha256(blob).hexdigest()
 
 
+# Bumped by the write middleware (home_cache.invalidate). Not the payload clock.
+_timings: contextvars.ContextVar = contextvars.ContextVar("mobile_bundle_timings", default=None)
+_LIBRARY_TTL = 300.0
+_library_cache: dict[str, Any] = {"at": 0.0, "rows": None}
+
+
+def bundle_etag_cheap(session: Session, user_id, today: date, days: int) -> str:
+    """Identity of the bundle without building it. A weigh-in, review, or sync changes it."""
+    from backend.services import home_cache
+    from backend.services.data_version import get_data_version
+
+    uid = user_id if isinstance(user_id, uuid.UUID) else uuid.UUID(str(user_id))
+    raw = "|".join((
+        "2",
+        str(max(1, min(14, int(days)))),
+        today.isoformat(),
+        str(get_data_version(session, uid)),
+        str(home_cache._gen(uid)),
+    ))
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def server_timing() -> str:
+    timings = _timings.get() or {}
+    return ", ".join(f"{name};dur={ms}" for name, ms in timings.items())
+
+
+def _cached(session: Session, uid, today: date, key: str, compute: Callable[[], Any]) -> Any:
+    """Section snapshot. SQLite (tests) stays in-process so each engine keeps its own rows."""
+    from backend.services import home_cache
+
+    day = today.isoformat()
+
+    def ready():
+        return _json_ready(compute())
+
+    bind = session.get_bind()
+    if bind is not None and bind.dialect.name == "sqlite":
+        return home_cache.get_or_compute(uid, f"{key}|{day}|{id(bind)}", ready)
+    try:
+        data, _age = home_cache.get_swr(
+            uid, day, ready, key=key, background=False, write_async=True,
+        )
+        return data
+    except Exception:
+        _log.exception("mobile section cache failed key=%s", key)
+        return ready()
+
+
 def _exercises_from_structure(structure) -> list[dict[str, Any]]:
     from backend.services.session_exercises import enrich_generated_exercises
 
@@ -95,29 +145,19 @@ def _exercises_from_structure(structure) -> list[dict[str, Any]]:
     return out
 
 
-def _timed_section(timings: dict[str, float], name: str, fn: Callable[[], Any], default: Any = None) -> Any:
-    """Run one section; log its ms. A failing section degrades to ``default``, never a 500."""
-    t0 = time.perf_counter()
-    try:
-        return fn()
-    except Exception:
-        _log.exception("mobile_bundle section=%s failed", name)
-        return default
-    finally:
-        timings[name] = round((time.perf_counter() - t0) * 1000, 1)
-
-
 # ── sections ────────────────────────────────────────────────────────────────
 
 _HOME_KEYS = ("header", "kpis", "your_days", "next_race", "checkin", "errors")
 
 
-def _home(session: Session, uid, today: date, queue: list) -> dict[str, Any]:
-    from backend.services.revamp_home import build_home_v4
+def _home(session: Session, uid, today: date, queue: Optional[list]) -> dict[str, Any]:
+    from backend.services.revamp_home import cached_home_v4
 
-    full = build_home_v4(session, uid, today)
+    # The phone reads the fast half (kpis, your days, next race, check-in). Same
+    # snapshot the web's /api/home/revamp?part=fast already keeps warm.
+    full, _age = cached_home_v4(uid, today, "fast", session=session)
     out = {k: full[k] for k in _HOME_KEYS if k in full}
-    out["review_count"] = len(queue)
+    out["review_count"] = len(queue or [])
     return out
 
 
@@ -136,14 +176,35 @@ def _what_now(session: Session, uid, today: date, home: dict[str, Any], queue: l
 
 
 def _week(session: Session, uid, today: date) -> dict[str, Any]:
-    from backend.services.week_view import next_session_for, week_bounds, week_payload
+    from backend.services.week_view import week_bounds, week_payload
 
     ws = week_bounds(today)[0]
-    return {
-        "this_week": week_payload(uid, ws, session=session, today=today),
-        "next_week": week_payload(uid, ws + timedelta(days=7), session=session, today=today),
-        "next": next_session_for(session, uid, today),
-    }
+    starts = (ws, ws + timedelta(days=7))
+
+    def one(db, start):
+        return week_payload(uid, start, session=db, today=today)
+
+    # next_session_for walks the same two weeks again. The view already carries `next`.
+    if session.get_bind().dialect.name == "sqlite":
+        blocks = [one(session, start) for start in starts]
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+
+        from backend.db import engine as db_engine
+
+        def run(start):
+            with Session(db_engine) as db:
+                return one(db, start)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            blocks = [f.result() for f in (pool.submit(run, start) for start in starts)]
+    nxt = None
+    for block in blocks:
+        found = ((block or {}).get("view") or {}).get("next")
+        if found:
+            nxt = found
+            break
+    return {"this_week": blocks[0], "next_week": blocks[1], "next": nxt}
 
 
 def _log_section(session: Session, uid, today: date) -> dict[str, Any]:
@@ -251,6 +312,11 @@ def _planned_v2(p: PlannedSession) -> Optional[dict[str, Any]]:
 
 
 def _library(session: Session) -> list[dict[str, Any]]:
+    bind = session.get_bind()
+    sqlite = bind is not None and bind.dialect.name == "sqlite"
+    now = time.monotonic()
+    if not sqlite and _library_cache["rows"] is not None and now - _library_cache["at"] < _LIBRARY_TTL:
+        return _library_cache["rows"]
     rows = (session.query(PlanExercise).filter(PlanExercise.active.is_(True))
             .order_by(PlanExercise.name.asc()).limit(LIBRARY_CAP).all())
     out = []
@@ -265,6 +331,9 @@ def _library(session: Session) -> list[dict[str, Any]]:
             "defaults": {"sets": r.default_sets, "reps": r.default_reps, "load": r.default_load},
             "aliases": [],
         })
+    if not sqlite:
+        _library_cache["at"] = now
+        _library_cache["rows"] = out
     return out
 
 
@@ -346,6 +415,44 @@ def _sync(session: Session, uid) -> dict[str, Any]:
     return build_providers(session, uid)
 
 
+def _guard(name: str, fn: Callable[[], Any], default: Any, session: Optional[Session] = None) -> tuple[Any, float]:
+    t0 = time.perf_counter()
+    try:
+        return fn(), round((time.perf_counter() - t0) * 1000, 1)
+    except Exception:
+        _log.exception("mobile_bundle section=%s failed", name)
+        if session is not None:
+            session.rollback()
+        return default, round((time.perf_counter() - t0) * 1000, 1)
+
+
+def _run_sections(session: Session, jobs: list[tuple[str, Callable, Any]], timings: dict[str, float]) -> dict[str, Any]:
+    """Independent sections. Postgres runs them together (one session each); SQLite stays on ``session``."""
+    if session.get_bind().dialect.name == "sqlite" or len(jobs) < 2:
+        out = {}
+        for name, fn, default in jobs:
+            val, ms = _guard(name, lambda fn=fn: fn(session), default, session)
+            timings[name] = ms
+            out[name] = val
+        return out
+    from concurrent.futures import ThreadPoolExecutor
+
+    from backend.db import engine as db_engine
+
+    def one(name: str, fn: Callable, default: Any):
+        with Session(db_engine) as db:
+            return _guard(name, lambda: fn(db), default, db)
+
+    out: dict[str, Any] = {}
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        futs = [(name, pool.submit(one, name, fn, default)) for name, fn, default in jobs]
+        for name, fut in futs:
+            val, ms = fut.result()
+            timings[name] = ms
+            out[name] = val
+    return out
+
+
 def build_bundle(
     session: Session,
     user_id,
@@ -359,15 +466,33 @@ def build_bundle(
     days = max(1, min(14, int(days)))
     uid = user_id if isinstance(user_id, uuid.UUID) else uuid.UUID(str(user_id))
     t: dict[str, float] = {}
-    T = lambda name, fn, default=None: _timed_section(t, name, fn, default)  # noqa: E731
-
-    queue = T("review", lambda: review_queue(session, uid, today), [])
-    home = T("home", lambda: _home(session, uid, today, queue), {})
-    log = T("log", lambda: _log_section(session, uid, today), {"days": LOG_DAYS, "weeks": []})
-    gym = T("gym", lambda: _gym(session, uid, today), {})
-    checkin = T("checkin", lambda: _checkin(session, uid, today), {"today": {}, "days": []})
-    week = T("week", lambda: _week(session, uid, today), {})
-    wn = T("what_now", lambda: _what_now(session, uid, today, home, queue, checkin, (week or {}).get("next")), {})
+    slow = _run_sections(session, [
+        ("review", lambda db: review_queue(db, uid, today), []),
+        ("home", lambda db: _home(db, uid, today, None), {}),
+        ("log", lambda db: _cached(db, uid, today, "derived:mobile:log", lambda: _log_section(db, uid, today)),
+         {"days": LOG_DAYS, "weeks": []}),
+        ("gym", lambda db: _gym(db, uid, today), {}),
+        ("checkin", lambda db: _checkin(db, uid, today), {"today": {}, "days": []}),
+        ("week", lambda db: _cached(db, uid, today, "derived:mobile:week", lambda: _week(db, uid, today)), {}),
+        ("anchors", lambda db: get_anchor_lifts(db, uid), []),
+        ("sync", lambda db: _cached(db, uid, today, "derived:mobile:sync", lambda: _sync(db, uid)), {}),
+    ], t)
+    queue = slow["review"] or []
+    home = slow["home"] or {}
+    log = slow["log"] or {"days": LOG_DAYS, "weeks": []}
+    gym = slow["gym"] or {}
+    checkin = slow["checkin"] or {"today": {}, "days": []}
+    week = slow["week"] or {}
+    if isinstance(home, dict):
+        home["review_count"] = len(queue)
+    wn, t["what_now"] = _guard(
+        "what_now",
+        lambda: _what_now(session, uid, today, home, queue, checkin, (week or {}).get("next")),
+        {}, session,
+    )
+    detail, t["session_detail"] = _guard("session_detail", lambda: _session_detail(session, uid, log), {}, session)
+    race, t["race_day"] = _guard("race_day", lambda: _race_day(session, uid, today, home), None, session)
+    body, t["body"] = _guard("body", lambda: _body(session, uid, today, checkin), {}, session)
     payload = {
         "today": {"date": today.isoformat()},
         "home": home,
@@ -376,8 +501,8 @@ def build_bundle(
         "log": log,
         "review": {"count": len(queue)},
         "review_queue": queue,
-        "session_detail": T("session_detail", lambda: _session_detail(session, uid, log), {}),
-        "race_day": T("race_day", lambda: _race_day(session, uid, today, home)),
+        "session_detail": detail,
+        "race_day": race,
         "gym": gym,
         # Legacy keys the installed phone screens still read; same objects as the owners above.
         "sessions": [{"id": s["id"], "date": s["date"], "name": s["name"], "session_type": s["session_type"],
@@ -386,7 +511,7 @@ def build_bundle(
         "last_numbers": gym.get("last_numbers", {}),
         "library": gym.get("library", []),
         "swap_history": gym.get("swap_history", {}),
-        "anchors": T("anchors", lambda: get_anchor_lifts(session, uid), []),
+        "anchors": slow["anchors"] or [],
         "recent_runs": [  # selection of Log rows; the phone's Last-run card reads these
             {"id": e["id"], "name": e.get("display_name") or e.get("title"), "date": e["date"],
              "duration_seconds": e.get("duration_seconds"), "distance_km": e.get("distance_km"),
@@ -395,8 +520,8 @@ def build_bundle(
                       if (r.get("type") or "").lower() in ("run", "running", "race") and not r.get("row_kind")][:3]
         ],
         "checkin": checkin,
-        "body": T("body", lambda: _body(session, uid, today, checkin), {}),
-        "sync": T("sync", lambda: _sync(session, uid), {}),
+        "body": body,
+        "sync": slow["sync"] or {},
         "bundle_version": 2,
         "data_version": get_data_version(session, uid),
         "days": days,
@@ -404,8 +529,31 @@ def build_bundle(
     now = datetime.now(timezone.utc).isoformat()
     payload["server_time"] = now
     payload["as_of"] = {k: now for k in payload if k not in ("server_time", "as_of", "bundle_version", "days")}
-    _log.info("mobile_bundle user=%s timings_ms=%s", uid, json.dumps(t, sort_keys=True))
+    _timings.set(dict(t))
+    _log.info("mobile_bundle timings_ms=%s", json.dumps(t, sort_keys=True))
     return _json_ready(payload)
+
+
+def serve_bundle(session: Session, user_id, *, days: int = 7, today: Optional[date] = None) -> dict[str, Any]:
+    """Whole-bundle snapshot. A repeat call after a write-miss is this row, not a rebuild."""
+    today = today or today_bangkok()
+    days = max(1, min(14, int(days)))
+    uid = user_id if isinstance(user_id, uuid.UUID) else uuid.UUID(str(user_id))
+    built = {"n": 0}
+
+    def compute():
+        built["n"] += 1
+        return build_bundle(session, uid, days=days, today=today)
+
+    t0 = time.perf_counter()
+    payload = _cached(session, uid, today, f"derived:mobile_bundle:{days}", compute)
+    if not built["n"]:
+        _timings.set({"bundle_cache": round((time.perf_counter() - t0) * 1000, 1)})
+    now = datetime.now(timezone.utc).isoformat()
+    payload = dict(payload)
+    payload["server_time"] = now
+    payload["as_of"] = {k: now for k in payload if k not in ("server_time", "as_of", "bundle_version", "days")}
+    return payload
 
 
 def numbers_for_parity(session: Session, user_id, today: date) -> dict[str, Any]:

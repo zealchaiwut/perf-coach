@@ -31,9 +31,22 @@
           esc(next.name || "Session") + "</b></div>" : "") +
         (days.length ? days.map(function (d) {
           var st = d.state || "upcoming";
+          var race = (d.planned || []).some(function (s) {
+            var k = String((s && (s.kind || s.session_type || s.type_label)) || "").toLowerCase();
+            return k === "race" || s.state === "race";
+          });
+          var serverTitle = (d.view && d.view.title) || (function () {
+            var groups = (((payload.home || {}).your_days || {}).groups) || [];
+            for (var i = 0; i < groups.length; i++) {
+              if (d.date === t && groups[i].kind === "today" && groups[i].view && groups[i].view.title) return groups[i].view.title;
+            }
+            return "";
+          })();
+          var label = race ? "Race" : (!d.planned.length && (d.date === t || st === "rest") ? (serverTitle || "Rest day") : (LABEL[st] || st));
+          var empty = (d.date === t || st === "rest") ? (serverTitle || "Rest day") : "Free day";
           return '<div class="m-card"><span class="m-kicker--grey"><span class="m-state" aria-hidden="true">' + (ICON[st] || "○") + "</span> " +
-            esc(prettyDay(d.date)) + " · " + esc(LABEL[st] || st) + "</span>" +
-            (d.planned.length ? d.planned.map(card).join("") : global.SessionCard.emptyDayHtml(d.date, "Free day")) + "</div>";
+            esc(prettyDay(d.date)) + " · " + esc(label) + "</span>" +
+            (d.planned.length ? d.planned.map(card).join("") : global.SessionCard.emptyDayHtml(d.date, empty)) + "</div>";
         }).join("") : '<div class="m-card"><p>No sessions planned from today.</p><a class="m-primary" href="/v2/training/plan">Draft this week</a></div>');
     }).then(function (r) {
       global.SessionCard.bind(main, { open: function (o) {
@@ -52,6 +65,9 @@
     var main = document.getElementById("m-main");
     if (!main) return;
     skeleton(main);
+    global.addEventListener("pc:bundle", function (e) {
+      if (e.detail) paint(main, e.detail);
+    });
     MStore.getBundle().then(function (row) {
       var payload = (row && row.payload) || {};
       if (F.weekDays(payload, today()).length) return paint(main, payload);

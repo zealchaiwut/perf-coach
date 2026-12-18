@@ -1154,6 +1154,35 @@ HOME_V4_PARTS = {"all": HOME_V4_SECTIONS, "fast": HOME_V4_FAST, "slow": HOME_V4_
 HOME_V4_POOL = 10  # #2170: worker threads, one DB session each
 
 
+def cached_home_v4(user_id: uuid.UUID, today: date, part: str = "all", *, session: Optional[Session] = None):
+    """``(payload, age_seconds)`` for one Home part. The web route and the phone bundle both call this.
+
+    A passed SQLite session (tests) computes on that session. Otherwise the compute opens its own
+    session, which is what ``/api/home/revamp`` does, so a background refresh never uses a closed one.
+    """
+    from fastapi.encoders import jsonable_encoder
+
+    from backend.services import home_cache
+
+    if part not in HOME_V4_PARTS:
+        raise ValueError(f"unknown Home part: {part}")
+
+    def _compute():
+        if session is not None and session.get_bind().dialect.name == "sqlite":
+            return jsonable_encoder(build_home_v4(session, user_id, today, part))
+        from backend.db import engine
+        from sqlalchemy.orm import Session as _Session
+
+        with _Session(engine) as db:
+            return jsonable_encoder(build_home_v4(db, user_id, today, part))
+
+    key = home_cache.PART_KEYS.get(part, home_cache.SNAPSHOT_KEY)
+    day = today.isoformat()
+    if session is not None and session.get_bind().dialect.name == "sqlite":
+        return home_cache.get_or_compute(user_id, f"{key}|{day}|{id(session.get_bind())}", _compute), 0.0
+    return home_cache.get_swr(user_id, day, _compute, key=key)
+
+
 def merge_home_parts(*parts: dict[str, Any]) -> dict[str, Any]:
     """Fast + slow -> the one-part payload (same keys, same order, ``errors`` unioned)."""
     merged: dict[str, Any] = {}
