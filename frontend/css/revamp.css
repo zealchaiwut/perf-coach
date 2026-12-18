@@ -1527,6 +1527,17 @@ body.rv-page .rv-month-week {
   justify-content: center;
 }
 
+body.rv-page .rv-month-week-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  color: #0b1530;
+}
+
 body.rv-page .rv-month-daynum {
   font-family: var(--rv-mono);
   font-size: 13px;

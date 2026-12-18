@@ -33,7 +33,7 @@ def test_week_totals_are_tss_and_km_only_2121():
     assert "rv-month-target-tick" not in JS
     assert "cap = 'Target ' + tgtN;" not in JS
     assert "' over'" not in JS and "' under'" not in JS
-    assert "' TSS \\u00b7 '" in JS or "TSS \\u00b7 " in JS
+    assert "rv-month-week-lines" in JS and "' TSS</span>" in JS and "' km</span>" in JS
 
 
 def test_list_header_has_no_target_label_2121():

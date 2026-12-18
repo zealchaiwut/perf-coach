@@ -4,6 +4,14 @@
   var esc = window.AppCommon ? window.AppCommon.escapeHtml.bind(window.AppCommon) : function (s) { return String(s); };
   var todayISO = window.AppCommon ? window.AppCommon.todayISO : function () { return new Date().toISOString().slice(0, 10); };
 
+  /* Mutating calls need the CSRF header. A bare fetch is rejected and the card stays. */
+  function csrfFetch(url, opts) {
+    var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
+      ? window.AppCommon.fetchWithCsrf
+      : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+    return fetchFn(url, opts);
+  }
+
   var state = {
     month: null,
     filter: 'all',
@@ -178,7 +186,7 @@
       var km = Number(r.distance_km) || 0;
       html.push(
         '<div class="rv-month-week" role="gridcell">' +
-        '<strong class="rv-mono" style="font-size:1.1rem">' + Math.round(r.tss_total || 0) + ' TSS \u00b7 ' + (Math.round(km * 10) / 10) + ' km</strong>' +
+        '<span class="rv-mono rv-month-week-lines"><span>' + Math.round(r.tss_total || 0) + ' TSS</span><span>' + (Math.round(km * 10) / 10) + ' km</span></span>' +
         '</div>'
       );
     });
@@ -202,8 +210,9 @@
       act: function (name, el) {
         var pid = el.getAttribute('data-planned-id');
         var post = function (u, m) {
-          fetch(u, { method: m, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: m === 'POST' ? '{}' : undefined })
-            .then(function () { loadMonth(); });
+          csrfFetch(u, { method: m, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: m === 'POST' ? '{}' : undefined })
+            .then(function (r) { if (!r.ok) throw new Error('save'); loadMonth(); })
+            .catch(function () { toast('Could not update session'); });
         };
         if (name === 'keep') post('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST');
         else if (name === 'discard') post('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
@@ -801,7 +810,7 @@
   }
 
   function matchPlanned(pid, workoutId) {
-    return fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/match', {
+    return csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/match', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
@@ -831,7 +840,7 @@
       workout_type: pre.workout_type || 'run',
       duration_seconds: pre.duration_seconds,
     };
-    fetch('/api/workouts', {
+    csrfFetch('/api/workouts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
@@ -1168,7 +1177,7 @@
         var pid = btn.getAttribute('data-plan-skip');
         var sel = el.querySelector('[data-skip-reason="' + pid + '"]');
         var reason = sel && sel.value ? sel.value : null;
-        fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
+        csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reason: reason }),
@@ -1401,7 +1410,7 @@
   // #2081: one unskip path for the toast Undo and the inline Unskip button;
   // refetches the week and the calendar so every screen updates without a reload.
   function unskipPlanned(pid, ws) {
-    return fetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
+    return csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' })
       .then(function (r) { if (!r.ok) throw new Error(); })
       .then(function () {
         var p = ws ? fetchWeek(ws, { force: true }) : Promise.resolve();

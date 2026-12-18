@@ -23,7 +23,7 @@ def test_scenario1_moved_sits_on_done_day_with_ghost_and_drawer(env):
     tue = page.locator('.wk-day[data-date="%s"]' % H.day(1))
     assert "Evening Run" in wed.inner_text()
     assert "counts for Easy 35 min · moved from Tue 15 Dec" in wed.inner_text()
-    assert "done Wed →" in tue.inner_text()          # ghost keeps the week in order
+    assert "done Wed \u21b6" in tue.inner_text()          # ghost keeps the week in order
     wed.locator(".sc").first.click()
     t = drawer_text(page)
     assert "Counts for Easy 35 min planned Tue 15 Dec." in t

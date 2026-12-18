@@ -35,7 +35,8 @@ class _S:
     def query(self, *ents):
         # #2185: Race queries (auto-link, race-by-workout) see no races; the
         # filter log is only kept for the workout query these tests assert on.
-        if ents and getattr(ents[0], "__name__", "") == "Race":
+        name = getattr(ents[0], "__name__", "") if ents else ""
+        if name != "Workout":
             return _Q([], [])
         return _Q(self.rows, self.log)
     def get(self, model, pk): return self.obj

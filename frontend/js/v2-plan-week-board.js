@@ -202,6 +202,14 @@
       function num(label, big, unit) {
         return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big">' + big + ' ' + unit + '</div></div>';
       }
+      function prevWeekHtml(prev) {
+        if (!prev) return '';
+        var tss = Math.round(Number(prev.tss) || 0);
+        var km = Number(prev.km);
+        var kmText = isFinite(km) ? (Math.round(km * 10) / 10) : 0;
+        kmText = Math.abs(kmText - Math.round(kmText)) < 0.05 ? String(Math.round(kmText)) : kmText.toFixed(1);
+        return '<div class="wk-prev">Last week <b>' + tss + '</b> TSS · <b>' + kmText + '</b> km</div>';
+      }
       return '<div class="rv-card wk-head">' +
         '<div class="wk-head-top">' +
         '<div class="wk-nav">' +
@@ -224,6 +232,7 @@
         num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
         '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big">' + (target || '—') +
         ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a></div></div></div>' +
+        prevWeekHtml(wl.prev_week) +
         '<div class="wk-prog"><div class="wk-barwrap"><div class="wk-bar" role="presentation">' +
         '<span class="wk-bar-done" style="width:' + pct(done) + '%"></span>' +
         (planned ? '<span class="wk-bar-plan" style="width:' + pct(planned) + '%"></span>' : '') +

@@ -5950,24 +5950,63 @@ def _review_queue_dict(w, plan_match) -> dict:
     }
 
 
-@app.post("/api/workouts/{workout_id}/review")
-def mark_workout_reviewed(workout_id: str, user: User = Depends(resolve_user)):
-    """Mark a workout reviewed (Done · next / Skip review). No RPE needed (#2053)."""
+@app.get("/api/workouts/{workout_id}/plan-options")
+def get_workout_plan_options(workout_id: str, user: User = Depends(resolve_user)):
+    """Same-week plan picker for a workout (review card and the phone)."""
     try:
         wid = _uuid.UUID(workout_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid workout_id")
+    from backend.services.plan_link import plan_link_options
+
     with Session(engine) as session:
         w = session.get(Workout, wid)
         if w is None:
             raise HTTPException(status_code=404, detail="Workout not found")
         if w.user_id != user.id:
             raise HTTPException(status_code=403, detail="Forbidden")
-        from backend.services.workout_review import mark_reviewed as _mark_reviewed
+        return JSONResponse(plan_link_options(session, user.id, w, today=_today_bkk()))
 
-        _mark_reviewed(session, w)
+
+@app.post("/api/workouts/{workout_id}/review")
+async def mark_workout_reviewed(workout_id: str, request: Request, user: User = Depends(resolve_user)):
+    """Mark a workout reviewed. Optional same-week plan link (#2053, design 19f).
+
+    A missing body is ``link=keep``: review only, exactly as before.
+    """
+    try:
+        wid = _uuid.UUID(workout_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workout_id")
+    raw = await request.body()
+    payload = None
+    if raw and raw.strip():
+        try:
+            payload = _json.loads(raw)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid JSON")
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=422, detail="Expected an object")
+    from backend.services.plan_link import PlanLinkConflict, apply_review_link
+    from backend.services.plan_match_apply import after_match_side_effects
+
+    with Session(engine) as session:
+        w = session.get(Workout, wid)
+        if w is None:
+            raise HTTPException(status_code=404, detail="Workout not found")
+        if w.user_id != user.id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        try:
+            stats = apply_review_link(session, user, w, payload, _today_bkk())
+        except PlanLinkConflict as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.detail)
         session.commit()
-        return JSONResponse({"id": str(w.id), "reviewed_at": w.reviewed_at.isoformat()})
+        refresh = getattr(session, "refresh", None)
+        if refresh:
+            refresh(w)
+    if payload and payload.get("link") == "set":
+        after_match_side_effects(user.id, w, stats=stats)
+    return JSONResponse({"id": str(w.id), "reviewed_at": w.reviewed_at.isoformat()})
 
 
 @app.get("/api/workouts/recent-type")
@@ -7669,14 +7708,10 @@ def match_planned_session(ps_id: str, body: PlannedSessionMatchIn, user: User = 
         workout = session.get(Workout, wid)
         if workout is None or workout.user_id != user.id:
             raise HTTPException(status_code=404, detail="Workout not found")
-        row.matched_workout_id = wid
-        row.status = "done_manual"
-        row.updated_at = _datetime.now(_timezone.utc)
-        from backend.services.plan_match_apply import (
-            after_match_side_effects,
-            apply_planned_session_to_workout,
-        )
-        _apply_stats = apply_planned_session_to_workout(session, row, workout)
+        from backend.services.plan_link import link as _plan_link
+        from backend.services.plan_match_apply import after_match_side_effects
+
+        _apply_stats = _plan_link(session, row, workout)
         session.commit()
         session.refresh(row)
         session.refresh(workout)
@@ -7688,14 +7723,9 @@ def match_planned_session(ps_id: str, body: PlannedSessionMatchIn, user: User = 
 def unmatch_planned_session(ps_id: str, user: User = Depends(resolve_user)):
     with Session(engine) as session:
         row = _get_planned_session_or_404(session, ps_id, user)
-        # #2108: "Not this plan · unlink" — the matcher must not re-pair them.
-        if row.matched_workout_id is not None:
-            row.excluded_workout_ids = sorted(set(row.excluded_workout_ids or []) | {str(row.matched_workout_id)})
-        row.matched_workout_id = None
-        row.status = "planned"
-        row.short_reason = None
-        row.count_as_done = False
-        row.updated_at = _datetime.now(_timezone.utc)
+        from backend.services.plan_link import unlink as _plan_unlink
+
+        _plan_unlink(row)
         session.commit()
         session.refresh(row)
         return JSONResponse(_planned_session_dict(row))

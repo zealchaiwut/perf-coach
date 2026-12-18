@@ -351,12 +351,12 @@
     var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km);
     return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" data-edit-race="1" role="button" tabindex="0" title="' + esc(r.name) + '">' +
       '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(pri, done) +
-      "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b>" +
-      '<button type="button" class="v3-rl-consult" data-race-consult="' + esc(r.id) + '" aria-label="Consult" title="Copy 3 months, including race and PB points, for Claude"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button></span>' +
+      "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b></span>" +
       '<span class="v3-rm v3-rl-meta">' + esc(meta) + " · " + rpe + "</span></span>" +
       '<span class="v3-rl-time">' + time + "</span>" +
       '<span class="v3-rl-est">' + estInner + "</span>" +
-      '<span class="v3-rl-tss">' + tssChip(r) + "</span></div>" + extra;
+      '<span class="v3-rl-tss">' + tssChip(r) + "</span>" +
+      '<button type="button" class="v3-rl-consult" data-race-consult="' + esc(r.id) + '" aria-label="Consult" title="Copy 3 months, including race and PB points, for Claude"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button></div>' + extra;
   }
 
   function renderRaceList() {
@@ -389,7 +389,7 @@
       '<div class="v3-rl-toggles">'+
       '<button type="button" class="v3-tgl' + (onC ? " on" : "") +
       '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span>C-race targets</button></div>' +
-      '<div class="v3-rl-head"><span class="v3-hd">Race</span><span class="v3-hd">Time</span><span class="v3-hd">Est</span><span class="v3-hd v3-rl-tss">TSS</span></div>' +
+      '<div class="v3-rl-head"><span class="v3-hd">Race</span><span class="v3-hd">Time</span><span class="v3-hd">Est</span><span class="v3-hd v3-rl-tss">TSS</span><span class="v3-hd" aria-hidden="true"></span></div>' +
       '<div class="v3-rl-scroll">' + earlier + rows + "</div>" +
       '<div class="v3-rl-bottom">' +
       crowdingWarning(all) +
