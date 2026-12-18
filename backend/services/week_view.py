@@ -88,7 +88,7 @@ def build_week_view(
     race_cards = race_cards or {}
 
     days: list[dict[str, Any]] = []
-    done_tss = planned_tss = 0
+    done_tss = planned_tss = missed_tss = planned_to_date_tss = 0
     done_km = 0.0
     for i in range(7):
         d = ws + timedelta(days=i)
@@ -115,8 +115,16 @@ def build_week_view(
                     ),
                 }
             )
+            est_i = _tss_int(est) if est is not None else 0
             if st == "planned":
-                planned_tss += _tss_int(est)
+                planned_tss += est_i
+            if st == "missed":
+                missed_tss += est_i
+            # What the plan expected by the end of today: that day's estimates,
+            # including sessions already done or missed. Skipped rows and races
+            # are not in ``rows``.
+            if d <= today and st != "skipped":
+                planned_to_date_tss += est_i
         done_items = []
         for w in sorted((w for w in wk if _local_date(w) == d), key=lambda w: str(getattr(w, "start_time", None) or "")):
             done_tss += _tss_int(w.tss)
@@ -169,6 +177,8 @@ def build_week_view(
         "totals": {
             "done_tss": done_tss,
             "planned_tss": planned_tss,
+            "missed_tss": missed_tss,
+            "planned_to_date_tss": planned_to_date_tss,
             "target_tss": _tss_int(target_tss) if target_tss is not None else None,
             "km": round(done_km, 1),
         },

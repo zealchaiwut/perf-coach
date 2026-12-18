@@ -25,6 +25,7 @@ from backend.services.v3_load_plan import (
     settings_from_row,
     weekly_target,
 )
+from backend.services.week_view import week_view
 from backend.services.weekly_rollup import normalize_week_start
 from backend.utils.time import today_bangkok
 from backend.services.race_finish_estimate import estimate_move_from_history
@@ -413,14 +414,32 @@ def _goal_check(race, est_sec: Optional[int], keep: dict, races: list, today: da
     }
 
 
-def _done_tss_by_week(session, user_id, weeks, today) -> dict[str, int]:
-    """Completed TSS per week_start for past and current weeks (#2069)."""
+_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+_LETTERS = "MTWTFSS"
+
+
+def _week_starts_through_today(weeks, today: date) -> list[date]:
     starts = []
     for w in weeks:
         ws = w["week_start"]
         ws = ws if isinstance(ws, date) else date.fromisoformat(str(ws)[:10])
         if ws <= today:
             starts.append(ws)
+    return starts
+
+
+def _sum_tss_by_week(rows, starts: list[date]) -> dict[str, int]:
+    out = {ws.isoformat(): 0.0 for ws in starts}
+    for d, tss in rows:
+        key = normalize_week_start(d).isoformat()
+        if key in out:
+            out[key] += float(tss or 0)
+    return {k: int(round(v)) for k, v in out.items()}
+
+
+def _done_tss_by_week(session, user_id, weeks, today) -> dict[str, int]:
+    """Completed TSS per week_start for past and current weeks (#2069)."""
+    starts = _week_starts_through_today(weeks, today)
     if not starts:
         return {}
     lo, hi = min(starts), max(starts) + timedelta(days=6)
@@ -434,12 +453,145 @@ def _done_tss_by_week(session, user_id, weeks, today) -> dict[str, int]:
         )
         .all()
     )
-    out = {ws.isoformat(): 0.0 for ws in starts}
-    for d, tss in rows:
-        key = normalize_week_start(d).isoformat()
-        if key in out:
-            out[key] += float(tss or 0)
-    return {k: int(round(v)) for k, v in out.items()}
+    return _sum_tss_by_week(rows, starts)
+
+
+def _done_race_tss_by_week(session, user_id, weeks, today) -> dict[str, int]:
+    """TSS of workouts linked to a race (Race.workout_id), per week_start.
+
+    The link is the sprint-L owner. A workout is not treated as a race
+    just because it falls on a race date.
+    """
+    starts = _week_starts_through_today(weeks, today)
+    if not starts:
+        return {}
+    lo, hi = min(starts), max(starts) + timedelta(days=6)
+    rows = (
+        session.query(Workout.workout_date, Workout.tss)
+        .join(Race, Race.workout_id == Workout.id)
+        .filter(
+            Race.user_id == user_id,
+            Workout.user_id == user_id,
+            Workout.workout_date >= lo,
+            Workout.workout_date <= hi,
+            Workout.tss.isnot(None),
+        )
+        .all()
+    )
+    return _sum_tss_by_week(rows, starts)
+
+
+def _phase_label(raw) -> str:
+    if not raw:
+        return ""
+    key = str(raw).strip()
+    if key in PHASE_LABELS:
+        return PHASE_LABELS[key]
+    folded = key.lower().replace("-", "_").replace(" ", "_")
+    if folded in PHASE_LABELS:
+        return PHASE_LABELS[folded]
+    return key.replace("_", " ").title()
+
+
+def _span_label(ws: date, we: date) -> str:
+    if ws.month == we.month:
+        return f"{ws.day} – {we.day} {_MONTHS[we.month - 1]}"
+    return f"{ws.day} {_MONTHS[ws.month - 1]} – {we.day} {_MONTHS[we.month - 1]}"
+
+
+def _chart_int(v) -> int:
+    if v is None:
+        return 0
+    try:
+        return int(round(float(v)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _chart_day(day: dict, today: date) -> dict:
+    """One day bar for the opened week. States come from the week_view items."""
+    d = date.fromisoformat(str(day.get("date"))[:10])
+    done = planned = race = 0
+    missed = False
+    race_open = False
+    for it in day.get("items") or []:
+        kind = it.get("kind")
+        status = it.get("status")
+        if status == "skipped":
+            continue
+        if kind == "race" and status != "done":
+            race += _chart_int(it.get("tss") if it.get("tss") is not None else it.get("estimated_tss"))
+            race_open = True
+            continue
+        if status == "done":
+            done += _chart_int(it.get("logged_tss") if it.get("logged_tss") is not None else it.get("tss"))
+            continue
+        if status == "missed":
+            missed = True
+            planned += _chart_int(it.get("estimated_tss") if it.get("estimated_tss") is not None else it.get("tss"))
+            continue
+        if status == "planned":
+            planned += _chart_int(it.get("estimated_tss") if it.get("estimated_tss") is not None else it.get("tss"))
+    if race_open:
+        state = "race"
+    elif missed and done == 0 and d < today:
+        state = "missed"
+    elif done > 0:
+        state = "done"
+    elif planned > 0:
+        state = "planned" if d >= today else "missed"
+    else:
+        state = "empty"
+    return {
+        "date": d.isoformat(),
+        "letter": _LETTERS[d.weekday()],
+        "done_tss": done,
+        "planned_tss": planned,
+        "race_tss": race,
+        "state": state,
+    }
+
+
+def current_week_from_view(view: dict, today: date) -> dict:
+    """This-week column. Every figure is already on the week_view payload."""
+    totals = view.get("totals") or {}
+    done = int(totals.get("done_tss") or 0)
+    raw_target = totals.get("target_tss")
+    target = int(round(float(raw_target))) if raw_target is not None else None
+    planned_remaining = int(round(float(totals.get("planned_tss") or 0)))
+    missed = int(round(float(totals.get("missed_tss") or 0)))
+    planned_to_date = int(round(float(totals.get("planned_to_date_tss") or 0)))
+    race = int(round(float(view.get("race_planned_tss") or 0)))
+    ws = date.fromisoformat(str(view.get("week_start"))[:10])
+    we = ws + timedelta(days=6)
+    if done < planned_to_date:
+        pace = "behind"
+    elif done > planned_to_date:
+        pace = "ahead"
+    else:
+        pace = "on pace"
+    by_date = {str(d.get("date"))[:10]: d for d in (view.get("days") or [])}
+    days = [
+        _chart_day(by_date.get((ws + timedelta(days=i)).isoformat()) or {"date": (ws + timedelta(days=i)).isoformat()}, today)
+        for i in range(7)
+    ]
+    idx = (today - ws).days
+    return {
+        "week_start": ws.isoformat(),
+        "week_end": we.isoformat(),
+        "phase": _phase_label(view.get("phase")),
+        "span": _span_label(ws, we),
+        "target_tss": target,
+        "done_tss": done,
+        "planned_remaining_tss": planned_remaining,
+        "missed_tss": missed,
+        "race_tss": race,
+        "planned_to_date_tss": planned_to_date,
+        "pace": pace,
+        "pace_pct": int(round(100 * done / target)) if target else 0,
+        "today_index": idx if 0 <= idx <= 6 else None,
+        "days": days,
+    }
 
 
 def build_overview(
@@ -571,7 +723,9 @@ def build_overview(
             if gc:
                 goal_checks.append(gc)
 
-    done_by_week = _done_tss_by_week(session, user_id, plan.get("weeks") or [], today)
+    plan_weeks = plan.get("weeks") or []
+    done_by_week = _done_tss_by_week(session, user_id, plan_weeks, today)
+    race_done_by_week = _done_race_tss_by_week(session, user_id, plan_weeks, today)
     weeks_out = []
     for w in plan.get("weeks") or []:
         ws = w["week_start"] if isinstance(w["week_start"], date) else date.fromisoformat(str(w["week_start"])[:10])
@@ -610,8 +764,13 @@ def build_overview(
                 "done_tss": done_by_week.get(
                     ws.isoformat() if isinstance(ws, date) else str(ws)[:10]
                 ),
+                "done_race_tss": race_done_by_week.get(
+                    ws.isoformat() if isinstance(ws, date) else str(ws)[:10], 0
+                ),
             }
         )
+
+    current_week = current_week_from_view(week_view(session, user_id, today, today=today), today)
 
     peak_ctl = None
     peak_ctl_week = None
@@ -662,6 +821,7 @@ def build_overview(
         "current": current,
         "races": race_rows,
         "weeks": weeks_out,
+        "current_week": current_week,
         "summary": {
             "peak_ctl": peak_ctl,
             "peak_ctl_week": peak_ctl_week,

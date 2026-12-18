@@ -48,7 +48,9 @@ def test_past_races_toggle_removed_fold_kept():
 
 
 def test_done_marker_in_plan_chart():
-    assert "v3-done-mark" in JS and "done of" in JS
+    body = _fn("renderPlanChart")
+    assert "PAST" in body and "PLAN AHEAD" in body and "THIS WEEK" in body
+    assert "done of" in body and "#0F4C81" in body and "TODAY" in body
 
 
 class _Q:

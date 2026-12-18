@@ -14644,6 +14644,23 @@ def link_race_to_workout(race_id: str, body: dict = Body(default={}), user: User
         return JSONResponse({"race_id": str(race.id), "workout_id": str(race.workout_id) if race.workout_id else None})
 
 
+@app.get("/api/races/{race_id}/consult")
+def get_race_consult(race_id: str, user: User = Depends(resolve_user)):
+    """Clipboard export: 90 days of history plus race and PB status points."""
+    try:
+        rid = _uuid.UUID(race_id)
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="invalid race_id")
+    from backend.services.race_consult import build_race_consult
+
+    with Session(engine) as session:
+        try:
+            text = build_race_consult(session, user.id, rid)
+        except LookupError:
+            raise HTTPException(status_code=404, detail="race not found")
+    return Response(content=text, media_type="text/plain; charset=utf-8")
+
+
 @app.get("/api/races/{race_id}")
 def get_race(race_id: str, user: User = Depends(resolve_user)):
     try:
