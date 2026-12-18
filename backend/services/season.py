@@ -1,8 +1,9 @@
 """V3-2 season cut: one season per A race, named after it."""
 from __future__ import annotations
 
+import calendar
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
 from sqlalchemy.orm import Session
@@ -12,6 +13,30 @@ from backend.services.race_tss_estimate import v3_race_payload_fields
 from backend.utils.time import today_bangkok
 
 DEFAULT_A_RECOVERY_DAYS = 14
+DEFAULT_SEASON_MONTHS = 6
+
+
+def months_before(d: date, months: int = DEFAULT_SEASON_MONTHS) -> date:
+    """Calendar months before a date, clamped to the last day of the target month."""
+    month = d.month - months
+    year = d.year
+    while month <= 0:
+        month += 12
+        year -= 1
+    last = calendar.monthrange(year, month)[1]
+    return date(year, month, min(d.day, last))
+
+
+def manual_season_start(race, race_date: date) -> Optional[date]:
+    """A date the athlete set on this A race, only when it is before race day."""
+    raw = getattr(race, "season_start", None)
+    if isinstance(raw, datetime):
+        raw = raw.date()
+    if not isinstance(raw, date):
+        return None
+    if raw >= race_date:
+        return None
+    return raw
 
 
 def recovery_days_from_settings(settings: Optional[dict[str, Any]]) -> int:
@@ -45,8 +70,9 @@ def cut_seasons(
 
     A season ends on its A-race date. Recovery is the next ``recovery_days``
     calendar days. The following season starts the day after recovery ends.
-    Before the first A race the season starts at ``first_activity`` (or an
-    open start). Zero A races → one open season.
+    The first A race starts six months before race day. A ``season_start``
+    set on the race replaces either of those. Zero A races → one open season
+    that still begins at ``first_activity``.
     """
     today = today or date.today()
     ordered = sorted(a_races, key=lambda r: r.race_date)
@@ -66,14 +92,17 @@ def cut_seasons(
 
     out: list[dict[str, Any]] = []
     for i, race in enumerate(ordered):
-        if i == 0:
-            start = first_activity
-            if start is None or start > race.race_date:
-                start = race.race_date - timedelta(days=180)
+        manual = manual_season_start(race, race.race_date)
+        if manual is not None:
+            start = manual
+        elif i == 0:
+            start = months_before(race.race_date, DEFAULT_SEASON_MONTHS)
         else:
             prev = ordered[i - 1]
             rec_end = prev.race_date + timedelta(days=recovery_days)
             start = rec_end + timedelta(days=1)
+        if start > race.race_date:
+            start = race.race_date
         rec_start = race.race_date + timedelta(days=1)
         rec_end = race.race_date + timedelta(days=recovery_days)
         out.append(

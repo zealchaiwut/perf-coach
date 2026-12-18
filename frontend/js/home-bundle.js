@@ -3167,6 +3167,7 @@
                   listRow.dataset.workoutTitle = String(saved).toLowerCase();
                 }
               }
+              try { win.dispatchEvent(new CustomEvent("v2:log-refresh")); } catch (e) {}
             })
             .catch(function () {
             restore(orig);
@@ -6803,7 +6804,10 @@
   function mountTags(w, isRun) {
     var host = document.getElementById('sd-pills');
     var api = global.V2SessionTags || global.V2FeelButtons;
-    if (host && api && w.id) api.mount(host, { workoutId: w.id, isRun: !!isRun, runSubtype: w.run_subtype, suggestedSubtype: w.inferred_run_subtype, rpe: w.session_effort });
+    if (host && api && w.id) api.mount(host, {
+      workoutId: w.id, isRun: !!isRun, runSubtype: w.run_subtype, suggestedSubtype: w.inferred_run_subtype, rpe: w.session_effort,
+      onChange: function () { surfacesChanged(); }
+    });
     /* #2131: strength gets a Strength / Plyo / Mobility type pill beside RPE, no empty slot. */
     if (host && !isRun && w.id && !host.querySelector('.sd-typepill')) {
       var t = /^plyo/i.test(w.workout_type || '') ? 'Plyo' : /^mobility/i.test(w.workout_type || '') ? 'Mobility' : 'Strength';
@@ -6907,8 +6911,9 @@
         if (!r.ok) throw new Error(); return r.json();
       }).then(function (u) {
         restore((u && u.name) || v);
+        if (w) w.name = (u && u.name) || v;
         if (global.TrainingLog && global.TrainingLog.patchWorkoutFromDetail) global.TrainingLog.patchWorkoutFromDetail(u || { id: w.workoutId, name: v });
-        if (S.ctx.onSaved) S.ctx.onSaved();
+        surfacesChanged();
       }).catch(function () { restore(el.textContent); toast('Could not rename'); });
     }
     inp.addEventListener('blur', commit);
@@ -6917,7 +6922,11 @@
       if (ev.key === 'Escape') { ev.stopPropagation(); done = true; restore(el.textContent); }
     });
   }
-  function saved() { if (S.ctx.onSaved) S.ctx.onSaved(); }
+  function surfacesChanged() {
+    try { window.dispatchEvent(new CustomEvent("v2:log-refresh")); } catch (e) {}
+    if (S.ctx && S.ctx.onSaved) S.ctx.onSaved();
+  }
+  function saved() { surfacesChanged(); }
   function act(name, el) {
     if (name === 'retry') { load(S.ctx); return; }
     if (name === 'copy-ids') { V.copyIds(currentIds(), toastCopied); return; }
@@ -9203,6 +9212,23 @@
   });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && data && Date.now() - loadedAt > REFRESH_MS) load();
+  });
+  function setRefreshing(on) {
+    ["week", "your-days"].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.classList.toggle("h4-refreshing", on);
+      if (on) el.setAttribute("aria-busy", "true");
+      else el.removeAttribute("aria-busy");
+    });
+  }
+  var logRefreshTimer = 0;
+  window.addEventListener("v2:log-refresh", function () {
+    clearTimeout(logRefreshTimer);
+    logRefreshTimer = setTimeout(function () {
+      setRefreshing(true);
+      load(true).then(function () { setRefreshing(false); }, function () { setRefreshing(false); });
+    }, 80);
   });
 })();
 //# sourceMappingURL=home-bundle.js.map

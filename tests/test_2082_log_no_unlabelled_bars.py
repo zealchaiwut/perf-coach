@@ -26,6 +26,6 @@ def test_session_row_has_no_share_bar():
 
 
 def test_calendar_keeps_bars_and_adds_legend():
-    # #2121: calendar week cell shows only "N TSS · N km"; bars and target legend are gone.
+    # Calendar week cell is two lines: "N TSS" then "N km".
     assert "rv-month-target-bar" not in JS and "Bar = TSS" not in JS
-    assert "TSS \\u00b7 " in JS and " km</strong>" in JS
+    assert "rv-month-week-lines" in JS and "' TSS</span>" in JS and "' km</span>" in JS

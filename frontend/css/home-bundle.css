@@ -1528,6 +1528,17 @@ body.rv-page .rv-month-week {
   justify-content: center;
 }
 
+body.rv-page .rv-month-week-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  color: #0b1530;
+}
+
 body.rv-page .rv-month-daynum {
   font-family: var(--rv-mono);
   font-size: 13px;
@@ -6646,6 +6657,1637 @@ body.rv-page .rv-tag-pill--suggested { border-style: dashed; opacity: .85; }
 /* #2222: week header stats ("0 TSS · 0 km") never wrap mid-stat */
 body.rv-page .rv-log-wkbar-stats { flex-wrap: nowrap; gap: 14px; white-space: nowrap; }
 body.rv-page .rv-log-wkbar-stat { white-space: nowrap; }
+/* --- /css/run-detail-v4.css --- */
+/* Run detail view v4 — Training > Log detail panel */
+
+.rd4-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rd4-card {
+  background: #fff;
+  border: 1px solid var(--card-border, #e8eaf0);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: 0 4px 14px rgba(8, 18, 48, 0.08);
+}
+
+.rd4-sec-title {
+  margin: 0 0 12px;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary, #9aa3b2);
+}
+
+/* Header */
+.rd4-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rd4-typebadges { display: inline-flex; align-items: center; gap: 6px; }
+
+.rd4-typebadge {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: #1d4ed8;
+  background: #dbeafe;
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+/* Run-subtype tag — secondary/outlined variant of the RUN badge. */
+.rd4-subtypebadge {
+  background: transparent;
+  color: #1d4ed8;
+  border: 1px solid #93c5fd;
+}
+
+.rd4-srcbadges { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.rd4-srcbadge {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #fff;
+}
+
+.rd4-srcbadge--strava { background: #fc4c02; }
+.rd4-srcbadge--stryd { background: #0f1830; }
+
+.rd4-title {
+  margin: 12px 0 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary, #0b1530);
+}
+
+.rd4-idrow { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+
+.rd4-id {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.rd4-idcopy {
+  border: 1px solid var(--border, #e0e0e0);
+  background: #fff;
+  border-radius: 5px;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  color: var(--text-tertiary);
+}
+
+.rd4-idcopy--done { color: #15803d; border-color: #15803d; }
+
+.rd4-date {
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+/* Quick-tag feeling row in the run header (shares .feel-row/.feel-btn from the
+   log page's inline styles). */
+.rd4-feeling { margin-top: 8px; }
+.rd4-tags .rd4-feeling { margin-top: 0; }
+.rd4-feeling .rv-session-tags {
+  justify-content: flex-start;
+  max-width: none;
+}
+
+.rd4-tags {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.rd4-runtype {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rd4-runtype-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8792a8;
+  margin-right: 4px;
+}
+
+.rd4-typebadge--race {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.rd4-duration {
+  margin-top: 12px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.rd4-duration strong {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  color: var(--text-primary);
+}
+
+/* Stat grid */
+.rd4-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: #eef1f6;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.rd4-stat {
+  background: #fff;
+  padding: 12px 14px;
+  min-height: 64px;
+}
+
+.rd4-stat--hero {
+  background: linear-gradient(135deg, #eef3ff, #f6f9ff);
+}
+
+.rd4-stat-lbl {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.rd4-stat-pill {
+  margin-top: 4px;
+  min-height: 14px;
+  line-height: 1;
+}
+
+.rd4-stat-val {
+  margin-top: 6px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.rd4-stat--hero .rd4-stat-val { font-size: 1.5rem; color: #2563eb; }
+
+.rd4-stat-unit {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-left: 2px;
+}
+
+.rd4-pill {
+  font-size: 0.5rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+
+.rd4-pill--strava { background: #fc4c02; color: #fff; }
+.rd4-pill--stryd { background: #7c5cff; color: #fff; }
+
+.rd4-tss-note {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  color: #92400e;
+}
+
+.rd4-foot, .rd4-muted {
+  margin-top: 10px;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+/* Power zones */
+.rd4-pz-bar {
+  display: flex;
+  height: 28px;
+  border-radius: 8px;
+  overflow: hidden;
+  gap: 2px;
+}
+
+.rd4-pz-seg { min-width: 4px; }
+
+.rd4-pz-table { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+
+.rd4-pz-row {
+  display: grid;
+  grid-template-columns: 12px 1fr auto auto auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+
+.rd4-pz-dot { width: 10px; height: 10px; border-radius: 50%; }
+.rd4-pz-name { font-weight: 600; }
+.rd4-pz-range, .rd4-pz-time, .rd4-pz-pct {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+/* Session profile */
+.rd4-prof-track {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 88px;
+  background: #f6f8fc;
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.rd4-prof-bar {
+  flex: 1 1 0;
+  min-width: 4px;
+  border-radius: 4px 4px 0 0;
+}
+
+.rd4-prof-bar--z2 { outline: 2px solid #14b8a6; outline-offset: -2px; }
+.rd4-prof-bar--break { background: #94a3b8 !important; opacity: 0.85; }
+
+.rd4-phase-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.rd4-phase-chip {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid #ccc;
+  background: #fff;
+}
+
+/* Laps */
+.rd4-laps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rd4-laps-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rd4-lapmode-toggle {
+  display: inline-flex;
+  background: #eef1f6;
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.rd4-lm-btn {
+  border: 0;
+  background: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.rd4-lm-btn--on { background: #fff; color: var(--text-primary); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+.rd4-lap-src {
+  font-size: 0.5rem;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.rd4-lap-src--strava { background: #fc4c02; color: #fff; }
+.rd4-lap-src--stryd { background: #7c5cff; color: #fff; }
+
+/* TSS source picker */
+.rd4-stat--tss {
+  position: relative;
+  cursor: pointer;
+}
+
+.rd4-stat--tss:hover { background: linear-gradient(135deg, #e8efff, #f0f5ff); }
+
+.rd4-stat--tss-open { z-index: 20; }
+
+.rd4-tss-chev {
+  font-size: 0.625rem;
+  opacity: 0.6;
+}
+
+.rd4-tss-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 200px;
+  background: #fff;
+  border: 1px solid var(--card-border, #e8eaf0);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(8, 18, 48, 0.12);
+  padding: 4px;
+  z-index: 30;
+}
+
+.rd4-tss-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
+.rd4-tss-opt:hover { background: #f6f8fc; }
+
+.rd4-tss-opt--on { background: #eef3ff; }
+
+.rd4-tss-opt-lbl {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.rd4-tss-opt-val {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}
+
+
+.rd4-metric-toggle {
+  display: inline-flex;
+  background: #f1f4fa;
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.rd4-mt-btn {
+  border: 0;
+  background: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 5px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.rd4-mt-btn--on { background: #0f1830; color: #fff; }
+
+.rd4-lap-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 100px;
+  margin: 12px 0;
+  padding: 4px 0;
+}
+
+.rd4-lapbar {
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+  min-height: 8px;
+  background: #fb923c;
+}
+
+.rd4-lapbar--z2 { outline: 2px solid #14b8a6; outline-offset: -2px; }
+.rd4-lapbar--break { background: #94a3b8 !important; }
+
+.rd4-z2-note, .rv-z2-note.rd4-z2-note {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.rd4-z2-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: #ecfdf5;
+  border: 2px solid #14b8a6;
+  flex-shrink: 0;
+}
+
+.rd4-lap-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+.rd4-lap-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.rd4-lap-table th {
+  text-align: right;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rd4-lap-table th:first-child { text-align: left; width: 1px; white-space: nowrap; }
+
+.rd4-lap-table td {
+  text-align: right;
+  padding: 8px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  border-bottom: 1px solid #f1f4fa;
+  white-space: nowrap;
+}
+
+.rd4-lap-table td:first-child { text-align: left; font-weight: 700; width: 1px; white-space: nowrap; }
+
+/* Hide Cad + Stride/Len when detail cols are off (class-based so Dur can
+   sit between Dist and Pace without shifting nth-child indices). */
+.rd4-hide-detail-cols .rd4-lap-col-detail {
+  display: none;
+}
+
+.rd4-lap-row--z2 td { background: #ecfdf5; }
+.rd4-lap-row--break td { background: #f1f5f9; color: #64748b; }
+
+/* ── Interval work/rest pairs in the lap table ──
+   Work rows carry a "Set N" (or "S1·R3") badge; the paired recovery row shows
+   "↳ rest". A shared left accent + alternating tint brackets each pair so the
+   reps are countable. Degrades to normal rows when no lap_roles are present. */
+.rd4-lap-row--pair td:first-child { border-left: 3px solid #c7d2fe; }
+.rd4-lap-row--pair.rd4-lap-row--pair-alt td:first-child { border-left-color: #fbcfe8; }
+.rd4-lap-row--work td { background: #eef2ff; }
+.rd4-lap-row--rest td { background: #f8fafc; color: #64748b; }
+.rd4-lap-row--pair-alt.rd4-lap-row--work td { background: #fdf2f8; }
+/* Must NOT be display:flex — that pulls the <td> out of the table's column
+   layout, collapsing it to content width and leaving a transparent gap before
+   the next column (the "white strip"). Keep it a table-cell; lay the lap number
+   + Set/rest badge out inline instead. */
+.rd4-lap-idcell { white-space: nowrap; }
+.rd4-lap-idcell .rd4-lap-num,
+.rd4-lap-idcell .rd4-set-badge,
+.rd4-lap-idcell .rd4-rest-badge { vertical-align: middle; }
+.rd4-lap-idcell .rd4-set-badge,
+.rd4-lap-idcell .rd4-rest-badge { margin-left: 6px; }
+.rd4-lap-num { font-weight: 700; }
+.rd4-set-badge {
+  font-size: 0.5625rem;
+  font-weight: 800;
+  color: #fff;
+  background: #6366f1;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.rd4-lap-row--pair-alt.rd4-lap-row--work .rd4-set-badge { background: #ec4899; }
+.rd4-rest-badge {
+  font-size: 0.5625rem;
+  font-weight: 700;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.rd4-z2-pill {
+  font-size: 0.5625rem;
+  font-weight: 800;
+  color: #fff;
+  background: #14b8a6;
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-left: 4px;
+}
+
+/* .rd4-break-pill removed — the "break" pill was redundant with the "↳ rest"
+   marker; the gray recovery-row tint (.rd4-lap-row--break) still dims rest laps. */
+
+.rd4-fastest { color: #15803d; font-weight: 700; }
+
+/* Decoupling */
+.rd4-dec-head { display: flex; gap: 12px; align-items: flex-start; }
+
+.rd4-dec-pct {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #dc2626;
+  flex-shrink: 0;
+}
+
+.rd4-dec-copy { margin: 0; font-size: 0.8125rem; color: var(--text-secondary); line-height: 1.45; }
+
+.rd4-dec-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.rd4-dec-tile {
+  background: #f6f8fc;
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.rd4-dec-val {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+
+.rd4-dec-lbl {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+  margin-top: 4px;
+}
+
+.rd4-eff-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+/* Route */
+.rd4-map {
+  position: relative;
+  background: linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 100%);
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 140px;
+}
+
+.rd4-map-svg { width: 100%; height: auto; display: block; }
+
+.rd4-map-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.9);
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+}
+
+.rd4-map-placeholder {
+  border: 2px dashed #d7deea;
+  border-radius: 12px;
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--text-tertiary);
+  background: #f8fafd;
+}
+
+/* Source strip */
+.rd4-src-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.rd4-srcbtn {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: #fff;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.rd4-srcbtn--strava { background: #fc4c02; }
+.rd4-srcbtn--stryd { background: #0f1830; }
+.rd4-srcbtn--missing {
+  background: #fff4d8;
+  color: #6b4408;
+}
+.rd4-src-missing {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #6b4408;
+  font-weight: 600;
+}
+.rd4-src-missing a { color: #1f3b8a; }
+
+@media (max-width: 599px) {
+  .rd4-stat-grid { grid-template-columns: repeat(3, 1fr); }
+  .rd4-stat { padding: 8px 6px; min-height: 48px; }
+  .rd4-stat-val { font-size: 1rem; }
+  .rd4-stat--hero .rd4-stat-val { font-size: 1.125rem; }
+  .rd4-eff-grid { grid-template-columns: 1fr; }
+  .rd4-dec-head { flex-direction: column; }
+  .rd4-lap-table { min-width: 0; font-size: 0.6875rem; }
+  .rd4-lap-table th, .rd4-lap-table td { padding: 5px 4px; }
+}
+
+@media (min-width: 880px) {
+  .rd4-stat-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* ── Theme-2: session profile (bars + zone brackets) + combined laps chart ── */
+.rd4-row2 { display: flex; gap: 0; align-items: flex-end; }
+/* No cell padding → cells are a pure proportional partition, so the bars row
+   and the brackets row line up exactly even though they have different cell
+   counts. The visual gap comes from each bar's horizontal margin instead.
+   Bar heights are set in px by JS, so no CSS %-height resolution is involved. */
+.rd4-cell2 { min-width: 0; box-sizing: border-box; }
+.rd4-grid2 { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; }
+.rd4-grid2 span { border-top: 1px dotted rgba(13,30,67,0.10); height: 0; }
+
+.rd4-prof2-chart { position: relative; }
+.rd4-prof2-bars { position: relative; z-index: 1; height: 120px; }
+/* Cells are position:relative so the deviation triangle (variable regime) can
+   anchor above its bar; bars stay px-height, bottom-aligned by the flex row. */
+.rd4-prof2-bars .rd4-cell2 { position: relative; }
+.rd4-prof2-bar { display: block; margin: 0 3px; border-radius: 4px 4px 0 0; min-height: 5px; }
+.rd4-prof2-bar--z2 { outline: 2px solid #14b8a6; outline-offset: -2px; }
+.rd4-prof2-bar--break { background: #94a3b8 !important; opacity: 0.85; }
+.rd4-dev-mark { position: absolute; top: -3px; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 1; z-index: 2; font-style: normal; }
+
+/* Variable / race regime: dominant-effort headline + deviation chips */
+.rd4-headline { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: #f6f8fc; }
+.rd4-hl-sw { width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0; }
+.rd4-hl-t { flex: 1; min-width: 0; }
+.rd4-hl-title { font-size: 16px; font-weight: 700; color: #0b1530; }
+.rd4-hl-sub { font-size: 12px; color: #5c6886; margin-top: 1px; }
+.rd4-hl-num { font-family: var(--mono, "JetBrains Mono", monospace); font-size: 26px; font-weight: 700; text-align: right; line-height: 1; color: #0b1530; }
+.rd4-hl-num span { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-sub); margin-top: 3px; }
+.rd4-dev-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.rd4-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1.5px solid #e5e7eb; background: #fff; color: #5c6886; }
+.rd4-chip-ar { font-weight: 800; }
+.rd4-chip-up { border-color: rgba(239,68,68,0.35); } .rd4-chip-up .rd4-chip-ar { color: #ef4444; }
+.rd4-chip-down { border-color: rgba(34,197,94,0.35); } .rd4-chip-down .rd4-chip-ar { color: #22c55e; }
+
+.rd4-bracket2-row { margin-top: 8px; }
+.rd4-bracket2 { text-align: center; }
+.rd4-bracket2-line { margin: 0 3px; height: 9px; border: 1.5px solid #5c6886; border-bottom: none; border-radius: 5px 5px 0 0; opacity: 0.45; }
+.rd4-bracket2-name { margin-top: 5px; font-size: 12px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.rd4-bracket2-range { font-size: 10px; color: #5c6886; margin-top: 2px; }
+
+/* Left gutter (margin) reserves room for the y-axis pace/power labels so the
+   first bar no longer overlaps them. The whole chart (bars + HR overlay + axis)
+   shifts together, staying mutually aligned; the labels are pulled left into
+   the gutter (see .rd4-gl-lbl). */
+.rd4-chart2 { position: relative; height: 130px; margin-bottom: 4px; padding-left: 42px; }
+.rd4-chart2-bars { position: relative; z-index: 1; height: 100%; }
+.rd4-cbar2 { display: block; margin: 0 1.5px; border-radius: 3px 3px 0 0; min-height: 4px; }
+/* Labeled value gridlines (pace / power) for the combined laps chart. */
+.rd4-gl { position: absolute; left: 0; right: 0; border-top: 1px dotted rgba(13,30,67,0.14); }
+/* Labels sit in the chart's own left padding gutter (left:0..~38), right-aligned
+   toward the bars which start at 42 — inside the card, no external margin. */
+.rd4-gl-lbl {
+  position: absolute; left: 0; top: -7px; width: 38px; text-align: right;
+  font-size: 11px; line-height: 1; color: #5c6886;
+  padding: 0 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.rd4-cbar2--z2 { outline: 2px solid #14b8a6; outline-offset: -2px; }
+.rd4-cbar2--break { background: #94a3b8 !important; opacity: 0.85; }
+
+/* ── Interval work/rest pairs on the lap chart ──
+   Work bars carry a subtle accent + a floating rep number so the reps are
+   countable (8 numbered work bars for an 8×400m). Alternating tint separates
+   adjacent reps; recovery bars dim so the eye groups each work+rest pair. */
+.rd4-cbar2--work { box-shadow: inset 0 0 0 1.5px rgba(99,102,241,0.55); }
+.rd4-cell2--work-alt .rd4-cbar2--work { box-shadow: inset 0 0 0 1.5px rgba(236,72,153,0.55); }
+.rd4-cbar2--rest { opacity: 0.5; }
+.rd4-cell2--work { position: relative; }
+.rd4-cbar-rep {
+  position: absolute; top: 1px; left: 0; right: 0; z-index: 3;
+  text-align: center; font-size: 9px; line-height: 1; font-weight: 700;
+  color: #4338ca; pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.rd4-cell2--work-alt .rd4-cbar-rep { color: #be185d; }
+
+/* Span exactly the bars area (past the 42px y-label gutter). EXPLICIT width is
+   required: this SVG has a 1:1 viewBox, so with height:100% and auto width the
+   browser sizes it to its aspect ratio (~130px) and ignores right:0 — collapsing
+   the HR coordinate space and shoving every dot left. calc(100% - 42px) (100% =
+   the padded chart's full width) makes it exactly the bars width at left:42. */
+.rd4-hr-svg { position: absolute; top: 0; left: 42px; width: calc(100% - 42px); height: 100%; z-index: 2; overflow: visible; pointer-events: none; }
+/* The axis + legend are SIBLINGS of .rd4-chart2 (which owns the 42px y-label
+   gutter as padding), so they must reproduce that 42px inset themselves to line
+   up with the bars — the bars start at 42, so the axis does too. flex:1 spreads
+   each number centered under its bar. The legend sits at the card's left edge
+   (no gutter), so it gets no inset. */
+.rd4-axis2 { margin-top: 4px; padding-left: 42px; }
+.rd4-axis2 .rd4-cell2 { flex: 1 0 0; text-align: center; font-size: 11px; color: #5c6886; font-variant-numeric: tabular-nums; }
+.rd4-chart2-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: 12px; color: #5c6886; }
+.rd4-chart2-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.rd4-swatch2 { width: 14px; height: 10px; border-radius: 2px; }
+
+/* Lap-bar hover: frame the hovered bar + floating value tooltip. */
+.rd4-chart2-bars .rd4-cell2 { cursor: pointer; }
+.rd4-cell2--hover .rd4-cbar2 {
+  outline: 2px solid #0b1530;
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+.rd4-lap-tip {
+  position: absolute;
+  top: 2px;
+  z-index: 5;
+  pointer-events: none;
+  display: flex;
+  gap: 9px;
+  white-space: nowrap;
+  background: #0b1530;
+  color: #fff;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 12px rgba(13,30,67,0.25);
+}
+.rd4-lap-tip[hidden] { display: none; }
+.rd4-lap-tip-h { font-weight: 700; }
+.rd4-hr-key2 { width: 16px; height: 0; border-top: 3px solid #ef4444; border-radius: 2px; }
+
+/* Inline name editing */
+.rd4-title-wrap { display: flex; align-items: flex-start; gap: 6px; }
+.rd4-name-edit {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: var(--text-tertiary, #9aa3b2);
+  padding: 2px 5px;
+  border-radius: 5px;
+  opacity: 0.5;
+  flex-shrink: 0;
+  margin-top: 14px;
+  line-height: 1;
+}
+.rd4-name-edit:hover { opacity: 1; background: #f1f5f9; }
+.rd4-title-inp {
+  display: block;
+  width: 100%;
+  margin: 12px 0 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary, #0b1530);
+  border: 2px solid #2563eb;
+  border-radius: 8px;
+  padding: 6px 10px;
+  outline: none;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+/* Interval set summary card */
+.rd4-int-card {}
+
+.rd4-int-summary {
+  margin: -4px 0 10px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary, #3d4a6a);
+  font-weight: 600;
+}
+
+.rd4-int-table {
+  min-width: 0;
+}
+
+.rd4-int-avg-row td {
+  font-weight: 700;
+  border-top: 2px solid var(--border, #e8eaf0);
+  border-bottom: none;
+  background: #f8fafc;
+  color: var(--text-primary, #0b1530);
+}
+
+@media (max-width: 599px) {
+  .rd4-int-table { font-size: 0.6875rem; }
+  .rd4-int-table th, .rd4-int-table td { padding: 5px 4px; }
+}
+
+/* ── Social share card (portrait IG/FB screenshot) ── */
+.rd4-social {
+  width: 1080px;
+  max-width: 1080px;
+  box-sizing: border-box;
+  padding: 36px 40px 44px;
+  background: #0a0a0a;
+  color: #f5f0e6;
+  font-family: "Inter Tight", system-ui, sans-serif;
+}
+
+.rd4-social-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.rd4-social-event {
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f97316;
+  line-height: 1.2;
+  max-width: 72%;
+}
+
+.rd4-social-brand {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f5f0e6;
+  white-space: nowrap;
+}
+
+.rd4-social-meta {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a8a29e;
+  margin-bottom: 18px;
+}
+
+.rd4-social-hero-time {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 5.5rem;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  color: #f5f0e6;
+  margin-bottom: 16px;
+}
+
+.rd4-social-hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 1.625rem;
+  font-weight: 700;
+  color: #f5f0e6;
+  margin-bottom: 28px;
+}
+
+.rd4-social-laps-title {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #78716c;
+  margin-bottom: 10px;
+}
+
+.rd4-social-laps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 28px;
+  margin-bottom: 14px;
+}
+
+.rd4-social-lap-col {
+  min-width: 0;
+}
+
+.rd4-social-lap-head,
+.rd4-social-lap-row {
+  display: grid;
+  grid-template-columns: 28px 44px 52px 52px 1fr 40px 40px;
+  gap: 6px;
+  align-items: center;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+
+.rd4-social-lap-head {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #78716c;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #292524;
+}
+
+.rd4-social-lap-row {
+  padding: 5px 6px;
+  border-radius: 6px;
+  color: #f5f0e6;
+}
+
+.rd4-social-lap-row--z2 {
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.rd4-social-lap-row--rest {
+  background: rgba(148, 163, 184, 0.16);
+  color: #a8a29e;
+}
+
+.rd4-social-lap-row--rest .rd4-social-lap-pace,
+.rd4-social-lap-row--rest .rd4-social-lap-time,
+.rd4-social-lap-row--rest .rd4-social-lap-hr,
+.rd4-social-lap-row--rest .rd4-social-lap-pwr {
+  color: #a8a29e;
+}
+
+.rd4-social-lap-km {
+  font-weight: 700;
+  color: #d6d3d1;
+}
+
+.rd4-social-lap-time {
+  font-weight: 600;
+  font-size: 0.75rem;
+  color: #d6d3d1;
+}
+
+.rd4-social-lap-pace {
+  font-weight: 600;
+}
+
+.rd4-social-lap-bar {
+  display: flex;
+  align-items: center;
+  min-height: 10px;
+}
+
+.rd4-social-lap-bar i {
+  display: block;
+  height: 10px;
+  border-radius: 3px;
+  min-width: 8px;
+}
+
+.rd4-social-lap-hr,
+.rd4-social-lap-pwr {
+  text-align: right;
+  color: #e7e5e4;
+}
+
+.rd4-social-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #a8a29e;
+  margin-bottom: 28px;
+}
+
+.rd4-social-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rd4-social-leg {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.rd4-social-leg--z2 { background: #22c55e; }
+.rd4-social-leg--ahead { background: #14b8a6; }
+.rd4-social-leg--fast { background: #f97316; }
+.rd4-social-leg--mid { background: #d97706; }
+.rd4-social-leg--rest { background: #94a3b8; }
+.rd4-social-leg--slow { background: #ef4444; }
+
+.rd4-social-stats {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.rd4-social-stat {
+  text-align: center;
+  padding: 12px 6px;
+  border-top: 1px solid #292524;
+}
+
+.rd4-social-stat-val {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: #f5f0e6;
+  line-height: 1.1;
+}
+
+.rd4-social-stat-lbl {
+  margin-top: 6px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #78716c;
+}
+
+.rd4-social-pz-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #78716c;
+  margin-bottom: 10px;
+}
+
+.rd4-social-pz-ftp {
+  color: #a8a29e;
+  font-weight: 700;
+}
+
+.rd4-social-pz-bar {
+  display: flex;
+  gap: 3px;
+  height: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.rd4-social-pz-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #0a0a0a;
+}
+
+/* Lap pace/power chart block (optional — export modal "With graph"). */
+.rd4-social-chart {
+  margin: 4px 0 22px;
+}
+
+.rd4-social-chart .rd4-chart2 {
+  height: 220px;
+  margin-bottom: 6px;
+}
+
+.rd4-social-chart .rd4-chart2-bars {
+  position: relative;
+}
+
+.rd4-social-chart .rd4-chart2-legend {
+  margin-top: 8px;
+  font-size: 0.75rem;
+}
+
+.rd4-social:not(.rd4-social--light) .rd4-social-chart .rd4-gl-lbl,
+.rd4-social:not(.rd4-social--light) .rd4-social-chart .rd4-axis2 .rd4-cell2,
+.rd4-social:not(.rd4-social--light) .rd4-social-chart .rd4-chart2-legend {
+  color: #a8a29e;
+}
+
+.rd4-social:not(.rd4-social--light) .rd4-social-chart .rd4-gl {
+  border-top-color: rgba(245, 240, 230, 0.12);
+}
+
+/* Light cream background variant for IG/FB export. */
+.rd4-social--light {
+  background: #f8f6f1;
+  color: #1c1917;
+}
+
+.rd4-social--light .rd4-social-event {
+  color: #ea580c;
+}
+
+.rd4-social--light .rd4-social-brand,
+.rd4-social--light .rd4-social-hero-time,
+.rd4-social--light .rd4-social-hero-row,
+.rd4-social--light .rd4-social-lap-row,
+.rd4-social--light .rd4-social-stat-val {
+  color: #1c1917;
+}
+
+.rd4-social--light .rd4-social-meta,
+.rd4-social--light .rd4-social-laps-title,
+.rd4-social--light .rd4-social-lap-head,
+.rd4-social--light .rd4-social-stat-lbl,
+.rd4-social--light .rd4-social-pz-head,
+.rd4-social--light .rd4-social-pz-ftp,
+.rd4-social--light .rd4-social-legend {
+  color: #78716c;
+}
+
+.rd4-social--light .rd4-social-lap-km {
+  color: #57534e;
+}
+
+.rd4-social--light .rd4-social-lap-time {
+  color: #57534e;
+}
+
+.rd4-social--light .rd4-social-lap-hr,
+.rd4-social--light .rd4-social-lap-pwr {
+  color: #44403c;
+}
+
+.rd4-social--light .rd4-social-lap-head {
+  border-bottom-color: #d6d3d1;
+}
+
+.rd4-social--light .rd4-social-lap-row--rest {
+  background: rgba(148, 163, 184, 0.22);
+  color: #57534e;
+}
+
+.rd4-social--light .rd4-social-lap-row--rest .rd4-social-lap-pace,
+.rd4-social--light .rd4-social-lap-row--rest .rd4-social-lap-time,
+.rd4-social--light .rd4-social-lap-row--rest .rd4-social-lap-hr,
+.rd4-social--light .rd4-social-lap-row--rest .rd4-social-lap-pwr {
+  color: #78716c;
+}
+
+.rd4-social--light .rd4-social-lap-row--z2 {
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.rd4-social--light .rd4-social-stat {
+  border-top-color: #d6d3d1;
+}
+
+.rd4-social--light .rd4-social-pz-seg {
+  color: #1c1917;
+}
+
+.rd4-social--light .rd4-social-chart .rd4-gl-lbl,
+.rd4-social--light .rd4-social-chart .rd4-axis2 .rd4-cell2,
+.rd4-social--light .rd4-social-chart .rd4-chart2-legend {
+  color: #78716c;
+}
+
+.rd4-social--light .rd4-social-chart .rd4-gl {
+  border-top-color: rgba(28, 25, 23, 0.12);
+}
+
+/* ── Legacy landscape share card (kept for reference / fallback clones) ── */
+.rd4-share {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 14px;
+  padding: 16px;
+  background: #f4f6fa;
+  box-sizing: border-box;
+  font-family: "Inter Tight", system-ui, sans-serif;
+  color: var(--text-primary, #0b1530);
+}
+
+.rd4-share--solo {
+  grid-template-columns: 1fr;
+}
+
+.rd4-share-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.rd4-share-header .rd4-title {
+  margin-top: 10px;
+}
+
+/* .rd4-share-heroes / .rd4-share-hero-tile: distance ring + duration + avg
+   pace. This is NOT a copy-paste clone of .rd4-stat--hero (the highlighted
+   TSS cell in .rd4-stat-grid) — it's the hero row rendered by
+   buildHeroMetricsHtml() in run-detail-view.js and reused verbatim in two
+   places: the live in-app run header AND the shareable image built for the
+   camera/export button (rendered off-DOM into html2canvas — see the
+   html2canvas notes near realignShareHrSvg()/buildShareCard() in
+   run-detail-view.js). The value/unit/label styling here deliberately
+   restates the mono-number hero look instead of sharing a base class with
+   .rd4-stat--hero, and colors are pinned with explicit hex fallbacks
+   (var(--text-primary, #0b1530), etc.) rather than relying only on the
+   custom-property cascade, so the snapshot renders correctly even if
+   html2canvas captures this subtree outside the normal theming context.
+   Keep this block self-contained — don't "fix" it into a shared base class
+   with .rd4-stat--hero, and don't drop the literal color fallbacks; either
+   change risks silently breaking the exported share image without breaking
+   the in-app view (which would still pick up CSS vars fine). */
+.rd4-share-heroes {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+}
+
+@media (max-width: 420px) {
+  .rd4-share-heroes {
+    grid-template-columns: auto 1fr;
+  }
+  .rd4-share-heroes .rd4-share-hero-tile:last-child {
+    grid-column: 1 / -1;
+  }
+  .rd4-share-dist {
+    width: 96px;
+    height: 96px;
+  }
+  .rd4-share-dist-num {
+    font-size: 1.2rem;
+  }
+}
+
+.rd4-share-dist {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+}
+
+.rd4-share-dist-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.rd4-share-dist-track {
+  fill: none;
+  stroke: #ede9fe;
+  stroke-width: 8;
+}
+
+.rd4-share-dist-arc {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.rd4-share-dist-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  line-height: 1.1;
+}
+
+.rd4-share-dist-num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: var(--text-primary, #0b1530);
+}
+
+.rd4-share-dist-unit {
+  margin-top: 1px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary, #5c6886);
+}
+
+.rd4-share-dist-lbl {
+  margin-top: 4px;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-tertiary, #9aa3b2);
+}
+
+.rd4-share-hero-tile {
+  background: #fff;
+  border: 1px solid #e8eaf0;
+  border-radius: 12px;
+  padding: 14px 12px;
+  min-height: 72px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.rd4-share-hero-val {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary, #0b1530);
+  line-height: 1.15;
+}
+
+.rd4-share-hero-unit {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-secondary, #5c6886);
+  margin-left: 2px;
+}
+
+.rd4-share-hero-lbl {
+  margin-top: 6px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-tertiary, #9aa3b2);
+}
+
+.rd4-share-feel {
+  margin-top: 10px;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.rd4-share-feel .feel-btn {
+  font-size: 20px;
+  padding: 0 3px;
+  opacity: 0.32;
+  filter: grayscale(0.55);
+}
+
+.rd4-share-feel .feel-btn.is-on {
+  opacity: 1;
+  filter: none;
+  transform: scale(1.12);
+}
+
+.rd4-share-metrics .rd4-stat-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.rd4-share-laps .rd4-laps-head {
+  margin-bottom: 4px;
+}
+
+.rd4-share-laps-src {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.rd4-share-laps .rd4-lap-table {
+  min-width: 0;
+}
+
+.rd4-share-laps .rd4-lap-scroll {
+  overflow: visible;
+}
+
+.rd4-share-more {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-tertiary, #9aa3b2);
+  letter-spacing: 0.02em;
+}
+
+/* HR line lives inside .rd4-chart2-bars on the share card (see realignShareHrSvg). */
+.rd4-share .rd4-chart2-bars {
+  position: relative;
+}
+
+.rd4-share .rd4-hr-svg {
+  left: 0 !important;
+  width: 100% !important;
+}
+
+.rd4-share-pz .rd4-sec-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rd4-share-pz .rd4-pz-bar {
+  height: 36px;
+  gap: 3px;
+  border-radius: 10px;
+}
+
+.rd4-share-pz .rd4-pz-seg {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 6px;
+}
+
+.rd4-share-pz .rd4-pz-seg-pct {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #0b1530;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+
+.rd4-share-pz .rd4-pz-table {
+  display: none !important;
+}
+
+/* ── Simple transparent overlay card ── */
+.rd4-simple {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 100%;
+  background: transparent !important;
+  color: #0b1530;
+  font-family: "Inter Tight", system-ui, sans-serif;
+  padding: 14px 4px 4px;
+  box-sizing: border-box;
+}
+
+.rd4-simple-metrics {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  flex: 0 0 auto;
+}
+
+.rd4-simple-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+  border: none;
+  background: transparent;
+}
+
+.rd4-simple-row--name {
+  justify-content: flex-start;
+  text-align: left;
+  padding-top: 4px;
+}
+
+.rd4-simple-row--name .rd4-simple-line {
+  font-size: 1.0625rem; /* 1.25rem × 85% */
+}
+
+.rd4-simple-ico {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.rd4-simple-line {
+  font-family: "Inter Tight", system-ui, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: #0b1530;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+}
+
+.rd4-simple--graph {
+  display: inline-flex;
+  align-items: flex-start;
+  width: max-content;
+  max-width: 520px;
+  padding: 8px 4px 4px;
+  box-sizing: border-box;
+}
+
+.rd4-simple--compact {
+  display: inline-flex;
+  width: max-content;
+}
+
+.rd4-simple-graph {
+  flex: 0 1 280px;
+  min-width: 180px;
+  max-width: 300px;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.rd4-simple-graph-pad {
+  flex: 0 0 16px;
+  height: 16px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.rd4-simple-chart {
+  height: 88px !important;
+  padding-left: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.rd4-simple-chart .rd4-gl-lbl,
+.rd4-simple-axis {
+  display: none !important;
+}
+
+.dp-screenshot-capture {
+  font-family: "Inter Tight", system-ui, sans-serif;
+  color: var(--text-primary, #0b1530);
+}
+
+.dp-screenshot-capture .rd4-laps-controls,
+.dp-screenshot-capture .rd4-idcopy,
+.dp-screenshot-capture .rd4-tss-chev,
+.dp-screenshot-capture .rd4-tss-menu,
+.dp-screenshot-capture .rd4-name-edit,
+.dp-screenshot-capture .rd4-lap-tip {
+  display: none !important;
+}
+
+.dp-screenshot-capture .rd4-lap-scroll {
+  overflow: visible !important;
+}
+
+.dp-screenshot-capture--share {
+  background: #0a0a0a;
+}
+
+.dp-screenshot-capture--simple {
+  background: transparent !important;
+  width: max-content !important;
+}
+/* --- /css/fitness-signal.css --- */
+/* Compact fitness signal table (#2105). Two rows, 7 columns, no wrapping at 390 px. */
+.fst { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.fst-head { display: flex; justify-content: space-between; align-items: center; }
+.fst-lbl { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #56627f; }
+.fst-go { font-size: 12px; font-weight: 700; text-decoration: none; color: inherit; }
+.fst-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.fst-h { text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #56627f; }
+.fst-c { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0; border-radius: 8px; cursor: help; }
+.fst-c.is-moved { background: #e3f6dc; }
+.fst-sc { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 15px; font-weight: 700; }
+.fst-sc.is-empty { color: #a3adc2; }
+.fst-d { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; color: #56627f; }
+.fst-d--up { color: #2d8a3e; font-weight: 700; }
+.fst-d--down { color: #7a1a1a; font-weight: 700; }
+.fst-foot { font-size: 11px; color: #56627f; }
+.fst-bub { display: none; position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: 180px; max-width: 70vw; padding: 8px 10px; border-radius: 8px; background: #0b1530; color: #fff; font-size: 11px; line-height: 1.35; text-align: left; font-weight: 500; pointer-events: none; }
+.fst-c.is-open .fst-bub { display: block; }
+.fst-c:nth-child(n+8):nth-child(-n+9) .fst-bub { left: 0; transform: none; }
+.fst-c:nth-last-child(-n+2) .fst-bub { left: auto; right: 0; transform: none; }
 /* --- /css/session-drawer.css --- */
 /* #2102 One session drawer. Mock: docs/revamp/mocks/v3/SessionDrawer.dc.html (.dr, .drt, .drb, .drf). */
 body.rv-page .sd-drawer { padding: 0; width: min(520px, 100vw); display: flex; flex-direction: column; background: #f2f6ff; }
@@ -6845,7 +8487,8 @@ html,body{overflow-x:hidden}
 
 /* #2200 Your days feedback: transform+opacity, 150-300ms */
 .h4-q{position:relative}
-.h4-q.is-pending::after,.h4-q.is-saved::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(100deg,transparent 30%,#5a8dee29 50%,transparent 70%);animation:h4-shim .9s linear infinite}
+.h4-q.is-pending::after,.h4-q.is-saved::after,.h4-card.h4-refreshing::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(100deg,transparent 30%,#5a8dee29 50%,transparent 70%);animation:h4-shim .9s linear infinite}
+.h4-card.h4-refreshing{overflow:hidden}
 @keyframes h4-shim{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .h4-q.is-saved::after{content:'\2713';inset:6px 10px auto auto;color:#fff;background:#1a9d55;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;animation:h4-flash .9s ease-out both}
 @keyframes h4-flash{0%{opacity:0;transform:scale(.6)}25%{opacity:1;transform:scale(1.1)}to{opacity:0}}
@@ -6859,4 +8502,4 @@ html,body{overflow-x:hidden}
 .h4-leave,.h4-shrink{transition:opacity .2s,transform .2s}
 .h4-drop{animation:h4-dropin .28s both;animation-delay:calc(var(--si,0) * 60ms)}
 @keyframes h4-dropin{from{opacity:0;transform:translateY(-10px)}}
-@media (prefers-reduced-motion:reduce){.h4-q.is-pending::after,.h4-q.is-error,.h4-q--draft.is-saved,.h4-drop,.sd-sk *::after,.sd-sk>*::after{animation:none!important}.h4-q.is-saved::after{animation:none;opacity:1}.h4-leave,.h4-shrink{transition:none}}
+@media (prefers-reduced-motion:reduce){.h4-q.is-pending::after,.h4-q.is-error,.h4-q--draft.is-saved,.h4-drop,.sd-sk *::after,.sd-sk>*::after,.h4-card.h4-refreshing::after{animation:none!important}.h4-q.is-saved::after{animation:none;opacity:1}.h4-card.h4-refreshing::after{opacity:.35}.h4-leave,.h4-shrink{transition:none}}

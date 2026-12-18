@@ -1604,6 +1604,7 @@
                   listRow.dataset.workoutTitle = String(saved).toLowerCase();
                 }
               }
+              try { win.dispatchEvent(new CustomEvent("v2:log-refresh")); } catch (e) {}
             })
             .catch(function () {
             restore(orig);

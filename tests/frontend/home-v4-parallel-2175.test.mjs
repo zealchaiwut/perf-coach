@@ -14,7 +14,7 @@ function run({ fast, slow }) {
     return g.then(() => { if (g.fail) throw new Error('x'); return res(url.includes('part=fast') ? fastBody : { lower_cards: {}, errors: [] }); });
   };
   const rec = (n) => ({ render: () => calls.push(n), init() {}, tickerFallback() {}, spotlight() {} });
-  const win = { AppCommon: { escapeHtml: (s) => s, TIMEZONE: 'Asia/Bangkok' }, HomeV4Checkin: rec('checkin'), HomeV4Days: rec('days'), HomeV4Race: rec('race'), HomeV4Week: rec('week'), HomeV4Lower: rec('lower'), HomeV4Motion: rec('motion') };
+  const win = { AppCommon: { escapeHtml: (s) => s, TIMEZONE: 'Asia/Bangkok' }, addEventListener() {}, HomeV4Checkin: rec('checkin'), HomeV4Days: rec('days'), HomeV4Race: rec('race'), HomeV4Week: rec('week'), HomeV4Lower: rec('lower'), HomeV4Motion: rec('motion') };
   const doc = { getElementById: el, addEventListener: (e, f) => { if (e === 'DOMContentLoaded') doc._ready = f; } };
   vm.runInNewContext(readFileSync(new URL('../../frontend/js/home-v4.js', import.meta.url), 'utf8'),
     { window: win, document: doc, fetch: fetchStub, Intl, Date, parseInt, console, Promise, Math, setTimeout });

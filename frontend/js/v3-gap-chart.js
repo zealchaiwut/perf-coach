@@ -7,10 +7,22 @@
     return Date.parse(String(iso).slice(0, 10) + "T00:00:00Z");
   }
 
-  function xForDate(iso, startIso, endIso, x0, x1) {
+  function xForDate(iso, startIso, endIso, x0, x1, todayIso, minFuture) {
     var t = parseIso(iso), t0 = parseIso(startIso), t1 = parseIso(endIso);
     if (!t0 || !t1 || t1 === t0) return x0;
-    return x0 + ((t - t0) / (t1 - t0)) * (x1 - x0);
+    var span = t1 - t0;
+    var tn = todayIso ? parseIso(todayIso) : null;
+    var floor = Number(minFuture);
+    if (tn && tn > t0 && tn < t1 && floor > 0 && floor < 1) {
+      var futureShare = (t1 - tn) / span;
+      if (futureShare < floor) {
+        var pastW = (1 - floor) * (x1 - x0);
+        var futW = floor * (x1 - x0);
+        if (t <= tn) return x0 + ((t - t0) / (tn - t0)) * pastW;
+        return x0 + pastW + ((t - tn) / (t1 - tn)) * futW;
+      }
+    }
+    return x0 + ((t - t0) / span) * (x1 - x0);
   }
 
   function gapMinutes(estSec, goalSec) {

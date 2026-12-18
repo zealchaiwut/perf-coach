@@ -172,6 +172,7 @@ def _base(race) -> dict[str, Any]:
         "distance_label": format_distance_km(stored),
         "priority": race.priority,
         "planned_rpe": resolved_planned_rpe(race),
+        "season_start": race.season_start.isoformat() if getattr(race, "season_start", None) else None,
         "target_sec": goal,
         "race_type": race.race_type,
         "role": role,

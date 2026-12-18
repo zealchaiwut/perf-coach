@@ -57,8 +57,8 @@ def test_race_list_toggle_and_even_tss_chips():
     assert "syncRaceCardHeight" in SEASON_JS
     css = (REPO / "frontend/css/v3.css").read_text()
     assert "minmax(0, 5fr) minmax(0, 7fr)" in css  # #2089: 5/12 + 7/12
-    assert "minmax(0,1fr) 76px 76px 52px" in css
-    assert "weekCtl" in SEASON_JS
+    assert "minmax(0,1fr) 76px 76px 52px 36px" in css
+    assert "weekCtl" not in SEASON_JS
     assert "Gap to goal" in SEASON_JS
     assert "nowShare" not in SEASON_JS
     assert "v3-last-race" not in SEASON_JS
@@ -96,7 +96,7 @@ def test_goal_check_rule():
     )
     gc = _goal_check(race, 1 * 3600 + 57 * 60 + 39, {}, [], date(2026, 11, 30))
     assert gc is not None
-    assert gc["suggested_sec"] == 1 * 3600 + 55 * 60
+    assert gc["suggested_sec"] == 1 * 3600 + 58 * 60
     osaka = _race(
         name="Osaka Marathon",
         priority="A",

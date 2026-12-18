@@ -385,6 +385,17 @@ def _review(session: Session, user_id, kind: str, payload: dict, when: datetime)
                 pass
         if "notes" in payload or "remarks" in payload:
             _set_note(w, payload.get("notes", payload.get("remarks")))
+    if payload.get("link") or payload.get("planned_id"):
+        from backend.services.plan_link import PlanLinkConflict, apply_review_link
+        from backend.utils.time import today_bangkok
+
+        body = dict(payload)
+        if body.get("planned_id") and not body.get("link"):
+            body["link"] = "set"
+        try:
+            apply_review_link(session, user_id, w, body, today_bangkok())
+        except PlanLinkConflict as exc:
+            raise _Rejected(exc.detail, "planned_id")
     w.updated_at = when
     bump_data_version(session, user_id)
     session.flush()

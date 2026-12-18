@@ -15,7 +15,7 @@ def _source_label(w: Any) -> Any:
     return src.capitalize() if src in ("strava", "stryd") else None
 
 
-def review_queue_dict(w: Any, plan_match: Any, race: Any = None) -> dict:
+def review_queue_dict(w: Any, plan_match: Any, race: Any = None, plan_link: Any = None) -> dict:
     # #2138: the type pill shows what the week board shows (reviewed, else inferred).
     from backend.services.week_view import _workout_kind, infer_run_subtype, type_label
 
@@ -50,6 +50,7 @@ def review_queue_dict(w: Any, plan_match: Any, race: Any = None) -> dict:
         "remarks": w.remarks,
         "source": _source_label(w),
         "plan_match": plan_match,
+        "plan_link": plan_link,
     }
 
 
@@ -84,4 +85,12 @@ def review_queue(session: Session, user_id, today: date, match_fn=plan_match_map
         if review_state(w, race)["reviewed"]:
             continue  # type + RPE set by the user (or race-fixed type + RPE)
         out.append(review_queue_dict(w, matches.get(str(w.id)), race))
+    if out:
+        from backend.services.plan_link import plan_links_for
+
+        shown = {item["id"] for item in out}
+        links = plan_links_for(session, user_id, [w for w in rows if str(w.id) in shown], today)
+        by_id = {str(k): v for k, v in links.items()}
+        for item in out:
+            item["plan_link"] = by_id.get(item["id"])
     return out

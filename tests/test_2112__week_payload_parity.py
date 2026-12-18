@@ -64,7 +64,7 @@ def test_afternoon_run_on_thu_10_as_intervals_with_ghost_on_wed_9():
     assert it["type_label"] == "Intervals" and it["kind"] == "run"
     assert it["moved_from"]["date"] == "2026-12-09"
     wed = next(d for d in v["days"] if d["date"] == "2026-12-09")
-    assert wed["ghosts"] and wed["ghosts"][0]["label"] == "done Thu →"
+    assert wed["ghosts"] and wed["ghosts"][0]["label"] == "done Thu \u21b6"
     assert not any(i["workout_id"] == str(run.id) for i in wed["items"])
 
 

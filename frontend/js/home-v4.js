@@ -232,4 +232,21 @@
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && data && Date.now() - loadedAt > REFRESH_MS) load();
   });
+  function setRefreshing(on) {
+    ["week", "your-days"].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.classList.toggle("h4-refreshing", on);
+      if (on) el.setAttribute("aria-busy", "true");
+      else el.removeAttribute("aria-busy");
+    });
+  }
+  var logRefreshTimer = 0;
+  window.addEventListener("v2:log-refresh", function () {
+    clearTimeout(logRefreshTimer);
+    logRefreshTimer = setTimeout(function () {
+      setRefreshing(true);
+      load(true).then(function () { setRefreshing(false); }, function () { setRefreshing(false); });
+    }, 80);
+  });
 })();

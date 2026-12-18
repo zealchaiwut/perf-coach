@@ -17,6 +17,7 @@ from backend.services.revamp_load_plan import (
 )
 from backend.services.revamp_plan_settings import plan_context
 from backend.services.week_view import week_payload as week_board
+from backend.services.week_view import week_view
 from backend.services.weekly_rollup import normalize_week_start
 from backend.utils.time import today_bangkok
 
@@ -149,6 +150,19 @@ def rail_section(
     }
 
 
+def prev_week_compare(view: dict) -> dict[str, Any]:
+    """Last week's logged TSS and distance, already on the week view."""
+    try:
+        tss = int(round(float(view.get("tss_total") or 0)))
+    except (TypeError, ValueError):
+        tss = 0
+    try:
+        km = round(float(view.get("distance_km") or 0), 1)
+    except (TypeError, ValueError):
+        km = 0.0
+    return {"tss": tss, "km": km}
+
+
 def build_revamp_week(
     session: Session,
     user_id: uuid.UUID,
@@ -186,6 +200,9 @@ def build_revamp_week(
             load["phase"] = wt.get("phase") or load.get("phase")
             if race_tss:
                 load["race_note"] = f"+ race {race_tss}"
+        if isinstance(load, dict):
+            prev = week_view(session, uid, ws - timedelta(days=7), today=today)
+            load["prev_week"] = prev_week_compare(prev)
         out["week_load"] = load
     if "road" in wanted:
         if ctx is None:

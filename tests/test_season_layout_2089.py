@@ -34,10 +34,9 @@ def test_no_svg_text_under_11px_in_season_card():
 
 def test_done_overlay_is_thin_tick_with_label_above_bar():
     body = _fn("renderPlanChart")
-    assert 'stroke-width="1.5"' in body.split("v3-done-mark")[1].split("</line>")[0]
+    assert 'stroke-width="1.5"' in body and 'stroke="#FF6F3C"' in body
     assert "done of" in body  # tooltip keeps full phrase
-    lab = body.split("v3-done-lab")[1].split("</text>")[0]
-    assert 'text-anchor="middle"' in lab and "yDone - 8" in lab
+    assert "top - 10" in body and 'text-anchor="middle"' in body
     assert "x + barW + 7" not in body
 
 

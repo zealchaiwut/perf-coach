@@ -108,7 +108,13 @@ def test_skip_updates_calendar_without_reload():
     skip = LOG[LOG.find("data-plan-skip") :]
     skip = skip[: skip.find("[data-plan-unskip]")]
     assert "loadMonth();" in skip
+    assert "csrfFetch(" in skip
     assert "if (state.showSkipped) loadMonth();" not in skip
+    # Month-calendar Skip posts without the CSRF header were rejected, so the card stayed.
+    act = LOG[LOG.find("act: function (name, el)") :]
+    act = act[: act.find("document.addEventListener('plan:changed'")]
+    assert "csrfFetch(u," in act
+    assert "name === 'skip'" in act
 
 
 def test_toast_undo_is_8_seconds():

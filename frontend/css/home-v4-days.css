@@ -17,7 +17,8 @@
 
 /* #2200 Your days feedback: transform+opacity, 150-300ms */
 .h4-q{position:relative}
-.h4-q.is-pending::after,.h4-q.is-saved::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(100deg,transparent 30%,#5a8dee29 50%,transparent 70%);animation:h4-shim .9s linear infinite}
+.h4-q.is-pending::after,.h4-q.is-saved::after,.h4-card.h4-refreshing::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(100deg,transparent 30%,#5a8dee29 50%,transparent 70%);animation:h4-shim .9s linear infinite}
+.h4-card.h4-refreshing{overflow:hidden}
 @keyframes h4-shim{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .h4-q.is-saved::after{content:'\2713';inset:6px 10px auto auto;color:#fff;background:#1a9d55;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;animation:h4-flash .9s ease-out both}
 @keyframes h4-flash{0%{opacity:0;transform:scale(.6)}25%{opacity:1;transform:scale(1.1)}to{opacity:0}}
@@ -31,4 +32,4 @@
 .h4-leave,.h4-shrink{transition:opacity .2s,transform .2s}
 .h4-drop{animation:h4-dropin .28s both;animation-delay:calc(var(--si,0) * 60ms)}
 @keyframes h4-dropin{from{opacity:0;transform:translateY(-10px)}}
-@media (prefers-reduced-motion:reduce){.h4-q.is-pending::after,.h4-q.is-error,.h4-q--draft.is-saved,.h4-drop,.sd-sk *::after,.sd-sk>*::after{animation:none!important}.h4-q.is-saved::after{animation:none;opacity:1}.h4-leave,.h4-shrink{transition:none}}
+@media (prefers-reduced-motion:reduce){.h4-q.is-pending::after,.h4-q.is-error,.h4-q--draft.is-saved,.h4-drop,.sd-sk *::after,.sd-sk>*::after,.h4-card.h4-refreshing::after{animation:none!important}.h4-q.is-saved::after{animation:none;opacity:1}.h4-card.h4-refreshing::after{opacity:.35}.h4-leave,.h4-shrink{transition:none}}

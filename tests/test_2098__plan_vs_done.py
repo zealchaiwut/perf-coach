@@ -60,7 +60,7 @@ def test_moved_sits_on_done_date_with_ghost_on_plan_day():
     assert [c["workout_id"] for c in wed["cards"]] == ["w"]
     assert wed["cards"][0]["moved_from"]["label"] == "Tue 15 Dec"
     assert not [c for c in tue["cards"] if c["workout_id"]]
-    assert tue["ghosts"][0]["label"] == "done Wed →"
+    assert tue["ghosts"][0]["label"] == "done Wed \u21b6"
 
 
 # instead of -------------------------------------------------------------------

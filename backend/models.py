@@ -1389,6 +1389,8 @@ class Race(Base):
     """Optional intensity factor override for race-day TSS (revamp P3-2)."""
     planned_rpe = Column(Integer, nullable=True)
     """How hard the athlete plans to run it (1-10). Null uses V3 defaults."""
+    season_start = Column(Date, nullable=True)
+    """A race only: manual season start. Null uses 6 months before, or the day after the previous A race."""
     notes = Column(Text, nullable=True)
     toilet_plan_done = Column(Boolean, nullable=False, server_default=text("false"))
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))

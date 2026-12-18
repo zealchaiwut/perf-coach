@@ -129,6 +129,7 @@ def test_season_cut_bangsaen42_osaka():
     )
     assert len(seasons) == 2
     assert seasons[0]["name"] == "Bangsaen42 season"
+    assert seasons[0]["start"] == date(2026, 5, 15)
     assert seasons[0]["end"] == date(2026, 11, 15)
     assert seasons[0]["recovery_start"] == date(2026, 11, 16)
     assert seasons[0]["recovery_end"] == date(2026, 11, 29)
@@ -146,6 +147,19 @@ def test_season_cut_bangsaen42_osaka():
     osaka = seasons[1]
     for r in inside:
         assert osaka["start"] <= r.race_date <= osaka["end"], r.name
+
+
+def test_first_season_ignores_an_old_first_workout():
+    a = _race(name="Bangsaen42", race_date=date(2026, 11, 15))
+    seasons = cut_seasons([a], first_activity=date(2024, 1, 8))
+    assert seasons[0]["start"] == date(2026, 5, 15)
+
+
+def test_manual_season_start_overrides_the_previous_a_race():
+    a1 = _race(name="Bangsaen42", race_date=date(2026, 11, 15))
+    a2 = _race(name="Osaka Marathon", race_date=date(2027, 2, 28), season_start=date(2026, 12, 20))
+    seasons = cut_seasons([a1, a2], recovery_days=14, first_activity=date(2024, 1, 1))
+    assert seasons[1]["start"] == date(2026, 12, 20)
 
 
 def test_season_extra_a_in_august_is_three():

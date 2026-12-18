@@ -131,7 +131,7 @@ const els = {};
 function el(id) { return els[id] || (els[id] = { id, innerHTML: '', textContent: '', style: {}, setAttribute() {}, addEventListener() {}, querySelector() { return null; } }); }
 const rendered = [];
 const noop = () => {};
-const win = { AppCommon: { escapeHtml: s => s, TIMEZONE: 'Asia/Bangkok' },
+const win = { AppCommon: { escapeHtml: s => s, TIMEZONE: 'Asia/Bangkok' }, addEventListener() {},
   HomeV4Checkin: { render: d => rendered.push('checkin'), init: noop }, HomeV4Days: { render: noop, init: noop },
   HomeV4Race: { render: noop, init: noop }, HomeV4Week: { render: noop, init: noop },
   HomeV4Lower: { render: d => rendered.push('lower'), init: noop }, HomeV4Motion: { tickerFallback: noop, spotlight: noop } };

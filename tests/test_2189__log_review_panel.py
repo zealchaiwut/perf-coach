@@ -13,14 +13,15 @@ HTML = (R / "frontend/pages/v2-training-log.html").read_text()
 
 
 def test_header_progress_skip_close():
-    assert "Review · " in JS and '" of " + total' in JS
-    assert 'role="progressbar"' in JS and "lr-skip-top" in JS and "lr-close" in JS
+    assert '" of " + total' in JS
+    assert "v3-review-skip" in JS and "v3-review-save" in JS and "v3-review-notes" in JS
 
 
 def test_card_uses_shared_parts():
-    for k in ("sd-chip", "sd-name", "Counts for", "V.strengthBoard", "V.runSections", "V2SessionTags", "Log sets"):
+    for k in ("sd-name", "V2SessionTags", "Not on the plan", "PLAN · SUGGESTED"):
         assert k in JS, k
-    assert "Open full session" in JS and "Save and next" in JS and "Skip" in JS
+    assert "Counts for" not in JS and "Unplanned" not in JS
+    assert "Save" in JS and "Skip" in JS
 
 
 def test_old_panel_removed():
@@ -32,9 +33,8 @@ def test_old_panel_removed():
 
 
 def test_motion_transform_opacity_only_and_reduced_motion():
-    for k in ("lr-exit-left", "lr-exit-down", "lr-check", "lr-enter", "lr-tick", "lr-press", "lr-fill"):
+    for k in ("lr-exit-left", "lr-exit-down", "lr-check", "lr-enter", "lr-press", "lr-dropin", "lr-breathe"):
         assert k in CSS or k in JS
-    assert len(re.findall(r"<i style=", JS)) == 1 and "i < 12" in JS  # 12 CSS confetti dots
     assert "prefers-reduced-motion: reduce" in CSS and "reduced()" in JS
     anim = "".join(re.findall(r"(?:transition|animation)[^;]*;", CSS))
     for bad in ("width", "height", "left:", "top:", "margin"):
@@ -48,7 +48,7 @@ def test_done_state_closes_after_1500ms_or_click():
 
 
 def test_keyboard_and_endpoints():
-    for k in ("ArrowLeft", "ArrowRight", "Escape", '"Enter"', "[1-9]", "/api/workouts/review-queue", "/review"):
+    for k in ("ArrowUp", "ArrowDown", "Escape", '"Enter"', "/api/workouts/review-queue", "/review", '"p"', '"s"'):
         assert k in JS, k
     assert "alert(" not in JS and "confirm(" not in JS
 
