@@ -42,6 +42,9 @@
     } else if (conflicts.length || failed.length) {
       pill.classList.add("m-pill--bad");
       pill.innerHTML = '<span class="m-dot m-dot--red"></span>Sync problem';
+    } else if (sync && sync.offlineCopy) {
+      pill.classList.add("m-pill--off");
+      pill.innerHTML = '<span class="m-dot m-dot--amber"></span>Offline copy · ' + hhmm(sync.offlineAt || sync.lastSyncedAt);
     } else if (sync && sync.waking) {
       pill.classList.add("m-pill--wake");
       pill.innerHTML = '<span class="m-dot m-dot--blue"></span>Waking the server…';

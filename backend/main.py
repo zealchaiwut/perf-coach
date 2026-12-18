@@ -19023,21 +19023,13 @@ def get_home_revamp(
     """
     import hashlib
 
-    from fastapi.encoders import jsonable_encoder
-
-    from backend.services import home_cache
-    from backend.services.revamp_home import HOME_V4_PARTS, build_home_v4
+    from backend.services.revamp_home import HOME_V4_PARTS, cached_home_v4
 
     if part not in HOME_V4_PARTS:
         raise HTTPException(status_code=422, detail="part must be one of: all, fast, slow")
     today = _today_bkk()
 
-    def _compute_v4():
-        with Session(engine) as db:
-            return jsonable_encoder(build_home_v4(db, user.id, today, part))
-
-    key = home_cache.PART_KEYS.get(part, home_cache.SNAPSHOT_KEY)
-    data, age = home_cache.get_swr(user.id, today.isoformat(), _compute_v4, key=key)  # #2179 SWR
+    data, age = cached_home_v4(user.id, today, part)  # #2179 SWR, shared with the phone bundle
     body = _json.dumps(data, separators=(",", ":"), default=str).encode()
     etag = '"' + hashlib.sha1(body).hexdigest() + '"'
     hdrs = {"ETag": etag, "Cache-Control": "private, no-cache", "X-Snapshot-Age": str(int(age)), "X-User-Id": str(user.id)}

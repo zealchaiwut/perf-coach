@@ -24,6 +24,7 @@ SNAPSHOT_KEY_FAST = "derived:home:v2:fast"  # #2170: first-paint part
 SNAPSHOT_KEY_SLOW = "derived:home:v2:slow"  # #2170: radar / load / trends / anchors / results part
 SNAPSHOT_KEY_PERF_PREFIX = "derived:perf_page:"  # #2215: Performance page snapshots (one per sections|size)
 SNAPSHOT_KEY_SEASON = "derived:season:overview"  # #2215: Season overview snapshot
+MOBILE_SNAPSHOT_PREFIX = "derived:mobile"  # phone bundle and its slow sections
 PART_KEYS = {"fast": SNAPSHOT_KEY_FAST, "slow": SNAPSHOT_KEY_SLOW}
 LEGACY_SNAPSHOT_KEY = "derived:home:v1"  # retired v3 key; kept only so snapshot_drop clears old rows
 SNAPSHOT_MAX_AGE = 600.0  # seconds
@@ -98,6 +99,7 @@ def snapshot_drop(user_id: uuid.UUID | None = None) -> None:
             q = s.query(SummaryCache).filter(
                 SummaryCache.cache_key.in_((SNAPSHOT_KEY, SNAPSHOT_KEY_FAST, SNAPSHOT_KEY_SLOW, LEGACY_SNAPSHOT_KEY, SNAPSHOT_KEY_SEASON))
                 | SummaryCache.cache_key.like(SNAPSHOT_KEY_PERF_PREFIX + "%")
+                | SummaryCache.cache_key.like(MOBILE_SNAPSHOT_PREFIX + "%")
             )
             if user_id is not None:
                 q = q.filter(SummaryCache.user_id == user_id)

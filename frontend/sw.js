@@ -1,5 +1,5 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0-r4";
+var CACHE = "pc-shell-v0.2.0-r5";
 var PRECACHE = [
   "/m/week",
   "/m/today",
@@ -76,8 +76,9 @@ self.addEventListener("fetch", function (event) {
   if (req.method !== "GET") return;
 
   if (url.pathname === "/api/mobile/bundle") {
+    var firstLoad = req.headers.get("X-Bundle-First") === "1";
     event.respondWith(
-      networkWithTimeout(req, 4000).catch(function () {
+      networkWithTimeout(req, firstLoad ? 10000 : 4000).catch(function () {
         return new Response("", { status: 504, statusText: "bundle-timeout" });
       })
     );

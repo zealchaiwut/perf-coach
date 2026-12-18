@@ -1,6 +1,7 @@
 """Phone PWA bundle, sync, ping, and device-session routes (PWA phase 0)."""
 from __future__ import annotations
 
+import time
 import uuid
 from typing import Any, Optional
 
@@ -20,7 +21,7 @@ from backend.services.device_sessions import (
     set_device_cookie,
     touch_device,
 )
-from backend.services.mobile_bundle import build_bundle, bundle_etag
+from backend.services.mobile_bundle import bundle_etag_cheap, serve_bundle, server_timing
 from backend.services.mobile_sync import apply_ops
 from backend.utils.time import today_bangkok
 
@@ -61,17 +62,22 @@ def mobile_bundle(
 ):
     if days < 1 or days > 14:
         raise HTTPException(status_code=422, detail="days must be between 1 and 14")
+    today = today_bangkok()
     with Session(engine) as db:
-        payload = build_bundle(db, user.id, days=days)
-        etag = bundle_etag(payload)
-        inm = request.headers.get("if-none-match") or request.headers.get("If-None-Match")
-        if inm and inm.strip('"') == etag:
+        etag = bundle_etag_cheap(db, user.id, today, days)
+        inm = (request.headers.get("if-none-match") or request.headers.get("If-None-Match") or "").strip().strip('"')
+        if inm and inm == etag:
             resp = RawResponse(status_code=304)
             resp.headers["ETag"] = etag
+            resp.headers["Server-Timing"] = "bundle;dur=0"
             _attach_csrf(resp, request, db)
             return resp
+        t0 = time.perf_counter()
+        payload = serve_bundle(db, user.id, days=days, today=today)
+        timing = server_timing() or f"bundle;dur={round((time.perf_counter() - t0) * 1000, 1)}"
         resp = JSONResponse(payload)
         resp.headers["ETag"] = etag
+        resp.headers["Server-Timing"] = timing
         _attach_csrf(resp, request, db)
         return resp
 
