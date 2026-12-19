@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
+import os
 import uuid as _uuid
 
 from backend.services import training_load
@@ -171,9 +172,11 @@ def _warm_home(user_id: str, today: date, *, session=None) -> None:
     uid = _uuid.UUID(str(user_id))
     own = session is None
     s = Session(engine) if own else session
+    tok = revamp_home._v4_quiet.set(True)  # #2246: background build, per-section lines at DEBUG
     try:
         full = jsonable_encoder(revamp_home.build_home_v4(s, uid, today))
     finally:
+        revamp_home._v4_quiet.reset(tok)
         if own:
             s.close()
     home_cache.snapshot_write(uid, today.isoformat(), full, key=home_cache.SNAPSHOT_KEY)
@@ -274,22 +277,39 @@ def _warm_v2_derived(user_id: str, today: date) -> dict:
 _SLOW_SECTIONS = {"signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards"}
 
 
-def warm_home_snapshots(as_of: Optional[date] = None) -> dict[str, str]:
-    """#2215: rewrite every active user's Home snapshots (full + fast + slow).
+HOME_ACTIVE_DAYS = int(os.getenv("HOME_SNAPSHOT_ACTIVE_DAYS", "7"))
 
-    Root cause of "Home snapshot not served": ``home_cache.SNAPSHOT_MAX_AGE`` is 10 min but the only
-    writers were the nightly batch and the post-sync precompute, so for most of the day the stored
-    row was expired and the first request paid a live compute (~2.5 s). The worker runs this every
-    few minutes (``_home_snapshot_loop``) so a normal load is one SELECT.
+
+def recently_active_user_ids(session, days: int = HOME_ACTIVE_DAYS, now: Optional[datetime] = None) -> list:
+    """#2246: active users who logged in or had a device session seen in the last ``days`` days."""
+    from datetime import timedelta, timezone
+
+    from backend.models import DeviceSession, User
+
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days)
+    seen = {r[0] for r in session.query(DeviceSession.user_id).filter(
+        DeviceSession.last_seen_at >= cutoff, DeviceSession.revoked_at.is_(None)).all()}
+    logged = {r[0] for r in session.query(User.id).filter(User.last_login_at >= cutoff).all()}
+    ids = seen | logged
+    if not ids:
+        return []
+    return [r[0] for r in session.query(User.id).filter(User.is_active.is_(True), User.id.in_(ids)).all()]
+
+
+def warm_home_snapshots(as_of: Optional[date] = None) -> dict[str, str]:
+    """#2246: periodic safety-net sweep, limited to recently active users.
+
+    Home is primarily refreshed on change (post-sync ``precompute`` job, deduped per user); web loads
+    with a stale/missing snapshot compute on demand and store. Inactive users get no background rebuild
+    so Neon can autosuspend.
     """
     from sqlalchemy.orm import Session
 
     from backend.db import engine
-    from backend.models import User
 
     day = as_of or today_bangkok()
     with Session(engine) as s:
-        users = [r.id for r in s.query(User.id).filter(User.is_active.is_(True)).all()]
+        users = recently_active_user_ids(s)
     out: dict[str, str] = {}
     for uid in users:
         try:
