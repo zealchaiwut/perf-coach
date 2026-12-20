@@ -162,6 +162,7 @@ def _race_specs_for_week(week_start: date, races: list, session: Optional[Sessio
 _RUN_IF = {"interval": 0.85, "tempo": 0.80, "longrun": 0.75, "easy": 0.70}
 _BAND = 0.10
 _FLOOR = 0.60
+_HOURS_FLOOR = 0.6  # #2255: shortened sessions keep at least 60 % of their planned length
 EASY_DROPPED_NOTE = "One easy run dropped to fit the target"
 
 
@@ -227,6 +228,109 @@ def _fit_to_target(specs: list[dict[str, Any]], budget: float) -> list[str]:
     return notes
 
 
+_HARD_SUBTYPES = {"interval", "tempo", "threshold", "longrun", "race"}
+
+
+def _hard_info(item: dict) -> Optional[tuple[date, str]]:
+    """(date, label) when ``item`` is a hard session (quality, long, plyo, race), else None.
+
+    Reads both draft specs (session_type + structure) and Week board items (kind + run_subtype).
+    """
+    kind = str(item.get("kind") or item.get("session_type") or "").lower()
+    sub = str(item.get("run_subtype") or (item.get("structure") or {}).get("run_subtype") or "").lower()
+    if str(item.get("status") or "").lower() == "skipped":
+        return None
+    if kind not in ("race", "plyo") and not (kind == "run" and sub in _HARD_SUBTYPES):
+        return None
+    d = item.get("planned_date") or item.get("date")
+    if isinstance(d, str):
+        try:
+            d = date.fromisoformat(d[:10])
+        except ValueError:
+            return None
+    if not isinstance(d, date):
+        return None
+    return d, str(item.get("name") or kind)
+
+
+def hard_days_check(items: list[dict], hours_apart: Any = 48) -> dict[str, Any]:
+    """The one hard-day rule: hard sessions start at least ``hours_apart`` hours apart (days x 24)."""
+    try:
+        hrs = int(hours_apart if hours_apart is not None else 48)
+    except (TypeError, ValueError):
+        hrs = 48
+    hard = sorted(h for h in (_hard_info(i) for i in items) if h)
+    bad = []
+    for a in range(len(hard)):
+        for b in range(a + 1, len(hard)):
+            gap = (hard[b][0] - hard[a][0]).days * 24
+            if gap < hrs:
+                bad.append({"a": hard[a][0].isoformat(), "b": hard[b][0].isoformat(), "gap_hours": gap})
+    return {"ok": not bad, "hours_apart": hrs, "violations": bad}
+
+
+def _fmt_hours(h: float) -> str:
+    return f"{h:g}"
+
+
+def _cap_hours(specs: list[dict[str, Any]], hours: float) -> list[str]:
+    """Keep non-race drafted minutes <= hours x 60: shorten easy, then long (>=60%), then drop easy."""
+    cap = float(hours) * 60.0
+    notes: list[str] = []
+    head = f"Capped at {_fmt_hours(float(hours))} h"
+
+    def mins(s: dict) -> float:
+        return float((s["structure"] or {}).get("duration_minutes") or 0)
+
+    def total() -> float:
+        return sum(mins(s) for s in specs if not _is_race(s))
+
+    def runs(sub: str) -> list[dict]:
+        return [s for s in specs if s["session_type"] == "run" and not _is_race(s)
+                and (s["structure"] or {}).get("run_subtype") == sub]
+
+    def shrink(group: list[dict], excess: float) -> None:
+        base = sum(mins(s) for s in group)
+        if base <= 0:
+            return
+        factor = max(_HOURS_FLOOR, 1.0 - excess / base)
+        for s in group:
+            m = mins(s)
+            new = round(m * factor)
+            ratio = new / m if m else 1.0
+            s["structure"]["duration_minutes"] = new
+            s["estimated_tss"] = round(float(s["estimated_tss"]) * ratio, 1)
+            s["structure"]["target_tss"] = s["estimated_tss"]
+
+    if total() <= cap + 0.5:
+        return notes
+    easy = runs("easy")
+    if easy:
+        before = total()
+        shrink(easy, before - cap)
+        if total() < before:
+            notes.append(f"{head} · shortened easy runs")
+    if total() > cap + 0.5:
+        lr = runs("longrun")
+        if lr:
+            before = total()
+            shrink(lr, before - cap)
+            if total() < before:
+                notes.append(f"{head} · shortened long run")
+    dropped = 0
+    while total() > cap + 0.5:
+        easy = [s for s in runs("easy")]
+        if not easy:
+            break
+        drop = max(easy, key=lambda s: s["planned_date"])
+        drop.update(session_type="rest", name="Rest day", estimated_tss=0.0, notes=None)
+        drop["structure"] = {"target_tss": 0.0, "duration_minutes": 0}
+        dropped += 1
+    if dropped:
+        notes.append(f"{head} · dropped {dropped} easy run{'s' if dropped != 1 else ''}")
+    return notes
+
+
 def draft_week(
     week_start: date,
     *,
@@ -272,6 +376,8 @@ def draft_week(
     mix = dict(PHASE_MIX.get(phase, PHASE_MIX["build"]))
     n_strength = min(int(mix["strength"]), int(cfg.get("strength_count") or 2))
     mix["strength"] = n_strength
+    _pc = cfg.get("plyo_count")  # #2255: 0 allowed (unlike strength's `or 2`)
+    mix["plyo"] = min(int(mix["plyo"]), int(2 if _pc is None else _pc))
     race_by_day = _race_specs_for_week(ws, races or [], session=session)
     c_days = {d: v for d, v in race_by_day.items() if v["priority"] == "C"}
     ab_days = {d: v for d, v in race_by_day.items() if v["priority"] in ("A", "B")}
@@ -432,6 +538,44 @@ def draft_week(
                 )
             )
 
+    hard_hours = int(cfg.get("hard_days_apart_hours") or 48)
+    compat = {"quality": ("quality", "run"), "long": ("long", "run"), "plyo": ("run", "strength")}
+
+    def _kind_of(sp: dict) -> Optional[str]:
+        if sp["session_type"] == "plyo":
+            return "plyo"
+        sub = (sp["structure"] or {}).get("run_subtype")
+        if sp["session_type"] == "run" and sub == "longrun":
+            return "long"
+        if sp["session_type"] == "run" and sub in ("interval", "tempo"):
+            return "quality"
+        return None
+
+    def _add_note(sp: dict, text: str) -> None:
+        sp["notes"] = f"{sp['notes']} · {text}" if sp.get("notes") else text
+
+    def _clash(day: date, others: list[dict]) -> bool:
+        return any(abs((day - h[0]).days) * 24 < hard_hours for h in (_hard_info(o) for o in others) if h)
+
+    for sp in sorted(specs, key=lambda x: x["planned_date"]):
+        kind = _kind_of(sp)
+        others = [x for x in specs if x is not sp]
+        if kind is None or not _clash(sp["planned_date"], others):
+            continue
+        cur = (sp["planned_date"] - ws).days
+        for j in range(cur + 1, 7):
+            if j in used_days or j in closed or j in rest_set or _role_for_day(roles, j) not in compat[kind]:
+                continue
+            if _clash(ws + timedelta(days=j), others):
+                continue
+            used_days.discard(cur)
+            used_days.add(j)
+            sp["planned_date"] = ws + timedelta(days=j)
+            _add_note(sp, f"Moved to {sp['planned_date'].strftime('%a')} · {hard_hours} h between hard days")
+            break
+        else:
+            _add_note(sp, f"Within {hard_hours} h of another hard session · no free day fits")
+
     for i in range(7):
         if i in used_days:
             continue
@@ -476,6 +620,8 @@ def draft_week(
 
     # Race TSS is NOT part of the drafted budget (weekly_target already excludes it).
     notes = day_notes + _fit_to_target(specs, float(budget))
+    if cfg.get("hours_available"):
+        notes += _cap_hours(specs, float(cfg["hours_available"]))
     if mixed_days:
         n_open_strength = sum(1 for sp in specs if sp["session_type"] == "strength")
         notes.append(f"{n_open_strength} of {n_strength} strength fit the open days")

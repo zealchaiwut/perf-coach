@@ -23,7 +23,7 @@ def test_header_card_four_numbers_labels():
 def test_header_bar_and_legend():
     assert "season plan " in BOARD
     assert "wk-bar" in BOARD and "wk-tick" in BOARD
-    assert "Hard days 48 h apart" in BOARD and "Long run share" in BOARD
+    assert "Hard days ' + esc(String(hd.hours_apart)) + ' h apart" in BOARD  # #2255: hours come from the payload and "Long run share" in BOARD
 
 
 # --- Scope: toolbar -----------------------------------------------------
