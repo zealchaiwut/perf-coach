@@ -268,7 +268,7 @@ def _enqueue_strava_interval_sync(now: datetime) -> int:
     return count
 
 
-HOME_SNAPSHOT_REFRESH_SECONDS = int(os.getenv("HOME_SNAPSHOT_REFRESH_SECONDS", "300"))  # < SNAPSHOT_MAX_AGE (600)
+HOME_SNAPSHOT_REFRESH_SECONDS = int(os.getenv("HOME_SNAPSHOT_REFRESH_SECONDS", "21600"))  # #2246: safety-net sweep; refresh-on-change is primary
 
 
 def _home_snapshot_loop() -> None:

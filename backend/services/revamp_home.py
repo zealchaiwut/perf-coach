@@ -659,6 +659,8 @@ import time as _time
 from contextlib import contextmanager as _contextmanager
 
 _v4_log = _logging.getLogger("perf_coach.home_v4")
+# #2246: background warming sets this so per-section timing lines log at DEBUG, not INFO.
+_v4_quiet: "_cv.ContextVar[bool]" = _cv.ContextVar("home_v4_quiet", default=False)
 HOME_V4_SECTIONS = (
     "header", "chips", "kpis", "your_days", "next_race", "week_strip", "checkin",
     "signal", "load_balance", "load_balance_trend", "run_mix", "trends", "anchors", "results", "lower_cards", "errors",
@@ -686,8 +688,9 @@ def _timed(section: str, user_id: uuid.UUID):
             extra = " connects=%d connect_ms=%.1f checkouts=%d" % (
                 p1["connects"] - p0["connects"], p1["connect_ms"] - p0["connect_ms"],
                 p1["checkouts"] - p0["checkouts"])
-        _v4_log.info("home_v4 section=%s user=%s ms=%.1f queries=%d%s", section, user_id,
-                     (_time.perf_counter() - t0) * 1000, queries, extra)
+        _v4_log.log(_logging.DEBUG if _v4_quiet.get() else _logging.INFO,
+                    "home_v4 section=%s user=%s ms=%.1f queries=%d%s", section, user_id,
+                    (_time.perf_counter() - t0) * 1000, queries, extra)
 
 
 _v4_errors: "_cv.ContextVar[Optional[list[str]]]" = _cv.ContextVar("home_v4_errors", default=None)
