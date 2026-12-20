@@ -238,8 +238,13 @@ def draft_week(
     session: Optional[Session] = None,
     notes_out: Optional[list[str]] = None,
     rest_days: Optional[list[int]] = None,
+    days: Optional[list[dict[str, Any]]] = None,
 ) -> list[dict[str, Any]]:
     """Return planned-session specs for week_start (Monday). Pure; no DB writes.
+
+    ``days`` (from build_load_plan): 7 entries with date/phase. Recovery days get easy
+    runs or rest only, blocked days nothing, open days the underlying phase mix capped by
+    what the open days can hold. Without closed days the draft is exactly as before.
 
     ``notes_out``, if given, receives target-card notes (e.g. a dropped easy run).
     """
@@ -248,6 +253,22 @@ def draft_week(
     roles = list(cfg.get("day_roles") or [])
     if len(roles) < 7:
         roles = (roles + ["run"] * 7)[:7]
+    rec_idx: set[int] = set()
+    blk_idx: set[int] = set()
+    blk_label = "blocked"
+    for i, dd in enumerate((days or [])[:7]):
+        if dd.get("phase") == "recovery":
+            rec_idx.add(i)
+        elif dd.get("phase") == "blocked":
+            blk_idx.add(i)
+            blk_label = dd.get("label") or blk_label
+    closed = rec_idx | blk_idx
+    mixed_days = bool(closed) and len(closed) < 7
+    if not mixed_days:
+        rec_idx, blk_idx, closed = set(), set(), set()
+    else:
+        open_phases = [d["phase"] for i, d in enumerate(days[:7]) if i not in closed]
+        phase = max(set(open_phases), key=open_phases.count)  # underlying phase of the open days
     mix = dict(PHASE_MIX.get(phase, PHASE_MIX["build"]))
     n_strength = min(int(mix["strength"]), int(cfg.get("strength_count") or 2))
     mix["strength"] = n_strength
@@ -260,6 +281,7 @@ def draft_week(
     budget = float(training_tss if training_tss is not None else target_tss)
     specs: list[dict[str, Any]] = []
     used_days: set[int] = set()
+    day_notes: list[str] = []
     # #2134: preferred rest days get no draft unless a hard session cannot fit elsewhere.
     rest_set = {int(x) for x in (rest_days or []) if 0 <= int(x) <= 6}
     rest_reason = "On your rest day: no other day fits this session"
@@ -272,7 +294,7 @@ def draft_week(
     def day_of(role: str) -> Optional[int]:
         for pass_rest in (False, True):
             for i in range(7):
-                if i in used_days or (i in rest_set) != pass_rest:
+                if i in used_days or i in closed or (i in rest_set) != pass_rest:
                     continue
                 if _role_for_day(roles, i) == role:
                     return i
@@ -303,6 +325,23 @@ def draft_week(
 
     quality_i = day_of("quality") if mix["quality"] else None
     long_i = day_of("long") if mix["long"] else None
+    if mix["long"] and long_i is None and closed:
+        # Long-run day is blocked or in recovery: latest open run day before it.
+        role_idx = next((i for i in range(7) if _role_for_day(roles, i) == "long"), None)
+        if role_idx is not None and role_idx in closed:
+            for j in range(role_idx - 1, -1, -1):
+                if j in closed or j in used_days or j in rest_set:
+                    continue
+                if _role_for_day(roles, j) == "run":
+                    long_i = j
+                    why = blk_label if role_idx in blk_idx else "recovery"
+                    day_notes.append(
+                        f"Long run moved to {(ws + timedelta(days=j)).strftime('%a')}"
+                        f" · {(ws + timedelta(days=role_idx)).strftime('%a')} is {why}"
+                    )
+                    break
+            else:
+                day_notes.append("Long run dropped · no open run day before the closed long-run day")
     if mix["sharpener"] and quality_i is None:
         quality_i = day_of("quality") or day_of("run")
 
@@ -351,7 +390,7 @@ def draft_week(
     for i in range(7):
         if strength_left <= 0:
             break
-        if i in used_days or i in rest_set:  # strength is never "hard enough" to claim a rest day
+        if i in used_days or i in closed or i in rest_set:  # strength is never "hard enough" to claim a rest day
             continue
         if _role_for_day(roles, i) != "strength":
             continue
@@ -373,7 +412,7 @@ def draft_week(
     if mix["plyo"]:
         plyo_i = None
         for i in sorted(range(7), key=lambda d: d in rest_set):
-            if i in used_days or i in rest_set:
+            if i in used_days or i in closed or i in rest_set:
                 continue
             if _role_for_day(roles, i) in ("run", "strength"):
                 plyo_i = i
@@ -398,6 +437,15 @@ def draft_week(
             continue
         role = _role_for_day(roles, i)
         day = ws + timedelta(days=i)
+        if i in blk_idx:
+            continue  # blocked: nothing drafted
+        if i in rec_idx:
+            if role == "rest" or i in rest_set:
+                specs.append(_spec(day, "rest", "Rest day", 0, minutes=0))
+            else:
+                specs.append(_spec(day, "run", "Easy 35 min", 33.3, minutes=35, subtype="easy", notes="recovery"))
+            used_days.add(i)
+            continue
         if i in rest_set:
             specs.append(_spec(day, "rest", "Rest day", 0, minutes=0))
             used_days.add(i)
@@ -427,7 +475,10 @@ def draft_week(
             used_days.add(i)
 
     # Race TSS is NOT part of the drafted budget (weekly_target already excludes it).
-    notes = _fit_to_target(specs, float(budget))
+    notes = day_notes + _fit_to_target(specs, float(budget))
+    if mixed_days:
+        n_open_strength = sum(1 for sp in specs if sp["session_type"] == "strength")
+        notes.append(f"{n_open_strength} of {n_strength} strength fit the open days")
     out = sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
     if notes_out is not None:
         notes_out.extend(notes)
@@ -505,9 +556,10 @@ def preview_week(
     ws = monday(week_start)
     settings = settings_from_row(db.get(RevampLoadSettings, user_id))
     applied = week_from_applied(db, user_id, ws)
+    plan = plan_from_user(db, user_id, today=ws)
+    row = next((w for w in plan.get("weeks") or [] if w["week_start"] == ws), None)
+    days = (row or {}).get("days")
     if applied is None:
-        plan = plan_from_user(db, user_id, today=ws)
-        row = next((w for w in plan.get("weeks") or [] if w["week_start"] == ws), None)
         phase = (row or {}).get("phase") or "build"
         training = float((row or {}).get("training_tss") or 303)
         target = float((row or {}).get("target_tss") or training)
@@ -542,6 +594,7 @@ def preview_week(
         races=races,
         session=db,
         rest_days=rest_days,
+        days=days,
     )
     existing = (
         db.query(PlannedSession)
@@ -556,6 +609,7 @@ def preview_week(
     return {
         "week_start": ws.isoformat(),
         "phase": phase,
+        "days": days,
         "target_tss": target,
         "training_tss": training,
         "sessions": [
