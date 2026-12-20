@@ -1,6 +1,7 @@
 """R-1: draft planned sessions for a week from season phase + day roles."""
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, timedelta
 from typing import Any, Optional
@@ -166,10 +167,12 @@ _HOURS_FLOOR = 0.6  # #2255: shortened sessions keep at least 60 % of their plan
 EASY_DROPPED_NOTE = "One easy run dropped to fit the target"
 LONG_RUN_SHARE_MAX = 0.30  # #2256: one long run is at most 30 % of the week's TSS
 EASY_MAX_MIN = 60
+FILL_PHASES = ('build', 'peak', 'easier')
 LONG_MAX_MIN = 150
 _FILL_STEP = 5
 _REP_MIN = 4  # minutes one more 800 m repeat (with jog) adds
-_REP_MAX = 8  # template maximum for the quality session
+# Quality template: Intervals 6 × 800 m by default; fill may add repeats up to its own maximum (8 → 10 × ...).
+_QUALITY_TEMPLATES = {"interval": {"base_reps": 6, "max_reps": 10}}
 
 
 def _run_tss(minutes: float, subtype: str) -> float:
@@ -208,10 +211,22 @@ def _fill_to_band(runs: list[dict], fixed: float, lo: float, hi: float, ctx: dic
     def total():
         return fixed + sum(s["estimated_tss"] for s in runs)
 
+    long_km: dict[int, tuple[int, float]] = {}
+    for s0 in runs:
+        mt = re.search(r"(\d+)\s*km", s0.get("name") or "")
+        if sub(s0) == "longrun" and mt and mins(s0):
+            long_km[id(s0)] = (int(mt.group(1)), mins(s0))
+
     def set_min(s, m):
         s["structure"]["duration_minutes"] = int(m)
         s["estimated_tss"] = _run_tss(m, sub(s) or "easy")
         s["structure"]["target_tss"] = s["estimated_tss"]
+        # #2216: the title follows the duration; TSS is always recomputed from type + duration.
+        if sub(s) == "easy":
+            s["name"] = f"Easy {int(m)} min"
+        elif sub(s) == "longrun" and id(s) in long_km:
+            km, base = long_km[id(s)]
+            s["name"] = f"Long run {int(round(km * m / base))} km"
 
     hours = ctx.get("hours_available")
     cap = float(hours) * 60.0 if hours else None
@@ -271,23 +286,28 @@ def _fill_to_band(runs: list[dict], fixed: float, lo: float, hi: float, ctx: dic
         m = 30
         while m < EASY_MAX_MIN and _run_tss(m, "easy") < need and room() >= m + _FILL_STEP:
             m += _FILL_STEP
+        before = hard_days_check(specs, ctx.get("hard_hours", 48))["violations"]
         s.update(session_type="run", name=f"Easy {m} min", notes=None)
         s["structure"] = {"run_subtype": "easy"}
+        if hard_days_check(specs, ctx.get("hard_hours", 48))["violations"] != before:
+            s.update(session_type="rest", name="Rest day", notes=None)  # Q-8: never add a clash
+            s["structure"] = {"target_tss": 0.0, "duration_minutes": 0}
+            continue
         set_min(s, m)
         runs.append(s)
         n = f"Easy {m} min added on {s['planned_date'].strftime('%a')} to reach the week target"
         notes.append(n)
         s["notes"] = n
-    # one more repeat set on the quality session (build and peak only)
+    # more repeats on the quality session (build and peak only), up to the template maximum
     if ctx.get("phase") in ("build", "peak"):
         for q in [s for s in open_runs if sub(s) == "interval"]:
             st = q["structure"]
-            reps = int(st.get("reps") or 6)
+            tmpl = _QUALITY_TEMPLATES["interval"]
+            reps = int(st.get("reps") or tmpl["base_reps"])
             start = reps
-            while total() < lo and reps < _REP_MAX and room() >= _REP_MIN:
+            while total() < lo and reps < tmpl["max_reps"] and room() >= _REP_MIN:
                 reps += 1
                 set_min(q, mins(q) + _REP_MIN)
-                break  # one more set only
             if reps > start:
                 st["reps"] = reps
                 q["name"] = f"Intervals {reps} × 800 m"
@@ -347,7 +367,9 @@ def _fit_to_target(specs: list[dict[str, Any]], budget: float, ctx: Optional[dic
         scale_runs()
     for s in runs:
         s["structure"]["target_tss"] = s["estimated_tss"]
-    if ctx is not None and budget > 0 and fixed + run_total() < lo:
+    # Fill only in load-building phases: taper / race / recovery weeks never grow a session (#2216).
+    if (ctx is not None and budget > 0 and fixed + run_total() < lo
+            and ctx.get("phase") in FILL_PHASES):
         _fill_to_band(runs, fixed, lo, hi, ctx, specs, notes)
     for s in specs:
         s.pop("_own", None)
@@ -751,7 +773,7 @@ def draft_week(
     }
     ctx = {
         "phase": phase, "hours_available": cfg.get("hours_available"), "free_dates": free_dates,
-        "closed_dates": {ws + timedelta(days=i) for i in closed},
+        "closed_dates": {ws + timedelta(days=i) for i in closed}, "hard_hours": hard_hours,
     }
     notes = day_notes + _fit_to_target(specs, float(budget), ctx)
     if cfg.get("hours_available"):

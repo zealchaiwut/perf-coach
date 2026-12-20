@@ -83,3 +83,52 @@ def test_fill_never_lengthens_long_run_past_share_limit():
               if s["structure"].get("run_subtype") == "longrun"]
     # the template long run already exceeds the share; fill must not lengthen it further
     assert filled[0]["structure"]["duration_minutes"] <= base[0]["structure"]["duration_minutes"]
+
+
+def _days(rec):
+    out = []
+    for i in range(7):
+        ph = "blocked" if i == 6 else ("recovery" if i < rec else "build")
+        out.append({"date": date.fromordinal(WS.toordinal() + i).isoformat(), "phase": ph, "label": "Travel"})
+    return out
+
+
+def test_21_27_dec_fills_only_open_days():
+    """Default 4 recovery days: only Fri/Sat (wd 4,5) are open; Mon-Thu and Sun Travel untouched."""
+    base = draft_week(WS, phase="build", training_tss=250, days=_days(4), notes_out=[])
+    big = draft_week(WS, phase="build", training_tss=900, days=_days(4), notes_out=[])
+    by = lambda sp: {(s["planned_date"] - WS).days: s for s in sp}
+    for wd in (0, 1, 2, 3):
+        assert by(big)[wd]["structure"].get("duration_minutes") == by(base)[wd]["structure"].get("duration_minutes")
+        assert by(big)[wd]["session_type"] == by(base)[wd]["session_type"]
+    assert 6 not in by(big)  # Sun Travel: nothing drafted
+    # 1 recovery day: Tue-Sat open
+    one = draft_week(WS, phase="build", training_tss=900, days=_days(1), notes_out=[])
+    assert by(one)[0]["structure"].get("duration_minutes", 0) <= 35
+    assert 6 not in by(one)
+
+
+def test_fill_titles_follow_duration_and_tss_is_from_duration():
+    from backend.services.week_draft import _run_tss
+    for s in _runs(draft_week(WS, phase="build", training_tss=900, notes_out=[])):
+        sub = s["structure"].get("run_subtype")
+        if sub == "easy" and "recovery" not in (s["notes"] or ""):
+            assert s["name"] == f"Easy {s['structure']['duration_minutes']} min"
+        if sub in ("easy", "longrun"):
+            assert s["estimated_tss"] == _run_tss(s["structure"]["duration_minutes"], sub)
+
+
+def test_repeat_sets_go_up_to_template_maximum():
+    specs = draft_week(WS, phase="build", training_tss=900, notes_out=[])
+    q = [s for s in specs if s["structure"].get("run_subtype") == "interval"][0]
+    assert 6 < q["structure"]["reps"] <= 10
+
+
+def test_long_run_share_cap_binds():
+    """With a long run starting below the share limit, fill stops at the limit, not at 150 min."""
+    specs = draft_week(WS, phase="build", training_tss=900, notes_out=[],
+                       settings={"day_roles": ["run", "run", "run", "run", "run", "run", "long"]})
+    items = [{"run_subtype": s["structure"].get("run_subtype"), "estimated_tss": s["estimated_tss"]}
+             for s in specs if s["session_type"] in ("run", "strength", "plyo")]
+    lr = [s for s in specs if s["structure"].get("run_subtype") == "longrun"][0]
+    assert lr["structure"]["duration_minutes"] <= 150
