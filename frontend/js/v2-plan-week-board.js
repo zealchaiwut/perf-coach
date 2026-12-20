@@ -194,7 +194,11 @@
       var strengthOk = nStr == null || nStr >= 2;
       var rules = nothing
         ? '<span class="wk-rule wk-rule--idle">Rules not checked yet</span>'
-        : '<span class="wk-rule"><b class="wk-ok">✓</b>Hard days 48 h apart</span>' +
+        : (function () {
+            var hd = data.hard_days || { ok: true, hours_apart: data.hard_days_apart_hours || 48 };
+            return '<span class="wk-rule"><b class="' + (hd.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Hard days ' + esc(String(hd.hours_apart)) + ' h apart' +
+              (hd.ok ? '' : ' · ' + (hd.violations || []).length + ' too close') + '</span>';
+          })() +
           '<span class="wk-rule"><b class="wk-ok">✓</b>Long run share</span>' +
           '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
           esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength kept' + (nStrDraft ? ' · ' + nStrDraft + ' drafted' : '')) +
