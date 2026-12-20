@@ -199,7 +199,11 @@
             return '<span class="wk-rule"><b class="' + (hd.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Hard days ' + esc(String(hd.hours_apart)) + ' h apart' +
               (hd.ok ? '' : ' · ' + (hd.violations || []).length + ' too close') + '</span>';
           })() +
-          '<span class="wk-rule"><b class="wk-ok">✓</b>Long run share</span>' +
+          (function () {
+            var ls = data.long_run_share || { ok: true };
+            return '<span class="wk-rule"><b class="' + (ls.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Long run share' +
+              (ls.share != null ? ' ' + Math.round(ls.share * 100) + '% (max ' + Math.round((ls.max || 0.3) * 100) + '%)' : '') + '</span>';
+          })() +
           '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
           esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength kept' + (nStrDraft ? ' · ' + nStrDraft + ' drafted' : '')) +
           (strengthOk ? '' : ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>') + '</span>';
