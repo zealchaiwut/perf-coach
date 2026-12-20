@@ -656,10 +656,15 @@ def apply_load_plan(
         for r in session.query(LoadPlanWeek).filter(LoadPlanWeek.user_id == user_id).all()
     }
     keep = set()
+    next_week = monday(today) + timedelta(days=7)
     for spec in weeks:
         ws = spec["week_start"]
         keep.add(ws)
         row = existing.get(ws)
+        if ws < next_week and row is not None:
+            # Current/past weeks stay as applied; only Draft-the-rest, session
+            # edits or a race recovery_days change touch them.
+            continue
         if row is None:
             row = LoadPlanWeek(user_id=user_id, week_start=ws)
             session.add(row)
@@ -672,7 +677,7 @@ def apply_load_plan(
         row.phase_label = spec.get("phase_label")
         _upsert_snapshot(session, user_id, spec)
     for ws, row in existing.items():
-        if ws not in keep and ws >= monday(today):
+        if ws not in keep and ws >= next_week:
             session.delete(row)
     session.flush()
     try:
@@ -746,8 +751,10 @@ def rebuild_if_ctl_moved(
     if stored is None:
         apply_load_plan(session, user_id, today=today)
         return True
-    first = plan["weeks"][0]
-    if abs(float(first.get("ctl_end") or 0) - live) >= threshold:
+    # Compare the plan's CTL at next week's start (this week's ctl_end) with
+    # a fresh projection from live CTL; the current week itself is frozen.
+    cur = next((w for w in plan["weeks"] if w["week_start"] == monday(today)), plan["weeks"][0])
+    if abs(float(cur.get("ctl_end") or 0) - float(stored.get("ctl_end") or 0)) >= threshold:
         apply_load_plan(session, user_id, today=today)
         return True
     return False

@@ -68,11 +68,12 @@
     }
     if (it && isHard(it)) {
       var t = Date.parse(date + 'T00:00:00Z');
+      var hardHrs = Number(data.hard_days_apart_hours) || 48;
       var near = (data.days || []).some(function (d) {
         if (d.date === date || d.date === from) return false;
-        return Math.abs(Date.parse(d.date + 'T00:00:00Z') - t) < 48 * 3600e3 + 1 && (d.items || []).some(isHard);
+        return Math.abs(Date.parse(d.date + 'T00:00:00Z') - t) < hardHrs * 3600e3 + 1 && (d.items || []).some(isHard);
       });
-      if (near) out.push('hard days closer than 48 h');
+      if (near) out.push('hard days closer than ' + hardHrs + ' h');
     }
     return out;
   }

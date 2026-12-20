@@ -1037,12 +1037,26 @@ def week_payload(
             "items": items, "ghosts": vd.get("ghosts") or [], "sections": vd.get("sections") or {},
             "recovery": rec_tags.get(vd["date"]),
         })
+    from backend.models import RevampLoadSettings
+    from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
+    from backend.services.week_draft import hard_days_check, long_run_share_check
+
+    try:
+        hard_hours = merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id))).get("hard_days_apart_hours")
+    except Exception:
+        hard_hours = 48
+    hard_days = hard_days_check(
+        [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts, hard_hours)
     live = [it for dd in days for it in dd["items"] if it["kind"] == "strength" and it["status"] in ("done", "planned")]
     return {
         "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,
         "days": days, "drafts": drafts, "skipped_count": skipped_count,
         "draft_tss": max(0, int(round(sum(float(i.get("estimated_tss") or 0) for i in drafts)))),
         "rules": {"strength_sessions": len(live)},
+        "hard_days": hard_days,
+        "long_run_share": long_run_share_check(
+            [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts),
+        "hard_days_apart_hours": hard_days["hours_apart"],
         "view": view,
         "estimate_baseline": estimate_historical_pace_and_tss(user_id, session) is not None,
     }
