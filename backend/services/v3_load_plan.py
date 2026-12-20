@@ -339,6 +339,7 @@ def build_load_plan(
     trailing: list[float] = [ctl_now * 7.0] * 4
     build_step = 0
     prev_cut = False
+    pct_cap = 0.0
     n_build = max(1, peak_start)
 
     for i, ws in enumerate(weeks_dates):
@@ -380,6 +381,7 @@ def build_load_plan(
             if phase == "peak" or i in peak_idxs:
                 phase = "peak"
                 base = float(peak_training)
+                pct_cap = base
             else:
                 build_step += 1
                 uncut = min(peak_training, start_training * ((1.0 + ramp_pct) ** (build_step - 1)))
@@ -388,6 +390,7 @@ def build_load_plan(
                     phase = "easier"
                 else:
                     base = uncut
+                pct_cap = uncut
         elif phase == "taper":
             base = peak_training * taper_idxs[i]
         elif phase == "race_week":
@@ -409,7 +412,10 @@ def build_load_plan(
                 open_load = float(peak_training)
             else:
                 open_load = min(peak_training, start_training * ((1.0 + ramp_pct) ** max(0, build_step)))
-            rec_budget = _tss_for_ctl(ctl_now, max(float(ctl), ctl_now - 1.0)) / 7.0
+            rec_budget = min(
+                _tss_for_ctl(ctl_now, max(float(ctl), ctl_now - 1.0)) / 7.0,
+                open_load / 7.0,
+            )
             ref = min(open_load, start_training * 0.85 + 20.0)
             mini_active = max(0, mini_days - (1 if ab_tss else 0))
             open_n = 7 - n_rec - n_blk - mini_days
@@ -453,12 +459,13 @@ def build_load_plan(
             hours_cap = _run_tss(float(cfg["hours_available"]) * 60.0, "longrun")
             load = max(solved, float(training) + c_tss if (c_tss and cfg.get("c_train_through")) else float(training))
             binding = []
-            for name, cap in (("ramp", ramp_cap), ("guardrail", guard_cap), ("hours", hours_cap)):
+            for name, cap in (("ramp", ramp_cap), ("build_ramp", pct_cap), ("guardrail", guard_cap), ("hours", hours_cap)):
                 if load > cap + 1e-9:
                     load, binding = cap, [name]
-            if binding and wanted - _ctl_step_week(ctl_now, load) > 0.05 and binding[0] != "ramp":
+            if binding and wanted - _ctl_step_week(ctl_now, load) > 0.05 and binding[0] not in ("ramp",):
                 msg = {
                     "guardrail": "guardrail (%gx trailing load)" % guard,
+                    "build_ramp": "build ramp (%g%% week on week)" % (ramp_pct * 100),
                     "hours": "%g h/wk available" % float(cfg["hours_available"]),
                 }[binding[0]]
                 cap_warnings.append(
