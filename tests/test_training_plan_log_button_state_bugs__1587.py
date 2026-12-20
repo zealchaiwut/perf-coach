@@ -59,28 +59,6 @@ def _extract_then_catch(fn_body):
 
 # ── (a) _applyDraftWeek success path re-enables the button ───────────────────
 
-def test_a_apply_draft_week_success_reenables_button():
-    """After a successful POST /api/plan/draft/apply, btn.disabled must be reset to false (AC-a)."""
-    body = _extract_apply_draft_week(PLAN_JS)
-    then_part, catch_part = _extract_then_catch(body)
-
-    # The success (.then) block must contain a statement that re-enables the button.
-    # Accept either "btn.disabled = false" or "if (btn) btn.disabled = false".
-    assert "btn.disabled = false" in then_part, (
-        "_applyDraftWeek's success (.then) path does not re-enable the Apply button "
-        "(btn.disabled = false missing before .catch). After a successful apply, a "
-        "subsequent draft load can un-hide the same DOM node; if it is still disabled "
-        "it becomes permanently unclickable until navigation."
-    )
-
-
-def test_a_apply_draft_week_catch_still_reenables_button():
-    """The .catch path must still re-enable the button on failure (regression guard, AC-a)."""
-    body = _extract_apply_draft_week(PLAN_JS)
-    _, catch_part = _extract_then_catch(body)
-    assert "btn.disabled = false" in catch_part, (
-        "_applyDraftWeek's .catch path lost its existing btn.disabled = false."
-    )
 
 
 # ── (b) _loadWeek catch invokes onDone ───────────────────────────────────────

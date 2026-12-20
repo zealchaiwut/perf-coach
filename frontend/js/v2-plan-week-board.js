@@ -151,6 +151,13 @@
       return '';
     }
 
+    function farOut(ws, today) {
+      var ac = window.AppCommon || {};
+      if (!ac.addDaysISO || !ws || !today) return false;
+      var dow = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7;
+      return ws > ac.addDaysISO(today, 7 - dow); /* beyond next week's Monday */
+    }
+
     function raceOfWeek(data) {
       var found = null;
       (data.days || []).forEach(function (d) {
@@ -170,13 +177,13 @@
       var aheadUnit = drafts && planned ? 'planned + draft' : (drafts ? 'draft' : 'planned');
       var target = Math.round(wl.target_tss || 0);
       var raceTss = Math.round(wl.race_tss || 0);
-      var plan = target + raceTss;
+      var plan = target; /* #2252: one field — applied LoadPlanWeek.target_tss; race is its own segment */
       var race = raceOfWeek(data);
       var raceSub = race ? (String(race.day.label || '').slice(0, 3) + ' · ' + String(race.item.name || '').split(' ')[0]) : 'none this week';
-      var scale = Math.max(plan, done + ahead, 1);
+      var scale = Math.max(plan + raceTss, done + ahead, 1);
       function pct(n) { return Math.round((n / scale) * 1000) / 10; }
       var tick = plan > 0 ? Math.min(100, (plan / scale) * 100) : null;
-      var phase = phaseLabel(wl.phase);
+      var phase = wl.phase_label || phaseLabel(wl.phase);
       var rel = weekRel(data.week_start, today);
       var raceBit = race ? (race.item.name || 'Race').replace(/\s+(half\s+)?marathon$/i, function (m, h) { return h ? ' Half' : ''; }) +
         ' (' + esc(String(race.item.priority || 'C')) + ') ' + String(race.day.label || '').slice(0, 3) : '';
@@ -187,8 +194,16 @@
       var strengthOk = nStr == null || nStr >= 2;
       var rules = nothing
         ? '<span class="wk-rule wk-rule--idle">Rules not checked yet</span>'
-        : '<span class="wk-rule"><b class="wk-ok">✓</b>Hard days 48 h apart</span>' +
-          '<span class="wk-rule"><b class="wk-ok">✓</b>Long run share</span>' +
+        : (function () {
+            var hd = data.hard_days || { ok: true, hours_apart: data.hard_days_apart_hours || 48 };
+            return '<span class="wk-rule"><b class="' + (hd.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Hard days ' + esc(String(hd.hours_apart)) + ' h apart' +
+              (hd.ok ? '' : ' · ' + (hd.violations || []).length + ' too close') + '</span>';
+          })() +
+          (function () {
+            var ls = data.long_run_share || { ok: true };
+            return '<span class="wk-rule"><b class="' + (ls.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Long run share' +
+              (ls.share != null ? ' ' + Math.round(ls.share * 100) + '% (max ' + Math.round((ls.max || 0.3) * 100) + '%)' : '') + '</span>';
+          })() +
           '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
           esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength kept' + (nStrDraft ? ' · ' + nStrDraft + ' drafted' : '')) +
           (strengthOk ? '' : ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>') + '</span>';
@@ -230,7 +245,7 @@
         '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
         '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button>' +
         '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
-        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + 'Nothing planned yet' : '') + '</span></div>' +
+        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted two weeks ahead. This week shows its target only.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
         '<label class="wk-k"><input type="checkbox" id="v2-show-skipped"' + (showSk ? ' checked' : '') + '> Show skipped' +
@@ -245,7 +260,8 @@
         num('Still ahead', ahead, '<span class="wk-unit">' + aheadUnit + '</span>') +
         num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
         '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big">' + (plan || '—') +
-        ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a></div></div></div>' +
+        ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a>' +
+        (raceTss ? '<div class="wk-sub">+ race ' + raceTss + '</div>' : '') + '</div></div></div>' +
         prevWeekHtml(wl.prev_week) +
         '<div class="wk-prog"><div class="wk-barwrap"><div class="wk-bar" role="presentation">' +
         '<span class="wk-bar-done" style="width:' + pct(done) + '%"></span>' +
@@ -256,7 +272,8 @@
         '<span class="wk-k"><span class="wk-sw wk-sw--done"></span>done ' + done + '</span>' +
         (planned ? '<span class="wk-k"><span class="wk-sw wk-sw--plan"></span>planned ' + planned + '</span>' : '') +
         '<span class="wk-k"><span class="wk-sw wk-sw--draft"></span>draft ' + drafts + '</span>' +
-        '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>season plan ' + plan + '</span></div>' +
+        '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>season plan ' + plan + '</span>' +
+        (raceTss ? '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>+ race ' + raceTss + '</span>' : '') + '</div>' +
         '<div class="wk-rules">' + rules + '</div></div>' +
         ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
         '</div></div>';
@@ -273,6 +290,9 @@
         (day.ghosts || []).map(window.SessionCard.ghostHtml).join('');
       /* #2120: past -> Nothing done; today -> empty; future -> Free day (faint). No "Rest day" text. */
       if (!body) body = '<div class="wk-empty' + (!past && !isToday ? ' wk-empty--faint' : '') + '">' + (past ? 'Nothing done' : (isToday ? '' : 'Free day')) + '</div>';
+      if (day.recovery) {
+        body = '<div class="wk-rec-tag" data-recovery-tag>Recovery \u00b7 day ' + day.recovery.day + ' of ' + day.recovery.of + '</div>' + body;
+      }
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
         : '';

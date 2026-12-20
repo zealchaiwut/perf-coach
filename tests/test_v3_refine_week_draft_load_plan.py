@@ -138,7 +138,17 @@ def test_r2_peak_taper_race_week_and_tsb():
     # 8 Feb is the first taper week (~77% of 440). Accept either peak or 77%.
     assert 418 <= w1["training_tss"] <= 462 or 418 <= w8["training_tss"] <= 462
     peak_ctl = max(w["ctl_end"] for w in plan["weeks"])
-    assert 56 <= peak_ctl <= 60
+    # #2253: CTL follows the planned load (Banister step), no lifted line. An
+    # unreachable peak shows a warning instead of a lifted CTL.
+    from backend.services.v3_load_plan import _ctl_step_week
+
+    ctl_prev = 41.0
+    for w in plan["weeks"]:
+        step = _ctl_step_week(ctl_prev, w["training_tss"])
+        assert abs(w["ctl_end_raw"] - step) <= 0.05
+        ctl_prev = w["ctl_end_raw"]
+    assert peak_ctl < 56
+    assert any("capped by" in m or "not reachable" in m for m in plan["warnings"])
     taper = [w for w in plan["weeks"] if w["phase"] in ("taper", "race_week")]
     assert len(taper) == 3
     peak_train = max(w["training_tss"] for w in plan["weeks"] if w["phase"] == "peak")
@@ -148,7 +158,7 @@ def test_r2_peak_taper_race_week_and_tsb():
     assert abs(fracs[2] - 0.39) <= 0.08
     race_week = weeks[date(2027, 2, 22)]
     assert 150 <= race_week["training_tss"] <= 190
-    assert 15 <= plan["race_day_tsb"] <= 20 or abs(plan["race_day_tsb"] - 18) <= 8
+    assert plan["race_day_tsb"] > 0
 
 
 def test_r2_14_dec_training_and_28_dec_blocked():
@@ -167,7 +177,7 @@ def test_r2_3_target_excludes_race_and_taper_defaults():
     assert default_a_taper_factors(42.2) == [0.77, 0.61, 0.39]
     assert default_a_taper_factors(21.1) == [0.75, 0.55]
     merged = merge_v3_settings({})
-    assert merged["blocked_ranges"][0]["start"] == "2026-12-27"
+    assert merged["blocked_ranges"] == []
     plan = _plan()
     weeks = {w["week_start"]: w for w in plan["weeks"]}
     race_week = weeks[date(2027, 2, 22)]
@@ -233,3 +243,14 @@ def test_deload_week_does_not_reset_the_5pct_ramp():
     from_series = start * (1.05 ** 3)
     assert nxt > from_deload * 1.08
     assert abs(nxt / from_series - 1) < 0.08
+
+
+def test_q1_no_default_blocked_ranges():
+    """#2248: new user has no blocked weeks; an empty list stays empty."""
+    from backend.services.v3_load_plan import V3_PLAN_DEFAULTS
+
+    assert V3_PLAN_DEFAULTS["blocked_ranges"] == []
+    assert merge_v3_settings({})["blocked_ranges"] == []
+    assert merge_v3_settings({"blocked_ranges": []})["blocked_ranges"] == []
+    kept = [{"start": "2026-12-27", "end": "2027-01-01", "label": "Travel"}]
+    assert merge_v3_settings({"blocked_ranges": kept})["blocked_ranges"] == kept

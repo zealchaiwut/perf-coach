@@ -198,6 +198,7 @@ def build_revamp_week(
             race_tss = max(0, int(round(float(race_tss or 0))))
             load["race_tss"] = race_tss
             load["phase"] = wt.get("phase") or load.get("phase")
+            load["phase_label"] = wt.get("phase_label")
             if race_tss:
                 load["race_note"] = f"+ race {race_tss}"
         if isinstance(load, dict):

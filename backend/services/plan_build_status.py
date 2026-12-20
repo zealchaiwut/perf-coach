@@ -46,13 +46,5 @@ def enqueue_week_rebuild(
     remaining_days_only: bool = False,
     enqueued_by: str = "web",
 ) -> str | None:
-    """Enqueue a plan_draft job (full week or remaining days partial)."""
-    from backend.services.plan_draft import enqueue_plan_draft, pipeline_enabled
-    from backend.utils.time import today_bangkok
-
-    if not pipeline_enabled():
-        return None
-    today = today_bangkok()
-    ws = week_start or (today - __import__("datetime").timedelta(days=today.weekday()))
-    _ = remaining_days_only  # full-week regen; apply_draft skips past days
-    return enqueue_plan_draft(user_id, ws, enqueued_by=enqueued_by)
+    """No-op: the pipeline v2 ``plan_draft`` job was removed (#2257). Returns None."""
+    return None
