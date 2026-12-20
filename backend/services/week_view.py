@@ -1011,6 +1011,16 @@ def week_payload(
         session.commit()
 
     view = week_view(session, user_id, ws, today=today)
+    from backend.services.season import recovery_tags_for_week
+
+    try:
+        from backend.models import RevampLoadSettings
+        from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
+
+        rec_settings = merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id)))
+        rec_tags = recovery_tags_for_week(session, user_id, ws, rec_settings)
+    except Exception:
+        rec_tags = {}  # a missing tag never breaks the Week board
     skipped_count = 0
     days = []
     for i, vd in enumerate(view["days"]):
@@ -1026,6 +1036,7 @@ def week_payload(
             "date": vd["date"], "weekday": i, "label": d.strftime("%a"), "state": vd["state"],
             "is_preferred_rest": i in rest_days, "rest_placeholder": i in rest_days and not items,
             "items": items, "ghosts": vd.get("ghosts") or [], "sections": vd.get("sections") or {},
+            "recovery": rec_tags.get(vd["date"]),
         })
     live = [it for dd in days for it in dd["items"] if it["kind"] == "strength" and it["status"] in ("done", "planned")]
     return {

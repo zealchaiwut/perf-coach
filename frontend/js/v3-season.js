@@ -1542,8 +1542,10 @@
           (s.a_taper_factors || []).length + " weeks · " + (s.a_taper_factors || []).map(function (f) { return Math.round(f * 100); }).join(" / ") + "%") +
         stepperRow("B-race mini-taper", "Days before, and how much lighter", "v3-btaper",
           (s.b_mini_taper_days || 5) + " d · −" + Math.round((s.b_mini_taper_pct || 0.3) * 100) + "%") +
-        stepperRow("Recovery after", "Easy days after an A or B race", "v3-rec",
-          "A " + (s.recovery_after_a_days || 14) + " · B " + (s.recovery_after_b_days || 4)) +
+        stepperRow("Recovery after A", "Easy days after an A race", "v3-rec-a",
+          (s.recovery_after_a_days == null ? 14 : s.recovery_after_a_days) + " days") +
+        stepperRow("Recovery after B", "Easy days after a B race", "v3-rec-b",
+          (s.recovery_after_b_days == null ? 4 : s.recovery_after_b_days) + " days") +
         '<div class="v3-rw"><div class="v3-rl"><b>C races</b><span>Replace the week\'s long run or quality session</span></div>' +
         '<span class="v3-chip-c">train through</span></div></div>' +
         '<div class="v3-sec"><span class="rv-label">Blocked dates</span>' +
@@ -1627,7 +1629,8 @@
       s.a_taper_factors = all.slice(all.length - n);
     }
     if (id === "v3-btaper") s.b_mini_taper_days = Math.max(2, Math.min(7, (s.b_mini_taper_days || 5) + dir));
-    if (id === "v3-rec") s.recovery_after_a_days = Math.max(7, (s.recovery_after_a_days || 14) + dir * 7);
+    if (id === "v3-rec-a") s.recovery_after_a_days = Math.max(7, Math.min(28, (s.recovery_after_a_days == null ? 14 : s.recovery_after_a_days) + dir));
+    if (id === "v3-rec-b") s.recovery_after_b_days = Math.max(0, Math.min(7, (s.recovery_after_b_days == null ? 4 : s.recovery_after_b_days) + dir));
     state.settings.settings = s;
   }
 
@@ -1640,7 +1643,8 @@
     setLab("v3-ataper-lab", (s.a_taper_factors || []).length + " weeks · " +
       (s.a_taper_factors || []).map(function (f) { return Math.round(f * 100); }).join(" / ") + "%");
     setLab("v3-btaper-lab", (s.b_mini_taper_days || 5) + " d · −" + Math.round((s.b_mini_taper_pct || 0.3) * 100) + "%");
-    setLab("v3-rec-lab", "A " + (s.recovery_after_a_days || 14) + " · B " + (s.recovery_after_b_days || 4));
+    setLab("v3-rec-a-lab", (s.recovery_after_a_days == null ? 14 : s.recovery_after_a_days) + " days");
+    setLab("v3-rec-b-lab", (s.recovery_after_b_days == null ? 4 : s.recovery_after_b_days) + " days");
   }
 
   function setLab(id, t) {
@@ -1651,14 +1655,18 @@
   function debouncePreview() {
     clearTimeout(state.previewTimer);
     state.previewTimer = setTimeout(function () {
-      var s = settingsOf();
+      var s = Object.assign({}, settingsOf());
+      var rd = state.raceDraft;
+      if (rd && rd.id && rd.recovery_days_default != null) {
+        s.race_id = rd.id;
+        s.race_recovery_days = effectiveRecovery(rd);
+      }
       csrfFetch(LOAD_PLAN_PREVIEW, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s)
       }).then(function (r) { return r.json(); }).then(function (p) {
         var el = document.getElementById("v3-settings-preview");
-        if (!el) return;
         var tsb = p.race_day_tsb;
-        el.innerHTML = "Preview: peak week <b class=\"v3-mono\">" + Math.round(p.peak_week_tss || 0) +
+        if (el) el.innerHTML = "Preview: peak week <b class=\"v3-mono\">" + Math.round(p.peak_week_tss || 0) +
           "</b> · race-day TSB <b class=\"v3-mono\" style=\"color:#15803d\">" +
           ((tsb >= 0 ? "+" : "") + Math.round(tsb || 0)) + "</b> · " + ((p.weeks || []).length) + " weeks";
         var rbox = document.getElementById("v3-r-preview-body");
@@ -1749,9 +1757,42 @@
       notes: r.run_as != null ? "" : (r.notes || ""),
       status_estimate_sec: r.status_estimate_sec || r.estimate_sec,
       season_start: r.season_start || "",
-      season_start_custom: !!r.season_start
+      season_start_custom: !!r.season_start,
+      recovery_days: r.recovery_days != null ? r.recovery_days : null,
+      recovery_days_default: r.recovery_days_default != null ? r.recovery_days_default : null,
+      recovery_days_effective: r.recovery_days_effective != null ? r.recovery_days_effective : null,
+      recovery_orig: r.recovery_days_effective != null ? r.recovery_days_effective : null
     };
     paintRaceModal(host, existing);
+  }
+
+  function effectiveRecovery(d) {
+    if (d.recovery_days != null) return d.recovery_days;
+    return d.recovery_days_default != null ? d.recovery_days_default : 0;
+  }
+
+  function recoveryRowHtml(d) {
+    var n = effectiveRecovery(d);
+    var def = d.recovery_days_default;
+    var hint = def != null ? "default " + d.priority + " · " + def + " day" + (def === 1 ? "" : "s") : "";
+    return '<div class="v3-f"><span>Recovery after this race</span><div class="v3-rec-row">' +
+      '<div class="v3-stp"><button type="button" class="v3-sb" data-rec-step="-1" aria-label="Less">−</button>' +
+      '<b id="v3-r-rec-lab">' + n + " day" + (n === 1 ? "" : "s") + "</b>" +
+      '<button type="button" class="v3-sb" data-rec-step="1" aria-label="More">+</button></div>' +
+      '<span class="rv-subtitle" id="v3-r-rec-hint">' + esc(hint) + "</span>" +
+      (d.recovery_days != null && d.recovery_days !== def
+        ? '<button type="button" class="v3-link" id="v3-r-rec-reset">Reset to default</button>' : "") +
+      "</div></div>";
+  }
+
+  function recoveryChipsHtml(d) {
+    var def = d.recovery_days_default;
+    var cur = d.recovery_days;
+    function chip(label, val, on) {
+      return '<button type="button" class="v3-rec-chip' + (on ? " on" : "") + '" data-rec-chip="' + val + '">' + esc(label) + "</button>";
+    }
+    return chip("Fresh · 1 day", "1", cur === 1) + chip("OK · 2 days", "2", cur === 2) +
+      chip("Tired · " + (def != null ? def + (def === 1 ? " day" : " days") : "default"), "default", cur == null);
   }
 
   function paintRaceModal(host, existing) {
@@ -1793,12 +1834,14 @@
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
         return '<button type="button" class="v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
       }).join("") + "</div><span class=\"rv-subtitle\">" + esc(rpeHint) + "</span></div></div>" +
+      recoveryRowHtml(d) +
       statusEstBox(d) +
       '<label class="v3-f">Notes<input class="v3-in" id="v3-r-notes" placeholder="Course, start time, travel, shoes…" value="' + esc(d.notes || "") + '"></label>' +
       (raceDay
         ? '<div class="v3-after"><span class="rv-label">After the race</span><div class="v3-grid-2">' +
           '<label class="v3-f">Chip time<input class="v3-in v3-mono" id="v3-r-chip" placeholder="h:mm:ss"></label>' +
-          '<span class="rv-subtitle">A synced run on that date is matched automatically.</span></div></div>'
+          '<span class="rv-subtitle">A synced run on that date is matched automatically.</span></div>' +
+          '<div class="v3-f"><span>Recovery</span><div class="v3-rec-chips" id="v3-r-rec-chips">' + recoveryChipsHtml(d) + "</div></div></div>"
         : '<p class="rv-subtitle">Opens on race day</p>') +
       "</div>" +
       '<div class="v3-modal-right"><span class="rv-label">What this changes</span>' +
@@ -1848,6 +1891,22 @@
     });
     host.querySelectorAll("[data-rpe]").forEach(function (btn) {
       btn.onclick = function () { d.planned_rpe = parseInt(btn.getAttribute("data-rpe"), 10); paintRaceModal(host, existing); debouncePreview(); };
+    });
+    host.querySelectorAll("[data-rec-step]").forEach(function (btn) {
+      btn.onclick = function () {
+        var cur = effectiveRecovery(d);
+        d.recovery_days = Math.max(0, Math.min(28, cur + parseInt(btn.getAttribute("data-rec-step"), 10)));
+        paintRaceModal(host, existing);
+      };
+    });
+    var recReset = document.getElementById("v3-r-rec-reset");
+    if (recReset) recReset.onclick = function () { d.recovery_days = null; paintRaceModal(host, existing); };
+    host.querySelectorAll("[data-rec-chip]").forEach(function (btn) {
+      btn.onclick = function () {
+        var v = btn.getAttribute("data-rec-chip");
+        d.recovery_days = v === "default" ? null : parseInt(v, 10);
+        paintRaceModal(host, existing);
+      };
     });
     document.getElementById("v3-r-save").onclick = function () { saveRace(d.id); };
     var del = document.getElementById("v3-r-del");
@@ -1921,6 +1980,22 @@
     return '<div class="v3-pv-row"><span>' + esc(k) + '</span><b class="v3-mono">' + esc(String(v)) + "</b></div>";
   }
 
+  function recoveryToast(saved) {
+    var rr = saved && saved.recovery_redraft;
+    if (!rr) return;
+    var days = rr.redrafted_days || [];
+    var names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    function wd(iso) { return names[new Date(iso + "T00:00:00").getDay()]; }
+    var span = days.length ? " · " + (days.length === 1 ? wd(days[0]) : wd(days[0]) + "–" + wd(days[days.length - 1])) + " re-drafted" : "";
+    var el = document.createElement("div");
+    el.className = "v3-toast";
+    el.setAttribute("role", "status");
+    el.textContent = "Recovery " + rr.old + " → " + rr.new + (rr.new === 1 ? " day" : " days") + span;
+    el.style.cssText = "position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#0b1530;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;z-index:1000";
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 5000);
+  }
+
   function saveRace(id) {
     // #2233: single-flight. A second click/tap/Enter while a save is in flight is a no-op.
     if (state.saving) return;
@@ -1935,7 +2010,8 @@
       goal_time_seconds: d.goal_time_seconds,
       planned_rpe: d.planned_rpe,
       notes: d.notes,
-      season_start: d.priority === "A" && d.season_start_custom ? (d.season_start || null) : null
+      season_start: d.priority === "A" && d.season_start_custom ? (d.season_start || null) : null,
+      recovery_days: d.recovery_days
     };
     var url = id ? (RACES_API + "/" + encodeURIComponent(id)) : RACES_API;
     state.saving = true;
@@ -1946,18 +2022,21 @@
     renderSeason();
     csrfFetch(url, { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then(function (r) {
-        if (r.ok) return null;
+        if (r.ok) return r.json().catch(function () { return {}; });
         return r.json().catch(function () { return {}; }).then(function (j) {
           var det = j && j.detail;
           var msg = typeof det === "string" ? det : (det && (det.message || det.error)) || "Could not save the race.";
           throw new Error(msg);
         });
       })
-      .then(function () { return csrfFetch(OVERVIEW_API).then(function (r) { return r.json(); }); })
-      .then(function (ov) {
+      .then(function (saved) {
+        return csrfFetch(OVERVIEW_API).then(function (r) { return r.json(); }).then(function (ov) { return { ov: ov, saved: saved }; });
+      })
+      .then(function (res) {
         state.saving = false;
-        applyOverview(ov);
+        applyOverview(res.ov);
         renderSeason();
+        recoveryToast(res.saved);
       })
       .catch(function (err) {
         state.saving = false;
