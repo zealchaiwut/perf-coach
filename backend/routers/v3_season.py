@@ -1,6 +1,7 @@
 """V3 season, load plan, and plan-settings APIs."""
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from typing import Any, Optional
 
@@ -46,6 +47,12 @@ class _SettingsDraft(BaseModel):
     c_train_through: Optional[bool] = None
     guardrail_mult: Optional[float] = None
     hard_days_apart_hours: Optional[int] = None
+
+
+class _PreviewDraft(_SettingsDraft):
+    # Unsaved race edit: shown on the plan, never written (the session is not committed).
+    race_id: Optional[str] = None
+    race_recovery_days: Optional[int] = None
 
 
 def _today_q(raw: Optional[str]) -> date:
@@ -149,9 +156,17 @@ def get_load_plan(
 
 
 @router.post("/api/load-plan/preview")
-def preview_load_plan(body: _SettingsDraft, user: User = Depends(resolve_user)):
-    draft = body.model_dump(exclude_none=True)
+def preview_load_plan(body: _PreviewDraft, user: User = Depends(resolve_user)):
+    draft = body.model_dump(exclude_none=True, exclude={"race_id", "race_recovery_days"})
     with Session(engine) as db:
+        if body.race_id and body.race_recovery_days is not None:
+            try:
+                rid = uuid.UUID(body.race_id)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="invalid race_id")
+            race = db.get(Race, rid)
+            if race is not None and race.user_id == user.id:
+                race.recovery_days = max(0, min(28, int(body.race_recovery_days)))
         plan = plan_from_user(db, user.id, draft_settings=draft)
         serial = dict(plan)
         serial["weeks"] = [

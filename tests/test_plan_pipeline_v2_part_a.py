@@ -1,4 +1,4 @@
-"""Plan pipeline v2 Part A — skeleton, slot contract, validator, retry."""
+"""Plan pipeline v2 Part A — slot contract, validator, pattern fill (skeleton/budget/cache halves removed in #2257)."""
 from __future__ import annotations
 
 from datetime import date
@@ -6,13 +6,6 @@ from copy import deepcopy
 
 import pytest
 
-from backend.services.load_plan import TAPER_CURVE, compute_load_plan
-from backend.services.plan_skeleton import (
-    assemble_week,
-    build_skeleton,
-    skeleton_pins_equal,
-    weekly_budget,
-)
 from backend.services.plan_slot import (
     SLOT_PROMPT_VERSION,
     fill_week_slots,
@@ -25,7 +18,6 @@ from backend.services.plan_slot import (
     _duration_within_tolerance,
 )
 from backend.services.plan_prefs_accessor import get_plan_prefs
-from backend.services.plan_suggestions import ACWR_HIGH_BOUND, FALLBACK_MIN_WEEKLY_TSS
 
 
 # ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -41,128 +33,6 @@ def _hist_sat_long(weeks: int = 8) -> list[tuple[int, str, float, float]]:
             (5, "run", 95, 120),  # Saturday long
         ])
     return rows
-
-
-# ── Budget ────────────────────────────────────────────────────────────────────
-
-def test_weekly_budget_trailing_ramp_then_safety():
-    b = weekly_budget(trailing_28d_weekly_avg_tss=200.0)
-    assert b["source"] == "trailing_ramp"
-    assert b["target_before_safety"] == pytest.approx(200 * 1.05, abs=0.2)
-    ceiling = max(200.0, FALLBACK_MIN_WEEKLY_TSS) * ACWR_HIGH_BOUND
-    assert b["weekly_target"] == pytest.approx(min(200 * 1.05, ceiling), abs=0.2)
-    assert b["acwr_ceiling"] == pytest.approx(ceiling, abs=0.2)
-
-
-def test_weekly_budget_midweek_subtracts_over_open_only():
-    b = weekly_budget(
-        trailing_28d_weekly_avg_tss=200.0,
-        logged_tss_so_far=60.0,
-        open_slot_count=4,
-        race_anchored_target=200.0,
-    )
-    assert b["remaining_tss"] == pytest.approx(b["weekly_target"] - 60.0, abs=0.2)
-    assert b["open_slot_count"] == 4
-    assert b["per_open_slot_tss"] == pytest.approx(b["remaining_tss"] / 4, abs=0.2)
-
-
-def test_budget_taper_week_equals_load_plan_after_clamp():
-    """Regression: skeleton must not disagree with load_plan taper."""
-    trailing = 280.0
-    result = compute_load_plan(
-        baseline=300.0,
-        ramp_rate=0.05,
-        hold_weeks=2,
-        taper_weeks=3,
-        weeks_to_race=6,
-        trailing_28d_avg=trailing,
-    )
-    # Find a taper week
-    taper_weeks = [w for w in result["weeks"] if w["phase"] == "taper"]
-    assert taper_weeks, "expected at least one taper week"
-    tw = taper_weeks[0]
-    b = weekly_budget(
-        trailing_28d_weekly_avg_tss=trailing,
-        load_plan_week=tw,
-    )
-    # Target before safety == load_plan target; after safety ≤ ACWR ceiling
-    assert b["taper_applied"] is True
-    assert b["taper_curve"] == list(TAPER_CURVE)
-    assert b["target_before_safety"] == pytest.approx(float(tw["target_tss"]), abs=0.2)
-    ceiling = max(trailing, FALLBACK_MIN_WEEKLY_TSS) * ACWR_HIGH_BOUND
-    if tw.get("ceiling") is not None:
-        ceiling = min(ceiling, float(tw["ceiling"]))
-    assert b["weekly_target"] == pytest.approx(min(float(tw["target_tss"]), ceiling), abs=0.2)
-
-
-# ── Skeleton placement ────────────────────────────────────────────────────────
-
-def test_skeleton_determinism():
-    kwargs = dict(
-        week_start=date(2026, 7, 20),
-        history=_hist_sat_long(),
-        preferred_rest_days=[0],
-        strength_emphasis="same",
-        trailing_28d_weekly_avg_tss=250.0,
-        logged_tss_so_far=0.0,
-    )
-    a = build_skeleton(**kwargs)
-    b = build_skeleton(**kwargs)
-    assert len(a["slots"]) == 7
-    for sa, sb in zip(a["slots"], b["slots"]):
-        assert skeleton_pins_equal(sa, sb)
-
-
-def test_skeleton_rest_days_and_pre_long_easy():
-    sk = build_skeleton(
-        week_start=date(2026, 7, 20),
-        history=_hist_sat_long(),
-        preferred_rest_days=[0, 3],
-        strength_emphasis="same",
-        trailing_28d_weekly_avg_tss=250.0,
-    )
-    by = {s["day_offset"]: s for s in sk["slots"]}
-    assert by[0]["workout_type"] == "rest"
-    assert by[3]["workout_type"] == "rest"
-    long = next(s for s in sk["slots"] if s.get("subtype") == "long_run")
-    pre = by.get(long["day_offset"] - 1)
-    if pre is not None and pre["day_offset"] not in (0, 3):
-        assert pre["workout_type"] in ("run", "rest")
-        if pre["workout_type"] == "run":
-            assert pre["subtype"] == "easy_run"
-
-
-def test_skeleton_consecutive_training_cap():
-    sk = build_skeleton(
-        week_start=date(2026, 7, 20),
-        history=_hist_sat_long(),
-        preferred_rest_days=[],
-        strength_emphasis="more",
-        trailing_28d_weekly_avg_tss=300.0,
-    )
-    streak = 0
-    max_streak = 0
-    for s in sorted(sk["slots"], key=lambda x: x["day_offset"]):
-        if s["workout_type"] != "rest":
-            streak += 1
-            max_streak = max(max_streak, streak)
-        else:
-            streak = 0
-    assert max_streak <= 3
-
-
-def test_skeleton_budget_sums_near_target():
-    sk = build_skeleton(
-        week_start=date(2026, 7, 20),
-        history=_hist_sat_long(),
-        preferred_rest_days=[0],
-        trailing_28d_weekly_avg_tss=200.0,
-        logged_tss_so_far=0.0,
-    )
-    total = sum(s["target_tss"] for s in sk["slots"] if s["workout_type"] != "rest")
-    target = sk["budget"]["remaining_tss"]
-    # ± rounding / clamp noise — allow 15 TSS slack
-    assert abs(total - target) <= 15
 
 
 # ── Contract ──────────────────────────────────────────────────────────────────
@@ -377,32 +247,6 @@ def test_two_failed_calls_template():
     assert out.get("blocks")
 
 
-# ── Assemble ──────────────────────────────────────────────────────────────────
-
-def test_assemble_stamps_and_serves_on_sanity_noise():
-    sk = build_skeleton(
-        week_start=date(2026, 7, 20),
-        history=_hist_sat_long(),
-        preferred_rest_days=[0],
-        trailing_28d_weekly_avg_tss=200.0,
-    )
-    week_ctx = build_week_ctx(
-        facts={"trailing_28d_weekly_avg_tss": 200, "preferred_rest_days": [0], "allowed_offsets": list(range(7))},
-        skeleton_slots=sk["slots"],
-    )
-    contents = fill_week_slots(week_ctx, sk["slots"], llm_call=None)
-    result = assemble_week(sk["slots"], contents, facts=week_ctx.get("load") and {
-        "trailing_28d_weekly_avg_tss": 200,
-        "preferred_rest_days": [0],
-        "allowed_offsets": list(range(7)),
-    })
-    assert result["source"] == "skeleton_v2"
-    assert len(result["sessions"]) == 7
-    for sess, slot in zip(result["sessions"], sk["slots"]):
-        assert sess["target_tss"] == slot["target_tss"]
-        assert sess["day_offset"] == slot["day_offset"]
-
-
 def test_prefs_accessor_defaults_without_store():
     p = get_plan_prefs(preferred_rest_days=[6], strength_emphasis="more", notes="keep easy")
     assert p["preferred_rest_days"] == [6]
@@ -413,79 +257,3 @@ def test_prefs_accessor_defaults_without_store():
 
 def test_slot_prompt_version_constant():
     assert SLOT_PROMPT_VERSION.startswith("2026-")
-
-
-# ── Slot cache key isolation (Part B3) ────────────────────────────────────────
-
-def test_cache_key_ignores_ctl_nudge():
-    from backend.services.plan_slot_cache import slot_cache_key
-
-    pins = {
-        "day_offset": 5,
-        "workout_type": "run",
-        "target_tss": 92,
-        "duration_minutes": 110,
-        "subtype": "long_run",
-        "structure_hints": {"fueling": True},
-    }
-    ctx = {
-        "emphasis": "same",
-        "taper_state": False,
-        "notes": "",
-        "recent_exercise_names": ["Back squat"],
-        "race_bucket": "build",
-    }
-    a = slot_cache_key(pins=pins, content_ctx=ctx)
-    # CTL is not in the key — identical pins/ctx ⇒ identical key
-    b = slot_cache_key(pins=pins, content_ctx=ctx)
-    assert a == b
-
-
-def test_cache_key_moves_with_saturday_budget():
-    from backend.services.plan_slot_cache import slot_cache_key
-
-    base_pins = {
-        "day_offset": 5,
-        "workout_type": "run",
-        "target_tss": 90,
-        "duration_minutes": 110,
-        "subtype": "long_run",
-        "structure_hints": {},
-    }
-    ctx = {"emphasis": "same", "taper_state": False, "notes": "", "recent_exercise_names": []}
-    a = slot_cache_key(pins=base_pins, content_ctx=ctx)
-    moved = dict(base_pins, target_tss=110)
-    b = slot_cache_key(pins=moved, content_ctx=ctx)
-    assert a != b
-
-
-def test_cache_key_emphasis_only_affects_when_in_ctx():
-    from backend.services.plan_slot_cache import slot_cache_key
-
-    pins = {
-        "day_offset": 1,
-        "workout_type": "strength",
-        "target_tss": 45,
-        "duration_minutes": 45,
-        "subtype": "strength_lower",
-        "structure_hints": {},
-    }
-    a = slot_cache_key(pins=pins, content_ctx={"emphasis": "same", "notes": "", "recent_exercise_names": []})
-    b = slot_cache_key(pins=pins, content_ctx={"emphasis": "more", "notes": "", "recent_exercise_names": []})
-    assert a != b
-
-
-def test_cache_key_notes_edit_changes_all():
-    from backend.services.plan_slot_cache import slot_cache_key
-
-    pins = {
-        "day_offset": 2,
-        "workout_type": "run",
-        "target_tss": 40,
-        "duration_minutes": 45,
-        "subtype": "easy_run",
-        "structure_hints": {},
-    }
-    a = slot_cache_key(pins=pins, content_ctx={"emphasis": "same", "notes": "", "recent_exercise_names": []})
-    b = slot_cache_key(pins=pins, content_ctx={"emphasis": "same", "notes": "keep easy", "recent_exercise_names": []})
-    assert a != b

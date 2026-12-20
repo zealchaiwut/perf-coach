@@ -10,7 +10,6 @@ _V2_PAGES = [
     "v2-performance.html",
     "v2-training-admin.html",
     "v2-settings.html",
-    "v2-settings-plan.html",
 ]
 
 

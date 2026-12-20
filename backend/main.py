@@ -4684,7 +4684,6 @@ _V2_ROUTE_FILES = {
     "/v2/performance": "v2-performance.html",
     "/v2/performance/check-in": "v2-weekly-check-in.html",
     "/v2/components": "v2-components.html",
-    "/v2/settings/plan": "v2-settings-plan.html",
     "/v2/settings": "v2-settings.html",
 }
 
@@ -4725,6 +4724,14 @@ def _redirect_v2_season(request: Request):
 
 
 app.add_api_route("/v2/season", _redirect_v2_season, include_in_schema=False)
+
+
+def _redirect_v2_settings_plan():
+    """Legacy Plan settings page: plan settings live on the Season tab now."""
+    return RedirectResponse(url="/v2/performance?tab=season", status_code=302)
+
+
+app.add_api_route("/v2/settings/plan", _redirect_v2_settings_plan, include_in_schema=False)
 
 
 @app.get("/v2/training/admin", include_in_schema=False)
@@ -14261,6 +14268,7 @@ class _RaceCreateBody(BaseModel):
     toilet_plan_done: Optional[bool] = None
     planned_rpe: Optional[int] = None
     season_start: Optional[str] = None
+    recovery_days: Optional[int] = None
 
 
 class _RaceUpdateBody(BaseModel):
@@ -14285,6 +14293,7 @@ class _RaceUpdateBody(BaseModel):
     toilet_plan_done: Optional[bool] = None
     planned_rpe: Optional[int] = None
     season_start: Optional[str] = None
+    recovery_days: Optional[int] = None
 
 
 def _race_met_status(race: Race) -> str:
@@ -14368,6 +14377,7 @@ def _race_dict(
     *,
     pb_limit_warning: Optional[str] = None,
     role_result: Optional[dict] = None,
+    settings: Optional[dict] = None,
 ) -> dict:
     return {
         "id": str(race.id),
@@ -14401,11 +14411,16 @@ def _race_dict(
         "toilet_plan_done": bool(getattr(race, "toilet_plan_done", False)),
         "planned_rpe": getattr(race, "planned_rpe", None),
         "season_start": race.season_start.isoformat() if getattr(race, "season_start", None) else None,
+        **_recovery_fields(race, settings),
         "updated_at": race.updated_at.isoformat() if race.updated_at else None,
     }
 
 
-def _race_dict_enriched(session: Session, user: User, race: Race, *, autolink: bool = True) -> dict:
+def _race_dict_enriched(
+    session: Session, user: User, race: Race, *, autolink: bool = True, settings: Optional[dict] = None
+) -> dict:
+    if settings is None:
+        settings = _recovery_settings(session, user.id)
     if autolink:
         _maybe_autolink_addon(session, user.id, race)
     all_races = session.query(Race).filter(Race.user_id == user.id).all()
@@ -14416,6 +14431,7 @@ def _race_dict_enriched(session: Session, user: User, race: Race, *, autolink: b
         race,
         pb_limit_warning=_pb_limit_warning(all_races, race),
         role_result=_compute_role_result(race, main_w, addon_w),
+        settings=settings,
     )
 
 
@@ -14436,6 +14452,53 @@ def _parse_season_start(raw, race_date: _date):
             detail={"field": "season_start", "error": "Season start must be before the race"},
         )
     return start
+
+
+def _recovery_fields(race: Race, settings: Optional[dict] = None) -> dict:
+    from backend.services.season import recovery_days_default, recovery_days_for
+
+    return {
+        "recovery_days": getattr(race, "recovery_days", None),
+        "recovery_days_default": recovery_days_default(race, settings),
+        "recovery_days_effective": recovery_days_for(race, settings),
+    }
+
+
+def _recovery_settings(session: Session, user_id) -> dict:
+    from backend.models import RevampLoadSettings
+    from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
+
+    return merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id)))
+
+
+def _recovery_effective(session: Session, user_id, race: Race) -> int:
+    from backend.services.season import recovery_days_for
+
+    return recovery_days_for(race, _recovery_settings(session, user_id))
+
+
+def _redraft_for_recovery(session: Session, user_id, race: Race, old: int, new: int) -> dict:
+    from backend.services.week_draft import redraft_after_recovery_change
+
+    try:
+        res = redraft_after_recovery_change(session, user_id, race.race_date, old, new)
+        session.commit()
+        return res
+    except Exception:
+        session.rollback()
+        return {"old": old, "new": new, "redrafted_days": [], "error": "redraft_failed"}
+
+
+def _apply_recovery_days(race: Race, body, fields_set: set) -> bool:
+    """Set race.recovery_days from the body (null = default). True when the stored value changed."""
+    if "recovery_days" not in fields_set:
+        return False
+    val = body.recovery_days
+    if val is not None and (val < 0 or val > 28):
+        raise HTTPException(status_code=422, detail={"field": "recovery_days", "error": "0-28"})
+    changed = race.recovery_days != val
+    race.recovery_days = val
+    return changed
 
 
 def _apply_season_start(race: Race, body, fields_set: set) -> None:
@@ -14535,6 +14598,7 @@ def create_race(body: _RaceCreateBody, user: User = Depends(resolve_user)):
             race_kwargs["planned_rpe"] = body.planned_rpe
         race = Race(**race_kwargs)
         _apply_season_start(race, body, body.model_fields_set)
+        _apply_recovery_days(race, body, body.model_fields_set)
         race.goal_pace_seconds_per_km = pace
         session.add(race)
         session.commit()
@@ -14554,7 +14618,8 @@ def list_races(user: User = Depends(resolve_user)):
             .order_by(Race.race_date)
             .all()
         )
-        return JSONResponse([_race_dict_enriched(session, user, r) for r in rows])
+        _rs = _recovery_settings(session, user.id)
+        return JSONResponse([_race_dict_enriched(session, user, r, settings=_rs) for r in rows])
 
 
 @app.get("/api/athletes/{athlete_id}/races")
@@ -14572,7 +14637,8 @@ def list_athlete_races(athlete_id: str, user: User = Depends(resolve_user)):
             .order_by(Race.race_date)
             .all()
         )
-        return JSONResponse([_race_dict_enriched(session, user, r) for r in rows])
+        _rs = _recovery_settings(session, user.id)
+        return JSONResponse([_race_dict_enriched(session, user, r, settings=_rs) for r in rows])
 
 
 @app.get("/api/races/roles")
@@ -14771,6 +14837,8 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
             race.race_type = body.race_type
         _apply_race_role_fields(race, body, body.model_fields_set)
         _apply_season_start(race, body, body.model_fields_set)
+        _rec_old = _recovery_effective(session, user.id, race) if "recovery_days" in body.model_fields_set else 0
+        _rec_changed = _apply_recovery_days(race, body, body.model_fields_set)
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,
@@ -14783,7 +14851,12 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
         from backend.services.race_calibration import after_race_write as _after_race_write
 
         _after_race_write(session, user.id)
-        return JSONResponse(_race_dict_enriched(session, user, race, autolink=False))
+        payload = _race_dict_enriched(session, user, race, autolink=False)
+        if _rec_changed:
+            _rec_new = _recovery_effective(session, user.id, race)
+            if _rec_new != _rec_old:
+                payload["recovery_redraft"] = _redraft_for_recovery(session, user.id, race, _rec_old, _rec_new)
+        return JSONResponse(payload)
 
 
 @app.patch("/api/races/{race_id}")
@@ -14840,6 +14913,8 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
                 raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
             race.planned_rpe = body.planned_rpe
         _apply_season_start(race, body, body.model_fields_set)
+        _rec_old = _recovery_effective(session, user.id, race) if "recovery_days" in body.model_fields_set else 0
+        _rec_changed = _apply_recovery_days(race, body, body.model_fields_set)
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,
@@ -14852,7 +14927,12 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
         from backend.services.race_calibration import after_race_write as _after_race_write
 
         _after_race_write(session, user.id)
-        return JSONResponse(_race_dict_enriched(session, user, race, autolink=False))
+        payload = _race_dict_enriched(session, user, race, autolink=False)
+        if _rec_changed:
+            _rec_new = _recovery_effective(session, user.id, race)
+            if _rec_new != _rec_old:
+                payload["recovery_redraft"] = _redraft_for_recovery(session, user.id, race, _rec_old, _rec_new)
+        return JSONResponse(payload)
 
 
 @app.delete("/api/races/{race_id}", status_code=204)
@@ -18679,53 +18759,6 @@ def get_plan_load_plan(user: User = Depends(resolve_user)):
         })
 
 
-class RevampPlanSettingsIn(BaseModel):
-    a_race_id: Optional[str] = None
-    block_start: Optional[str] = None
-    ramp_pct: Optional[float] = None
-    build_weeks: Optional[int] = None
-    peak_hold_weeks: Optional[int] = None
-    peak_tss: Optional[float] = None
-    taper_factors: Optional[list[float]] = None
-    race_week_factor: Optional[float] = None
-    recover_weeks: Optional[int] = None
-    rebuild_weeks: Optional[int] = None
-    rest_days: Optional[list[int]] = None
-    max_consecutive_days: Optional[int] = None
-    race_date: Optional[str] = None
-    distance_km: Optional[float] = None
-    shape: Optional[str] = None
-    taper_weeks: Optional[int] = None
-    weeks_available: Optional[int] = None
-
-
-class RevampFitPhasesIn(BaseModel):
-    weeks_available: int
-    shape: str = "standard"
-    taper_weeks: int = 2
-    build_weeks: Optional[int] = None
-    peak_hold_weeks: Optional[int] = None
-
-
-class RevampWeekCheckIn(BaseModel):
-    rest_days: list[int] = []
-    max_consecutive_days: int = 3
-
-
-def _revamp_settings_body_dict(body: RevampPlanSettingsIn) -> dict:
-    raw = body.model_dump(exclude_unset=True)
-    return {k: v for k, v in raw.items() if v is not None or k in ("peak_tss", "block_start", "a_race_id", "max_consecutive_days")}
-
-
-@app.get("/api/plan/revamp-settings")
-def get_plan_revamp_settings(user: User = Depends(resolve_user)):
-    """Current revamp load settings + A-race picks (P3-12)."""
-    from backend.services.revamp_plan_settings import settings_payload
-
-    with Session(engine) as db:
-        return JSONResponse(settings_payload(db, user.id))
-
-
 @app.get("/api/plan/template-overrides")
 def get_plan_template_overrides(user: User = Depends(resolve_user)):
     from backend.services.session_template_overrides import list_overrides
@@ -18755,69 +18788,6 @@ def delete_plan_template_override(override_id: str, user: User = Depends(resolve
             raise HTTPException(status_code=404, detail="override not found")
         db.commit()
     return JSONResponse({"ok": True})
-
-
-@app.post("/api/plan/revamp-settings/preview")
-def post_plan_revamp_settings_preview(body: RevampPlanSettingsIn, user: User = Depends(resolve_user)):
-    from backend.services.revamp_plan_settings import preview_settings_change
-
-    draft = _revamp_settings_body_dict(body)
-    with Session(engine) as db:
-        try:
-            return JSONResponse(preview_settings_change(db, user.id, draft))
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
-
-
-@app.post("/api/plan/revamp-settings/fit")
-def post_plan_revamp_settings_fit(body: RevampFitPhasesIn, user: User = Depends(resolve_user)):
-    from backend.services.revamp_load_plan import LoadPlanLayoutError
-    from backend.services.revamp_plan_settings import fit_phases
-
-    overrides = {}
-    if body.build_weeks is not None:
-        overrides["build_weeks"] = body.build_weeks
-    if body.peak_hold_weeks is not None:
-        overrides["peak_hold_weeks"] = body.peak_hold_weeks
-    if body.taper_weeks is not None:
-        overrides["taper_weeks"] = body.taper_weeks
-    try:
-        return JSONResponse(
-            fit_phases(
-                body.weeks_available,
-                body.shape,
-                taper_weeks=body.taper_weeks,
-                overrides=overrides or None,
-            )
-        )
-    except LoadPlanLayoutError as exc:
-        raise HTTPException(status_code=422, detail={"code": "layout_mismatch", "message": str(exc)})
-
-
-@app.post("/api/plan/revamp-settings/week-check")
-def post_plan_revamp_week_check(body: RevampWeekCheckIn, user: User = Depends(resolve_user)):
-    from backend.services.plan_rules_engine import typical_week_check
-
-    return JSONResponse(typical_week_check(body.rest_days, body.max_consecutive_days))
-
-
-@app.put("/api/plan/revamp-settings")
-def put_plan_revamp_settings(body: RevampPlanSettingsIn, user: User = Depends(resolve_user)):
-    from backend.services.revamp_load_plan import LoadPlanLayoutError
-    from backend.services.revamp_plan_settings import apply_settings
-
-    draft = _revamp_settings_body_dict(body)
-    with Session(engine) as db:
-        try:
-            out = apply_settings(db, user.id, draft)
-            db.commit()
-            return JSONResponse(out)
-        except LoadPlanLayoutError as exc:
-            db.rollback()
-            raise HTTPException(status_code=422, detail={"code": "layout_mismatch", "message": str(exc)})
-        except ValueError as exc:
-            db.rollback()
-            raise HTTPException(status_code=422, detail=str(exc))
 
 
 @app.get("/api/plan/revamp-road-chart")
@@ -18954,55 +18924,6 @@ def post_plan_coach_week_import_commit(
         except ValueError as exc:
             db.rollback()
             raise HTTPException(status_code=422, detail=str(exc))
-        out = _attach_mutation_sections(
-            out, db, user.id, ws, today=today, return_mode=return_mode
-        )
-    return JSONResponse(out)
-
-
-class RevampSuggestApplyIn(BaseModel):
-    proposed: list[dict]
-
-
-@app.post("/api/plan/revamp-suggest/preview")
-def post_plan_revamp_suggest_preview(
-    week_start: Optional[str] = Query(default=None),
-    user: User = Depends(resolve_user),
-):
-    from backend.services.revamp_suggest_sessions import suggest_week_fill
-
-    today = _today_bkk()
-    ws = today - _timedelta(days=today.weekday())
-    if week_start:
-        try:
-            ws = _date.fromisoformat(week_start)
-        except ValueError:
-            raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
-        ws = ws - _timedelta(days=ws.weekday())
-    with Session(engine) as db:
-        return JSONResponse(suggest_week_fill(db, user.id, week_start=ws, today=today))
-
-
-@app.post("/api/plan/revamp-suggest/apply")
-def post_plan_revamp_suggest_apply(
-    body: RevampSuggestApplyIn,
-    return_mode: Optional[str] = Query(default=None, alias="return"),
-    user: User = Depends(resolve_user),
-):
-    from backend.services.revamp_suggest_sessions import apply_week_suggestions
-
-    today = _today_bkk()
-    ws = today - _timedelta(days=today.weekday())
-    proposed = body.proposed or []
-    if proposed:
-        try:
-            d = _date.fromisoformat(str(proposed[0].get("planned_date") or "")[:10])
-            ws = d - _timedelta(days=d.weekday())
-        except (TypeError, ValueError):
-            pass
-    with Session(engine) as db:
-        out = apply_week_suggestions(db, user.id, proposed)
-        db.commit()
         out = _attach_mutation_sections(
             out, db, user.id, ws, today=today, return_mode=return_mode
         )

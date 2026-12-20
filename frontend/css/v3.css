@@ -666,3 +666,9 @@ body.rv-page .wk-day--over{border-color:#1f3b8a}
 .v2-toast-action.is-visible{opacity:1;visibility:visible;pointer-events:auto}
 .v2-toast-action-btn{appearance:none;font:inherit;font-weight:600;background:none;border:0;padding:0;color:#e4ff52;text-decoration:underline;cursor:pointer}
 .v3-pill--suggested{border:1px dashed var(--ink-3,#6b7280);border-radius:999px;padding:2px 8px;font-size:11px;background:transparent}
+body.rv-page .wk-rec-tag { align-self: flex-start; background: #e9edf5; color: #56627f; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
+body.rv-page .v3-rec-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+body.rv-page .v3-rec-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+body.rv-page .v3-rec-chip { border: 1px solid #d5dbe8; background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700; color: #3b4660; cursor: pointer; }
+body.rv-page .v3-rec-chip.on { background: #0b1530; color: #fff; border-color: #0b1530; }
+body.rv-page .v3-link { background: none; border: 0; padding: 0; color: #2457d6; font-size: 12px; cursor: pointer; text-decoration: underline; }
