@@ -201,7 +201,7 @@ information about.
     planCheck: function (payload, cb) { _planCheck(payload, cb); },
     planGuardHtml: function (result) { return _planGuardHtml(result); },
     reload: function () {
-      _loadWeek(function () { _loadDraft(); });
+      _loadWeek();
     },
     // Exposed for the Plan Suggestions module (a separate closure below) so it
     // scopes suggestions to whichever week is actually on screen, instead of
@@ -214,7 +214,6 @@ information about.
     // Both no-ops while drafts are parked (D1) — the suggestions module still
     // calls them, and a stub is cheaper than teaching it that drafts are gone.
     markDraftPending: function () {},
-    reloadDraft: function () {},
     // day_offset/date/open (no logged workout, no existing planned session,
     // not before today) for each day of the currently-viewed week — lets the
     // suggestions prefs form show accurate checkboxes without a second
@@ -333,46 +332,7 @@ information about.
     _loadWeek(onDone, opts);
   }
 
-  function _loadDraft(onDone) {
-    if (!_draftVisible) {
-      _draft = null;
-      if (onDone) onDone();
-      return;
-    }
-    var ws = _iso(_weekStart);
-    _api('GET', '/api/plan/draft?week_start=' + encodeURIComponent(ws))
-      .then(function (d) {
-        _draft = d;
-        _renderDraftChrome();
-        _renderWeekList();
-        _updatePlanTabBadge(true);
-        if (onDone) onDone();
-      })
-      .catch(function () {
-        _draft = null;
-        _renderDraftChrome();
-        _renderWeekList();
-        if (onDone) onDone();
-      });
-  }
 
-  function _updatePlanTabBadge(ready) {
-    var tab = document.getElementById('log-tab-plan');
-    if (!tab) return;
-    var badge = tab.querySelector('.pl-draft-badge');
-    if (ready && _draft && (_draft.status === 'fresh' || _draft.status === 'outdated')) {
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'pl-draft-badge';
-        badge.title = 'Week draft ready';
-        badge.textContent = '•';
-        tab.appendChild(badge);
-      }
-      badge.hidden = false;
-    } else if (badge) {
-      badge.hidden = true;
-    }
-  }
 
   function _draftSessionsByOffset() {
     var map = {};
@@ -443,41 +403,6 @@ information about.
     '</div>';
   }
 
-  function _draftOp(op, body) {
-    body = body || {};
-    body.week_start = _iso(_weekStart);
-    if (_draft && _draft.draft_version) body.draft_version = _draft.draft_version;
-    return fetch('/api/plan/draft/ops/' + op, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }).then(function (r) {
-      return r.json().then(function (res) {
-        if (r.status === 409 && res && res.detail && res.detail.needs_confirm) {
-          return Promise.reject({
-            needs_confirm: true,
-            warnings: res.detail.warnings || [],
-            body: body,
-            op: op,
-          });
-        }
-        if (!r.ok) {
-          var d = res && res.detail;
-          return Promise.reject({ detail: typeof d === 'object' ? d : { error: d || ('HTTP ' + r.status) } });
-        }
-        // Some paths return the result object directly (ok:true)
-        var payload = res.detail && res.detail.ok !== undefined ? res.detail : res;
-        if (payload && payload.draft) {
-          _draft = payload.draft;
-          if (payload.draft_version) _draft.draft_version = payload.draft_version;
-          _renderDraftChrome();
-          _renderWeekList();
-        }
-        return payload;
-      });
-    });
-  }
 
   // Styled-dialog reuse: training-log.js loads before this file on
   // training-log.html and exposes its shared .modal-overlay/.modal-box
@@ -498,208 +423,11 @@ information about.
     _plConfirm(msg, function () { onYes(true); });
   }
 
-  function _removeDraftSlot(slotId, sessionLabel) {
-    var existing = document.getElementById('pl-draft-rm-overlay');
-    if (existing) existing.remove();
-    var label = sessionLabel || 'this draft session';
-    var overlay = document.createElement('div');
-    overlay.id = 'pl-draft-rm-overlay';
-    overlay.className = 'pl-draft-q-overlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.innerHTML =
-      '<div class="pl-draft-q-card">' +
-        '<h3>Remove draft session?</h3>' +
-        '<p>Remove <b>' + esc(label) + '</b> from the week draft.</p>' +
-        '<p class="pl-draft-rm-hint">Default is drop only — other sessions keep their TSS and won’t regenerate.</p>' +
-        '<div class="pl-del-confirm-actions" style="flex-direction:column;align-items:stretch;gap:8px;">' +
-          '<button type="button" class="pl-btn pl-danger" data-rm-drop>Remove</button>' +
-          '<button type="button" class="pl-btn pl-ghost" data-rm-redistribute>' +
-            'Remove &amp; redistribute TSS' +
-          '</button>' +
-          '<button type="button" class="pl-btn" data-rm-cancel>Cancel</button>' +
-        '</div>' +
-        '<p class="pl-draft-rm-hint" style="margin-top:10px;">Redistribute spreads this session’s TSS onto other non-long draft slots and regenerates their content.</p>' +
-      '</div>';
-    document.body.appendChild(overlay);
-    function close() { overlay.remove(); }
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
-    overlay.querySelector('[data-rm-cancel]').addEventListener('click', close);
 
-    function run(mode, btn) {
-      btn.disabled = true;
-      var other = overlay.querySelectorAll('[data-rm-drop], [data-rm-redistribute], [data-rm-cancel]');
-      other.forEach(function (b) { b.disabled = true; });
-      btn.textContent = mode === 'redistribute' ? 'Redistributing…' : 'Removing…';
-      _draftOp('remove', { slot_id: slotId, mode: mode, confirm_warnings: true })
-        .then(function (res) {
-          close();
-          if (mode === 'redistribute' && res && res.redistribute) {
-            var m = res.redistribute;
-            _toast(
-              'Removed · redistributed ' + Math.round(m.replaced_tss || 0) +
-              ' TSS' + (m.dropped_tss ? (' · ' + Math.round(m.dropped_tss) + ' unused') : '')
-            );
-          } else {
-            _toast('Draft session removed');
-          }
-          if (_detailDraft && _detailDraft.slot_id === slotId) _closeDraftDetail();
-        })
-        .catch(function (err) {
-          other.forEach(function (b) { b.disabled = false; });
-          btn.disabled = false;
-          btn.textContent = mode === 'redistribute' ? 'Remove & redistribute TSS' : 'Remove';
-          if (err && err.needs_confirm) {
-            _confirmWarnings(err.warnings, function () {
-              err.body.confirm_warnings = true;
-              _draftOp(err.op, err.body)
-                .then(function () { close(); _toast('Draft session removed'); })
-                .catch(function () { _toast('Remove failed', true); });
-            });
-            return;
-          }
-          _toast((err && err.detail && err.detail.block_reason) || 'Could not remove', true);
-        });
-    }
 
-    overlay.querySelector('[data-rm-drop]').addEventListener('click', function (e) {
-      run('drop', e.currentTarget);
-    });
-    overlay.querySelector('[data-rm-redistribute]').addEventListener('click', function (e) {
-      run('redistribute', e.currentTarget);
-    });
-  }
 
-  function _moveDraftSlot(slotId, toDay, confirmed) {
-    _draftOp('move', { slot_id: slotId, to_day: toDay, confirm_warnings: !!confirmed })
-      .catch(function (err) {
-        if (err && err.needs_confirm) {
-          _confirmWarnings(err.warnings, function () {
-            _moveDraftSlot(slotId, toDay, true);
-          });
-          return;
-        }
-        var detail = err && err.detail;
-        _toast((detail && (detail.block_reason || detail.error)) || 'Move blocked', true);
-      });
-  }
 
-  function _addDraftKind(day, kind, btnEl) {
-    if (btnEl) {
-      btnEl.disabled = true;
-      btnEl.dataset.label = btnEl.textContent;
-      btnEl.innerHTML = '<i class="pl-gen-spin" aria-hidden="true"></i> Adding…';
-    }
-    var dayRow = document.querySelector('.pl-dayrow[data-day-offset="' + day + '"]');
-    if (dayRow) dayRow.classList.add('is-draft-adding');
-    function _restore() {
-      if (dayRow) dayRow.classList.remove('is-draft-adding');
-      if (btnEl && btnEl.dataset.label) {
-        btnEl.disabled = false;
-        btnEl.textContent = btnEl.dataset.label;
-      }
-    }
-    _draftOp('add', { day: day, kind: kind, confirm_warnings: false })
-      .then(function () { _restore(); })
-      .catch(function (err) {
-        if (err && err.needs_confirm) {
-          _confirmWarnings(err.warnings, function () {
-            _draftOp('add', { day: day, kind: kind, confirm_warnings: true })
-              .then(_restore)
-              .catch(function () { _restore(); _toast('Add failed', true); });
-          });
-          return;
-        }
-        _restore();
-        var detail = err && err.detail;
-        _toast((detail && detail.block_reason) || 'Could not add', true);
-      });
-  }
 
-  function _addDraftCustom(day, custom, opts) {
-    opts = opts || {};
-    return _draftOp('add', {
-      day: day,
-      kind: 'custom',
-      custom: custom,
-      confirm_warnings: !!opts.confirm,
-    }).then(function (payload) {
-      var slotId = payload && payload.added_slot_id;
-      if (!slotId) {
-        // Fallback: newest non-rest session on that day after draft refresh.
-        var sessions = ((_draft && _draft.payload) || {}).sessions || [];
-        sessions.forEach(function (s) {
-          if (s && parseInt(s.day_offset, 10) === parseInt(day, 10) && (s.workout_type || '') !== 'rest') {
-            slotId = s.slot_id;
-          }
-        });
-      }
-      if (opts.apply && slotId) return _applyDraftSlot(slotId);
-      if (opts.apply && !slotId) {
-        return Promise.reject({ detail: { error: 'Draft saved but apply target missing' } });
-      }
-      return payload;
-    }).catch(function (err) {
-      if (err && err.needs_confirm && !opts.confirm) {
-        return new Promise(function (resolve, reject) {
-          _confirmWarnings(err.warnings, function () {
-            _addDraftCustom(day, custom, Object.assign({}, opts, { confirm: true }))
-              .then(resolve).catch(reject);
-          });
-        });
-      }
-      throw err;
-    });
-  }
-
-  function _applyDraftSlot(slotId) {
-    return _api('POST', '/api/plan/draft/apply-slot', {
-      week_start: _iso(_weekStart),
-      slot_id: slotId,
-    }).then(function (res) {
-      _toast('Session applied to plan');
-      if (res && res.draft) {
-        _draft = res.draft;
-        _renderDraftChrome();
-      }
-      _closeDraftDetail();
-      _loadWeek(function () { if (_draftVisible) _loadDraft(); });
-      return res;
-    });
-  }
-
-  function _regenDraftSlot(slotId) {
-    return fetch('/api/plan/draft/ops/regen', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        week_start: _iso(_weekStart),
-        slot_id: slotId,
-        draft_version: _draft && _draft.draft_version,
-      }),
-    }).then(function (r) {
-      return r.json().then(function (d) {
-        if (!r.ok) throw new Error((d && d.detail && (d.detail.error || d.detail)) || ('HTTP ' + r.status));
-        if (d.draft) {
-          _draft = d.draft;
-          if (d.draft_version) _draft.draft_version = d.draft_version;
-          _renderDraftChrome();
-          _renderWeekList();
-          var sess = null;
-          (((_draft || {}).payload || {}).sessions || []).forEach(function (s) {
-            if (s && s.slot_id === slotId) sess = s;
-          });
-          if (sess && _detailDraft && _detailDraft.slot_id === slotId) {
-            _detailDraft = sess;
-            _renderDraftDetailSection();
-          }
-        }
-        _toast('Details filled');
-        return d;
-      });
-    });
-  }
 
   function _dayOffsetForDate(isoDate) {
     if (!_weekStart) return 0;
@@ -707,227 +435,12 @@ information about.
     return Math.round((d - _weekStart) / 86400000);
   }
 
-  function _openDraftAddPicker(isoDate) {
-    var existing = document.getElementById('pl-draft-add-picker');
-    if (existing) existing.remove();
-    var day = _dayOffsetForDate(isoDate);
-    var overlay = document.createElement('div');
-    overlay.id = 'pl-draft-add-picker';
-    overlay.className = 'pl-draft-q-overlay';
-    overlay.innerHTML =
-      '<div class="pl-draft-q-card" role="dialog" aria-modal="true">' +
-        '<h3>Add draft session</h3>' +
-        '<p>' + esc(isoDate) + ' — stays in the week draft until you apply.</p>' +
-        '<label class="pl-dap-field">Type' +
-          '<select id="pl-dap-type">' +
-            '<option value="run">Run</option>' +
-            '<option value="strength">Strength</option>' +
-            '<option value="plyo">Plyo</option>' +
-            '<option value="stretch">Stretch</option>' +
-          '</select></label>' +
-        '<div class="pl-dap-row">' +
-          '<label class="pl-dap-field">TSS<input id="pl-dap-tss" type="number" min="0" max="400" value="30"/></label>' +
-          '<label class="pl-dap-field">Minutes<input id="pl-dap-dur" type="number" min="0" max="600" value="30"/></label>' +
-        '</div>' +
-        '<label class="pl-dap-field">Name / intent<input id="pl-dap-intent" type="text" placeholder="Optional"/></label>' +
-        '<div class="pl-draft-q-actions">' +
-          '<button type="button" class="pl-btn pl-lime" id="pl-dap-draft">Create draft</button>' +
-          '<button type="button" class="pl-btn" id="pl-dap-apply">Create draft &amp; apply</button>' +
-        '</div>' +
-        '<button type="button" class="pl-btn pl-ghost" id="pl-dap-cancel" style="margin-top:8px;width:100%">Cancel</button>' +
-      '</div>';
-    document.body.appendChild(overlay);
-    function close() { overlay.remove(); }
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
-    document.getElementById('pl-dap-cancel').onclick = close;
-    function readCustom() {
-      var wt = document.getElementById('pl-dap-type').value;
-      return {
-        workout_type: wt,
-        subtype: wt,
-        target_tss: parseFloat(document.getElementById('pl-dap-tss').value) || 0,
-        duration_minutes: parseInt(document.getElementById('pl-dap-dur').value, 10) || 30,
-        intent: (document.getElementById('pl-dap-intent').value || '').trim(),
-      };
-    }
-    function run(apply) {
-      var btn = document.getElementById(apply ? 'pl-dap-apply' : 'pl-dap-draft');
-      btn.disabled = true;
-      btn.textContent = apply ? 'Applying…' : 'Adding…';
-      _addDraftCustom(day, readCustom(), { apply: !!apply })
-        .then(function () { close(); _toast(apply ? 'Draft applied' : 'Draft added'); })
-        .catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = apply ? 'Create draft & apply' : 'Create draft';
-          var detail = err && err.detail;
-          _toast((detail && (detail.block_reason || detail.error)) || (err && err.message) || 'Failed', true);
-        });
-    }
-    document.getElementById('pl-dap-draft').onclick = function () { run(false); };
-    document.getElementById('pl-dap-apply').onclick = function () { run(true); };
-  }
 
-  function _openDraftDetail(slotId) {
-    var found = null;
-    (((_draft || {}).payload || {}).sessions || []).forEach(function (s) {
-      if (s && s.slot_id === slotId) found = s;
-    });
-    if (!found || (found.workout_type || '') === 'rest') return;
-    _detail = null;
-    _detailDraft = Object.assign({}, found);
-    _panel.open = 'detail';
-    _renderDraftDetailSection();
-    var el = document.getElementById('plan-detail-section');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
 
-  function _closeDraftDetail() {
-    _detailDraft = null;
-    if (!_detail) {
-      _panel.open = null;
-      var host = document.getElementById('plan-detail-section');
-      if (host) host.innerHTML = '';
-    }
-  }
 
-  function _renderDraftDetailSection() {
-    var host = document.getElementById('plan-detail-section');
-    if (!host || !_detailDraft) return;
-    var s = _detailDraft;
-    var pending = !!s.pending;
-    host.innerHTML =
-      '<div class="pl-card pl-panelcard">' +
-        '<div class="pl-chead"><span class="pl-sectitle">Draft session</span>' +
-          '<button type="button" class="pl-btn pl-ghost" id="pl-dd-close">Close</button></div>' +
-        '<div class="pl-dd-grid">' +
-          '<label>Type<select id="pl-dd-type">' +
-            ['run','strength','plyo','stretch'].map(function (t) {
-              return '<option value="' + t + '"' + (s.workout_type === t ? ' selected' : '') + '>' + t + '</option>';
-            }).join('') +
-          '</select></label>' +
-          '<label>TSS<input id="pl-dd-tss" type="number" min="0" max="400" value="' + (s.target_tss != null ? s.target_tss : '') + '"/></label>' +
-          '<label>Minutes<input id="pl-dd-dur" type="number" min="0" max="600" value="' + (s.duration_minutes != null ? s.duration_minutes : '') + '"/></label>' +
-        '</div>' +
-        '<label class="pl-dd-block">Intent / name<input id="pl-dd-intent" type="text" value="' + esc(s.intent || '') + '"/></label>' +
-        '<label class="pl-dd-block">Notes<textarea id="pl-dd-notes" rows="3">' + esc(s.notes || '') + '</textarea></label>' +
-        (pending
-          ? '<div class="pl-draft-pending" style="display:flex">' + _genSpinHtml('pl-gen-spin pl-gen-spin-lg') + ' Generating details…</div>'
-          : '') +
-        '<div class="pl-dd-actions">' +
-          '<button type="button" class="pl-btn pl-lime" id="pl-dd-save">Save draft</button>' +
-          '<button type="button" class="pl-btn" id="pl-dd-gen"' + (pending ? ' disabled' : '') + '>Generate details</button>' +
-          '<button type="button" class="pl-btn pl-dark" id="pl-dd-apply">Apply this session</button>' +
-        '</div>' +
-      '</div>';
 
-    document.getElementById('pl-dd-close').onclick = function () {
-      _closeDraftDetail();
-      _renderDetailSection();
-    };
-    document.getElementById('pl-dd-save').onclick = function () {
-      var patch = {
-        week_start: _iso(_weekStart),
-        day_offset: s.day_offset,
-        workout_type: document.getElementById('pl-dd-type').value,
-        target_tss: parseFloat(document.getElementById('pl-dd-tss').value) || 0,
-        duration_minutes: parseInt(document.getElementById('pl-dd-dur').value, 10) || 0,
-        intent: document.getElementById('pl-dd-intent').value,
-        notes: document.getElementById('pl-dd-notes').value || null,
-      };
-      _api('PATCH', '/api/plan/draft/slot', patch)
-        .then(function (d) {
-          _draft = d;
-          _toast('Draft saved');
-          var refreshed = null;
-          (((_draft || {}).payload || {}).sessions || []).forEach(function (x) {
-            if (x && x.slot_id === s.slot_id) refreshed = x;
-          });
-          if (refreshed) _detailDraft = refreshed;
-          _renderWeekList();
-          _renderDraftDetailSection();
-        })
-        .catch(function (err) { _toast(err.message || 'Save failed', true); });
-    };
-    document.getElementById('pl-dd-gen').onclick = function () {
-      _regenDraftSlot(s.slot_id).catch(function (err) {
-        _toast(err.message || 'Could not queue generation', true);
-      });
-    };
-    document.getElementById('pl-dd-apply').onclick = function () {
-      _applyDraftSlot(s.slot_id).catch(function (err) {
-        var d = err && err.message;
-        _toast(d || 'Apply failed', true);
-      });
-    };
-  }
 
-  function _renderDraftChrome() {
-    var banner = document.getElementById('pl-draft-banner');
-    var applyBtn = document.getElementById('pl-apply-draft');
-    var refreshBtn = document.getElementById('pl-refresh-draft');
-    var pendingBar = document.getElementById('pl-draft-pending');
-    if (!_draftVisible || !_draft || _draft.status === 'applied') {
-      if (banner) banner.hidden = true;
-      if (applyBtn) applyBtn.hidden = true;
-      if (refreshBtn) refreshBtn.hidden = true;
-      if (pendingBar) pendingBar.hidden = true;
-      return;
-    }
-    if (applyBtn) applyBtn.hidden = false;
-    if (refreshBtn) refreshBtn.hidden = false;
-    var sessions = (_draft.payload && _draft.payload.sessions) || [];
-    var pendingN = sessions.filter(function (s) { return s && s.pending; }).length;
-    if (pendingBar) {
-      if (pendingN > 0) {
-        pendingBar.hidden = false;
-        pendingBar.innerHTML =
-          '<span class="pl-gen-spin pl-gen-spin-lg" aria-hidden="true"></span>' +
-          '<span>Regenerating ' + pendingN + ' session' + (pendingN === 1 ? '' : 's') +
-          '…</span>';
-      } else {
-        pendingBar.hidden = true;
-        pendingBar.innerHTML = '';
-      }
-    }
-    if (banner) {
-      if (_draft.status === 'outdated') {
-        banner.hidden = false;
-        banner.innerHTML = 'Plan inputs changed — <button type="button" class="pl-draft-link" id="pl-draft-banner-refresh">refresh draft?</button> Untouched slots only.';
-        var br = document.getElementById('pl-draft-banner-refresh');
-        if (br) br.onclick = _refreshDraft;
-      } else {
-        banner.hidden = true;
-      }
-    }
-  }
 
-  function _refreshDraft() {
-    _api('POST', '/api/plan/draft/refresh', { week_start: _iso(_weekStart) })
-      .then(function (res) {
-        if (res && res.draft) _draft = res.draft;
-        _toast('Draft refreshed');
-        _loadDraft();
-      })
-      .catch(function () { _toast('Could not refresh draft', true); });
-  }
-
-  function _applyDraftWeek() {
-    var btn = document.getElementById('pl-apply-draft');
-    if (btn) btn.disabled = true;
-    _api('POST', '/api/plan/draft/apply', { week_start: _iso(_weekStart) })
-      .then(function (res) {
-        var n = (res && res.created) ? res.created.length : 0;
-        _toast(n ? ('Applied ' + n + ' session' + (n === 1 ? '' : 's')) : 'Draft applied');
-        if (btn) btn.disabled = false;
-        _draft = null;
-        _loadWeek(function () { _loadDraft(); });
-        _updatePlanTabBadge(false);
-      })
-      .catch(function () {
-        if (btn) btn.disabled = false;
-        _toast('Could not apply draft', true);
-      });
-  }
 
   // ── Load / reload the week ──────────────────────────────────────────────────
   function _applyWeekBundle(data, opts) {
@@ -1901,13 +1414,6 @@ information about.
           '</span>' +
         '</div>' +
         '<div id="cl-plan-strip" class="cl-plan-strip-host"></div>' +
-        '<div class="pl-btnrow" style="display:none">' +
-          '<button class="pl-btn pl-lime" id="pl-apply-draft" hidden title="Create planned sessions from this draft">Apply week</button>' +
-          '<button class="pl-btn pl-ghost" id="pl-refresh-draft" hidden title="Regenerate untouched draft slots">Refresh draft</button>' +
-          '<button class="pl-btn pl-ghost" id="pl-replan-remaining" hidden title="Replan open days from remaining budget">Replan remaining</button>' +
-        '</div>' +
-        '<div class="pl-draft-banner" id="pl-draft-banner" aria-live="polite" hidden></div>' +
-        '<div class="pl-draft-pending" id="pl-draft-pending" hidden></div>' +
         '<button type="button" class="pl-suggest" id="pl-suggest" title="Suggest sessions for this week">' +
           '<span class="pl-suggest-ic" aria-hidden="true">✨</span>' +
           '<span class="pl-suggest-tx">' +
@@ -1926,24 +1432,10 @@ information about.
         '</div>' +
       '</div>';
     document.getElementById('pl-prev').onclick = function () {
-      _weekStart = _addDays(_weekStart, -7); _renderWeekSection(); _loadWeek(function () { if (_draftVisible) _loadDraft(); });
+      _weekStart = _addDays(_weekStart, -7); _renderWeekSection(); _loadWeek();
     };
     document.getElementById('pl-next').onclick = function () {
-      _weekStart = _addDays(_weekStart, 7); _renderWeekSection(); _loadWeek(function () { if (_draftVisible) _loadDraft(); });
-    };
-    var applyBtn = document.getElementById('pl-apply-draft');
-    if (applyBtn) applyBtn.onclick = _applyDraftWeek;
-    var refreshBtn = document.getElementById('pl-refresh-draft');
-    if (refreshBtn) refreshBtn.onclick = _refreshDraft;
-    var replanBtn = document.getElementById('pl-replan-remaining');
-    if (replanBtn) replanBtn.onclick = function () {
-      _api('POST', '/api/plan/draft/replan-remaining', { week_start: _iso(_weekStart) })
-        .then(function () {
-          _toast('Replan queued');
-          _draftVisible = true;
-          setTimeout(function () { _loadDraft(); }, 2000);
-        })
-        .catch(function () { _toast('Replan failed', true); });
+      _weekStart = _addDays(_weekStart, 7); _renderWeekSection(); _loadWeek();
     };
     var sugBtn = document.getElementById('pl-suggest');
     if (sugBtn) sugBtn.onclick = _openSuggestPanel;
@@ -1952,7 +1444,6 @@ information about.
     var expBtn = document.getElementById('pl-export-week');
     if (expBtn) expBtn.onclick = _exportWeekSessions;
     _updateWeekTargetUI();
-    _renderDraftChrome();
     if (_bundle) _renderWeekList();
   }
 
@@ -2431,7 +1922,7 @@ information about.
           close();
           _toast('Session deleted');
           if (_detail && _detail.id === id) _closeDetail();
-          _loadWeek(function () { if (_draftVisible) _loadDraft(); });
+          _loadWeek();
         })
         .catch(function (err) {
           btn.disabled = false;
@@ -2484,92 +1975,6 @@ information about.
   function _wireWeekEvents() {
     var host = document.getElementById('plan-week-list');
     if (!host) return;
-
-    host.querySelectorAll('[data-draft-rm]').forEach(function (b) {
-      b.addEventListener('click', function (e) {
-        e.stopPropagation();
-        var sid = b.getAttribute('data-draft-rm');
-        var card = b.closest('.pl-draft');
-        var titleEl = card && card.querySelector('.pl-sn');
-        _removeDraftSlot(sid, titleEl ? titleEl.textContent.trim() : null);
-      });
-    });
-    host.querySelectorAll('[data-draft-move]').forEach(function (sel) {
-      sel.addEventListener('change', function () {
-        var to = parseInt(sel.value, 10);
-        if (isNaN(to)) return;
-        _moveDraftSlot(sel.getAttribute('data-draft-move'), to);
-        sel.value = '';
-      });
-    });
-    host.querySelectorAll('[data-draft-add]').forEach(function (b) {
-      b.addEventListener('click', function (e) {
-        e.stopPropagation();
-        _addDraftKind(+b.getAttribute('data-draft-add'), b.getAttribute('data-kind'), b);
-      });
-    });
-
-    host.querySelectorAll('.pl-draft').forEach(function (el) {
-      el.addEventListener('click', function (e) {
-        if (e.target.closest('[data-draft-rm], [data-draft-move], .pl-draft-move, select, button')) return;
-        var sid = el.getAttribute('data-slot-id');
-        _openDraftDetail(sid);
-      });
-    });
-
-    // Draft chip drag — keyed by slot_id (stable across re-renders).
-    var _draftDragId = null;
-    host.querySelectorAll('.pl-draft[draggable="true"]').forEach(function (el) {
-      el.addEventListener('dragstart', function (e) {
-        _draftDragId = el.getAttribute('data-slot-id');
-        el.classList.add('dragging');
-        try { e.dataTransfer.setData('text/plain', 'draft:' + _draftDragId); } catch (_) {}
-        host.querySelectorAll('.pl-dayrow').forEach(function (row) {
-          var off = +row.getAttribute('data-day-offset');
-          row.classList.remove('drop-ok', 'drop-warn', 'drop-blocked');
-          if (!_draft || !_draft.draft_version) return;
-          // Preview via sync heuristics: past = blocked
-          var todayStr = _todayISO();
-          if (row.getAttribute('data-date') < todayStr) {
-            row.classList.add('drop-blocked');
-            row.setAttribute('data-drop-hint', '⛔ past');
-          } else {
-            row.classList.add('drop-ok');
-            row.setAttribute('data-drop-hint', '✓');
-          }
-        });
-      });
-      el.addEventListener('dragend', function () {
-        el.classList.remove('dragging');
-        _draftDragId = null;
-        host.querySelectorAll('.pl-dayrow').forEach(function (row) {
-          row.classList.remove('drop-ok', 'drop-warn', 'drop-blocked', 'dragover');
-          row.removeAttribute('data-drop-hint');
-        });
-      });
-    });
-    host.querySelectorAll('.pl-dayrow').forEach(function (row) {
-      row.addEventListener('dragover', function (e) {
-        if (!_draftDragId) return;
-        e.preventDefault();
-        row.classList.add('dragover');
-      });
-      row.addEventListener('dragleave', function () { row.classList.remove('dragover'); });
-      row.addEventListener('drop', function (e) {
-        if (!_draftDragId) return;
-        e.preventDefault();
-        row.classList.remove('dragover');
-        if (row.classList.contains('drop-blocked')) {
-          _toast('Cannot drop on a past day', true);
-          return;
-        }
-        var to = +row.getAttribute('data-day-offset');
-        var sid = _draftDragId;
-        _draftDragId = null;
-        // Amber confirm path: if preferred rest, confirm via API needs_confirm
-        _moveDraftSlot(sid, to);
-      });
-    });
 
     host.querySelectorAll('.pl-sess[data-click="1"]').forEach(function (el) {
       el.addEventListener('click', function (e) {
@@ -2993,15 +2398,10 @@ information about.
       '<div class="pl-fld" style="margin-top:12px;"><label>Notes</label><textarea id="pl-sf-notes" placeholder="Optional notes saved on the draft"></textarea></div>' +
       '<div id="pl-sf-guard" aria-live="assertive"></div>' +
       '<div class="pl-btnrow" style="margin-top:14px;gap:8px;flex-wrap:wrap;">' +
-        (draftMode
-          ? '<button class="pl-btn pl-lime" id="pl-sf-draft">Save draft</button>' +
-            '<button class="pl-btn pl-dark" id="pl-sf-draft-apply">Save draft &amp; apply</button>'
-          : '<button class="pl-btn pl-lime" id="pl-sf-save">Save session</button>') +
+        '<button class="pl-btn pl-lime" id="pl-sf-save">Save session</button>' +
         '<button class="pl-btn pl-ghost" id="pl-sf-cancel">Cancel</button>' +
       '</div>' +
-      (draftMode
-        ? '<p class="pl-sf-hint">Leave structure empty — Save draft fills content from patterns. Or fill structure manually.</p>'
-        : '');
+      '';
   }
 
   // Run block builder rows
@@ -3508,37 +2908,8 @@ information about.
         return custom;
       }
 
-      function _saveCreateDraft(apply) {
-        var dateEl = document.getElementById('pl-sf-date');
-        if (!dateEl.value) { _toast('Pick a date first', true); return; }
-        var day = _dayOffsetForDate(dateEl.value);
-        if (day < 0 || day > 6) {
-          _toast('Date must be in the visible week', true);
-          return;
-        }
-        var btn = document.getElementById(apply ? 'pl-sf-draft-apply' : 'pl-sf-draft');
-        if (btn) { btn.disabled = true; btn.textContent = apply ? 'Applying…' : 'Saving…'; }
-        _addDraftCustom(day, _readCreateCustom(), { apply: !!apply })
-          .then(function () {
-            _toast(apply ? 'Draft applied to plan' : 'Saved to week draft');
-            _closeAdd();
-            _loadWeek(function () { if (_draftVisible) _loadDraft(); });
-          })
-          .catch(function (err) {
-            if (btn) {
-              btn.disabled = false;
-              btn.textContent = apply ? 'Save draft & apply' : 'Save draft';
-            }
-            var detail = err && err.detail;
-            _toast((detail && (detail.block_reason || detail.error)) || (err && err.message) || 'Failed', true);
-          });
-      }
 
-      var draftBtn = document.getElementById('pl-sf-draft');
-      var applyBtn = document.getElementById('pl-sf-draft-apply');
       var legacySave = document.getElementById('pl-sf-save');
-      if (draftBtn) draftBtn.onclick = function () { _saveCreateDraft(false); };
-      if (applyBtn) applyBtn.onclick = function () { _saveCreateDraft(true); };
       if (legacySave) {
         // Draft pipeline off — keep direct planned_sessions create
         legacySave.onclick = function () {
@@ -5200,10 +4571,6 @@ information about.
   function _renderDetailSection() {
     var host = document.getElementById('plan-detail-section');
     if (!host) return;
-    if (_detailDraft) {
-      _renderDraftDetailSection();
-      return;
-    }
     if (_panel.open !== 'detail' || !_detail) { host.innerHTML = ''; return; }
     var p = _detail;
     // Preserve live edits across re-renders (tab switch, add/remove block).
@@ -7050,7 +6417,7 @@ information about.
     }
 
     var anyUnfilled = _fillableSlots().length > 0;
-    var fillDisabled = !anyUnfilled || _fillAllRunning || _draftQueueBusy;
+    var fillDisabled = !anyUnfilled || _fillAllRunning;
     host.innerHTML =
       '<div class="pl-rail-head">' +
         '<span class="pl-rail-title">Schedule — drag, resize, then fill</span>' +
@@ -7066,11 +6433,6 @@ information about.
             '<button type="button" data-fill-action="web"' + (fillDisabled ? ' disabled' : '') + '>' +
               'Fill here (patterns)' +
               '<span class="pl-fill-menu-hint">Sync pattern fill per open slot</span>' +
-            '</button>' +
-            '<button type="button" data-fill-action="worker-draft"' +
-              (_draftQueueBusy ? ' disabled' : '') + '>' +
-              'Refresh week draft' +
-              '<span class="pl-fill-menu-hint">Sync pattern refill of the Plan draft</span>' +
             '</button>' +
           '</div>' +
         '</div>' +
@@ -7170,7 +6532,6 @@ information about.
         var action = btn.getAttribute('data-fill-action');
         _close();
         if (action === 'web') _fillAllSlots();
-        else if (action === 'worker-draft') _queueWorkerDraft();
       });
     });
 
@@ -7182,241 +6543,13 @@ information about.
     }
   }
 
-  function _queueWorkerDraft() {
-    if (_draftQueueBusy) return;
-    _draftQueueBusy = true;
-    try {
-      _setDraftQueueLock(true, 'Refreshing week draft from patterns…');
-    } catch (e3) {
-      console.warn('[plan] lock banner failed', e3);
-    }
 
-    var ws = _weekStartISO();
 
-    fetch('/api/plan/draft/refresh', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ week_start: ws }),
-    })
-      .then(function (r) {
-        return r.json().then(function (d) {
-          if (!r.ok) {
-            var detail = d && d.detail;
-            throw new Error(
-              (detail && (detail.error || detail.message || detail)) || ('HTTP ' + r.status)
-            );
-          }
-          return d;
-        });
-      })
-      .then(function (res) {
-        _draftQueueBusy = false;
-        try { _setDraftQueueLock(false); } catch (e5) { /* ignore */ }
-        if (window.TrainingPlan && window.TrainingPlan.reloadDraft) {
-          window.TrainingPlan.reloadDraft();
-        }
-        if (window.UIStates && window.UIStates.showToast) {
-          window.UIStates.showToast('Week draft refreshed', false);
-        }
-        if (_suggestionsData) {
-          _suggestionsData._fillNote = 'Draft refreshed from patterns';
-          _renderSuggestions(_suggestionsData);
-        }
-        return res;
-      })
-      .catch(function (err) {
-        _draftQueueBusy = false;
-        try { _setDraftQueueLock(false); } catch (e5) { /* ignore */ }
-        if (window.UIStates && window.UIStates.showToast) {
-          window.UIStates.showToast((err && err.message) || 'Draft refresh failed', true);
-        }
-      });
-  }
 
-  function _ensureDraftLockBanner() {
-    var panel = _el('plan-suggestions-panel');
-    if (!panel) return null;
-    var ban = panel.querySelector('.pl-draft-lock-banner');
-    if (ban) return ban;
-    ban = document.createElement('div');
-    ban.className = 'pl-draft-lock-banner';
-    ban.innerHTML =
-      '<i class="pl-gen-spin pl-gen-spin-lg" aria-hidden="true"></i>' +
-      '<span class="pl-draft-lock-msg"></span>' +
-      '<button type="button" class="pl-draft-lock-open">Open queue</button>';
-    var header = panel.querySelector('.pl-sug-header');
-    if (header && header.nextSibling) panel.insertBefore(ban, header.nextSibling);
-    else panel.insertBefore(ban, panel.firstChild);
-    ban.querySelector('.pl-draft-lock-open').addEventListener('click', function () {
-      window.location.href = '/settings#queue';
-    });
-    return ban;
-  }
 
-  function _setDraftQueueLock(locked, message) {
-    var panel = _el('plan-suggestions-panel');
-    if (!panel) return;
-    panel.classList.toggle('is-draft-queued', !!locked);
-    var ban = _ensureDraftLockBanner();
-    if (!ban) return;
-    var msg = ban.querySelector('.pl-draft-lock-msg');
-    if (msg) msg.textContent = message || 'Worker is building this week draft…';
-    var spin = ban.querySelector('.pl-gen-spin');
-    if (spin) spin.style.display = locked ? '' : 'none';
-  }
 
-  function _closeDraftQueueModal() {
-    var el = document.getElementById('pl-draft-q-overlay');
-    if (el) el.remove();
-  }
 
-  function _showDraftQueueModal(opts) {
-    opts = opts || {};
-    _closeDraftQueueModal();
-    var overlay = document.createElement('div');
-    overlay.id = 'pl-draft-q-overlay';
-    overlay.className = 'pl-draft-q-overlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
 
-    var card = document.createElement('div');
-    card.className = 'pl-draft-q-card';
-
-    if (opts.queuing) {
-      card.innerHTML =
-        '<div class="pl-draft-q-spin-wrap">' +
-          '<i class="pl-gen-spin pl-gen-spin-lg" aria-hidden="true"></i>' +
-          '<span>Adding plan_draft to the worker queue…</span>' +
-        '</div>' +
-        '<h3>Queuing…</h3>' +
-        '<p>Hang on a moment — this is a quick database enqueue, not the full generation.</p>';
-      overlay.appendChild(card);
-      document.body.appendChild(overlay);
-      return;
-    }
-
-    if (opts.error) {
-      card.innerHTML =
-        '<h3>' + esc(opts.title || 'Something went wrong') + '</h3>' +
-        '<p>' + esc(opts.body || '') + '</p>' +
-        '<div class="pl-draft-q-actions">' +
-          '<button type="button" class="pl-btn" data-dq="dismiss">OK</button>' +
-        '</div>';
-      overlay.appendChild(card);
-      document.body.appendChild(overlay);
-      card.querySelector('[data-dq="dismiss"]').addEventListener('click', _closeDraftQueueModal);
-      overlay.addEventListener('click', function (e) {
-        if (e.target === overlay) _closeDraftQueueModal();
-      });
-      return;
-    }
-
-    var jid = opts.jobId || null;
-    var title = opts.already ? 'Draft already queued' : 'Week draft is in the queue';
-    var body = opts.already
-      ? 'A plan_draft job is already in flight for this week. Open the queue to watch it, or stay here.'
-      : 'The worker will build the full week draft in the background. Open the queue to watch it, or stay here — this panel will lock until the job finishes.';
-    card.innerHTML =
-      '<div class="pl-draft-q-spin-wrap">' +
-        '<i class="pl-gen-spin pl-gen-spin-lg" aria-hidden="true"></i>' +
-        '<span>Queued on zeal-server</span>' +
-      '</div>' +
-      '<h3>' + esc(title) + '</h3>' +
-      '<p>' + esc(body) + '</p>' +
-      '<div class="pl-draft-q-actions">' +
-        '<a class="pl-btn pl-lime" href="/settings#queue">Open queue</a>' +
-        '<button type="button" class="pl-btn" data-dq="stay">Stay here</button>' +
-      '</div>' +
-      (jid ? '<div class="pl-draft-q-jid">job ' + esc(jid) + '</div>' : '');
-
-    overlay.appendChild(card);
-    document.body.appendChild(overlay);
-
-    card.querySelector('[data-dq="stay"]').addEventListener('click', function () {
-      _closeDraftQueueModal();
-      _setDraftQueueLock(true, 'Worker is building this week draft — buttons paused');
-      _startDraftQueuePoll(jid);
-    });
-    overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) {
-        card.querySelector('[data-dq="stay"]').click();
-      }
-    });
-  }
-
-  function _stopDraftQueuePoll() {
-    if (_draftQueuePollTimer) {
-      _draftQueuePollTimer.stop();
-      _draftQueuePollTimer = null;
-    }
-  }
-
-  function _startDraftQueuePoll(jobId) {
-    _stopDraftQueuePoll();
-    // Time-based cap (#2210): the shared backoff made a 40-poll count last ~17 min.
-    var startedAt = Date.now();
-    var DRAFT_QUEUE_POLL_MAX_MS = 120000;
-    function tick() {
-      return fetch('/api/queue?limit=40', { credentials: 'same-origin' })
-        .then(function (r) { return r.ok ? r.json() : { jobs: [] }; })
-        .then(function (data) {
-          var jobs = data.jobs || [];
-          var job = null;
-          var result = { active: true, sig: '' };
-          if (jobId) {
-            job = jobs.filter(function (j) { return String(j.id) === String(jobId); })[0];
-          }
-          if (!job) {
-            job = jobs.filter(function (j) { return j.job_type === 'plan_draft'; })[0];
-          }
-          if (!job) {
-            if (Date.now() - startedAt > DRAFT_QUEUE_POLL_MAX_MS) {
-              _finishDraftQueueWait('timed out — check Settings → Queue');
-              return { active: false, sig: '' };
-            }
-            return result;
-          }
-          var st = (job.status || '').toLowerCase();
-          result.sig = st;
-          if (st === 'queued') {
-            _setDraftQueueLock(true, 'Queued — waiting for the worker to claim the job…');
-          } else if (st === 'running') {
-            _setDraftQueueLock(true, 'Worker is generating the week draft…');
-          } else if (st === 'done') {
-            _finishDraftQueueWait('Draft ready — refresh Plan or open the draft strip to review');
-            if (window.TrainingPlan && window.TrainingPlan.reloadDraft) {
-              window.TrainingPlan.reloadDraft();
-            }
-          } else if (st === 'failed') {
-            _finishDraftQueueWait('Draft job failed' + (job.error ? (': ' + job.error) : ''), true);
-          } else if (st === 'cancelled' || st === 'canceled') {
-            _finishDraftQueueWait('Draft job was cancelled', true);
-          }
-          result.active = st !== 'done' && st !== 'failed' && st !== 'cancelled' && st !== 'canceled';
-          return result;
-        })
-        .catch(function () { return { active: true, sig: 'err' }; /* keep polling */ });
-    }
-    // Shared visibility-aware loop (#2205): pauses when hidden, backs off.
-    _draftQueuePollTimer = window.VisibilityPoller.create({ poll: tick });
-    _draftQueuePollTimer.pollNow();
-  }
-
-  function _finishDraftQueueWait(message, isErr) {
-    _stopDraftQueuePoll();
-    _draftQueueBusy = false;
-    _setDraftQueueLock(false);
-    var panel = _el('plan-suggestions-panel');
-    if (panel) panel.classList.remove('is-draft-queued');
-    if (window.UIStates && window.UIStates.showToast) {
-      window.UIStates.showToast(message || 'Done', !!isErr);
-    }
-    if (_suggestionsData) {
-      _suggestionsData._fillNote = message || '';
-      _renderSuggestions(_suggestionsData);
-    }
-  }
 
   // ── Rail 2: per-slot content generation ─────────────────────────────────────
   // Keeps the slot's own day/type/TSS/duration authoritative — content

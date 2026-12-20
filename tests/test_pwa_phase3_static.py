@@ -86,8 +86,6 @@ def test_gym_shell_and_swap():
     assert "apply_to_future" in gym
     assert "USUAL" in swap
     assert "gym-swap.js" in html
-    settings = (REPO / "frontend" / "js" / "v2-settings-plan.js").read_text(encoding="utf-8")
-    assert "/api/plan/template-overrides" in settings
 
 
 def test_migration_guards_overrides():

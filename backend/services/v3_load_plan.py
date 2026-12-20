@@ -1,6 +1,8 @@
 """V3-3 load plan: weekly targets from races + settings, applied to Training."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from backend.services.request_memo import memoized
 import uuid
 from datetime import date, timedelta
@@ -10,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.models import LoadPlanWeek, LoadPlanWeekSnapshot, Race, RevampLoadSettings
 from backend.services.race_tss_estimate import estimate_race_tss
-from backend.services.season import current_season_index, seasons_for_user
+from backend.services.season import current_season_index, recovery_days_for, seasons_for_user
 from backend.utils.time import today_bangkok
 from backend.services.weekly_rollup import normalize_week_start
 
@@ -122,6 +124,7 @@ def weekly_target(session: Session, user_id, week_start: date) -> Optional[dict[
         "race_tss": int(round(race)),
         "ctl_end": applied.get("ctl_end"),
         "planned_km": applied.get("planned_km"),
+        "phase_label": applied.get("phase_label") or applied.get("phase"),
     }
 
 
@@ -179,9 +182,8 @@ def _blocked_ranges(settings: dict[str, Any]) -> list[tuple[date, date, str]]:
 
 
 def recovery_days_after(cfg: dict[str, Any], priority: str) -> int:
-    """The one place recovery lengths are read (A or B race). Q-4 swaps this helper."""
-    key = "recovery_after_a_days" if str(priority).upper() == "A" else "recovery_after_b_days"
-    return int(cfg.get(key) or 0)
+    """Settings default for a priority; delegates to season.recovery_days_for."""
+    return recovery_days_for(SimpleNamespace(priority=priority, recovery_days=None), cfg)
 
 
 _WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -189,8 +191,6 @@ _WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 def _day_kinds(ws, cfg, b_races, a_races, start, blocked) -> list[dict[str, Any]]:
     """Per day: window kind (blocked > recovery > mini_taper) or None for an open day."""
-    rec_a = recovery_days_after(cfg, "A")
-    rec_b = recovery_days_after(cfg, "B")
     b_days = int(cfg["b_mini_taper_days"] or 5)
     out = []
     for k in range(7):
@@ -202,10 +202,10 @@ def _day_kinds(ws, cfg, b_races, a_races, start, blocked) -> list[dict[str, Any]
                 break
         if kind is None:
             for br in b_races:
-                if br.race_date + timedelta(days=1) <= d <= br.race_date + timedelta(days=rec_b):
+                if br.race_date + timedelta(days=1) <= d <= br.race_date + timedelta(days=recovery_days_for(br, cfg)):
                     kind = "recovery"
             for ar in a_races:
-                if ar.race_date < start and ar.race_date + timedelta(days=1) <= d <= ar.race_date + timedelta(days=rec_a):
+                if ar.race_date < start and ar.race_date + timedelta(days=1) <= d <= ar.race_date + timedelta(days=recovery_days_for(ar, cfg)):
                     kind = "recovery"
         if kind is None:
             for br in b_races:
@@ -294,8 +294,6 @@ def build_load_plan(
     ramp_pct = float(cfg.get("build_ramp_pct") or 0.05)
     b_days = int(cfg["b_mini_taper_days"] or 5)
     b_pct = float(cfg["b_mini_taper_pct"])
-    rec_b = int(cfg["recovery_after_b_days"])
-    rec_a = int(cfg["recovery_after_a_days"])
     blocked = _blocked_ranges(cfg)
     guard = float(cfg["guardrail_mult"])
     peak_training = weekly_tss_for_ctl(peak_ctl)
@@ -333,11 +331,13 @@ def build_load_plan(
     start_training = float(ctl) * 7.8
 
     rows: list[dict[str, Any]] = []
+    cap_warnings: list[str] = []
     ctl_now = float(ctl)
     atl_now = float(ctl)
     trailing: list[float] = [ctl_now * 7.0] * 4
     build_step = 0
     prev_cut = False
+    pct_cap = 0.0
     n_build = max(1, peak_start)
 
     for i, ws in enumerate(weeks_dates):
@@ -379,6 +379,7 @@ def build_load_plan(
             if phase == "peak" or i in peak_idxs:
                 phase = "peak"
                 base = float(peak_training)
+                pct_cap = base
             else:
                 build_step += 1
                 uncut = min(peak_training, start_training * ((1.0 + ramp_pct) ** (build_step - 1)))
@@ -387,6 +388,7 @@ def build_load_plan(
                     phase = "easier"
                 else:
                     base = uncut
+                pct_cap = uncut
         elif phase == "taper":
             base = peak_training * taper_idxs[i]
         elif phase == "race_week":
@@ -408,7 +410,10 @@ def build_load_plan(
                 open_load = float(peak_training)
             else:
                 open_load = min(peak_training, start_training * ((1.0 + ramp_pct) ** max(0, build_step)))
-            rec_budget = _tss_for_ctl(ctl_now, max(float(ctl), ctl_now - 1.0)) / 7.0
+            rec_budget = min(
+                _tss_for_ctl(ctl_now, max(float(ctl), ctl_now - 1.0)) / 7.0,
+                open_load / 7.0,
+            )
             ref = min(open_load, start_training * 0.85 + 20.0)
             mini_active = max(0, mini_days - (1 if ab_tss else 0))
             open_n = 7 - n_rec - n_blk - mini_days
@@ -440,21 +445,35 @@ def build_load_plan(
             target = training + race_tss_used
 
         # CTL/ATL follow training load only — race TSS is stacked on the chart, not Banister.
+        # ctl_end is always the Banister step from training_tss. In build/peak weeks
+        # we solve the LOAD that reaches the wanted CTL step, then cap it.
+        if phase in ("build", "peak") and not prev_cut:
+            step = max_ramp if i >= taper_start - 6 else rate
+            wanted = min(peak_ctl, ctl_now + min(step, max_ramp))
+            solved = _tss_for_ctl(ctl_now, max(wanted, ctl_now))
+            ramp_cap = _tss_for_ctl(ctl_now, ctl_now + max_ramp)
+            guard_cap = guard * (sum(trailing) / len(trailing)) if trailing else solved
+            from backend.services.week_draft import _run_tss  # local: avoid import cycle
+            hours_cap = _run_tss(float(cfg["hours_available"]) * 60.0, "longrun")
+            load = max(solved, float(training) + c_tss if (c_tss and cfg.get("c_train_through")) else float(training))
+            binding = []
+            for name, cap in (("ramp", ramp_cap), ("build_ramp", pct_cap), ("guardrail", guard_cap), ("hours", hours_cap)):
+                if load > cap + 1e-9:
+                    load, binding = cap, [name]
+            if binding and wanted - _ctl_step_week(ctl_now, load) > 0.05 and binding[0] not in ("ramp",):
+                msg = {
+                    "guardrail": "guardrail (%gx trailing load)" % guard,
+                    "build_ramp": "build ramp (%g%% week on week)" % (ramp_pct * 100),
+                    "hours": "%g h/wk available" % float(cfg["hours_available"]),
+                }[binding[0]]
+                cap_warnings.append(
+                    f"Week of {ws.isoformat()}: load capped by {msg}; "
+                    f"CTL reaches {_ctl_step_week(ctl_now, load):.1f} instead of {wanted:.1f}."
+                )
+            training = max(0.0, load - c_tss) if (c_tss and cfg.get("c_train_through")) else load
+            target = training + race_tss_used
         load_for_ctl = float(training)
         ctl_end = _ctl_step_week(ctl_now, load_for_ctl)
-        if phase in ("build", "peak") and not prev_cut and ctl_end - ctl_now > max_ramp + 0.05:
-            load_for_ctl = _tss_for_ctl(ctl_now, ctl_now + max_ramp)
-            if phase != "peak":
-                training = load_for_ctl
-                if c_tss and cfg.get("c_train_through") and phase not in ("mini_taper",):
-                    training = max(0.0, load_for_ctl - c_tss)
-                target = training + race_tss_used
-            ctl_end = _ctl_step_week(ctl_now, load_for_ctl)
-        if phase in ("mini_taper", "recovery", "blocked", "easier"):
-            ctl_end = max(ctl_end, ctl_now - 0.4)
-        elif phase in ("build", "peak"):
-            step = max_ramp if i >= taper_start - 6 else rate
-            ctl_end = min(peak_ctl, max(ctl_end, ctl_now + min(step, max_ramp)))
 
         atl_now = _atl_step_week(atl_now, load_for_ctl)
         tsb_end = ctl_end - atl_now
@@ -525,9 +544,12 @@ def build_load_plan(
             "a_taper_factors": taper_factors,
         },
     }
+    out["warnings"] = ([warning] if warning else []) + cap_warnings
     if not reachable:
         out["reachable_peak"] = round(min(peak_ctl, peak_seen, reachable_peak), 1)
         out["warning"] = warning
+    elif cap_warnings:
+        out["warning"] = cap_warnings[0]
     return out
 
 
@@ -647,6 +669,7 @@ def apply_load_plan(
         row.target_tss = spec["target_tss"]
         row.planned_km = spec["planned_km"]
         row.ctl_end = spec["ctl_end"]
+        row.phase_label = spec.get("phase_label")
         _upsert_snapshot(session, user_id, spec)
     for ws, row in existing.items():
         if ws not in keep and ws >= monday(today):
@@ -703,6 +726,7 @@ def week_from_applied(session: Session, user_id, week_start: date) -> Optional[d
         "target_tss": target,
         "planned_km": row.planned_km,
         "ctl_end": row.ctl_end,
+        "phase_label": getattr(row, "phase_label", None),
     }
 
 

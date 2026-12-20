@@ -846,6 +846,7 @@ def build_overview(
             "peak_week_tss": plan.get("peak_week_tss"),
             "starting_ctl": plan.get("starting_ctl"),
             "settings": plan.get("settings"),
+            "warnings": plan.get("warnings") or [],
         },
     }
 

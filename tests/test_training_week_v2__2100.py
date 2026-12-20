@@ -94,8 +94,8 @@ console.log(JSON.stringify(h));
     assert "Done 107 TSS" in text
     assert "Still ahead 40 draft" in text
     assert "Race 121 Sun · Adda" in text
-    assert "Week target 317" in text
-    assert "done 107" in text and "draft 40" in text and "season plan 317" in text
+    assert "Week target 196" in text
+    assert "done 107" in text and "draft 40" in text and "season plan 196 + race 121" in text
     assert "width:33.8%" in html and "width:12.6%" in html
     assert "Last week" not in text
 
@@ -119,7 +119,7 @@ console.log(JSON.stringify(h));
     html = json.loads(out.stdout)
     import re
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-    assert "Done 115 TSS" in text and "Week target 272" in text
+    assert "Done 115 TSS" in text and "Week target 111" in text
     assert "115 / 293 TSS" in text and "0 / 39.6 km" in text
     assert "wk-nums" in html and html.index("wk-nums") < html.index("wk-cmp") < html.index("wk-prog")
 

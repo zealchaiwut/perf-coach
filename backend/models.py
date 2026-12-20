@@ -534,6 +534,7 @@ class LoadPlanWeek(Base):
     target_tss = Column(Float, nullable=False)
     planned_km = Column(Float, nullable=True)
     ctl_end = Column(Float, nullable=True)
+    phase_label = Column(String(120), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
 
     __table_args__ = (
@@ -1391,6 +1392,8 @@ class Race(Base):
     """How hard the athlete plans to run it (1-10). Null uses V3 defaults."""
     season_start = Column(Date, nullable=True)
     """A race only: manual season start. Null uses 6 months before, or the day after the previous A race."""
+    recovery_days = Column(Integer, nullable=True)
+    """Days of recovery after this race (0-28). Null uses the priority default (season.recovery_days_for)."""
     notes = Column(Text, nullable=True)
     toilet_plan_done = Column(Boolean, nullable=False, server_default=text("false"))
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
