@@ -702,7 +702,7 @@ def week_from_applied(session: Session, user_id, week_start: date) -> Optional[d
         "target_tss": target,
         "planned_km": row.planned_km,
         "ctl_end": row.ctl_end,
-        "phase_label": row.phase_label,
+        "phase_label": getattr(row, "phase_label", None),
     }
 
 
