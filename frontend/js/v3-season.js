@@ -1665,9 +1665,8 @@
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s)
       }).then(function (r) { return r.json(); }).then(function (p) {
         var el = document.getElementById("v3-settings-preview");
-        if (!el) return;
         var tsb = p.race_day_tsb;
-        el.innerHTML = "Preview: peak week <b class=\"v3-mono\">" + Math.round(p.peak_week_tss || 0) +
+        if (el) el.innerHTML = "Preview: peak week <b class=\"v3-mono\">" + Math.round(p.peak_week_tss || 0) +
           "</b> · race-day TSB <b class=\"v3-mono\" style=\"color:#15803d\">" +
           ((tsb >= 0 ? "+" : "") + Math.round(tsb || 0)) + "</b> · " + ((p.weeks || []).length) + " weeks";
         var rbox = document.getElementById("v3-r-preview-body");
