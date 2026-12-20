@@ -124,18 +124,11 @@ def test_worker_does_not_load_a_third_party_llm_sdk(worker_modules):
     assert not hits, f"worker loaded third-party LLM SDK(s): {hits}"
 
 
-def test_plan_draft_is_a_dispatchable_job_without_module_level_import():
-    """plan_draft regen is pattern-fill only; handler lazy-imports plan_draft."""
-    import backend.worker_app as w
-
-    assert "plan_draft" in w._DISPATCH
-
 
 def test_draft_notify_reports_pipeline_off_when_disabled(monkeypatch):
     """Hermes polls this on a schedule — pipeline off must not 404."""
     import backend.worker_app as w
 
-    monkeypatch.setenv("PLAN_PIPELINE", "legacy")
     out = w.plan_draft_notify()
     assert out["pipeline_off"] is True
     assert out["deliver_now"] is False

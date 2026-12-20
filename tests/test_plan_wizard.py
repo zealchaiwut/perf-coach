@@ -16,11 +16,8 @@ from backend.services.revamp_plan_settings import fit_phases, preview_settings_c
 
 REPO = Path(__file__).resolve().parents[1]
 PLAN_JS = (REPO / "frontend" / "js" / "v2-training-plan.js").read_text(encoding="utf-8")
-WIZ_JS = (REPO / "frontend" / "js" / "v2-plan-wizard.js").read_text(encoding="utf-8")
-SETTINGS_JS = (REPO / "frontend" / "js" / "v2-settings-plan.js").read_text(encoding="utf-8")
 PERF_JS = (REPO / "frontend" / "js" / "v2-performance.js").read_text(encoding="utf-8")
 CSS = (REPO / "frontend" / "css" / "revamp.css").read_text(encoding="utf-8")
-PLAN_HTML = (REPO / "frontend" / "pages" / "v2-training-plan.html").read_text(encoding="utf-8")
 
 
 def _sum_phases(out: dict) -> int:
@@ -143,21 +140,3 @@ def test_typical_week_check_mon_fri_limit_3_then_2():
     assert "Over your 2-day limit" in bad["message"]
 
 
-def test_wizard_entry_points():
-    assert "v2-plan-wizard.js" in PLAN_HTML
-    assert "/v2/performance?tab=season" in PERF_JS
-    # V3-4 moved plan setup to Performance › Season; wizard file stays for rollback.
-    assert "comma-separated" not in SETTINGS_JS
-    assert "ps-taper-custom" in SETTINGS_JS or "taper chips" in SETTINGS_JS.lower() or "chipb" in SETTINGS_JS or "rv-wiz-chip" in SETTINGS_JS
-
-
-def test_wizard_markup_contracts():
-    assert "rv-wiz" in WIZ_JS
-    assert "role=\"dialog\"" in WIZ_JS or "role='dialog'" in WIZ_JS
-    assert "Create plan" in WIZ_JS
-    assert "/api/plan/revamp-settings/fit" in WIZ_JS
-    assert "/api/plan/revamp-settings/week-check" in WIZ_JS
-    assert "/api/races" in WIZ_JS
-    assert "Escape" in WIZ_JS
-    assert "rv-wiz" in CSS
-    assert "@media (max-width: 600px)" in CSS

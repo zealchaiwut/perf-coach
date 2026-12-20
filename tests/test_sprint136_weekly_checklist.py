@@ -8,7 +8,6 @@ import pytest
 from backend.services.plan_extras import apply_prefs_extras
 from backend.services.plan_mobility import attach_mobility_slots, mobility_subtype_for_day
 from backend.services.plan_pattern_seeds import default_mobility_patterns
-from backend.services.plan_draft import _session_to_planned_body, _VALID_SESSION_TYPES
 from backend.services.training_load import estimate_planned_session_metrics
 
 
@@ -24,23 +23,8 @@ def _week():
     ]
 
 
-def test_mobility_in_valid_session_types():
-    assert "mobility" in _VALID_SESSION_TYPES
 
 
-def test_mobility_session_body_has_optional_structure():
-    ws = date(2026, 9, 28)
-    body = _session_to_planned_body(ws, {
-        "day_offset": 0,
-        "workout_type": "mobility",
-        "intent": "Hip stretch",
-        "exercises": [{"name": "Pigeon", "sets": 1, "reps": "45s hold"}],
-        "duration_minutes": 12,
-    })
-    assert body is not None
-    assert body["session_type"] == "mobility"
-    assert body["structure"]["optional"] is True
-    assert body["structure"]["exercises"]
 
 
 def test_mobility_estimated_tss_is_zero():
@@ -79,9 +63,3 @@ def test_plan_matching_excludes_mobility_and_skipped():
     src = open("backend/services/plan_matching.py", encoding="utf-8").read()
     assert 'PlannedSession.session_type != "mobility"' in src
     assert 'PlannedSession.status != "skipped"' in src
-
-
-def test_worker_dispatches_plan_draft():
-    import backend.worker_app as w
-
-    assert "plan_draft" in w._DISPATCH

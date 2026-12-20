@@ -36,7 +36,7 @@ except Exception:  # pragma: no cover - already registered by another module
 from backend.models import (  # noqa: E402
     Base, Habit, HabitLog, User, UserPreferences, Workout,
 )
-from backend.services import coach_habit_targets, plan_draft, pref_catalog  # noqa: E402
+from backend.services import coach_habit_targets, pref_catalog  # noqa: E402
 from backend.services.goal_habits import (  # noqa: E402
     LONG_RUN_FUEL_SOURCE,
     ensure_goal_habits,
@@ -85,29 +85,6 @@ def session_user(db_engine):
         session.add(user)
         session.commit()
         yield session, user.id
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# 1. The plan pipeline actually calls the decorator
-# ═════════════════════════════════════════════════════════════════════════════
-
-def test_plan_draft_imports_the_extras_decorator():
-    assert hasattr(plan_draft, "apply_prefs_extras")
-
-
-def test_every_build_skeleton_call_is_followed_by_the_decorator():
-    """A skeleton built and not decorated is a week where stretch and plyo
-    silently vanish — which is exactly the state this fixed."""
-    source = inspect.getsource(plan_draft)
-    assert source.count("build_skeleton(") >= 2
-    # One decorator call per skeleton construction.
-    assert source.count("apply_prefs_extras(") == source.count("sk = build_skeleton(")
-
-
-def test_the_decorator_receives_the_prefs_and_the_week():
-    source = inspect.getsource(plan_draft)
-    for fragment in ("prefs=prefs", "week_start=week_start", "rest_days="):
-        assert fragment in source.split("apply_prefs_extras(")[1]
 
 
 # ═════════════════════════════════════════════════════════════════════════════

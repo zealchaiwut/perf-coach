@@ -15,7 +15,6 @@ def test_phase3_plan_routes_registered():
         "/api/plan/revamp-week",
         "/api/plan/coach-week-import/parse",
         "/api/plan/coach-week-import/photo-capabilities",
-        "/api/plan/revamp-suggest/preview",
         "/api/plan/rule-evaluate",
         "/api/plan/revamp-planned-editor/context",
         '"/v2/settings/plan"',

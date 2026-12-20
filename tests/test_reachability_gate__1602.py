@@ -402,8 +402,8 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
         "and from Performance race cards."
     ),
     "/v2/settings/plan": (
-        "R-4: plan settings live in the Season drawer. This page stays "
-        "registered so old bookmarks still open; it is not linked from nav."
+        "#2257: redirect shim -> /v2/performance?tab=season (plan settings live "
+        "in the Season drawer). Old bookmarks still land on Season; not linked from nav."
     ),
     "/v2/components": (
         "Internal component gallery, typed by URL. Not linked from athlete nav."
@@ -463,21 +463,6 @@ _PERMANENT_EXEMPT_API: dict[str, str] = {
         "Ops/smoke probe for alembic head drift (issue #1580). Called by "
         "external smoke scripts and humans, never by the app frontend — "
         "same class of caller as /api/health."
-    ),
-    "/api/plan/draft/ops/add": (
-        "Reachable: training-plan.js's _draftOp(op, body) fetches "
-        "'/api/plan/draft/ops/' + op at line 452, and _draftOp('add', ...) "
-        "is called ~150 lines later (line 604). Real caller, just beyond "
-        "this gate's bounded-adjacency regex — confirmed by hand, the same "
-        "way the module docstring's proposals example was."
-    ),
-    "/api/plan/draft/ops/move": (
-        "Reachable via the same _draftOp(op, body) indirection as 'add' "
-        "above — _draftOp('move', ...) is called at line 576."
-    ),
-    "/api/plan/draft/ops/remove": (
-        "Reachable via the same _draftOp(op, body) indirection as 'add' "
-        "above — _draftOp('remove', ...) is called at line 536."
     ),
     "/api/preferences/proposals/{proposal_id}/accept": (
         "Reachable: training-plan.js's _postProposal(id, action) fetches "
@@ -554,15 +539,13 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     "/api/body-modifier/guardrail": "Only caller was removed legacy home.js (#2155); kept, no Home v4 consumer.",
     "/api/coach/brief": "Only callers were removed home-coach-strip.js/home-coach-digest.js (#2155); kept for coach export.",
     "/api/home/weight-card": "Only caller was removed v2-home.js (#2155); kept, backed by body_log_weight_card service tests.",
-    "/api/plan/draft-status": "Only caller was removed home-brief-week-plan-card.js (#2155); kept.",
     "/api/plan/revamp-road-chart": "Only caller was removed v2-home.js (#2155); kept.",
     "/api/strava/sync-if-stale": "Only caller was removed legacy home.js (#2155); kept.",
-    "/api/plan/revamp-suggest/preview": (
-        "#2100: 'Suggest sessions' was replaced by 'Draft the rest of the week' "
-        "(/api/week-draft); the UI caller is gone, endpoint kept for API consumers."
+    "/api/plan/template-overrides": (
+        "#2257: only caller was the removed v2-settings-plan.js; kept (own service tests), no frontend consumer."
     ),
-    "/api/plan/revamp-suggest/apply": (
-        "#2100: same as /api/plan/revamp-suggest/preview — Suggest sessions UI removed."
+    "/api/plan/template-overrides/{override_id}": (
+        "#2257: only caller was the removed v2-settings-plan.js; kept (own service tests), no frontend consumer."
     ),
     "/api/training-load/current": (
         "#2064: Home now reads form (CTL/ATL/TSB) from the single /api/home/revamp "
@@ -644,14 +627,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     "/api/performance/bundle": "Orphan since the Performance revamp; tracked as #1602. No frontend caller.",
 
     "/api/personal-records/bulk": "home.js's own comment names the replacement directly: 'via /api/athletes/{id}/run-personal-records — NOT the old /api/personal-records'. This bulk sibling of that retired route is unused too.",
-
-    # _draftOp() (training-plan.js) is only ever invoked with 'add', 'move'
-    # and 'remove' (see the PERMANENT_EXEMPT entries above) plus a separate
-    # 'regen' route. 'preview-move' and 'swap' are dead ops — the client-side
-    # _swapGroups() (line 2607) reorders a local array without ever posting
-    # 'swap' to the server.
-    "/api/plan/draft/ops/preview-move": "_draftOp() is never called with 'preview-move' anywhere in training-plan.js.",
-    "/api/plan/draft/ops/swap": "_draftOp() is never called with 'swap'; _swapGroups() (line 2607) reorders client-side only.",
 
     "/api/planned-sessions/reconcile": "No frontend caller; the planned-sessions actions used are mark-done/match/miss/unmatch.",
 

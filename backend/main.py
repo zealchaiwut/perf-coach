@@ -4684,7 +4684,6 @@ _V2_ROUTE_FILES = {
     "/v2/performance": "v2-performance.html",
     "/v2/performance/check-in": "v2-weekly-check-in.html",
     "/v2/components": "v2-components.html",
-    "/v2/settings/plan": "v2-settings-plan.html",
     "/v2/settings": "v2-settings.html",
 }
 
@@ -4725,6 +4724,14 @@ def _redirect_v2_season(request: Request):
 
 
 app.add_api_route("/v2/season", _redirect_v2_season, include_in_schema=False)
+
+
+def _redirect_v2_settings_plan():
+    """Legacy Plan settings page: plan settings live on the Season tab now."""
+    return RedirectResponse(url="/v2/performance?tab=season", status_code=302)
+
+
+app.add_api_route("/v2/settings/plan", _redirect_v2_settings_plan, include_in_schema=False)
 
 
 @app.get("/v2/training/admin", include_in_schema=False)
@@ -18679,53 +18686,6 @@ def get_plan_load_plan(user: User = Depends(resolve_user)):
         })
 
 
-class RevampPlanSettingsIn(BaseModel):
-    a_race_id: Optional[str] = None
-    block_start: Optional[str] = None
-    ramp_pct: Optional[float] = None
-    build_weeks: Optional[int] = None
-    peak_hold_weeks: Optional[int] = None
-    peak_tss: Optional[float] = None
-    taper_factors: Optional[list[float]] = None
-    race_week_factor: Optional[float] = None
-    recover_weeks: Optional[int] = None
-    rebuild_weeks: Optional[int] = None
-    rest_days: Optional[list[int]] = None
-    max_consecutive_days: Optional[int] = None
-    race_date: Optional[str] = None
-    distance_km: Optional[float] = None
-    shape: Optional[str] = None
-    taper_weeks: Optional[int] = None
-    weeks_available: Optional[int] = None
-
-
-class RevampFitPhasesIn(BaseModel):
-    weeks_available: int
-    shape: str = "standard"
-    taper_weeks: int = 2
-    build_weeks: Optional[int] = None
-    peak_hold_weeks: Optional[int] = None
-
-
-class RevampWeekCheckIn(BaseModel):
-    rest_days: list[int] = []
-    max_consecutive_days: int = 3
-
-
-def _revamp_settings_body_dict(body: RevampPlanSettingsIn) -> dict:
-    raw = body.model_dump(exclude_unset=True)
-    return {k: v for k, v in raw.items() if v is not None or k in ("peak_tss", "block_start", "a_race_id", "max_consecutive_days")}
-
-
-@app.get("/api/plan/revamp-settings")
-def get_plan_revamp_settings(user: User = Depends(resolve_user)):
-    """Current revamp load settings + A-race picks (P3-12)."""
-    from backend.services.revamp_plan_settings import settings_payload
-
-    with Session(engine) as db:
-        return JSONResponse(settings_payload(db, user.id))
-
-
 @app.get("/api/plan/template-overrides")
 def get_plan_template_overrides(user: User = Depends(resolve_user)):
     from backend.services.session_template_overrides import list_overrides
@@ -18755,69 +18715,6 @@ def delete_plan_template_override(override_id: str, user: User = Depends(resolve
             raise HTTPException(status_code=404, detail="override not found")
         db.commit()
     return JSONResponse({"ok": True})
-
-
-@app.post("/api/plan/revamp-settings/preview")
-def post_plan_revamp_settings_preview(body: RevampPlanSettingsIn, user: User = Depends(resolve_user)):
-    from backend.services.revamp_plan_settings import preview_settings_change
-
-    draft = _revamp_settings_body_dict(body)
-    with Session(engine) as db:
-        try:
-            return JSONResponse(preview_settings_change(db, user.id, draft))
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
-
-
-@app.post("/api/plan/revamp-settings/fit")
-def post_plan_revamp_settings_fit(body: RevampFitPhasesIn, user: User = Depends(resolve_user)):
-    from backend.services.revamp_load_plan import LoadPlanLayoutError
-    from backend.services.revamp_plan_settings import fit_phases
-
-    overrides = {}
-    if body.build_weeks is not None:
-        overrides["build_weeks"] = body.build_weeks
-    if body.peak_hold_weeks is not None:
-        overrides["peak_hold_weeks"] = body.peak_hold_weeks
-    if body.taper_weeks is not None:
-        overrides["taper_weeks"] = body.taper_weeks
-    try:
-        return JSONResponse(
-            fit_phases(
-                body.weeks_available,
-                body.shape,
-                taper_weeks=body.taper_weeks,
-                overrides=overrides or None,
-            )
-        )
-    except LoadPlanLayoutError as exc:
-        raise HTTPException(status_code=422, detail={"code": "layout_mismatch", "message": str(exc)})
-
-
-@app.post("/api/plan/revamp-settings/week-check")
-def post_plan_revamp_week_check(body: RevampWeekCheckIn, user: User = Depends(resolve_user)):
-    from backend.services.plan_rules_engine import typical_week_check
-
-    return JSONResponse(typical_week_check(body.rest_days, body.max_consecutive_days))
-
-
-@app.put("/api/plan/revamp-settings")
-def put_plan_revamp_settings(body: RevampPlanSettingsIn, user: User = Depends(resolve_user)):
-    from backend.services.revamp_load_plan import LoadPlanLayoutError
-    from backend.services.revamp_plan_settings import apply_settings
-
-    draft = _revamp_settings_body_dict(body)
-    with Session(engine) as db:
-        try:
-            out = apply_settings(db, user.id, draft)
-            db.commit()
-            return JSONResponse(out)
-        except LoadPlanLayoutError as exc:
-            db.rollback()
-            raise HTTPException(status_code=422, detail={"code": "layout_mismatch", "message": str(exc)})
-        except ValueError as exc:
-            db.rollback()
-            raise HTTPException(status_code=422, detail=str(exc))
 
 
 @app.get("/api/plan/revamp-road-chart")
@@ -18954,55 +18851,6 @@ def post_plan_coach_week_import_commit(
         except ValueError as exc:
             db.rollback()
             raise HTTPException(status_code=422, detail=str(exc))
-        out = _attach_mutation_sections(
-            out, db, user.id, ws, today=today, return_mode=return_mode
-        )
-    return JSONResponse(out)
-
-
-class RevampSuggestApplyIn(BaseModel):
-    proposed: list[dict]
-
-
-@app.post("/api/plan/revamp-suggest/preview")
-def post_plan_revamp_suggest_preview(
-    week_start: Optional[str] = Query(default=None),
-    user: User = Depends(resolve_user),
-):
-    from backend.services.revamp_suggest_sessions import suggest_week_fill
-
-    today = _today_bkk()
-    ws = today - _timedelta(days=today.weekday())
-    if week_start:
-        try:
-            ws = _date.fromisoformat(week_start)
-        except ValueError:
-            raise HTTPException(status_code=422, detail="week_start must be YYYY-MM-DD")
-        ws = ws - _timedelta(days=ws.weekday())
-    with Session(engine) as db:
-        return JSONResponse(suggest_week_fill(db, user.id, week_start=ws, today=today))
-
-
-@app.post("/api/plan/revamp-suggest/apply")
-def post_plan_revamp_suggest_apply(
-    body: RevampSuggestApplyIn,
-    return_mode: Optional[str] = Query(default=None, alias="return"),
-    user: User = Depends(resolve_user),
-):
-    from backend.services.revamp_suggest_sessions import apply_week_suggestions
-
-    today = _today_bkk()
-    ws = today - _timedelta(days=today.weekday())
-    proposed = body.proposed or []
-    if proposed:
-        try:
-            d = _date.fromisoformat(str(proposed[0].get("planned_date") or "")[:10])
-            ws = d - _timedelta(days=d.weekday())
-        except (TypeError, ValueError):
-            pass
-    with Session(engine) as db:
-        out = apply_week_suggestions(db, user.id, proposed)
-        db.commit()
         out = _attach_mutation_sections(
             out, db, user.id, ws, today=today, return_mode=return_mode
         )
