@@ -122,6 +122,7 @@ def weekly_target(session: Session, user_id, week_start: date) -> Optional[dict[
         "race_tss": int(round(race)),
         "ctl_end": applied.get("ctl_end"),
         "planned_km": applied.get("planned_km"),
+        "phase_label": applied.get("phase_label") or applied.get("phase"),
     }
 
 
@@ -647,6 +648,7 @@ def apply_load_plan(
         row.target_tss = spec["target_tss"]
         row.planned_km = spec["planned_km"]
         row.ctl_end = spec["ctl_end"]
+        row.phase_label = spec.get("phase_label")
         _upsert_snapshot(session, user_id, spec)
     for ws, row in existing.items():
         if ws not in keep and ws >= monday(today):
@@ -703,6 +705,7 @@ def week_from_applied(session: Session, user_id, week_start: date) -> Optional[d
         "target_tss": target,
         "planned_km": row.planned_km,
         "ctl_end": row.ctl_end,
+        "phase_label": row.phase_label,
     }
 
 

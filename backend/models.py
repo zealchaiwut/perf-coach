@@ -534,6 +534,7 @@ class LoadPlanWeek(Base):
     target_tss = Column(Float, nullable=False)
     planned_km = Column(Float, nullable=True)
     ctl_end = Column(Float, nullable=True)
+    phase_label = Column(String(120), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
 
     __table_args__ = (
