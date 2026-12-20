@@ -388,6 +388,7 @@ def _assemble_week(
     race_items: list[dict[str, Any]],
     target_tss_val: Any,
     phase_label: Any,
+    phase_text: Any = None,
 ) -> dict[str, Any]:
     in_week = [w for w in workouts if ws <= session_local_date(w) <= we]
     tss_total = 0.0
@@ -456,6 +457,7 @@ def _assemble_week(
         "race_items": race_items,
         "target_tss": round(float(target_tss_val), 1) if target_tss_val is not None else None,
         "phase": phase_label,
+        "phase_label": phase_text or phase_label,
         "partial": partial,
         "tss_delta_prev": None,
     }
@@ -600,6 +602,17 @@ def week_views(
             ctx = None
             has_race = False
 
+        from backend.models import LoadPlanWeek
+
+        try:
+            applied_map = {
+                r.week_start: r
+                for r in session.query(LoadPlanWeek)
+                .filter(LoadPlanWeek.user_id == uid, LoadPlanWeek.week_start.in_(mondays))
+                .all()
+            }
+        except Exception:  # no applied plan table (e.g. bare test DB): no targets
+            applied_map = {}
         out: list[dict[str, Any]] = []
         for week_monday in mondays:
             week_end = week_monday + timedelta(days=6)
@@ -621,26 +634,11 @@ def week_views(
                 workouts=workouts,
                 allow_finish_estimate=True,  # #2113: same estimate as the card and Season
             )
-            target_tss_val = None
-            phase_label = None
-            if has_race:
-                try:
-                    snap = snap_map.get(week_monday) if week_monday <= current_ws else None
-                    meta = week_target_and_phase(
-                        uid,
-                        week_monday,
-                        session=session,
-                        chronic_baseline=chronic,
-                        settings=settings,
-                        today=today,
-                        ctx=ctx,
-                        snapshot=snap,
-                    )
-                    if meta:
-                        target_tss_val = meta.get("target_tss")
-                        phase_label = meta.get("phase")
-                except Exception:
-                    pass
+            # #2252: one owner — the applied LoadPlanWeek (v3_load_plan.weekly_target shape).
+            applied = applied_map.get(week_monday)
+            target_tss_val = None if applied is None else int(round(float(applied.training_tss)))
+            phase_label = None if applied is None else applied.phase
+            phase_text = None if applied is None else (applied.phase_label or applied.phase)
             target_tss_val = _target_or_chronic(target_tss_val, chronic)
             out.append(
                 _assemble_week(
@@ -653,6 +651,7 @@ def week_views(
                     race_items=race_items,
                     target_tss_val=target_tss_val,
                     phase_label=phase_label,
+                    phase_text=phase_text,
                 )
             )
         return _attach_tss_delta_prev(_with_view(out, planned_rows, workouts, today, baseline, session=session, races=races))
