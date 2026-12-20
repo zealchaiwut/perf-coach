@@ -29,6 +29,20 @@ PHASE_LABELS = {
     "race_week": "Race week",
 }
 
+# Single owner of the CTL <-> weekly TSS conversion (peak CTL 58 == 440 TSS/wk).
+TSS_PER_CTL = 440 / 58
+
+
+def weekly_tss_for_ctl(ctl: float) -> int:
+    """Weekly TSS that sustains the given CTL."""
+    return round(float(ctl) * TSS_PER_CTL)
+
+
+def ctl_for_weekly_tss(tss: float) -> float:
+    """CTL sustained by the given weekly TSS."""
+    return float(tss) / TSS_PER_CTL
+
+
 V3_PLAN_DEFAULTS: dict[str, Any] = {
     "peak_ctl": 58.0,
     "max_ramp_ctl": 4.0,
@@ -230,7 +244,7 @@ def build_load_plan(
     rec_a = int(cfg["recovery_after_a_days"])
     blocked = _blocked_ranges(cfg)
     guard = float(cfg["guardrail_mult"])
-    peak_training = round(peak_ctl * 440.0 / 58.0)
+    peak_training = weekly_tss_for_ctl(peak_ctl)
 
     a_week = monday(end)
     first_week = monday(start)
@@ -540,7 +554,7 @@ def apply_load_plan(
         phase.update(draft_settings)
         row.phase = phase
         if "peak_ctl" in draft_settings:
-            row.peak_tss = float(draft_settings["peak_ctl"]) * 7.5
+            row.peak_tss = float(weekly_tss_for_ctl(draft_settings["peak_ctl"]))
     weeks = plan["weeks"]
     existing = {
         r.week_start: r
