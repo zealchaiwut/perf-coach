@@ -331,11 +331,13 @@ def build_load_plan(
     start_training = float(ctl) * 7.8
 
     rows: list[dict[str, Any]] = []
+    cap_warnings: list[str] = []
     ctl_now = float(ctl)
     atl_now = float(ctl)
     trailing: list[float] = [ctl_now * 7.0] * 4
     build_step = 0
     prev_cut = False
+    pct_cap = 0.0
     n_build = max(1, peak_start)
 
     for i, ws in enumerate(weeks_dates):
@@ -377,6 +379,7 @@ def build_load_plan(
             if phase == "peak" or i in peak_idxs:
                 phase = "peak"
                 base = float(peak_training)
+                pct_cap = base
             else:
                 build_step += 1
                 uncut = min(peak_training, start_training * ((1.0 + ramp_pct) ** (build_step - 1)))
@@ -385,6 +388,7 @@ def build_load_plan(
                     phase = "easier"
                 else:
                     base = uncut
+                pct_cap = uncut
         elif phase == "taper":
             base = peak_training * taper_idxs[i]
         elif phase == "race_week":
@@ -406,7 +410,10 @@ def build_load_plan(
                 open_load = float(peak_training)
             else:
                 open_load = min(peak_training, start_training * ((1.0 + ramp_pct) ** max(0, build_step)))
-            rec_budget = _tss_for_ctl(ctl_now, max(float(ctl), ctl_now - 1.0)) / 7.0
+            rec_budget = min(
+                _tss_for_ctl(ctl_now, max(float(ctl), ctl_now - 1.0)) / 7.0,
+                open_load / 7.0,
+            )
             ref = min(open_load, start_training * 0.85 + 20.0)
             mini_active = max(0, mini_days - (1 if ab_tss else 0))
             open_n = 7 - n_rec - n_blk - mini_days
@@ -438,21 +445,35 @@ def build_load_plan(
             target = training + race_tss_used
 
         # CTL/ATL follow training load only — race TSS is stacked on the chart, not Banister.
+        # ctl_end is always the Banister step from training_tss. In build/peak weeks
+        # we solve the LOAD that reaches the wanted CTL step, then cap it.
+        if phase in ("build", "peak") and not prev_cut:
+            step = max_ramp if i >= taper_start - 6 else rate
+            wanted = min(peak_ctl, ctl_now + min(step, max_ramp))
+            solved = _tss_for_ctl(ctl_now, max(wanted, ctl_now))
+            ramp_cap = _tss_for_ctl(ctl_now, ctl_now + max_ramp)
+            guard_cap = guard * (sum(trailing) / len(trailing)) if trailing else solved
+            from backend.services.week_draft import _run_tss  # local: avoid import cycle
+            hours_cap = _run_tss(float(cfg["hours_available"]) * 60.0, "longrun")
+            load = max(solved, float(training) + c_tss if (c_tss and cfg.get("c_train_through")) else float(training))
+            binding = []
+            for name, cap in (("ramp", ramp_cap), ("build_ramp", pct_cap), ("guardrail", guard_cap), ("hours", hours_cap)):
+                if load > cap + 1e-9:
+                    load, binding = cap, [name]
+            if binding and wanted - _ctl_step_week(ctl_now, load) > 0.05 and binding[0] not in ("ramp",):
+                msg = {
+                    "guardrail": "guardrail (%gx trailing load)" % guard,
+                    "build_ramp": "build ramp (%g%% week on week)" % (ramp_pct * 100),
+                    "hours": "%g h/wk available" % float(cfg["hours_available"]),
+                }[binding[0]]
+                cap_warnings.append(
+                    f"Week of {ws.isoformat()}: load capped by {msg}; "
+                    f"CTL reaches {_ctl_step_week(ctl_now, load):.1f} instead of {wanted:.1f}."
+                )
+            training = max(0.0, load - c_tss) if (c_tss and cfg.get("c_train_through")) else load
+            target = training + race_tss_used
         load_for_ctl = float(training)
         ctl_end = _ctl_step_week(ctl_now, load_for_ctl)
-        if phase in ("build", "peak") and not prev_cut and ctl_end - ctl_now > max_ramp + 0.05:
-            load_for_ctl = _tss_for_ctl(ctl_now, ctl_now + max_ramp)
-            if phase != "peak":
-                training = load_for_ctl
-                if c_tss and cfg.get("c_train_through") and phase not in ("mini_taper",):
-                    training = max(0.0, load_for_ctl - c_tss)
-                target = training + race_tss_used
-            ctl_end = _ctl_step_week(ctl_now, load_for_ctl)
-        if phase in ("mini_taper", "recovery", "blocked", "easier"):
-            ctl_end = max(ctl_end, ctl_now - 0.4)
-        elif phase in ("build", "peak"):
-            step = max_ramp if i >= taper_start - 6 else rate
-            ctl_end = min(peak_ctl, max(ctl_end, ctl_now + min(step, max_ramp)))
 
         atl_now = _atl_step_week(atl_now, load_for_ctl)
         tsb_end = ctl_end - atl_now
@@ -523,9 +544,12 @@ def build_load_plan(
             "a_taper_factors": taper_factors,
         },
     }
+    out["warnings"] = ([warning] if warning else []) + cap_warnings
     if not reachable:
         out["reachable_peak"] = round(min(peak_ctl, peak_seen, reachable_peak), 1)
         out["warning"] = warning
+    elif cap_warnings:
+        out["warning"] = cap_warnings[0]
     return out
 
 
