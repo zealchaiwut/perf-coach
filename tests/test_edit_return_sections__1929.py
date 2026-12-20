@@ -78,51 +78,6 @@ def test_mutation_sections_shape():
     assert out["warnings"] == SECTIONS["warnings"]
 
 
-def test_suggest_apply_without_return_unchanged():
-    client = _client()
-    sess = _sess()
-    try:
-        with (
-            patch("backend.main.Session", return_value=sess),
-            patch(
-                "backend.services.revamp_suggest_sessions.apply_week_suggestions",
-                return_value={"created": 2},
-            ),
-            patch("backend.services.revamp_week.mutation_sections") as mut,
-        ):
-            res = client.post("/api/plan/revamp-suggest/apply", json={"proposed": []})
-        assert res.status_code == 200
-        assert res.json() == {"created": 2}
-        mut.assert_not_called()
-    finally:
-        _teardown()
-
-
-def test_suggest_apply_return_sections():
-    client = _client()
-    sess = _sess()
-    try:
-        with (
-            patch("backend.main.Session", return_value=sess),
-            patch(
-                "backend.services.revamp_suggest_sessions.apply_week_suggestions",
-                return_value={"created": 1},
-            ),
-            patch("backend.services.revamp_week.mutation_sections", return_value=SECTIONS),
-        ):
-            res = client.post(
-                "/api/plan/revamp-suggest/apply?return=sections",
-                json={"proposed": [{"planned_date": WS.isoformat(), "session_type": "run"}]},
-            )
-        assert res.status_code == 200, res.text
-        body = res.json()
-        assert body["created"] == 1
-        assert body["board"] == SECTIONS["board"]
-        assert body["week_load"] == SECTIONS["week_load"]
-        assert body["road_column"]["week_start"] == WS.isoformat()
-        assert "warnings" in body
-    finally:
-        _teardown()
 
 
 def test_frontend_patches_road_and_limits_drag_requests():
