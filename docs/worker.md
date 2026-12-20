@@ -502,7 +502,7 @@ queue poll started: worker_id=<host>:<pid> active_interval=5s idle_interval=300s
 | `QUEUE_POLL_INTERVAL_SECONDS` | `5` | drain rate while work remains |
 | `QUEUE_POLL_IDLE_INTERVAL_SECONDS` | `300` | quiet idle poll (5 min) |
 | `QUEUE_POLL_OFFWINDOW_INTERVAL_SECONDS` | = idle | idle poll outside fast windows; `0` = none |
-| `HOME_SNAPSHOT_REFRESH_SECONDS` | `300` | worker rewrites all active users' Home snapshots this often (#2215); keep below `home_cache.SNAPSHOT_MAX_AGE` (600) |
+| `HOME_SNAPSHOT_REFRESH_SECONDS` | `21600` | safety-net sweep interval for Home snapshots (#2246); only users active in the last `HOME_SNAPSHOT_ACTIVE_DAYS` (default 7) are rebuilt |
 | `QUEUE_REQUEUE_STALE_INTERVAL_SECONDS` | `300` | min gap between `requeue_stale` runs |
 | `WORKER_SYNC_TIMES` | `06:00,18:00` | leave **non-empty** — see below |
 | `WORKER_BANISTER_ENABLED` | `1` | |
@@ -928,3 +928,16 @@ active user's persisted `load_plan_weeks` (`race_tss`, `target_tss`) with a fres
 never writes and never raises. To repair a flagged user, run
 `python scripts/recompute_load_plan.py --user-id <uuid>` (dry-run) and add `--apply`
 to write and drop the race caches.
+
+
+## What refreshes Home snapshots (#2246)
+
+1. **On change (primary):** each per-user strava/stryd/garmin sync enqueues a `precompute` job
+   (`_enqueue_precompute_after_sync`, deduped per user) which rebuilds that user's Home snapshots.
+   Nobody else's snapshot is touched.
+2. **On demand:** a web Home load with a stale (`SNAPSHOT_MAX_AGE`) or missing snapshot computes live and stores it.
+3. **Safety-net sweep:** every `HOME_SNAPSHOT_REFRESH_SECONDS` (21600 s) for users who logged in or had a
+   device session seen within `HOME_SNAPSHOT_ACTIVE_DAYS` days. Inactive users get no background rebuild.
+
+Why: the old 300 s all-user sweep took ~4-5 min per pass, keeping Neon compute busy ~50% of the time so it
+never autosuspended. Background per-section `home_v4` timing lines are DEBUG now.
