@@ -14261,6 +14261,7 @@ class _RaceCreateBody(BaseModel):
     toilet_plan_done: Optional[bool] = None
     planned_rpe: Optional[int] = None
     season_start: Optional[str] = None
+    recovery_days: Optional[int] = None
 
 
 class _RaceUpdateBody(BaseModel):
@@ -14285,6 +14286,7 @@ class _RaceUpdateBody(BaseModel):
     toilet_plan_done: Optional[bool] = None
     planned_rpe: Optional[int] = None
     season_start: Optional[str] = None
+    recovery_days: Optional[int] = None
 
 
 def _race_met_status(race: Race) -> str:
@@ -14368,6 +14370,7 @@ def _race_dict(
     *,
     pb_limit_warning: Optional[str] = None,
     role_result: Optional[dict] = None,
+    settings: Optional[dict] = None,
 ) -> dict:
     return {
         "id": str(race.id),
@@ -14401,11 +14404,16 @@ def _race_dict(
         "toilet_plan_done": bool(getattr(race, "toilet_plan_done", False)),
         "planned_rpe": getattr(race, "planned_rpe", None),
         "season_start": race.season_start.isoformat() if getattr(race, "season_start", None) else None,
+        **_recovery_fields(race, settings),
         "updated_at": race.updated_at.isoformat() if race.updated_at else None,
     }
 
 
-def _race_dict_enriched(session: Session, user: User, race: Race, *, autolink: bool = True) -> dict:
+def _race_dict_enriched(
+    session: Session, user: User, race: Race, *, autolink: bool = True, settings: Optional[dict] = None
+) -> dict:
+    if settings is None:
+        settings = _recovery_settings(session, user.id)
     if autolink:
         _maybe_autolink_addon(session, user.id, race)
     all_races = session.query(Race).filter(Race.user_id == user.id).all()
@@ -14416,6 +14424,7 @@ def _race_dict_enriched(session: Session, user: User, race: Race, *, autolink: b
         race,
         pb_limit_warning=_pb_limit_warning(all_races, race),
         role_result=_compute_role_result(race, main_w, addon_w),
+        settings=settings,
     )
 
 
@@ -14436,6 +14445,53 @@ def _parse_season_start(raw, race_date: _date):
             detail={"field": "season_start", "error": "Season start must be before the race"},
         )
     return start
+
+
+def _recovery_fields(race: Race, settings: Optional[dict] = None) -> dict:
+    from backend.services.season import recovery_days_default, recovery_days_for
+
+    return {
+        "recovery_days": getattr(race, "recovery_days", None),
+        "recovery_days_default": recovery_days_default(race, settings),
+        "recovery_days_effective": recovery_days_for(race, settings),
+    }
+
+
+def _recovery_settings(session: Session, user_id) -> dict:
+    from backend.models import RevampLoadSettings
+    from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
+
+    return merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id)))
+
+
+def _recovery_effective(session: Session, user_id, race: Race) -> int:
+    from backend.services.season import recovery_days_for
+
+    return recovery_days_for(race, _recovery_settings(session, user_id))
+
+
+def _redraft_for_recovery(session: Session, user_id, race: Race, old: int, new: int) -> dict:
+    from backend.services.week_draft import redraft_after_recovery_change
+
+    try:
+        res = redraft_after_recovery_change(session, user_id, race.race_date, old, new)
+        session.commit()
+        return res
+    except Exception:
+        session.rollback()
+        return {"old": old, "new": new, "redrafted_days": [], "error": "redraft_failed"}
+
+
+def _apply_recovery_days(race: Race, body, fields_set: set) -> bool:
+    """Set race.recovery_days from the body (null = default). True when the stored value changed."""
+    if "recovery_days" not in fields_set:
+        return False
+    val = body.recovery_days
+    if val is not None and (val < 0 or val > 28):
+        raise HTTPException(status_code=422, detail={"field": "recovery_days", "error": "0-28"})
+    changed = race.recovery_days != val
+    race.recovery_days = val
+    return changed
 
 
 def _apply_season_start(race: Race, body, fields_set: set) -> None:
@@ -14535,6 +14591,7 @@ def create_race(body: _RaceCreateBody, user: User = Depends(resolve_user)):
             race_kwargs["planned_rpe"] = body.planned_rpe
         race = Race(**race_kwargs)
         _apply_season_start(race, body, body.model_fields_set)
+        _apply_recovery_days(race, body, body.model_fields_set)
         race.goal_pace_seconds_per_km = pace
         session.add(race)
         session.commit()
@@ -14554,7 +14611,8 @@ def list_races(user: User = Depends(resolve_user)):
             .order_by(Race.race_date)
             .all()
         )
-        return JSONResponse([_race_dict_enriched(session, user, r) for r in rows])
+        _rs = _recovery_settings(session, user.id)
+        return JSONResponse([_race_dict_enriched(session, user, r, settings=_rs) for r in rows])
 
 
 @app.get("/api/athletes/{athlete_id}/races")
@@ -14572,7 +14630,8 @@ def list_athlete_races(athlete_id: str, user: User = Depends(resolve_user)):
             .order_by(Race.race_date)
             .all()
         )
-        return JSONResponse([_race_dict_enriched(session, user, r) for r in rows])
+        _rs = _recovery_settings(session, user.id)
+        return JSONResponse([_race_dict_enriched(session, user, r, settings=_rs) for r in rows])
 
 
 @app.get("/api/races/roles")
@@ -14771,6 +14830,8 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
             race.race_type = body.race_type
         _apply_race_role_fields(race, body, body.model_fields_set)
         _apply_season_start(race, body, body.model_fields_set)
+        _rec_old = _recovery_effective(session, user.id, race) if "recovery_days" in body.model_fields_set else 0
+        _rec_changed = _apply_recovery_days(race, body, body.model_fields_set)
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,
@@ -14783,7 +14844,12 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
         from backend.services.race_calibration import after_race_write as _after_race_write
 
         _after_race_write(session, user.id)
-        return JSONResponse(_race_dict_enriched(session, user, race, autolink=False))
+        payload = _race_dict_enriched(session, user, race, autolink=False)
+        if _rec_changed:
+            _rec_new = _recovery_effective(session, user.id, race)
+            if _rec_new != _rec_old:
+                payload["recovery_redraft"] = _redraft_for_recovery(session, user.id, race, _rec_old, _rec_new)
+        return JSONResponse(payload)
 
 
 @app.patch("/api/races/{race_id}")
@@ -14840,6 +14906,8 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
                 raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
             race.planned_rpe = body.planned_rpe
         _apply_season_start(race, body, body.model_fields_set)
+        _rec_old = _recovery_effective(session, user.id, race) if "recovery_days" in body.model_fields_set else 0
+        _rec_changed = _apply_recovery_days(race, body, body.model_fields_set)
 
         race.goal_pace_seconds_per_km = _derive_goal_pace(
             race.goal_time_seconds,
@@ -14852,7 +14920,12 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
         from backend.services.race_calibration import after_race_write as _after_race_write
 
         _after_race_write(session, user.id)
-        return JSONResponse(_race_dict_enriched(session, user, race, autolink=False))
+        payload = _race_dict_enriched(session, user, race, autolink=False)
+        if _rec_changed:
+            _rec_new = _recovery_effective(session, user.id, race)
+            if _rec_new != _rec_old:
+                payload["recovery_redraft"] = _redraft_for_recovery(session, user.id, race, _rec_old, _rec_new)
+        return JSONResponse(payload)
 
 
 @app.delete("/api/races/{race_id}", status_code=204)

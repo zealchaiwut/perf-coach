@@ -52,6 +52,38 @@ def recovery_days_from_settings(settings: Optional[dict[str, Any]]) -> int:
     return max(0, min(val, 60))
 
 
+DEFAULT_B_RECOVERY_DAYS = 4
+MAX_RECOVERY_DAYS = 28
+
+
+def _settings_days(settings: Optional[dict[str, Any]], key: str, default: int) -> int:
+    raw = (settings or {}).get(key)
+    if raw is None and key == "recovery_after_a_days":
+        raw = (settings or {}).get("recovery_after_days")
+    try:
+        return max(0, min(int(raw), 60))
+    except (TypeError, ValueError):
+        return default
+
+
+def recovery_days_default(race, settings: Optional[dict[str, Any]]) -> int:
+    """Default by priority: A recovery_after_a_days (14), B recovery_after_b_days (4), C 0."""
+    pr = str(getattr(race, "priority", "") or "").upper()
+    if pr == "A":
+        return _settings_days(settings, "recovery_after_a_days", DEFAULT_A_RECOVERY_DAYS)
+    if pr == "B":
+        return _settings_days(settings, "recovery_after_b_days", DEFAULT_B_RECOVERY_DAYS)
+    return 0
+
+
+def recovery_days_for(race, settings: Optional[dict[str, Any]]) -> int:
+    """The one owner of recovery length after a race: race value, else settings by priority."""
+    raw = getattr(race, "recovery_days", None)
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return max(0, min(raw, MAX_RECOVERY_DAYS))
+    return recovery_days_default(race, settings)
+
+
 def _season_name(race) -> str:
     name = (getattr(race, "name", None) or "Race").strip()
     if name.lower().endswith("season"):
@@ -62,7 +94,8 @@ def _season_name(race) -> str:
 def cut_seasons(
     a_races: list,
     *,
-    recovery_days: int = DEFAULT_A_RECOVERY_DAYS,
+    recovery_days: Optional[int] = None,
+    settings: Optional[dict[str, Any]] = None,
     first_activity: Optional[date] = None,
     today: Optional[date] = None,
 ) -> list[dict[str, Any]]:
@@ -75,6 +108,9 @@ def cut_seasons(
     that still begins at ``first_activity``.
     """
     today = today or date.today()
+    if recovery_days is not None:
+        # Explicit A default (callers/tests); a race's own value still wins.
+        settings = {**(settings or {}), "recovery_after_a_days": recovery_days}
     ordered = sorted(a_races, key=lambda r: r.race_date)
     if not ordered:
         start = first_activity
@@ -99,12 +135,11 @@ def cut_seasons(
             start = months_before(race.race_date, DEFAULT_SEASON_MONTHS)
         else:
             prev = ordered[i - 1]
-            rec_end = prev.race_date + timedelta(days=recovery_days)
-            start = rec_end + timedelta(days=1)
+            start = prev.race_date + timedelta(days=recovery_days_for(prev, settings) + 1)
         if start > race.race_date:
             start = race.race_date
         rec_start = race.race_date + timedelta(days=1)
-        rec_end = race.race_date + timedelta(days=recovery_days)
+        rec_end = race.race_date + timedelta(days=recovery_days_for(race, settings))
         out.append(
             {
                 "name": _season_name(race),
@@ -138,7 +173,6 @@ def seasons_for_user(
     settings: Optional[dict[str, Any]] = None,
 ) -> list[dict[str, Any]]:
     today = today or today_bangkok()
-    days = recovery_days if recovery_days is not None else recovery_days_from_settings(settings)
     a_races = (
         session.query(Race)
         .filter(
@@ -151,7 +185,7 @@ def seasons_for_user(
         .all()
     )
     first = _first_activity_date(session, user_id)
-    return cut_seasons(a_races, recovery_days=days, first_activity=first, today=today)
+    return cut_seasons(a_races, recovery_days=recovery_days, settings=settings, first_activity=first, today=today)
 
 
 def current_season_index(seasons: list[dict[str, Any]], today: date) -> int:
@@ -254,3 +288,37 @@ def _race_row(session: Session, race: Race) -> dict[str, Any]:
     row.update(v3_race_payload_fields(race, status_estimate_sec=est_sec, session=session))
     row["role_label"] = row.get("role_label")
     return row
+
+
+def recovery_tags_for_week(
+    session: Session,
+    user_id: uuid.UUID,
+    week_start: date,
+    settings: Optional[dict[str, Any]],
+) -> dict[str, dict[str, int]]:
+    """{iso date: {"day": n, "of": total}} for days of the week inside a race's recovery window.
+
+    One query for the week. Owner of the Week board's "Recovery · day n of m" tag.
+    """
+    lo = week_start - timedelta(days=MAX_RECOVERY_DAYS)
+    hi = week_start + timedelta(days=6)
+    races = (
+        session.query(Race)
+        .filter(
+            Race.user_id == user_id,
+            Race.status != "abandoned",
+            Race.race_date >= lo,
+            Race.race_date < hi,
+            Race.priority.in_(("A", "B")),
+        )
+        .all()
+    )
+    out: dict[str, dict[str, int]] = {}
+    for k in range(7):
+        d = week_start + timedelta(days=k)
+        for r in races:
+            total = recovery_days_for(r, settings)
+            n = (d - r.race_date).days
+            if 1 <= n <= total:
+                out[d.isoformat()] = {"day": n, "of": total}
+    return out

@@ -768,3 +768,56 @@ def discard_week_drafts(db: Session, user_id: uuid.UUID, week_start: date) -> in
         db.delete(r)
     db.flush()
     return len(rows)
+
+
+def redraft_after_recovery_change(
+    db: Session,
+    user_id: uuid.UUID,
+    race_date: date,
+    old_days: int,
+    new_days: int,
+    *,
+    today: Optional[date] = None,
+) -> dict[str, Any]:
+    """Re-apply the load plan and re-draft weeks touched by a changed recovery window.
+
+    Explicit user action (the one exception to Q-7): the current week is included.
+    Only rows still in draft are replaced; kept and coach sessions are never touched.
+    """
+    from backend.services.v3_load_plan import apply_load_plan
+
+    today = today or today_bangkok()
+    apply_load_plan(db, user_id, today=today)
+    lo = race_date + timedelta(days=1)
+    hi = race_date + timedelta(days=max(old_days, new_days, 1))
+    first_ws = max(monday(lo), monday(today))
+    redrafted: list[str] = []
+    ws = first_ws
+    while ws <= monday(hi):
+        end = ws + timedelta(days=6)
+        for row in (
+            db.query(PlannedSession)
+            .filter(
+                PlannedSession.user_id == user_id,
+                PlannedSession.planned_date >= ws,
+                PlannedSession.planned_date <= end,
+                PlannedSession.plan_source == "draft",
+            )
+            .all()
+        ):
+            if not _is_user_kept(row):
+                db.delete(row)
+        db.flush()
+        res = apply_draft(db, user_id, ws, keep_user=True)
+        occupied = {
+            r.planned_date
+            for r in db.query(PlannedSession.planned_date)
+            .filter(PlannedSession.user_id == user_id, PlannedSession.planned_date >= ws, PlannedSession.planned_date <= end)
+            .all()
+        }
+        for spec in res.get("sessions") or []:
+            d = date.fromisoformat(str(spec["planned_date"])[:10])
+            if d >= today and d in occupied:
+                redrafted.append(d.isoformat())
+        ws += timedelta(days=7)
+    return {"old": old_days, "new": new_days, "redrafted_days": sorted(set(redrafted))}

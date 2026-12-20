@@ -1,6 +1,8 @@
 """V3-3 load plan: weekly targets from races + settings, applied to Training."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from backend.services.request_memo import memoized
 import uuid
 from datetime import date, timedelta
@@ -10,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.models import LoadPlanWeek, LoadPlanWeekSnapshot, Race, RevampLoadSettings
 from backend.services.race_tss_estimate import estimate_race_tss
-from backend.services.season import current_season_index, seasons_for_user
+from backend.services.season import current_season_index, recovery_days_for, seasons_for_user
 from backend.utils.time import today_bangkok
 from backend.services.weekly_rollup import normalize_week_start
 
@@ -179,9 +181,8 @@ def _blocked_ranges(settings: dict[str, Any]) -> list[tuple[date, date, str]]:
 
 
 def recovery_days_after(cfg: dict[str, Any], priority: str) -> int:
-    """The one place recovery lengths are read (A or B race). Q-4 swaps this helper."""
-    key = "recovery_after_a_days" if str(priority).upper() == "A" else "recovery_after_b_days"
-    return int(cfg.get(key) or 0)
+    """Settings default for a priority; delegates to season.recovery_days_for."""
+    return recovery_days_for(SimpleNamespace(priority=priority, recovery_days=None), cfg)
 
 
 _WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -189,8 +190,6 @@ _WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 def _day_kinds(ws, cfg, b_races, a_races, start, blocked) -> list[dict[str, Any]]:
     """Per day: window kind (blocked > recovery > mini_taper) or None for an open day."""
-    rec_a = recovery_days_after(cfg, "A")
-    rec_b = recovery_days_after(cfg, "B")
     b_days = int(cfg["b_mini_taper_days"] or 5)
     out = []
     for k in range(7):
@@ -202,10 +201,10 @@ def _day_kinds(ws, cfg, b_races, a_races, start, blocked) -> list[dict[str, Any]
                 break
         if kind is None:
             for br in b_races:
-                if br.race_date + timedelta(days=1) <= d <= br.race_date + timedelta(days=rec_b):
+                if br.race_date + timedelta(days=1) <= d <= br.race_date + timedelta(days=recovery_days_for(br, cfg)):
                     kind = "recovery"
             for ar in a_races:
-                if ar.race_date < start and ar.race_date + timedelta(days=1) <= d <= ar.race_date + timedelta(days=rec_a):
+                if ar.race_date < start and ar.race_date + timedelta(days=1) <= d <= ar.race_date + timedelta(days=recovery_days_for(ar, cfg)):
                     kind = "recovery"
         if kind is None:
             for br in b_races:
@@ -294,8 +293,6 @@ def build_load_plan(
     ramp_pct = float(cfg.get("build_ramp_pct") or 0.05)
     b_days = int(cfg["b_mini_taper_days"] or 5)
     b_pct = float(cfg["b_mini_taper_pct"])
-    rec_b = int(cfg["recovery_after_b_days"])
-    rec_a = int(cfg["recovery_after_a_days"])
     blocked = _blocked_ranges(cfg)
     guard = float(cfg["guardrail_mult"])
     peak_training = weekly_tss_for_ctl(peak_ctl)
