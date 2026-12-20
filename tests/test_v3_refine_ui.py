@@ -156,7 +156,7 @@ def test_r2_editor_opens_drawer_immediately():
 def test_r2_3_weekly_target_exists():
     src = (REPO / "backend/services/v3_load_plan.py").read_text()
     assert "def weekly_target" in src
-    assert 'label": "Travel"' in src
+    assert 'V3_PLAN_DEFAULTS' in src
 
 
 def test_r2_4_season_drops_role_line_and_if_table():

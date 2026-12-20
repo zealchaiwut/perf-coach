@@ -46,7 +46,7 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "hours_available": 8,
     "strength_count": 2,
     "plyo_count": 1,
-    "blocked_ranges": [{"start": "2026-12-27", "end": "2027-01-01", "label": "Travel"}],
+    "blocked_ranges": [],
     "hard_days_apart_hours": 48,
 }
 
@@ -74,8 +74,6 @@ def merge_v3_settings(raw: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         old_half = [round(float(x), 2) for x in taper]
         if old_half not in ([0.75, 0.55], [0.75]):
             out["a_taper_factors"] = [float(x) for x in taper]
-    if not raw.get("blocked_ranges"):
-        out["blocked_ranges"] = list(V3_PLAN_DEFAULTS["blocked_ranges"])
     return out
 
 
@@ -533,12 +531,6 @@ def apply_load_plan(
 ) -> dict[str, Any]:
     today = today or today_bangkok()
     plan = plan_from_user(session, user_id, today=today, draft_settings=draft_settings)
-    row_settings = session.get(RevampLoadSettings, user_id)
-    if row_settings is not None:
-        phase = dict(row_settings.phase or {}) if isinstance(row_settings.phase, dict) else {}
-        if not phase.get("blocked_ranges"):
-            phase["blocked_ranges"] = list(V3_PLAN_DEFAULTS["blocked_ranges"])
-            row_settings.phase = phase
     if persist_settings and draft_settings is not None:
         row = session.get(RevampLoadSettings, user_id)
         if row is None:

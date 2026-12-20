@@ -167,7 +167,7 @@ def test_r2_3_target_excludes_race_and_taper_defaults():
     assert default_a_taper_factors(42.2) == [0.77, 0.61, 0.39]
     assert default_a_taper_factors(21.1) == [0.75, 0.55]
     merged = merge_v3_settings({})
-    assert merged["blocked_ranges"][0]["start"] == "2026-12-27"
+    assert merged["blocked_ranges"] == []
     plan = _plan()
     weeks = {w["week_start"]: w for w in plan["weeks"]}
     race_week = weeks[date(2027, 2, 22)]
@@ -233,3 +233,14 @@ def test_deload_week_does_not_reset_the_5pct_ramp():
     from_series = start * (1.05 ** 3)
     assert nxt > from_deload * 1.08
     assert abs(nxt / from_series - 1) < 0.08
+
+
+def test_q1_no_default_blocked_ranges():
+    """#2248: new user has no blocked weeks; an empty list stays empty."""
+    from backend.services.v3_load_plan import V3_PLAN_DEFAULTS
+
+    assert V3_PLAN_DEFAULTS["blocked_ranges"] == []
+    assert merge_v3_settings({})["blocked_ranges"] == []
+    assert merge_v3_settings({"blocked_ranges": []})["blocked_ranges"] == []
+    kept = [{"start": "2026-12-27", "end": "2027-01-01", "label": "Travel"}]
+    assert merge_v3_settings({"blocked_ranges": kept})["blocked_ranges"] == kept
