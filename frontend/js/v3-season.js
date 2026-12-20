@@ -1587,8 +1587,8 @@
       if (addB) addB.onclick = function () {
         var label = prompt("Label", "Travel");
         if (!label) return;
-        var start = prompt("Start YYYY-MM-DD", "2026-12-27");
-        var end = prompt("End YYYY-MM-DD", "2027-01-01");
+        var start = prompt("Start YYYY-MM-DD", "");
+        var end = prompt("End YYYY-MM-DD", "");
         if (!start || !end) return;
         s.blocked_ranges = (s.blocked_ranges || []).concat([{ start: start, end: end, label: label }]);
         state.settings.settings = s;
