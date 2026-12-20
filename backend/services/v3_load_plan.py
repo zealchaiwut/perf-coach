@@ -178,6 +178,60 @@ def _blocked_ranges(settings: dict[str, Any]) -> list[tuple[date, date, str]]:
     return out
 
 
+def recovery_days_after(cfg: dict[str, Any], priority: str) -> int:
+    """The one place recovery lengths are read (A or B race). Q-4 swaps this helper."""
+    key = "recovery_after_a_days" if str(priority).upper() == "A" else "recovery_after_b_days"
+    return int(cfg.get(key) or 0)
+
+
+_WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def _day_kinds(ws, cfg, b_races, a_races, start, blocked) -> list[dict[str, Any]]:
+    """Per day: window kind (blocked > recovery > mini_taper) or None for an open day."""
+    rec_a = recovery_days_after(cfg, "A")
+    rec_b = recovery_days_after(cfg, "B")
+    b_days = int(cfg["b_mini_taper_days"] or 5)
+    out = []
+    for k in range(7):
+        d = ws + timedelta(days=k)
+        kind, label = None, None
+        for lo, hi, lab in blocked:
+            if lo <= d <= hi:
+                kind, label = "blocked", lab
+                break
+        if kind is None:
+            for br in b_races:
+                if br.race_date + timedelta(days=1) <= d <= br.race_date + timedelta(days=rec_b):
+                    kind = "recovery"
+            for ar in a_races:
+                if ar.race_date < start and ar.race_date + timedelta(days=1) <= d <= ar.race_date + timedelta(days=rec_a):
+                    kind = "recovery"
+        if kind is None:
+            for br in b_races:
+                if br.race_date - timedelta(days=b_days - 1) <= d <= br.race_date:
+                    kind = "mini_taper"
+        out.append({"date": d, "kind": kind, "blocked_label": label})
+    return out
+
+
+def phase_label_from_days(days: list[dict[str, Any]], fallback: str) -> str:
+    """e.g. 'Recovery Mon–Thu · Build Fri–Sat · Travel Sun'; fallback when the week is uniform."""
+    if len({x["phase"] for x in days}) <= 1 and not any(x.get("label") for x in days):
+        return fallback
+    parts: list[str] = []
+    i = 0
+    while i < len(days):
+        j = i
+        name = days[i].get("label") or PHASE_LABELS.get(days[i]["phase"], days[i]["phase"])
+        while j + 1 < len(days) and (days[j + 1].get("label") or PHASE_LABELS.get(days[j + 1]["phase"], days[j + 1]["phase"])) == name:
+            j += 1
+        span = _WD[i] if i == j else f"{_WD[i]}–{_WD[j]}"
+        parts.append(f"{name} {span}")
+        i = j + 1
+    return " · ".join(parts)
+
+
 def _tss_for_ctl(ctl: float, next_ctl: float, tau: float = CTL_TAU) -> float:
     k = ((tau - 1.0) / tau) ** 7
     daily = (next_ctl - k * ctl) / (1.0 - k) if (1.0 - k) else next_ctl
@@ -296,34 +350,15 @@ def build_load_plan(
         c_tss = sum(x["tss"] for x in week_races if x["priority"] == "C")
         ab_tss = sum(x["tss"] for x in week_races if x["priority"] in ("A", "B"))
 
-        recov = False
-        blocked_hit = False
-        blocked_label = "Travel"
-        mini_days = 0
-        for br in b_races:
-            rec_lo = br.race_date + timedelta(days=1)
-            rec_hi = br.race_date + timedelta(days=rec_b)
-            if _overlaps(ws, we, rec_lo, rec_hi):
-                recov = True
-            win_lo = br.race_date - timedelta(days=b_days - 1)
-            win_hi = br.race_date
-            overlap = 0
-            dd = ws
-            while dd <= we:
-                if win_lo <= dd <= win_hi:
-                    overlap += 1
-                dd += timedelta(days=1)
-            if overlap:
-                mini_days = max(mini_days, overlap)
-        for ar in a_races:
-            rec_lo = ar.race_date + timedelta(days=1)
-            rec_hi = ar.race_date + timedelta(days=rec_a)
-            if _overlaps(ws, we, rec_lo, rec_hi) and ar.race_date < start:
-                recov = True
-        for lo, hi, lab in blocked:
-            if _overlaps(ws, we, lo, hi):
-                blocked_hit = True
-                blocked_label = lab
+        kinds = _day_kinds(ws, cfg, b_races, a_races, start, blocked)
+        kind_set = [k["kind"] for k in kinds]
+        mini_days = sum(1 for k in kind_set if k == "mini_taper")
+        n_rec = sum(1 for k in kind_set if k == "recovery")
+        n_blk = sum(1 for k in kind_set if k == "blocked")
+        recov = n_rec > 0
+        blocked_hit = n_blk > 0
+        mixed = (n_rec + n_blk) > 0 and (n_rec + n_blk) < 7
+        blocked_label = next((k["blocked_label"] for k in kinds if k["blocked_label"]), "Travel")
 
         if i == race_i:
             phase = "race_week"
@@ -364,7 +399,26 @@ def build_load_plan(
             uncut = min(peak_training, start_training * ((1.0 + ramp_pct) ** max(0, build_step)))
             base = uncut
 
-        if mini_days and phase in ("mini_taper", "build", "easier"):
+        day_phases: Optional[list[str]] = None
+        if mixed and phase in ("recovery", "blocked"):
+            # Per-day pricing: open days at the underlying phase's weekly load x open/7,
+            # recovery days at the recovery budget, blocked days 0, mini-taper days via the cut.
+            open_phase = "peak" if i in peak_idxs else "build"
+            if open_phase == "peak":
+                open_load = float(peak_training)
+            else:
+                open_load = min(peak_training, start_training * ((1.0 + ramp_pct) ** max(0, build_step)))
+            rec_budget = _tss_for_ctl(ctl_now, max(float(ctl), ctl_now - 1.0)) / 7.0
+            ref = min(open_load, start_training * 0.85 + 20.0)
+            mini_active = max(0, mini_days - (1 if ab_tss else 0))
+            open_n = 7 - n_rec - n_blk - mini_days
+            base = (
+                open_load * open_n / 7.0
+                + rec_budget * n_rec
+                + ref * mini_active * (1.0 - b_pct) / 7.0
+            )
+            day_phases = [k["kind"] or open_phase for k in kinds]
+        elif mini_days and phase in ("mini_taper", "build", "easier"):
             # Cut only the days inside the window. Race day itself has no training.
             ref = min(float(base), start_training * 0.85 + 20.0)
             active = max(0, mini_days - (1 if ab_tss else 0))
@@ -413,12 +467,31 @@ def build_load_plan(
         label = PHASE_LABELS.get(phase, phase.replace("_", " ").title())
         if phase == "blocked":
             label = f"Blocked · {blocked_label}"
+        days_out = []
+        for k, dk in enumerate(kinds):
+            if day_phases is not None:
+                dph = day_phases[k]
+            elif dk["kind"] in ("recovery", "blocked"):
+                dph = dk["kind"]
+            elif phase == "mini_taper" and dk["kind"] is None:
+                dph = "build"
+            elif phase in ("recovery", "blocked") and dk["kind"] is None:
+                dph = "peak" if i in peak_idxs else "build"
+            else:
+                dph = phase
+            entry = {"date": dk["date"].isoformat(), "phase": dph}
+            if dph == "blocked" and dk["blocked_label"]:
+                entry["label"] = dk["blocked_label"]
+            days_out.append(entry)
+        if len({x["phase"] for x in days_out}) > 1:
+            label = phase_label_from_days(days_out, label)
         rows.append(
             {
                 "week_start": ws,
                 "week_end": we,
                 "phase": phase,
                 "phase_label": label,
+                "days": days_out,
                 "training_tss": round(float(training), 1),
                 "race_tss": round(float(race_tss_used), 1),
                 "target_tss": round(float(training), 1),
