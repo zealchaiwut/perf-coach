@@ -32,7 +32,7 @@ def test_board_move_has_no_confirm_and_toast_carries_reason():
 
 def test_drop_preview_warning_rules_present():
     d = (JS / "v2-plan-week-drag.js").read_text(encoding="utf-8")
-    for s in ("preferred rest day", "over target by ", "hard days closer than 48 h", "wk-drop-w"):
+    for s in ("preferred rest day", "over target by ", "hard days closer than ' + hardHrs", "wk-drop-w"):
         assert s in d
 
 
