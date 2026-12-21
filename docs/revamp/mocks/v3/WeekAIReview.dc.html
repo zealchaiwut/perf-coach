@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>20c · Week › AI refinement review</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.st{background:#fff;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.chg{border:1px solid #e3e8f2;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.cmp{display:grid;grid-template-columns:1fr 26px 1fr;gap:8px;align-items:stretch}
+.side{border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
+.side.py{background:#f6f8fc;border:1.5px dashed #6f8fd8}
+.side.aiv{background:#faf7ff;border:1.5px solid #8b5cf6}
+.side .h{font-size:10.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;margin-bottom:4px}
+.side.aiv .h{color:#6d28d9}
+.arrow{display:flex;align-items:center;justify-content:center;color:#8b5cf6;font-weight:900}
+.res{font-size:12.5px;color:#2d5e10}
+.spin{width:14px;height:14px;border-radius:50%;border:2.5px solid #c4b5fd;border-top-color:#6d28d9;display:inline-block}
+.drop{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:9px 12px;font-size:12.5px;color:#7c2d12}
+</style>
+</helmet>
+<div class="bd"><div class="cap">20c</div><div class="ct">Week › AI refinement ready · compare Python vs AI per session</div><div class="cd">Opened from Review on the notice (20b) or Home. Python draft stays in place until you accept a change.</div><div style="display:grid;grid-template-columns:420px 1fr;gap:18px">
+<div style="display:flex;flex-direction:column;gap:12px">
+ <div class="lab" style="color:#dbe5ff">States around the review</div>
+ <div class="st"><div class="lab">1 · While refining (Week board)</div>
+  <div class="row" style="background:#f3f0ff;border-radius:12px;padding:10px 12px;gap:10px"><span class="spin"></span><b style="font-size:14px">Refining with AI…</b><span class="sm">Python draft is ready to use</span></div>
+  <span class="xs">Runs in the background (worker queue, 8 s limit). You can keep, edit or drag drafts meanwhile.</span></div>
+ <div class="st"><div class="lab">2 · Ready · Home, This week strip</div>
+  <div class="row" style="justify-content:space-between;background:#0b1530;color:#fff;border-radius:12px;padding:10px 12px"><span>✨ <b>3 AI changes</b> for this week</span><span class="btn pri sm">Review</span></div>
+  <span class="xs">Same notice on the Week board (20b). Opens the compare drawer on the Week board.</span></div>
+ <div class="st"><div class="lab">3 · Outdated</div>
+  <div class="row" style="justify-content:space-between;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:10px 12px"><span style="font-size:13.5px"><b>AI refinement outdated</b><br><span class="sm">You edited Thu after it started</span></span><span class="btn sm">Refine again</span></div>
+  <span class="xs">Proposals never apply on top of your edits. Kept or done sessions are always left out. Proposals expire when the week ends.</span></div>
+ <div class="st"><div class="lab">4 · Phone app</div>
+  <div class="row" style="background:#f6f8fc;border-radius:12px;padding:10px 12px;gap:10px"><span style="font-size:18px">📱</span><span style="font-size:13.5px">Uses the Python draft. AI review is on the web only.</span></div>
+  <span class="xs">So a forgotten gym session is always one tap away.</span></div>
+ <div class="st"><div class="lab">How it runs</div>
+  <div class="xs" style="line-height:1.55;color:#33405e">1 Python context and 2–3 valid options per slot → 2 one LLM call (fast model, JSON edits) → 3 Python validation → 4 saved as a proposal → 5 notice. Max 4 per week; same inputs come from cache.</div></div>
+</div>
+<div class="card" style="padding:20px 22px;display:flex;flex-direction:column;gap:12px">
+ <div class="row" style="justify-content:space-between">
+  <div><div class="lab">AI refinement · 18–24 Jan</div><div style="font-size:22px;font-weight:800">3 changes to review</div><div class="sm">fast model · 4.2 s · 2 of 4 refinements left this week · nothing changes until you accept</div></div>
+  <button class="btn ghost" style="font-size:20px">✕</button>
+ </div>
+ <div class="chg">
+ <div class="row" style="justify-content:space-between"><div><div style="font-weight:800;font-size:16px">Thu 21 · Threshold </div><div class="sm">Option pick · from 3 options Python offered (T2 · T3 · T3 short)</div></div>
+ <div class="row"><button class="btn sm">Keep Python</button><button class="btn sm dark">Accept</button></div></div>
+ <div class="cmp"><div class="side py"><div class="h">PYTHON DRAFT</div><b>T3 · 2 × 15 min tempo</b><br><span class="mono">6:05–6:25/km · 275–292 W</span><br><span class="mono xs">65 min · ~9.8 km · 60 TSS</span></div><div class="arrow">→</div><div class="side aiv"><div class="h">✨ AI REFINED</div><b>T2 · 2 × 12 min tempo</b><br><span class="mono">6:05–6:25/km · 275–292 W</span><br><span class="mono xs">58 min · ~8.7 km · 50 TSS</span></div></div>
+ <div class="row" style="justify-content:space-between;gap:12px"><span class="ai">✨ Repeat T2 · your Thu 14 note: legs heavy in rep 2, stopped at 10 min</span><span class="res">✓ week 340 TSS · in band · intensity 81 / 12 / 7</span></div>
+</div><div class="chg">
+ <div class="row" style="justify-content:space-between"><div><div style="font-weight:800;font-size:16px">Sat 23 ↔ Sun 24 · Long run and easy day <span class="pill" style="background:#ede9fe;color:#5b21b6">linked · one change</span></div><div class="sm">Day swap · constraint read from your check-in note: busy Sunday morning</div></div>
+ <div class="row"><button class="btn sm">Keep Python</button><button class="btn sm dark">Accept</button></div></div>
+ <div class="cmp"><div class="side py"><div class="h">PYTHON DRAFT</div><b>Sat</b> Easy 50 min + Plyo P2<br><b>Sun</b> Long 120 min · progression</div><div class="arrow">→</div><div class="side aiv"><div class="h">✨ AI REFINED</div><b>Sat</b> Long 120 min · progression<br><b>Sun</b> Easy 50 min + Plyo P2</div></div>
+ <div class="row" style="justify-content:space-between;gap:12px"><span class="ai">✨ Check-in note: family lunch Sunday, only 45 min free in the morning</span><span class="res">✓ Thu → Sat 48 h · no quality day before the long run</span></div>
+</div><div class="chg">
+ <div class="row" style="justify-content:space-between"><div><div style="font-weight:800;font-size:16px">Mon 18 · Strength A · lower </div><div class="sm">Exercise swap · from the template’s swap list, barbell / dumbbell only</div></div>
+ <div class="row"><button class="btn sm">Keep Python</button><button class="btn sm dark">Accept</button></div></div>
+ <div class="cmp"><div class="side py"><div class="h">PYTHON DRAFT</div><b>SL calf raise</b> 3 × 12 @ RPE 8</div><div class="arrow">→</div><div class="side aiv"><div class="h">✨ AI REFINED</div><b>Glute bridge march</b> 3 × 10 @ RPE 7</div></div>
+ <div class="row" style="justify-content:space-between;gap:12px"><span class="ai">✨ Calf · light, from your Sat 16 review: calf tight after the long run</span><span class="res">✓ in swap list · equipment OK</span></div>
+</div>
+ <div class="drop">1 suggestion was dropped by the checks: move Thu threshold to Fri · no quality on the day before the long run.</div>
+ <div class="row" style="justify-content:flex-end;gap:10px;border-top:1px solid #eef2fb;padding-top:12px"><button class="btn">Keep Python for all</button><button class="btn pri">Accept all (3)</button></div>
+</div></div><div class="ann"><div><b>Per session</b> Python vs AI side by side with the AI reason. Accept or Keep Python for each change; a day swap is one linked change.</div><div><b>Checked twice</b> Python validates every edit when the proposal is built, and again when you accept it against the week as it is now.</div><div><b>Only draft edits</b> the AI picks between valid options, swaps days or exercises, and reads your notes. It never writes paces, TSS or targets, and there is no summary text.</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1074}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
