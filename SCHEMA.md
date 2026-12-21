@@ -1344,3 +1344,17 @@ One predicted-vs-actual calibration per finished race (`race_id` unique).
 | source | text | `backcast` \| `stored_prediction` |
 | excluded | boolean, default false | athlete left it out of the blend; `calibration_weight` is 0 and `combined_correction` skips it |
 | created_at | timestamptz | |
+
+## user_ladder_state _(#2273; migration `5a81fd1cfea0`)_
+Where a user is on each quality ladder. One row per `(user_id, slot)` (unique).
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK users | cascade |
+| slot | varchar(20) | threshold · intervals · race_pace |
+| step | varchar(8) | ladder step id from slot_catalog (T1…, I1…, R1…) |
+| source | varchar(12) | suggested · confirmed · auto |
+| updated_at | timestamptz | |
+
+`workouts.execution` (JSONB, #2273): `{basis, reps_total, reps_on_target, execution_pct, work_done_pct, faster_than_band, step, slot}`, computed by `backend/services/execution.py`.

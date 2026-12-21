@@ -1,0 +1,197 @@
+"""#2273 ladder state: step rules (one function), stored state and the starting-step suggestion.
+
+Steps and ladders come from slot_catalog; execution from services/execution.py. No maths
+is copied: this module only decides which step comes next.
+"""
+from __future__ import annotations
+
+import statistics
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Optional
+
+from backend.services import slot_catalog
+from backend.services.execution import ZONE_PLAN_RPE, _prefs_dict, band_range, execution_score
+from backend.services.lap_classify import classify_laps
+
+LADDER_SLOTS = ("threshold", "intervals", "race_pace")
+SOURCES = ("suggested", "confirmed", "auto")
+BREAK_DAYS = 10
+# run_subtype -> ladder slot, for sessions with no planned link
+_SUBTYPE_SLOT = {"intervals": "intervals", "interval": "intervals", "hills": "intervals",
+                 "tempo": "threshold", "threshold": "threshold", "race_pace": "race_pace"}
+
+
+def step_ids(slot: str) -> list[str]:
+    """Ladder step ids in order; the taper sharpener sits outside progression."""
+    return [s["id"] for s in slot_catalog.ladder(slot) if s["variant"] != "taper_sharpener"]
+
+
+def step_rule(slot: str, current: str, *, execution_pct: Optional[float] = None,
+              work_done_pct: Optional[float] = None, rpe: Optional[float] = None,
+              planned_rpe: Optional[float] = None, cut_short: bool = False, pain: bool = False,
+              missed: bool = False, downgraded: bool = False, deload: bool = False,
+              days_since_run: Optional[int] = None, faster_in_a_row: bool = False) -> dict[str, Any]:
+    """The one step-rule function. Returns action, next step, reps note and threshold flag.
+
+    Order: break > deload > step back > repeat > step up. ``faster_in_a_row`` means the
+    session and the one before were both faster than the band at or below planned RPE.
+    """
+    ids = step_ids(slot)
+    i = ids.index(current)
+    gap = (rpe - planned_rpe) if rpe is not None and planned_rpe is not None else 0
+
+    def out(action, idx, reason, **kw):
+        return {"action": action, "step": ids[max(0, min(idx, len(ids) - 1))], "reason": reason,
+                "fewer_reps": kw.get("fewer_reps", False),
+                "threshold_suggestion": kw.get("threshold_suggestion", False)}
+
+    if days_since_run is not None and days_since_run > BREAK_DAYS:
+        return out("back", i - 2, "break of more than 10 days")
+    if deload:
+        return out("back", i - 1, "deload week", fewer_reps=True)
+    if pain:
+        return out("back", i - 1, "pain note")
+    if execution_pct is not None and execution_pct < 60:
+        return out("back", i - 1, "execution below 60%")
+    if gap >= 3:
+        return out("back", i - 1, "RPE 3 or more above plan")
+    if missed:
+        return out("repeat", i, "missed, not made up")
+    if downgraded:
+        return out("repeat", i, "run type corrected to a lower type")
+    if cut_short:
+        return out("repeat", i, "cut short")
+    if execution_pct is not None and execution_pct < 80:
+        return out("repeat", i, "execution 60-80%")
+    if gap >= 1:
+        return out("repeat", i, "RPE 1-2 above plan")
+    if (execution_pct is not None and execution_pct >= 80 and work_done_pct is not None
+            and work_done_pct >= 90 and gap <= 0):
+        return out("up", i + 1, "step up", threshold_suggestion=bool(faster_in_a_row))
+    return out("repeat", i, "not enough evidence to step up")
+
+
+def faster_two_in_a_row(recent: list[dict]) -> bool:
+    """True when the two latest sessions (newest first) were faster than the band at/below planned RPE."""
+    last = recent[:2]
+    return len(last) == 2 and all(
+        r.get("faster_than_band") and r.get("rpe") is not None and r.get("planned_rpe") is not None
+        and r["rpe"] <= r["planned_rpe"] for r in last)
+
+
+def planned_rpe_for(slot: str, step_id: str) -> int:
+    step = slot_catalog.get_step(step_id)
+    return ZONE_PLAN_RPE.get(step["zone"] if step else "", 6)
+
+
+# ── stored state ────────────────────────────────────────────────────────────
+
+def get_state(session, user_id) -> dict[str, dict]:
+    from backend.models import UserLadderState
+
+    rows = session.query(UserLadderState).filter(UserLadderState.user_id == user_id).all()
+    return {r.slot: {"slot": r.slot, "step": r.step, "source": r.source,
+                     "updated_at": r.updated_at.isoformat() if r.updated_at else None} for r in rows}
+
+
+def set_state(session, user_id, slot: str, step: str, source: str) -> dict:
+    from backend.models import UserLadderState
+
+    row = session.query(UserLadderState).filter(
+        UserLadderState.user_id == user_id, UserLadderState.slot == slot).first()
+    now = datetime.now(timezone.utc)
+    if row is None:
+        row = UserLadderState(user_id=user_id, slot=slot, step=step, source=source, updated_at=now)
+        session.add(row)
+    else:
+        row.step, row.source, row.updated_at = step, source, now
+    session.commit()
+    return {"slot": slot, "step": step, "source": source, "updated_at": now.isoformat()}
+
+
+# ── starting step ───────────────────────────────────────────────────────────
+
+def _step_work_seconds(step: dict, thr_pace: Optional[float]) -> float:
+    """Total work seconds of a step (metre reps at about 92% of threshold pace per km)."""
+    reps, work, unit = step["reps"], step["work"], step["work_unit"]
+    if unit == "min":
+        return reps * work * 60.0
+    if unit == "s":
+        return reps * work * 1.0
+    pace = (thr_pace or 330.0) * 0.92
+    return reps * work / 1000.0 * pace
+
+
+def match_step(slot: str, observed_seconds: float, thr_pace: Optional[float], execution_pct: Optional[float]) -> str:
+    """Highest step the observed work covers; the next one when it is well past it.
+
+    "Well past" = more than 1.5x the covered step's work, and execution is not poor.
+    """
+    steps = [s for s in slot_catalog.ladder(slot) if s["variant"] != "taper_sharpener"]
+    secs = [_step_work_seconds(s, thr_pace) for s in steps]
+    covered = 0
+    for i, sec in enumerate(secs):
+        if observed_seconds >= sec * 0.95:
+            covered = i
+    if (covered + 1 < len(steps) and observed_seconds > secs[covered] * 1.5
+            and (execution_pct is None or execution_pct >= 60)):
+        covered += 1
+    return steps[covered]["id"]
+
+
+def starting_step_suggestion(session, user_id, today: date) -> dict[str, dict]:
+    """Per ladder: the suggested start from the last 8 weeks of quality sessions (3 queries)."""
+    from backend.models import UserPreferences, Workout, WorkoutSplit
+
+    since = today - timedelta(weeks=8)
+    prefs_row = session.query(UserPreferences).filter(UserPreferences.user_id == user_id).first()
+    prefs = _prefs_dict(prefs_row)
+    thr = prefs.get("threshold_pace_seconds_per_km")
+    ws = (session.query(Workout)
+          .filter(Workout.user_id == user_id, Workout.workout_type == "run",
+                  Workout.workout_date >= since, Workout.workout_date <= today,
+                  Workout.run_subtype.in_(list(_SUBTYPE_SLOT)))
+          .all())
+    splits: dict[Any, list] = {}
+    if ws:
+        for sp in (session.query(WorkoutSplit).filter(WorkoutSplit.workout_id.in_([w.id for w in ws]))
+                   .order_by(WorkoutSplit.split_index).all()):
+            splits.setdefault(sp.workout_id, []).append(sp)
+    observed: dict[str, list[tuple[float, Optional[float], str]]] = {s: [] for s in LADDER_SLOTS}
+    for w in ws:
+        slot = _SUBTYPE_SLOT[w.run_subtype]
+        zone = slot_catalog.get_slot(slot)["zone"]
+        ex = execution_score(splits.get(w.id, []), prefs, zone)
+        if ex is None or not ex["reps_total"]:
+            continue
+        secs = sum((sp.duration_seconds or 0) for sp, r in zip(
+            splits[w.id], classify_laps(splits[w.id], prefs))
+            if r["ratio"] is not None and r["ratio"] >= _lo(zone) * 0.90)
+        observed[slot].append((float(secs), ex["execution_pct"], w.workout_date.isoformat()))
+    out: dict[str, dict] = {}
+    for slot in LADDER_SLOTS:
+        obs = observed[slot]
+        if obs:
+            best = max(obs, key=lambda o: o[0])
+            execs = [o[1] for o in obs if o[1] is not None]
+            step = match_step(slot, best[0], thr, statistics.mean(execs) if execs else None)
+            out[slot] = {"slot": slot, "step": step, "basis": f"{len(obs)} quality sessions, best {best[2]}"}
+        else:
+            out[slot] = {"slot": slot, "step": step_ids(slot)[0], "basis": "no quality sessions in 8 weeks"}
+    return out
+
+
+def _lo(zone: str) -> float:
+    return band_range(zone)[0]
+
+
+def ladder_overview(session, user_id, today: date) -> dict[str, dict]:
+    """Stored state per ladder; missing ladders get their suggestion stored as ``suggested``."""
+    state = get_state(session, user_id)
+    missing = [s for s in LADDER_SLOTS if s not in state]
+    if missing:
+        sugg = starting_step_suggestion(session, user_id, today)
+        for s in missing:
+            state[s] = {**set_state(session, user_id, s, sugg[s]["step"], "suggested"), "basis": sugg[s]["basis"]}
+    return {s: state[s] for s in LADDER_SLOTS}

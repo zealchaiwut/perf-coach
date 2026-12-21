@@ -6462,6 +6462,8 @@ def get_workout_full(
                 .first()
             )
             response_body["run_sections"] = _pvd.run_drawer_sections(_ps, split_rows) if _ps is not None else []
+            from backend.services.execution import ensure_execution as _ensure_exec  # #2273
+            response_body["execution"] = _ensure_exec(session, workout, _ps) if _ps is not None else None
         except Exception:
             response_body["run_sections"] = []
         if plan_match and plan_match.get("planned_tss") is not None:
@@ -7800,6 +7802,11 @@ def planned_session_drawer(ps_id: str, user: User = Depends(resolve_user)):
             out["total"] = _pa.partial_total(row, w, ptss, w.tss)
             out["workout_id"] = str(w.id)
             out["workout_date"] = w.workout_date.isoformat()
+            try:  # #2273: execution vs the planned ladder step
+                from backend.services.execution import ensure_execution
+                out["execution"] = ensure_execution(session, w, row)
+            except Exception:
+                out["execution"] = None
         elif row.status == "skipped":
             out["state"] = "skipped"
         elif is_missed_planned(row, today) or row.status in ("missed", "missed_auto", "missed_manual"):
@@ -16425,6 +16432,38 @@ def get_threshold_warnings(user: User = Depends(resolve_user)):
         profile = athlete_profile(session, user.id, _today_bkk())
         return JSONResponse({"warnings": threshold_warnings(profile),
                              "thresholds": profile["thresholds"]})
+
+
+# ── Ladder state (#2273) ─────────────────────────────────────────────────────
+@app.get("/api/plan/ladder-state")
+def get_ladder_state(user: User = Depends(resolve_user)):
+    """Step per ladder; a missing ladder is filled with its starting-step suggestion (source suggested)."""
+    from backend.services import ladder_state as _ls
+
+    with Session(engine) as session:
+        return JSONResponse({"ladders": _ls.ladder_overview(session, user.id, _today_bkk())})
+
+
+@app.post("/api/plan/ladder-state")
+async def post_ladder_state(request: Request, user: User = Depends(resolve_user)):
+    """Confirm or change the step of one ladder: {slot, step?}. No step confirms the stored one."""
+    from backend.services import ladder_state as _ls
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="body must be a JSON object")
+    slot, step = body.get("slot"), body.get("step")
+    if slot not in _ls.LADDER_SLOTS:
+        raise HTTPException(status_code=422, detail=f"slot must be one of {list(_ls.LADDER_SLOTS)}")
+    with Session(engine) as session:
+        if step is None:
+            step = _ls.ladder_overview(session, user.id, _today_bkk())[slot]["step"]
+        if step not in _ls.step_ids(slot):
+            raise HTTPException(status_code=422, detail=f"step must be one of {_ls.step_ids(slot)}")
+        return JSONResponse(_ls.set_state(session, user.id, slot, step, "confirmed"))
 
 
 @app.get("/api/athlete-profile")
