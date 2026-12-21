@@ -275,3 +275,61 @@ def threshold_suggestion_raised(session, user_id, today: date) -> bool:
                  Workout.workout_date >= today - timedelta(days=28))
          .order_by(Workout.workout_date.desc()).first())
     return bool(w is not None and (w.execution or {}).get("threshold_suggestion"))
+
+
+# ── Performance › Season panel (#2283) ──────────────────────────────────────
+
+RULES_NOTE = ("Step up: ≥ 80% reps on target and RPE ≤ plan · Repeat: 60–80% or RPE +1–2 · "
+              "Step back: < 60%, RPE +3 or a pain note · break > 10 days: 2 steps back.")
+_OUTCOME = {"up": "stepped up", "repeat": "repeat", "back": "stepped back"}
+_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _last_line(w, ex: dict) -> Optional[dict]:
+    """The last scored session of a ladder as display fields; the outcome comes from step_rule."""
+    step_id = ex.get("step")
+    slot = ex.get("slot")
+    if slot not in LADDER_SLOTS or step_id not in step_ids(slot):
+        return None
+    d = w.workout_date
+    p_rpe = ex.get("planned_rpe") or planned_rpe_for(slot, step_id)
+    rpe = ex.get("rpe") if ex.get("rpe") is not None else w.session_effort
+    rule = step_rule(slot, step_id, execution_pct=ex.get("execution_pct"), work_done_pct=ex.get("work_done_pct"),
+                     rpe=rpe, planned_rpe=p_rpe)
+    rel = "=" if rpe is None or rpe == p_rpe else ("above" if rpe > p_rpe else "below")
+    return {"step": step_id, "date": d.isoformat(), "date_label": f"{_DAYS[d.weekday()]} {d.day} {_MONTHS[d.month - 1]}",
+            "name": w.name, "reps_on_target": ex.get("reps_on_target"), "reps_total": ex.get("reps_total"),
+            "rpe": rpe, "planned_rpe": p_rpe, "rpe_vs_plan": rel, "outcome": _OUTCOME[rule["action"]]}
+
+
+def season_panel(session, user_id, today: date) -> dict[str, Any]:
+    """Quality ladders panel data: steps with done/current/next, last session line, rules note.
+
+    Reads user_ladder_state and the stored execution (no new maths); 2 queries beyond the state read.
+    """
+    from backend.models import Workout
+
+    state = ladder_overview(session, user_id, today)
+    rows = (session.query(Workout)
+            .filter(Workout.user_id == user_id, Workout.execution.isnot(None),
+                    Workout.workout_date >= today - timedelta(weeks=12), Workout.workout_date <= today)
+            .order_by(Workout.workout_date.desc()).limit(40).all())
+    last: dict[str, Any] = {}
+    for w in rows:
+        s = (w.execution or {}).get("slot")
+        if s in LADDER_SLOTS and s not in last:
+            last[s] = w
+    out = []
+    for slot in LADDER_SLOTS:
+        ids = step_ids(slot)
+        cur = state[slot]["step"]
+        ci = ids.index(cur) if cur in ids else 0
+        steps = [{"id": sid, "label": (slot_catalog.get_step(sid) or {}).get("label"),
+                  "status": "done" if i < ci else ("current" if i == ci else "next")}
+                 for i, sid in enumerate(ids)]
+        w = last.get(slot)
+        out.append({"slot": slot, "current": ids[ci], "next": ids[ci + 1] if ci + 1 < len(ids) else None,
+                    "source": state[slot].get("source"), "steps": steps,
+                    "last": _last_line(w, w.execution) if w is not None else None})
+    return {"ladders": out, "rules": RULES_NOTE}
