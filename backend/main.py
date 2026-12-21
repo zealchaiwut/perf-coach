@@ -13961,6 +13961,13 @@ _PREFS_EDITABLE = {"ftp_w", "threshold_hr", "threshold_pace_seconds_per_km", "di
 _PREFS_NON_EDITABLE = {"preferred_units", "date_format"}
 
 
+def _set_threshold(prefs, key: str, value, now) -> None:
+    """Manual threshold write: value + source + set date (S-1 #2269)."""
+    setattr(prefs, key, value)
+    setattr(prefs, f"{key}_source", "manual")
+    setattr(prefs, f"{key}_updated_at", now)
+
+
 def _prefs_row_dict(prefs: UserPreferences) -> dict:
     def _isoformat(dt):
         return dt.isoformat() if dt is not None else None
@@ -13972,7 +13979,9 @@ def _prefs_row_dict(prefs: UserPreferences) -> dict:
         "ftp_w_source": getattr(prefs, "ftp_w_source", None),
         "threshold_hr": prefs.threshold_hr,
         "threshold_hr_updated_at": _isoformat(getattr(prefs, "threshold_hr_updated_at", None)),
+        "threshold_hr_source": getattr(prefs, "threshold_hr_source", None),
         "threshold_pace_seconds_per_km": prefs.threshold_pace_seconds_per_km,
+        "threshold_pace_seconds_per_km_source": getattr(prefs, "threshold_pace_seconds_per_km_source", None),
         "threshold_pace_seconds_per_km_updated_at": _isoformat(
             getattr(prefs, "threshold_pace_seconds_per_km_updated_at", None)
         ),
@@ -14153,11 +14162,9 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
             prefs.ftp_w = ftp_w
             prefs.ftp_w_updated_at = _now
         if threshold_hr is not _PREFS_SENTINEL:
-            prefs.threshold_hr = threshold_hr
-            prefs.threshold_hr_updated_at = _now
+            _set_threshold(prefs, "threshold_hr", threshold_hr, _now)
         if threshold_pace is not _PREFS_SENTINEL:
-            prefs.threshold_pace_seconds_per_km = threshold_pace
-            prefs.threshold_pace_seconds_per_km_updated_at = _now
+            _set_threshold(prefs, "threshold_pace_seconds_per_km", threshold_pace, _now)
         if max_hr is not _PREFS_SENTINEL:
             prefs.max_hr = max_hr
         if zone2_hr_min is not _PREFS_SENTINEL:
@@ -16197,6 +16204,54 @@ def _build_user_recent_runs(session, user_id, limit: int = 30) -> list:
     return runs
 
 
+def _build_user_race_efforts(session, user_id, limit: int = 10) -> list:
+    """Finished races / tests of 20-60 min as pace efforts (one query)."""
+    rows = (
+        session.query(Race)
+        .filter(
+            Race.user_id == user_id,
+            Race.actual_time_seconds.isnot(None),
+            Race.distance_km.isnot(None),
+            Race.actual_time_seconds.between(1200, 3600),
+        )
+        .order_by(Race.race_date.desc())
+        .limit(limit)
+        .all()
+    )
+    out = []
+    for r in rows:
+        if float(r.distance_km) <= 0:
+            continue
+        out.append({
+            "duration_seconds": r.actual_time_seconds,
+            "avg_pace_seconds_per_km": r.actual_time_seconds / float(r.distance_km),
+            "avg_hr_bpm": None,
+            "source": "race" if r.race_type == "race" else "test",
+        })
+    return out
+
+
+def _cp_source_runs(session, user_id, curve: dict) -> dict:
+    """Which run the best 20-minute power came from: {1200: {...}} (one query)."""
+    best = curve.get(1200)
+    if best is None:
+        return {}
+    w = (
+        session.query(Workout)
+        .filter(
+            Workout.user_id == user_id,
+            Workout.duration_seconds >= 1200,
+            Workout.avg_power.isnot(None),
+        )
+        .order_by(Workout.avg_power.desc())
+        .first()
+    )
+    if w is None:
+        return {}
+    return {1200: {"workout_id": str(w.id), "date": w.workout_date.isoformat(), "name": w.name,
+                   "avg_power_w": w.avg_power}}
+
+
 def _pending_suggestions(session, user_id) -> dict:
     """Compute suggestions and filter out already-accepted ones.
 
@@ -16209,7 +16264,9 @@ def _pending_suggestions(session, user_id) -> dict:
 
     duration_curve = _build_user_power_curve(session, user_id)
     recent_runs = _build_user_recent_runs(session, user_id)
-    result = suggest_thresholds(duration_curve, recent_runs)
+    race_efforts = _build_user_race_efforts(session, user_id)
+    cp_sources = _cp_source_runs(session, user_id, duration_curve)
+    result = suggest_thresholds(duration_curve, recent_runs, race_efforts, cp_sources)
 
     # Insufficient-data sentinel: the service returns {"suggestions": {}, "reason": ...}
     if "suggestions" in result:
@@ -16232,6 +16289,10 @@ def _pending_suggestions(session, user_id) -> dict:
         if existing_source != "user_accepted":
             entry = dict(result[key])
             entry["formula"] = (debug.get(key) or {}).get("formula", "")
+            if (debug.get(key) or {}).get("source_run"):
+                entry["source_run"] = debug[key]["source_run"]
+            if (debug.get(key) or {}).get("source"):
+                entry["source"] = debug[key]["source"]
             pending[key] = entry
     return pending
 
@@ -16353,6 +16414,25 @@ def get_threshold_suggestions(user: User = Depends(resolve_user)):
     with Session(engine) as session:
         pending = _pending_suggestions(session, user.id)
         return JSONResponse({"pending": pending})
+
+
+@app.get("/api/thresholds/warnings")
+def get_threshold_warnings(user: User = Depends(resolve_user)):
+    """Consistency warnings for Settings > Thresholds (never automatic changes)."""
+    from backend.services.athlete_profile import athlete_profile, threshold_warnings
+
+    with Session(engine) as session:
+        profile = athlete_profile(session, user.id, _today_bkk())
+        return JSONResponse({"warnings": threshold_warnings(profile),
+                             "thresholds": profile["thresholds"]})
+
+
+@app.get("/api/athlete-profile")
+def get_athlete_profile(user: User = Depends(resolve_user)):
+    from backend.services.athlete_profile import athlete_profile
+
+    with Session(engine) as session:
+        return JSONResponse(athlete_profile(session, user.id, _today_bkk()))
 
 
 @app.post("/api/thresholds/suggestions/accept")

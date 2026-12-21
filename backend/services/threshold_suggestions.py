@@ -24,6 +24,8 @@ def _val(obj, key):
 def suggest_thresholds(
     duration_curve: Union[dict, None],
     recent_runs: Union[list, None],
+    race_efforts: Union[list, None] = None,
+    cp_sources: Union[dict, None] = None,
 ) -> dict:
     """Suggest FTP, threshold pace, and threshold HR from performance data.
 
@@ -54,8 +56,9 @@ def suggest_thresholds(
     """
     curve = duration_curve or {}
     runs = recent_runs or []
+    races = race_efforts or []
 
-    if not curve and not runs:
+    if not curve and not runs and not races:
         return {"suggestions": {}, "reason": "not enough history yet"}
 
     suggestions: dict = {}
@@ -79,6 +82,8 @@ def suggest_thresholds(
             "raw_value": raw_power,
             "formula": "best 20-minute power multiplied by 0.95",
         }
+        if cp_sources and cp_sources.get(1200):
+            power_debug["source_run"] = cp_sources[1200]
     else:
         # Fallback: find the best effort between 20 and 60 minutes.
         best_power = None
@@ -119,7 +124,16 @@ def suggest_thresholds(
         and _val(r, "avg_pace_seconds_per_km") is not None
     ]
 
-    high_confidence_pace = len(qualifying_runs) >= 2
+    # Races and test efforts (20–60 min, flagged by the caller) also qualify; they are
+    # treated as demonstrated all-out efforts, so a single one is high confidence.
+    qualifying_races = [
+        r for r in races
+        if _val(r, "duration_seconds") is not None
+        and 1200 <= _val(r, "duration_seconds") <= 3600
+        and _val(r, "avg_pace_seconds_per_km") is not None
+    ]
+    qualifying_runs = qualifying_runs + qualifying_races
+    high_confidence_pace = len(qualifying_runs) >= 2 or bool(qualifying_races)
     pace_debug: dict = {}
 
     if qualifying_runs:
@@ -137,8 +151,9 @@ def suggest_thresholds(
             "raw_value": float(_val(best_run, "avg_pace_seconds_per_km")),
             "formula": (
                 "fastest average pace from run efforts of 20–30 minutes duration "
-                "(1 200 – 1 800 seconds)"
+                "(1 200 – 1 800 seconds), including races and test efforts"
             ),
+            "source": _val(best_run, "source") or "run",
         }
 
         suggestions["threshold_pace_seconds_per_km"] = {
