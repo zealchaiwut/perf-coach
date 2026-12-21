@@ -99,10 +99,58 @@
             _tSetLastSet('thresholds-ftp-last-set', row.ftp_w_updated_at);
             _tSetLastSet('thresholds-hr-last-set', row.threshold_hr_updated_at);
             _tSetLastSet('thresholds-pace-last-set', row.threshold_pace_seconds_per_km_updated_at);
+            _tLoadWarnings();
           })
           .catch(function () {
             _tSetFeedback('Failed to load thresholds.', 'error');
           });
+      }
+
+      // Consistency warnings + zone table (S-1 #2269). Display only: every number
+      // comes from the backend athlete profile; nothing here changes a threshold.
+      function _tPace(s) {
+        return s == null ? null : Math.floor(s / 60) + ':' + ('0' + Math.round(s % 60)).slice(-2);
+      }
+      function _tLoadWarnings() {
+        fetch('/api/thresholds/warnings')
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            var box = document.getElementById('thresholds-warnings');
+            if (!box || !data) return;
+            box.textContent = '';
+            (data.warnings || []).forEach(function (w) {
+              var p = document.createElement('p');
+              p.className = 'thresholds-warning';
+              p.textContent = w.message;
+              box.appendChild(p);
+            });
+          })
+          .catch(function () {});
+        fetch('/api/athlete-profile')
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (prof) {
+            var box = document.getElementById('thresholds-zones');
+            if (!box || !prof || !prof.zones) return;
+            box.textContent = '';
+            Object.keys(prof.zones).forEach(function (band) {
+              var z = prof.zones[band], bits = [];
+              if (z.pace) {
+                bits.push((z.pace.fast_s_per_km == null ? 'slower than ' + _tPace(z.pace.slow_s_per_km)
+                  : z.pace.slow_s_per_km == null ? 'faster than ' + _tPace(z.pace.fast_s_per_km)
+                  : _tPace(z.pace.fast_s_per_km) + '–' + _tPace(z.pace.slow_s_per_km)) + '/km');
+              }
+              if (z.power) {
+                bits.push(z.power.min_w == null ? '< ' + z.power.max_w + ' W'
+                  : z.power.max_w == null ? '> ' + z.power.min_w + ' W'
+                  : z.power.min_w + '–' + z.power.max_w + ' W');
+              }
+              var p = document.createElement('p');
+              p.className = 'thresholds-zone-row';
+              p.textContent = band + ': ' + bits.join(' · ');
+              box.appendChild(p);
+            });
+          })
+          .catch(function () {});
       }
 
       function _tFmtTimestamp(iso) {
@@ -258,6 +306,7 @@
             _tSetLastSet('thresholds-ftp-last-set', saved.ftp_w_updated_at);
             _tSetLastSet('thresholds-hr-last-set', saved.threshold_hr_updated_at);
             _tSetLastSet('thresholds-pace-last-set', saved.threshold_pace_seconds_per_km_updated_at);
+            _tLoadWarnings();
             _tSetFeedback('Preferences saved.', 'success');
           })
           .catch(function (errData) {
