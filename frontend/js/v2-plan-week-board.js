@@ -155,7 +155,7 @@
       var ac = window.AppCommon || {};
       if (!ac.addDaysISO || !ws || !today) return false;
       var dow = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7;
-      return ws > ac.addDaysISO(today, 7 - dow); /* beyond next week's Monday */
+      return ws > ac.addDaysISO(today, -dow); /* any week after the current one */
     }
 
     function raceOfWeek(data) {
@@ -250,7 +250,7 @@
         '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
         '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button>' +
         '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
-        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted two weeks ahead. This week shows its target only.' : 'Nothing planned yet') : '') + '</span></div>' +
+        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted week by week. Press Draft the week to plan this one now.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
         '<button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week">Draft the week</button>' +

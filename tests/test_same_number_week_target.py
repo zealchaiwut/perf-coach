@@ -21,7 +21,7 @@ def test_card_bar_marker_share_one_field():
 
 
 def test_far_week_message_and_phase_label_in_board():
-    assert "Sessions are drafted two weeks ahead. This week shows its target only." in BOARD_JS
+    assert "Sessions are drafted week by week. Press Draft the week to plan this one now." in BOARD_JS
     assert "wl.phase_label" in BOARD_JS
 
 
