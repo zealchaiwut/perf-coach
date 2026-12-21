@@ -228,7 +228,7 @@
       renderPlanCard(weeks, range, applied) +
       '<div class="v3-v4-split">' +
       renderRaceList() +
-      '<div class="v3-v4-right">' + renderRaceDetail(sel) + "</div>" +
+      '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderQualityLadders() + "</div>" +
       "</div></div>";
     bindV4();
     syncRaceCardHeight();
@@ -398,6 +398,30 @@
       '<span class="v3-rl-est">' + estInner + "</span>" +
       '<span class="v3-rl-tss">' + tssChip(r) + "</span>" +
       '<button type="button" class="v3-rl-consult" data-race-consult="' + esc(r.id) + '" aria-label="Consult" title="Copy 3 months, including race and PB points, for Claude"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button></div>' + extra;
+  }
+
+  function lastLine(l) {
+    if (!l) return "No scored session yet";
+    var reps = l.reps_total ? " · " + l.reps_on_target + "/" + l.reps_total + " on target" : "";
+    var rpe = l.rpe != null ? " · RPE " + l.rpe + " " + (l.rpe_vs_plan === "=" ? "= plan" : l.rpe_vs_plan + " plan") : "";
+    return "Last " + l.step + ": " + l.date_label + (l.name ? " · " + l.name : "") + reps + rpe + " → " + l.outcome;
+  }
+
+  function renderQualityLadders() {
+    var q = ov().quality_ladders || {};
+    var names = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
+    if (!(q.ladders || []).length) return "";
+    var rows = q.ladders.map(function (l) {
+      var steps = l.steps.map(function (s) {
+        return '<span class="v3-ql-step ' + esc(s.status) + '" title="' + esc(s.label || "") + '">' + esc(s.id) + "</span>";
+      }).join("");
+      return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '"><div class="v3-ql-head"><b>' + esc(names[l.slot] || l.slot) +
+        '</b><span class="v3-ql-next">' + (l.next ? "next: " + esc(l.next) : "top step") + "</span></div>" +
+        '<div class="v3-ql-steps">' + steps + '</div><div class="v3-ql-last">' + esc(lastLine(l.last)) + "</div></div>";
+    }).join("");
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="v3-ql-title">Quality ladders</h3>' +
+      '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + rows +
+      '<p class="v3-ql-rules">' + esc(q.rules || "") + "</p></section>";
   }
 
   function renderRaceList() {

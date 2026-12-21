@@ -852,6 +852,7 @@ def build_overview(
         "race_tss_totals": _race_tss_totals(race_rows),
         "weeks": weeks_out,
         "current_week": current_week,
+        "quality_ladders": _quality_ladders(session, user_id, today),
         "summary": {
             "peak_ctl": peak_ctl,
             "peak_ctl_week": peak_ctl_week,
@@ -903,6 +904,16 @@ def _blocked_label(ws: date, settings: dict[str, Any]) -> Optional[str]:
     if not hits:
         return None
     return str(hits[0].get("label") or hits[0].get("name") or "travel").lower()
+
+
+def _quality_ladders(session, user_id, today: date) -> dict[str, Any]:
+    """#2283: ladder panel data from the ladder-state owner; never fails the overview."""
+    try:
+        from backend.services.ladder_state import season_panel
+        return season_panel(session, user_id, today)
+    except Exception:  # noqa: BLE001
+        session.rollback()
+        return {"ladders": [], "rules": ""}
 
 
 def _subtitle(current: Optional[dict[str, Any]], today: date, weeks: list[dict[str, Any]]) -> str:
