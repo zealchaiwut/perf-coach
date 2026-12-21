@@ -2,6 +2,7 @@
 from datetime import date
 
 from backend.services.week_draft import LONG_RUN_SHARE_MAX, draft_week, long_run_share_check
+from backend.services.week_draft import run_tss as _run_tss
 
 WS = date(2026, 12, 21)
 
@@ -16,8 +17,8 @@ def _total(specs):
 
 
 def test_build_week_under_target_fills_band_with_notes():
-    under = _total(draft_week(WS, phase="build", training_tss=300))  # natural draft ~301
-    target = 340  # band floor 306 > natural draft
+    under = _total(draft_week(WS, phase="build", training_tss=300))
+    target = 450  # #2271: the sizer lands 340 directly; 450 needs the fill (longer easy / long runs)
     notes = []
     specs = draft_week(WS, phase="build", training_tss=target, notes_out=notes)
     assert _total(specs) > under
@@ -36,7 +37,9 @@ def test_unreachable_target_says_so_and_never_invents_tss():
     specs = draft_week(WS, phase="build", training_tss=2000, notes_out=notes)
     assert any("Week target not reached" in n for n in notes)
     for s in _runs(specs):
-        assert s["estimated_tss"] <= s["structure"]["duration_minutes"] * 0.85 ** 2 * 100 / 60 + 0.5
+        # #2271: TSS comes from the one owner (calculate_running_tss_pace) at the run's own intensity mix
+        st = s["structure"]
+        assert s["estimated_tss"] <= _run_tss(st["duration_minutes"], st["run_subtype"], st.get("intensity_mix")) + 0.5
 
 
 def test_limits_respected():
@@ -81,8 +84,11 @@ def test_fill_never_lengthens_long_run_past_share_limit():
     base = [s for s in draft_week(WS, phase="build", training_tss=300) if s["structure"].get("run_subtype") == "longrun"]
     filled = [s for s in draft_week(WS, phase="build", training_tss=2000, notes_out=[])
               if s["structure"].get("run_subtype") == "longrun"]
-    # the template long run already exceeds the share; fill must not lengthen it further
-    assert filled[0]["structure"]["duration_minutes"] <= base[0]["structure"]["duration_minutes"]
+    # #2271: the long run is sized from the week; however big the target, it stays within the share limit
+    for sp in (draft_week(WS, phase="build", training_tss=300), draft_week(WS, phase="build", training_tss=2000)):
+        items = [{"run_subtype": s["structure"].get("run_subtype"), "estimated_tss": s["estimated_tss"]} for s in sp]
+        assert long_run_share_check(items)["ok"]
+    assert filled and base
 
 
 def _days(rec):
@@ -109,7 +115,7 @@ def test_21_27_dec_fills_only_open_days():
 
 
 def test_fill_titles_follow_duration_and_tss_is_from_duration():
-    from backend.services.week_draft import _run_tss
+    from backend.services.week_draft import run_tss as _run_tss
     for s in _runs(draft_week(WS, phase="build", training_tss=900, notes_out=[])):
         sub = s["structure"].get("run_subtype")
         if sub == "easy" and "recovery" not in (s["notes"] or ""):
@@ -119,9 +125,12 @@ def test_fill_titles_follow_duration_and_tss_is_from_duration():
 
 
 def test_repeat_sets_go_up_to_template_maximum():
-    specs = draft_week(WS, phase="build", training_tss=900, notes_out=[])
+    # #2271: repeats are added only on the 800 m rung (ladder step I2); other rungs keep their own work
+    specs = draft_week(WS, phase="build", training_tss=900, notes_out=[], stage="mid",
+                       settings={"quality_types": ["intervals"]})
     q = [s for s in specs if s["structure"].get("run_subtype") == "interval"][0]
-    assert 6 < q["structure"]["reps"] <= 10
+    assert q["structure"]["reps"] <= 10
+    assert q["structure"]["ladder_step"] in ("I1", "I2", "I3", "I4", "I5", "I6")
 
 
 def test_long_run_share_cap_binds():

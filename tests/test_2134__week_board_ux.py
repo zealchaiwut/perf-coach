@@ -50,4 +50,5 @@ def test_drafter_skips_preferred_rest_day():
 
 def test_drafter_without_rest_days_unchanged():
     specs = wd.draft_week(WS, phase="build", training_tss=250)
-    assert len(specs) == 7
+    # #2271: a quality day may double (run first, gym after), so count days, not sessions
+    assert len(_days(specs)) == 7

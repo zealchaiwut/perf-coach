@@ -28,9 +28,12 @@ def test_hours_available_caps_and_notes():
 
 
 def test_long_run_never_below_60_percent():
+    # #2271: the planned long run is sized from the week; the hours cap keeps >= 60 % of it.
+    full = draft_week(WS, phase="build", training_tss=300, settings={"hours_available": 40}, notes_out=[])
+    planned = [s for s in full if s["structure"].get("run_subtype") == "longrun"][0]["structure"]["duration_minutes"]
     specs = draft_week(WS, phase="build", training_tss=300, settings={"hours_available": 2}, notes_out=[])
     long = [s for s in specs if s["structure"].get("run_subtype") == "longrun"]
-    assert all(s["structure"]["duration_minutes"] >= 0.6 * 125 - 1 for s in long)
+    assert long and all(s["structure"]["duration_minutes"] >= 0.6 * planned - 1 for s in long)
 
 
 def test_hours_not_binding_adds_no_note():
@@ -58,7 +61,7 @@ def test_hard_day_moved_to_later_compatible_day():
 
 
 def test_hard_day_kept_with_note_when_nothing_fits():
-    roles = ["run", "run", "quality", "long", "rest", "rest", "rest"]
+    roles = ["rest", "rest", "quality", "long", "rest", "rest", "rest"]  # #2271: only Wed and Thu are open
     notes = []
     specs = draft_week(WS, phase="build", training_tss=300, notes_out=notes,
                        settings={"day_roles": roles, "plyo_count": 0, "hours_available": 40})
