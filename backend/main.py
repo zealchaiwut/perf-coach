@@ -6003,11 +6003,19 @@ async def mark_workout_reviewed(workout_id: str, request: Request, user: User = 
             raise HTTPException(status_code=404, detail="Workout not found")
         if w.user_id != user.id:
             raise HTTPException(status_code=403, detail="Forbidden")
+        was_reviewed = w.reviewed_at is not None
         try:
             stats = apply_review_link(session, user, w, payload, _today_bkk())
         except PlanLinkConflict as exc:
             raise HTTPException(status_code=exc.status, detail=exc.detail)
         session.commit()
+        if not was_reviewed:
+            try:  # #2302: ladder auto-update; never blocks the review
+                from backend.services import ladder_state as _ls
+                _ls.on_session_reviewed(session, user.id, w, _today_bkk())
+            except Exception:
+                session.rollback()
+                _logging.getLogger(__name__).exception("ladder update failed for workout %s", wid)
         refresh = getattr(session, "refresh", None)
         if refresh:
             refresh(w)
@@ -16420,7 +16428,10 @@ def get_threshold_suggestions(user: User = Depends(resolve_user)):
     """
     with Session(engine) as session:
         pending = _pending_suggestions(session, user.id)
-        return JSONResponse({"pending": pending})
+        from backend.services import ladder_state as _ls
+        # #2302: two faster-than-plan quality sessions in a row raise the Accept prompt
+        return JSONResponse({"pending": pending,
+                             "ladder_trigger": _ls.threshold_suggestion_raised(session, user.id, _today_bkk())})
 
 
 @app.get("/api/thresholds/warnings")

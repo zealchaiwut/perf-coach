@@ -195,3 +195,83 @@ def ladder_overview(session, user_id, today: date) -> dict[str, dict]:
         for s in missing:
             state[s] = {**set_state(session, user_id, s, sugg[s]["step"], "suggested"), "basis": sugg[s]["basis"]}
     return {s: state[s] for s in LADDER_SLOTS}
+
+
+# ── session completion (#2302) ──────────────────────────────────────────────
+
+def _is_deload_week(session, user_id, workout_date: date, today: date) -> bool:
+    """Deload flag from the plan's own cycle rule (load_plan.is_deload_cycle_week); 1 query."""
+    from backend.models import TrainingPlan
+    from backend.services.load_plan import is_deload_cycle_week
+
+    plan = session.query(TrainingPlan).filter(TrainingPlan.user_id == user_id).first()
+    if plan is None or not plan.deload_enabled:
+        return False
+    mon = lambda d: d - timedelta(days=d.weekday())  # noqa: E731
+    week_index = 1 - (mon(today) - mon(workout_date)).days // 7
+    return is_deload_cycle_week(week_index, deload_enabled=True,
+                                deload_start_week=plan.deload_start_week or 4)
+
+
+def on_session_reviewed(session, user_id, workout, today: date) -> Optional[dict]:
+    """Apply ``step_rule`` when a quality session is confirmed; update ladder state (source auto).
+
+    Needs a done workout linked to a planned ladder step with a scorable execution; returns
+    None otherwise. Applied once per workout (``execution.ladder_applied``). A "repeat"
+    leaves the stored step alone. When the rule flags the threshold suggestion, the flag is
+    stored on the workout's execution and surfaced by GET /api/thresholds/suggestions.
+    """
+    from backend.models import PlannedSession, Workout
+    from backend.services.execution import ensure_execution
+
+    ex = getattr(workout, "execution", None)
+    planned = (session.query(PlannedSession)
+               .filter(PlannedSession.user_id == user_id, PlannedSession.matched_workout_id == workout.id).first())
+    if ex is None and planned is not None:
+        ex = ensure_execution(session, workout, planned)
+    if not ex or ex.get("ladder_applied") or ex.get("slot") not in LADDER_SLOTS:
+        return None
+    slot, planned_step = ex["slot"], ex["step"]
+    if planned_step not in step_ids(slot):
+        return None
+    current = (get_state(session, user_id).get(slot) or {}).get("step") or planned_step
+    if current not in step_ids(slot):
+        current = planned_step
+    p_rpe = planned_rpe_for(slot, planned_step)
+    rpe = workout.session_effort
+    prev = (session.query(Workout.workout_date)
+            .filter(Workout.user_id == user_id, Workout.workout_type == "run",
+                    Workout.workout_date < workout.workout_date)
+            .order_by(Workout.workout_date.desc()).first())
+    days_since = (workout.workout_date - prev[0]).days if prev else None
+    this = {"faster_than_band": ex.get("faster_than_band"), "rpe": rpe, "planned_rpe": p_rpe}
+    earlier = [w.execution
+               for w in (session.query(Workout)
+                         .filter(Workout.user_id == user_id, Workout.execution.isnot(None),
+                                 Workout.workout_date < workout.workout_date)
+                         .order_by(Workout.workout_date.desc()).limit(3).all())
+               if (w.execution or {}).get("slot") == slot][:1]
+    faster = faster_two_in_a_row([this] + earlier)
+    result = step_rule(
+        slot, current, execution_pct=ex.get("execution_pct"), work_done_pct=ex.get("work_done_pct"),
+        rpe=rpe, planned_rpe=p_rpe, pain=bool(planned is not None and planned.short_reason == "pain"),
+        cut_short=bool(planned is not None and planned.short_reason),
+        deload=_is_deload_week(session, user_id, workout.workout_date, today),
+        days_since_run=days_since, faster_in_a_row=faster)
+    if result["action"] != "repeat" and result["step"] != current:
+        set_state(session, user_id, slot, result["step"], "auto")
+    workout.execution = {**ex, "rpe": rpe, "planned_rpe": p_rpe, "ladder_applied": True,
+                         "threshold_suggestion": result["threshold_suggestion"]}
+    session.commit()
+    return {"slot": slot, **result}
+
+
+def threshold_suggestion_raised(session, user_id, today: date) -> bool:
+    """True when the latest scored session (last 28 days) triggered the S-1 threshold suggestion."""
+    from backend.models import Workout
+
+    w = (session.query(Workout)
+         .filter(Workout.user_id == user_id, Workout.execution.isnot(None),
+                 Workout.workout_date >= today - timedelta(days=28))
+         .order_by(Workout.workout_date.desc()).first())
+    return bool(w is not None and (w.execution or {}).get("threshold_suggestion"))
