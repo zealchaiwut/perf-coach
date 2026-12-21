@@ -293,6 +293,9 @@
       if (day.recovery) {
         body = '<div class="wk-rec-tag" data-recovery-tag>Recovery \u00b7 day ' + day.recovery.day + ' of ' + day.recovery.of + '</div>' + body;
       }
+      if (day.blocked) {
+        body = '<div class="wk-rec-tag" data-blocked-tag>' + esc(day.blocked.text || day.blocked.label) + '</div>' + body;
+      }
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
         : '';

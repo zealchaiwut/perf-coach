@@ -690,11 +690,7 @@
     var factors = s.a_taper_factors || [0.77, 0.61, 0.39];
     var days = s.b_mini_taper_days || 5;
     var pct = Math.round((s.b_mini_taper_pct || 0.3) * 100);
-    var blocked = (s.blocked_ranges || [])[0];
     var taperLabel = factors.length + " wk · " + factors.map(function (f) { return Math.round(f * 100); }).join("/") + "%";
-    var blockLabel = blocked
-      ? ((blocked.label || "Travel") + " " + fmtDay(blocked.start) + " – " + fmtDay(blocked.end) + " · easy")
-      : "None";
     return '<div class="v3-cal-pop" id="v3-cal-pop" role="dialog" aria-label="Calibrate the load plan">' +
       '<div class="v3-card-h"><span class="rv-label">Calibrate the load plan</span>' +
       '<button type="button" class="v3-sb" id="v3-cal-close" aria-label="Close">×</button></div>' +
@@ -705,8 +701,7 @@
       calRow("Deload every", "v3-easier", every + "rd week") +
       calRow("A-race taper", "v3-taper", taperLabel) +
       calRow("B-race mini-taper", "v3-mini", days + " days · −" + pct + "%") +
-      '<div class="v3-ctl"><span class="v3-l">Blocked weeks</span><div class="v3-stp" style="padding:8px 12px"><span style="font-size:13px;font-weight:600">' +
-      esc(blockLabel) + "</span></div></div></div>" +
+      blockedDatesBlock(s) + "</div>" +
       '<div class="v3-cal-foot"><a href="#" class="v3-lk" id="v3-all-settings">All plan settings ›</a>' +
       '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-reset" style="min-height:36px">Reset</button>' +
       '<button type="button" class="rv-btn v3-btn-lime" id="v3-apply-plan-pop" style="min-height:36px">Apply to Training</button></span></div></div>';
@@ -1357,19 +1352,46 @@
     var factors = s.a_taper_factors || [0.77, 0.61, 0.39];
     var days = s.b_mini_taper_days || 5;
     var pct = Math.round((s.b_mini_taper_pct || 0.3) * 100);
-    var blocked = (s.blocked_ranges || [])[0];
     var taperLabel = factors.length + " wk · " + factors.map(function (f) { return Math.round(f * 100); }).join("/") + "%";
-    var blockLabel = blocked
-      ? ((blocked.label || "Blocked") + " " + fmtDay(blocked.start) + " – " + fmtDay(blocked.end) + " · easy")
-      : "None";
     return '<div class="v3-cal-grid">' +
       calRow("Peak fitness (CTL)", "v3-peak-ctl", "CTL " + Math.round(peak)) +
       calRow("Max ramp / week", "v3-max-ramp", "+" + ramp + " CTL") +
       calRow("Deload every", "v3-easier", every + "rd week") +
       calRow("A-race taper", "v3-taper", taperLabel) +
       calRow("B-race mini-taper", "v3-mini", days + " days · −" + pct + "%") +
-      '<div class="v3-ctl"><span class="v3-l">Blocked weeks</span><div class="v3-stp" style="padding:8px 12px"><span style="font-size:13px;font-weight:600">' +
-      esc(blockLabel) + "</span></div></div></div>";
+      blockedDatesBlock(s) + "</div>";
+  }
+
+  function blockedDatesBlock(s) {
+    return '<div class="v3-ctl" style="grid-column:1/-1"><span class="v3-l">Blocked dates</span>' +
+      global.BlockedDates.html(s.blocked_ranges || [], null) + "</div>";
+  }
+
+  // #2261: one Blocked dates component, shared by Calibrate and Plan settings. The server owns the rules.
+  function bindBlockedDates(root, afterCommit) {
+    if (!global.BlockedDates) return;
+    global.BlockedDates.bind(root, {
+      get: function () { return settingsOf().blocked_ranges || []; },
+      races: function () { return listedRaces(); },
+      validate: function (list) {
+        var s = Object.assign({}, settingsOf(), { blocked_ranges: list });
+        return csrfFetch(LOAD_PLAN_PREVIEW, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s)
+        }).then(function (r) {
+          if (r.ok) return { ok: true };
+          return r.json().then(function (b) {
+            var d = (b && b.detail) || {};
+            return { ok: false, error: (typeof d === "string" ? d : d.error) || "Those dates are not valid" };
+          }, function () { return { ok: false, error: "Those dates are not valid" }; });
+        }, function () { return { ok: false, error: "Could not check those dates" }; });
+      },
+      commit: function (list) {
+        var s = Object.assign({}, settingsOf(), { blocked_ranges: list });
+        state.dirty = true;
+        state.settings = { settings: s };
+        afterCommit(s);
+      }
+    });
   }
 
   function calRow(label, id, value) {
@@ -1412,6 +1434,7 @@
   function bindCalibrate() {
     var set = document.getElementById("v3-open-settings");
     if (set) set.onclick = openSettings;
+    bindBlockedDates(document, function () { bumpSetting("", 0); });
     document.querySelectorAll("[data-cal]").forEach(function (btn) {
       btn.onclick = function () {
         bumpSetting(btn.getAttribute("data-cal"), parseInt(btn.getAttribute("data-dir"), 10));
@@ -1558,12 +1581,7 @@
         '<div class="v3-rw"><div class="v3-rl"><b>C races</b><span>Replace the week\'s long run or quality session</span></div>' +
         '<span class="v3-chip-c">train through</span></div></div>' +
         '<div class="v3-sec"><span class="rv-label">Blocked dates</span>' +
-        ((s.blocked_ranges || []).map(function (b, i) {
-          return '<div class="v3-block-row"><span><b>' + esc(b.label || "Blocked") + "</b>" +
-            '<span class="rv-subtitle">' + esc(fmtDay(b.start) + " – " + fmtDay(b.end)) + " · easy runs only, no strength</span></span>" +
-            '<button type="button" class="rv-btn rv-btn--secondary" data-del-block="' + i + '">Remove</button></div>';
-        }).join("") || "") +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v3-add-block" style="align-self:flex-start">+ Block dates</button></div>' +
+        global.BlockedDates.html(s.blocked_ranges || [], null) + "</div>" +
         '<div class="v3-sec"><span class="rv-label">Guardrails</span>' +
         '<div class="v3-rw"><div class="v3-rl"><b>Hard days apart</b></div><span class="v3-mono" style="font-weight:700">' +
         (s.hard_days_apart_hours || 48) + " h</span></div>" +
@@ -1594,25 +1612,7 @@
       host.querySelectorAll("[data-step]").forEach(function (btn) {
         btn.onclick = function () { stepSetting(s, btn.getAttribute("data-step"), parseInt(btn.getAttribute("data-dir"), 10)); paintSettingsLabels(s); debouncePreview(); };
       });
-      var addB = document.getElementById("v3-add-block");
-      if (addB) addB.onclick = function () {
-        var label = prompt("Label", "Travel");
-        if (!label) return;
-        var start = prompt("Start YYYY-MM-DD", "");
-        var end = prompt("End YYYY-MM-DD", "");
-        if (!start || !end) return;
-        s.blocked_ranges = (s.blocked_ranges || []).concat([{ start: start, end: end, label: label }]);
-        state.settings.settings = s;
-        openSettings();
-      };
-      host.querySelectorAll("[data-del-block]").forEach(function (btn) {
-        btn.onclick = function () {
-          var i = parseInt(btn.getAttribute("data-del-block"), 10);
-          s.blocked_ranges = (s.blocked_ranges || []).filter(function (_, j) { return j !== i; });
-          state.settings.settings = s;
-          openSettings();
-        };
-      });
+      bindBlockedDates(host, function (ns) { s.blocked_ranges = ns.blocked_ranges; openSettings(); });
       document.getElementById("v3-settings-apply").onclick = function () { saveSettings(s); };
       debouncePreview();
     });
@@ -1825,7 +1825,8 @@
         var on = Math.abs((d.distance_km || 0) - c.km) < 0.2;
         return '<button type="button" class="v3-sg' + (on ? " on" : "") + '" data-km="' + c.km + '">' + c.label + "</button>";
       }).join("") +
-      '<button type="button" class="v3-sg" data-km="other">Other…</button></div></div>' +
+      '<button type="button" class="v3-sg' + (d.distance_other ? " on" : "") + '" data-km="other">Other…</button></div>' +
+      (d.distance_other ? '<input class="v3-in v3-mono" id="v3-r-km" type="number" min="0.1" step="0.1" aria-label="Distance km" placeholder="Distance km" value="' + esc(d.distance_km || "") + '" style="max-width:140px">' : "") + '</div>' +
       '<div class="v3-f"><span>Priority · what the plan does around it</span><div class="v3-seg" id="v3-r-pri">' +
       priCard("A", "Season target", "Peak + full taper. Ends the season.", d.priority) +
       priCard("B", "Tune-up", "3–5 day mini-taper. Recalibrates.", d.priority) +
@@ -1887,14 +1888,18 @@
     host.querySelectorAll("[data-km]").forEach(function (btn) {
       btn.onclick = function () {
         var km = btn.getAttribute("data-km");
-        if (km === "other") {
-          var v = prompt("Distance km", String(d.distance_km || ""));
-          if (v) d.distance_km = parseFloat(v);
-        } else d.distance_km = parseFloat(km);
+        if (km === "other") { d.distance_other = true; paintRaceModal(host, existing); return; }
+        d.distance_other = false;
+        d.distance_km = parseFloat(km);
         paintRaceModal(host, existing);
         debouncePreview();
       };
     });
+    var kmIn = document.getElementById("v3-r-km");
+    if (kmIn) kmIn.oninput = function () {
+      var v = parseFloat(kmIn.value);
+      if (v > 0) { d.distance_km = v; debouncePreview(); }
+    };
     host.querySelectorAll("[data-pri]").forEach(function (btn) {
       btn.onclick = function () { d.priority = btn.getAttribute("data-pri"); paintRaceModal(host, existing); debouncePreview(); };
     });
@@ -1920,9 +1925,12 @@
     document.getElementById("v3-r-save").onclick = function () { saveRace(d.id); };
     var del = document.getElementById("v3-r-del");
     if (del) del.onclick = function () {
-      if (!confirm("Delete this race? A calibrating A race will recalibrate the projection.")) return;
-      csrfFetch(RACES_API + "/" + encodeURIComponent(d.id), { method: "DELETE" })
-        .then(function () { location.reload(); });
+      window.V2InlineConfirm.ask(del.parentNode, {
+        message: "Delete this race? A calibrating A race will recalibrate the projection.", yes: "Delete", no: "Keep"
+      }, function () {
+        csrfFetch(RACES_API + "/" + encodeURIComponent(d.id), { method: "DELETE" })
+          .then(function () { location.reload(); });
+      });
     };
     paintPace();
     debouncePreview();

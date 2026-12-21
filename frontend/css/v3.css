@@ -672,3 +672,28 @@ body.rv-page .v3-rec-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 body.rv-page .v3-rec-chip { border: 1px solid #d5dbe8; background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700; color: #3b4660; cursor: pointer; }
 body.rv-page .v3-rec-chip.on { background: #0b1530; color: #fff; border-color: #0b1530; }
 body.rv-page .v3-link { background: none; border: 0; padding: 0; color: #2457d6; font-size: 12px; cursor: pointer; text-decoration: underline; }
+
+/* #2261 Blocked dates (shared range list + calendar popover) */
+body.rv-page .bd { display: flex; flex-direction: column; gap: 8px; position: relative; }
+body.rv-page .bd-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+body.rv-page .bd-chip { display: inline-flex; align-items: center; background: #f7f9fd; border: 1px solid #dfe5f1; border-radius: 999px; font-size: 12.5px; }
+body.rv-page .bd-edit { background: none; border: 0; padding: 6px 4px 6px 12px; font: inherit; color: #0b1530; cursor: pointer; }
+body.rv-page .bd-x { background: none; border: 0; padding: 6px 10px; color: #56627f; cursor: pointer; min-width: 28px; }
+body.rv-page .bd-pop { background: #fff; border: 1px solid #dfe5f1; border-radius: 14px; box-shadow: 0 12px 40px rgba(11,21,48,0.18); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+body.rv-page .bd-nav { display: flex; justify-content: space-between; align-items: center; }
+body.rv-page .bd-months { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+body.rv-page .bd-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 12px; }
+body.rv-page .bd-grid em { font-style: normal; color: #56627f; font-size: 11px; }
+body.rv-page .bd-day { position: relative; border: 0; background: transparent; border-radius: 8px; padding: 6px 0; font: inherit; cursor: pointer; }
+body.rv-page .bd-day.wk { background: #eef2fb; }
+body.rv-page .bd-day.today { font-weight: 800; }
+body.rv-page .bd-day.on { background: #0F4C81; color: #fff; }
+body.rv-page .bd-day:focus-visible { outline: 2px solid #0F4C81; outline-offset: 1px; }
+body.rv-page .bd-race { position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #e4ff52; border: 1px solid #0b1530; }
+body.rv-page .bd-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+body.rv-page .bd-chipbtn { border: 1px solid #dfe5f1; cursor: pointer; background: #fff; }
+body.rv-page .bd-chipbtn.on { background: #0b1530; color: #e4ff52; }
+body.rv-page .bd-free { max-width: 140px; min-height: 32px; }
+body.rv-page .bd-err { color: #b42318; font-size: 12.5px; font-weight: 600; }
+body.rv-page .bd-foot { justify-content: flex-end; }
+@media (max-width: 640px) { body.rv-page .bd-months { grid-template-columns: 1fr; } }

@@ -1020,6 +1020,18 @@ def week_payload(
         rec_tags = recovery_tags_for_week(session, user_id, ws, rec_settings)
     except Exception:
         rec_tags = {}  # a missing tag never breaks the Week board
+    try:
+        from backend.services.v3_load_plan import _blocked_ranges
+
+        blk_tags = {}
+        for k in range(7):
+            d = ws + timedelta(days=k)
+            for lo, hi, lab, mode in _blocked_ranges(rec_settings):
+                if lo <= d <= hi:
+                    blk_tags[d.isoformat()] = {"label": lab, "mode": mode, "text": lab + (" \u00b7 easy only" if mode == "easy" else " \u00b7 no training")}
+                    break
+    except Exception:
+        blk_tags = {}
     skipped_count = 0
     days = []
     for i, vd in enumerate(view["days"]):
@@ -1036,6 +1048,7 @@ def week_payload(
             "is_preferred_rest": i in rest_days, "rest_placeholder": i in rest_days and not items,
             "items": items, "ghosts": vd.get("ghosts") or [], "sections": vd.get("sections") or {},
             "recovery": rec_tags.get(vd["date"]),
+            "blocked": blk_tags.get(vd["date"]),
         })
     from backend.models import RevampLoadSettings
     from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
