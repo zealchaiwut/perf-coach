@@ -735,12 +735,6 @@ def apply_load_plan(
         if ws not in keep and ws >= next_week:
             session.delete(row)
     session.flush()
-    try:
-        from backend.services.week_draft import auto_draft_empty_weeks
-
-        auto_draft_empty_weeks(session, user_id, today=today)
-    except Exception:
-        pass
     session.flush()
     plan["applied"] = True
     return plan
