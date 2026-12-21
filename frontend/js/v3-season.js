@@ -1371,10 +1371,10 @@
   function bindBlockedDates(root, afterCommit) {
     if (!global.BlockedDates) return;
     global.BlockedDates.bind(root, {
-      get: function () { return settingsOf().blocked_ranges || []; },
+      get: function () { return curSettings().blocked_ranges || []; },
       races: function () { return listedRaces(); },
       validate: function (list) {
-        var s = Object.assign({}, settingsOf(), { blocked_ranges: list });
+        var s = Object.assign({}, curSettings(), { blocked_ranges: list });
         return csrfFetch(LOAD_PLAN_PREVIEW, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s)
         }).then(function (r) {
@@ -1386,7 +1386,8 @@
         }, function () { return { ok: false, error: "Could not check those dates" }; });
       },
       commit: function (list) {
-        var s = Object.assign({}, settingsOf(), { blocked_ranges: list });
+        var s = Object.assign({}, curSettings(), { blocked_ranges: list });
+        if (state.draft) { afterCommit(s); return; }
         state.dirty = true;
         state.settings = { settings: s };
         afterCommit(s);
@@ -1533,125 +1534,198 @@
     return "v3-dy v3-dy-on";
   }
 
+  var ROLE_SHORT = { run: "Easy", quality: "Qual", long: "Long", strength: "Str", rest: "Rest" };
+  var ROLE_FULL = { run: "Easy run", quality: "Quality session", long: "Long run", strength: "Strength", rest: "Rest day" };
+  var DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+  function curSettings() { return state.draft || settingsOf(); }
+
+  function isDraftDirty() {
+    return !!state.draft && JSON.stringify(state.draft) !== state.draftBase;
+  }
+
+  function closeDrawer() {
+    var host = document.getElementById("v3-drawer-host");
+    state.draft = null;
+    state.draftBase = null;
+    if (host) { host.hidden = true; host.innerHTML = ""; }
+  }
+
+  function requestClose() {
+    var host = document.getElementById("v3-drawer-host");
+    if (!isDraftDirty() || !host || !global.V2InlineConfirm) { closeDrawer(); return; }
+    var slot = host.querySelector(".v3-drawer-confirm");
+    global.V2InlineConfirm.ask(slot || host, {
+      message: "Discard unsaved changes?", yes: "Discard", no: "Keep editing"
+    }, function () { closeDrawer(); });
+  }
+
+  function dayChip(role, i) {
+    var label = ROLE_FULL[role] || role;
+    return '<button type="button" class="' + roleClass(role) + '" data-day="' + i + '" title="' + esc(DAY_FULL[i] + ": " + label) +
+      '" aria-label="' + esc(DAY_FULL[i] + ": " + label) + '">' + DAY_NAMES[i] +
+      '<small>' + esc(ROLE_SHORT[role] || label) + "</small></button>";
+  }
+
+  function taperChips(s) {
+    return (s.a_taper_factors || []).map(function (f, i) {
+      return '<label class="v3-tchip"><input type="number" min="10" max="100" step="1" inputmode="numeric" data-taper-week="' + i +
+        '" value="' + Math.round(f * 100) + '" aria-label="Taper week ' + (i + 1) + ' percent of normal load"><span>%</span></label>';
+    }).join("");
+  }
+
   function openSettings() {
     csrfFetch(PLAN_SETTINGS_API).then(function (r) { return r.json(); }).then(function (data) {
       state.settings = data;
       state.startingCtl = data.starting_ctl != null ? data.starting_ctl : 41;
-      var host = document.getElementById("v3-drawer-host");
-      if (!host) return;
-      host.hidden = false;
-      var s = Object.assign({}, settingsOf());
-      var peakCtl = s.peak_ctl || 58;
-      host.innerHTML =
-        '<div class="v3-drawer-bg" data-close></div>' +
-        '<div class="v3-drawer" role="dialog" aria-label="Plan settings">' +
-        '<div class="v3-drawer-head"><div><span class="v3-drawer-title">Plan settings</span>' +
-        '<span class="rv-subtitle">' + esc((state.plan && state.plan.season_name) || "Season") +
-        " · used to build every week's target and draft</span></div>" +
-        '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
-        '<div class="v3-drawer-body">' +
-        '<div class="v3-sec"><span class="rv-label">Your week</span>' +
-        '<div class="v3-rw"><div class="v3-rl"><b>Days by role</b><span>Tap a day to cycle: run · quality · long · strength · rest</span></div>' +
-        '<div class="v3-days" id="v3-days" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">' +
-        (s.day_roles || ROLE_CYCLE).map(function (role, i) {
-          var word = role === "run" ? "Easy" : (role.charAt(0).toUpperCase() + role.slice(1));
-          return '<button type="button" class="' + roleClass(role) + '" data-day="' + i + '">' +
-            DAY_NAMES[i] + '<small style="display:block;font-size:11px;font-weight:600">' + esc(word) + "</small></button>";
-        }).join("") + "</div></div>" +
-        stepperRow("Time available", "Hours a week the plan can use at its biggest", "v3-hours", (s.hours_available || 8) + " h") +
-        stepperRow("Strength sessions", "Lower A, upper/core B, plyo for Economy", "v3-str", (s.strength_count || 2) + " + " + (s.plyo_count || 1) + " plyo") +
-        "</div>" +
-        '<div class="v3-sec"><span class="rv-label">Load</span>' +
-        '<div class="v3-rw"><div class="v3-rl"><b>Starting fitness</b><span>From your data today</span></div>' +
-        '<span class="v3-mono" style="font-size:16px;font-weight:700">CTL ' + Math.round(state.startingCtl) + "</span></div>" +
-        stepperRow("Peak fitness to reach", "Suggested 56–60 for 4:30 from your history", "v3-peak", "CTL " + Math.round(peakCtl)) +
-        stepperRow("Max ramp", "Above +5 a week raises injury risk", "v3-ramp", "+" + (s.max_ramp_ctl || 4) + " / wk") +
-        stepperRow("Deload week", "How often, and how much lighter", "v3-ez",
-          (s.easier_every || 3) + "rd · −" + Math.round((s.easier_pct || 0.25) * 100) + "%") +
-        "</div>" +
-        '<div class="v3-sec"><span class="rv-label">Around races</span>' +
-        stepperRow("A-race taper", "Marathon default 3 weeks", "v3-ataper",
-          (s.a_taper_factors || []).length + " weeks · " + (s.a_taper_factors || []).map(function (f) { return Math.round(f * 100); }).join(" / ") + "%") +
-        stepperRow("B-race mini-taper", "Days before, and how much lighter", "v3-btaper",
-          (s.b_mini_taper_days || 5) + " d · −" + Math.round((s.b_mini_taper_pct || 0.3) * 100) + "%") +
-        stepperRow("Recovery after A", "Easy days after an A race", "v3-rec-a",
-          (s.recovery_after_a_days == null ? 14 : s.recovery_after_a_days) + " days") +
-        stepperRow("Recovery after B", "Easy days after a B race", "v3-rec-b",
-          (s.recovery_after_b_days == null ? 4 : s.recovery_after_b_days) + " days") +
-        '<div class="v3-rw"><div class="v3-rl"><b>C races</b><span>Replace the week\'s long run or quality session</span></div>' +
-        '<span class="v3-chip-c">train through</span></div></div>' +
-        '<div class="v3-sec"><span class="rv-label">Blocked dates</span>' +
-        global.BlockedDates.html(s.blocked_ranges || [], null) + "</div>" +
-        '<div class="v3-sec"><span class="rv-label">Guardrails</span>' +
-        '<div class="v3-rw"><div class="v3-rl"><b>Hard days apart</b></div><span class="v3-mono" style="font-weight:700">' +
-        (s.hard_days_apart_hours || 48) + " h</span></div>" +
-        '<div class="v3-rw"><div class="v3-rl"><b>Long run share</b><span>Of the week\'s TSS</span></div><span class="v3-mono" style="font-weight:700">≤ 30%</span></div>' +
-        '<div class="v3-rw"><div class="v3-rl"><b>Weekly ceiling</b><span>Never plan above, from your 4-week load</span></div>' +
-        '<span class="v3-mono" style="font-weight:700">' + (s.guardrail_mult || 1.3) + " × avg</span></div></div>" +
-        "</div>" +
-        '<div class="v3-drawer-foot"><span class="rv-subtitle" id="v3-settings-preview">Changing peak CTL or taper updates the preview without saving.</span>' +
-        '<div class="v3-calibrate"><button type="button" class="rv-btn rv-btn--secondary" data-close>Cancel</button>' +
-        '<button type="button" class="rv-btn" id="v3-settings-apply">Save</button></div></div></div>';
-      host.querySelectorAll("[data-close]").forEach(function (el) {
-        el.onclick = function () { host.hidden = true; host.innerHTML = ""; };
-      });
-      host.querySelectorAll("[data-day]").forEach(function (btn) {
-        btn.onclick = function () {
-          var roles = (s.day_roles || ROLE_CYCLE).slice();
-          var i = parseInt(btn.getAttribute("data-day"), 10);
-          var cur = ROLE_CYCLE.indexOf(roles[i]);
-          roles[i] = ROLE_CYCLE[(cur + 1) % ROLE_CYCLE.length];
-          s.day_roles = roles;
-          state.settings.settings = s;
-          btn.className = roleClass(roles[i]);
-          var word = roles[i] === "run" ? "Easy" : (roles[i].charAt(0).toUpperCase() + roles[i].slice(1));
-          btn.innerHTML = DAY_NAMES[i] + '<small style="display:block;font-size:11px;font-weight:600">' + esc(word) + "</small>";
-          debouncePreview();
-        };
-      });
-      host.querySelectorAll("[data-step]").forEach(function (btn) {
-        btn.onclick = function () { stepSetting(s, btn.getAttribute("data-step"), parseInt(btn.getAttribute("data-dir"), 10)); paintSettingsLabels(s); debouncePreview(); };
-      });
-      bindBlockedDates(host, function (ns) { s.blocked_ranges = ns.blocked_ranges; openSettings(); });
-      document.getElementById("v3-settings-apply").onclick = function () { saveSettings(s); };
-      debouncePreview();
+      state.draft = JSON.parse(JSON.stringify(settingsOf()));
+      state.draftBase = JSON.stringify(state.draft);
+      renderDrawer();
+    });
+  }
+
+  function renderDrawer() {
+    var host = document.getElementById("v3-drawer-host");
+    if (!host) return;
+    host.hidden = false;
+    var s = state.draft;
+    var peakCtl = s.peak_ctl || 58;
+    host.innerHTML =
+      '<div class="v3-drawer-bg" data-close></div>' +
+      '<div class="v3-drawer" role="dialog" aria-label="Plan settings">' +
+      '<div class="v3-drawer-head"><div><span class="v3-drawer-title">Plan settings</span>' +
+      '<span class="rv-subtitle">' + esc((state.plan && state.plan.season_name) || "Season") +
+      " · used to build every week's target and draft</span></div>" +
+      '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
+      '<div class="v3-drawer-body">' +
+      '<div class="v3-sec"><span class="rv-label">Your week</span>' +
+      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to cycle: easy · quality · long · strength · rest</span></div>' +
+      '<div class="v3-days" id="v3-days">' +
+      (s.day_roles || ROLE_CYCLE).map(dayChip).join("") + "</div></div>" +
+      stepperRow("Time available", "Hours a week the plan can use at its biggest", "v3-hours", (s.hours_available || 8) + " h") +
+      stepperRow("Strength sessions", "Lower A, upper/core B", "v3-str", (s.strength_count == null ? 2 : s.strength_count) + " a week") +
+      stepperRow("Plyo sessions", "Plyometrics for Economy", "v3-plyo", (s.plyo_count == null ? 1 : s.plyo_count) + " a week") +
+      "</div>" +
+      '<div class="v3-sec"><span class="rv-label">Load</span>' +
+      '<div class="v3-rw"><div class="v3-rl"><b>Starting fitness</b><span>From your data today</span></div>' +
+      '<span class="v3-mono" style="font-size:16px;font-weight:700">CTL ' + Math.round(state.startingCtl) + "</span></div>" +
+      stepperRow("Peak fitness to reach", "Suggested 56–60 for 4:30 from your history", "v3-peak", "CTL " + Math.round(peakCtl)) +
+      stepperRow("Max ramp", "Above +5 a week raises injury risk", "v3-ramp", "+" + (s.max_ramp_ctl || 4) + " / wk") +
+      stepperRow("Deload every", "An easier week every N weeks", "v3-ez-every", "every " + (s.easier_every || 3) + " wk") +
+      stepperRow("Deload lighter by", "How much lighter the easier week is", "v3-ez-pct", "−" + Math.round((s.easier_pct || 0.25) * 100) + "%") +
+      "</div>" +
+      '<div class="v3-sec"><span class="rv-label">Around races</span>' +
+      stepperRow("A-race taper length", "Marathon default 3 weeks", "v3-ataper-weeks", (s.a_taper_factors || []).length + " weeks") +
+      '<div class="v3-rw"><div class="v3-rl"><b>A-race taper load per week</b><span>% of normal load, first week to race week</span></div>' +
+      '<div class="v3-tchips" id="v3-tchips">' + taperChips(s) + "</div></div>" +
+      stepperRow("B-race mini-taper days", "Days before a B race", "v3-btaper-days", (s.b_mini_taper_days || 5) + " days") +
+      stepperRow("B-race mini-taper lighter by", "How much lighter those days are", "v3-btaper-pct", "−" + Math.round((s.b_mini_taper_pct || 0.3) * 100) + "%") +
+      stepperRow("Recovery after A", "Easy days after an A race", "v3-rec-a",
+        (s.recovery_after_a_days == null ? 14 : s.recovery_after_a_days) + " days") +
+      stepperRow("Recovery after B", "Easy days after a B race", "v3-rec-b",
+        (s.recovery_after_b_days == null ? 4 : s.recovery_after_b_days) + " days") +
+      '<div class="v3-rw"><div class="v3-rl"><b>C races</b><span>Replace the week\'s long run or quality session</span></div>' +
+      '<span class="v3-chip-c">train through</span></div></div>' +
+      '<div class="v3-sec"><span class="rv-label">Blocked dates</span>' +
+      global.BlockedDates.html(s.blocked_ranges || [], null) + "</div>" +
+      '<div class="v3-sec"><span class="rv-label">Guardrails</span>' +
+      '<div class="v3-rw"><div class="v3-rl"><b>Hard days apart</b></div><span class="v3-mono" style="font-weight:700">' +
+      (s.hard_days_apart_hours || 48) + " h</span></div>" +
+      '<div class="v3-rw"><div class="v3-rl"><b>Long run share</b><span>Of the week\'s TSS</span></div><span class="v3-mono" style="font-weight:700">≤ 30%</span></div>' +
+      '<div class="v3-rw"><div class="v3-rl"><b>Weekly ceiling</b><span>Never plan above, from your 4-week load</span></div>' +
+      '<span class="v3-mono" style="font-weight:700">' + (s.guardrail_mult || 1.3) + " × avg</span></div></div>" +
+      "</div>" +
+      '<div class="v3-drawer-foot"><div class="v3-drawer-confirm"></div>' +
+      '<span class="rv-subtitle" id="v3-settings-preview">Changes stay a draft until you save.</span>' +
+      '<div class="v3-calibrate"><button type="button" class="rv-btn rv-btn--secondary" id="v3-settings-cancel">Cancel</button>' +
+      '<button type="button" class="rv-btn" id="v3-settings-apply">Save and update plan</button></div></div></div>';
+    host.querySelectorAll("[data-close]").forEach(function (el) { el.onclick = requestClose; });
+    document.getElementById("v3-settings-cancel").onclick = closeDrawer;
+    host.querySelectorAll("[data-day]").forEach(function (btn) {
+      btn.onclick = function () {
+        var roles = (s.day_roles || ROLE_CYCLE).slice();
+        var i = parseInt(btn.getAttribute("data-day"), 10);
+        roles[i] = ROLE_CYCLE[(ROLE_CYCLE.indexOf(roles[i]) + 1) % ROLE_CYCLE.length];
+        s.day_roles = roles;
+        btn.outerHTML = dayChip(roles[i], i);
+        host.querySelector('[data-day="' + i + '"]').onclick = btn.onclick;
+        debouncePreview();
+      };
+    });
+    host.querySelectorAll("[data-step]").forEach(function (btn) {
+      btn.onclick = function () {
+        stepSetting(s, btn.getAttribute("data-step"), parseInt(btn.getAttribute("data-dir"), 10));
+        paintSettingsLabels(s);
+        debouncePreview();
+      };
+    });
+    bindTaperChips(host, s);
+    bindBlockedDates(host, function (ns) { s.blocked_ranges = ns.blocked_ranges; renderDrawer(); });
+    document.getElementById("v3-settings-apply").onclick = function () { saveSettings(s); };
+    debouncePreview();
+  }
+
+  function bindTaperChips(host, s) {
+    host.querySelectorAll("[data-taper-week]").forEach(function (inp) {
+      inp.onchange = function () {
+        var i = parseInt(inp.getAttribute("data-taper-week"), 10);
+        var v = Math.max(10, Math.min(100, Math.round(Number(inp.value) || 0)));
+        var f = (s.a_taper_factors || []).slice();
+        f[i] = v / 100;
+        s.a_taper_factors = f;
+        inp.value = v;
+        debouncePreview();
+      };
     });
   }
 
   function stepperRow(title, sub, id, value) {
     return '<div class="v3-rw"><div class="v3-rl"><b>' + esc(title) + "</b><span>" + esc(sub) + "</span></div>" +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-step="' + id + '" data-dir="-1" aria-label="Less">−</button>' +
+      '<div class="v3-stp"><button type="button" class="v3-sb" data-step="' + id + '" data-dir="-1" aria-label="Less ' + esc(title) + '">−</button>' +
       "<b id=\"" + id + "-lab\">" + esc(value) + "</b>" +
-      '<button type="button" class="v3-sb" data-step="' + id + '" data-dir="1" aria-label="More">+</button></div></div>';
+      '<button type="button" class="v3-sb" data-step="' + id + '" data-dir="1" aria-label="More ' + esc(title) + '">+</button></div></div>';
+  }
+
+  function pctStep(cur, dflt, dir, lo, hi) {
+    var v = Math.round((cur == null ? dflt : cur) * 100) + dir * 5;
+    return Math.max(lo, Math.min(hi, v)) / 100;
   }
 
   function stepSetting(s, id, dir) {
     if (id === "v3-hours") s.hours_available = Math.max(4, (s.hours_available || 8) + dir);
-    if (id === "v3-str") s.strength_count = Math.max(0, (s.strength_count || 2) + dir);
+    if (id === "v3-str") s.strength_count = Math.max(0, Math.min(5, (s.strength_count == null ? 2 : s.strength_count) + dir));
+    if (id === "v3-plyo") s.plyo_count = Math.max(0, Math.min(3, (s.plyo_count == null ? 1 : s.plyo_count) + dir));
     if (id === "v3-peak") s.peak_ctl = Math.max(30, (s.peak_ctl || 58) + dir);
     if (id === "v3-ramp") s.max_ramp_ctl = Math.max(1, (s.max_ramp_ctl || 4) + dir);
-    if (id === "v3-ez") s.easier_every = Math.max(2, (s.easier_every || 3) + dir);
-    if (id === "v3-ataper") {
-      var n = (s.a_taper_factors || [0.77, 0.61, 0.39]).length + dir;
-      n = Math.max(2, Math.min(4, n));
+    if (id === "v3-ez-every") s.easier_every = Math.max(2, Math.min(8, (s.easier_every || 3) + dir));
+    if (id === "v3-ez-pct") s.easier_pct = pctStep(s.easier_pct, 0.25, dir, 5, 50);
+    if (id === "v3-ataper-weeks") {
+      var f = (s.a_taper_factors || [0.77, 0.61, 0.39]).slice();
+      var n = Math.max(2, Math.min(4, f.length + dir));
       var all = [0.85, 0.77, 0.61, 0.39];
-      s.a_taper_factors = all.slice(all.length - n);
+      while (f.length > n) f.shift();
+      while (f.length < n) f.unshift(all[Math.max(0, all.length - f.length - 1)]);
+      s.a_taper_factors = f;
+      var box = document.getElementById("v3-tchips");
+      if (box) { box.innerHTML = taperChips(s); bindTaperChips(document, s); }
     }
-    if (id === "v3-btaper") s.b_mini_taper_days = Math.max(2, Math.min(7, (s.b_mini_taper_days || 5) + dir));
+    if (id === "v3-btaper-days") s.b_mini_taper_days = Math.max(2, Math.min(7, (s.b_mini_taper_days || 5) + dir));
+    if (id === "v3-btaper-pct") s.b_mini_taper_pct = pctStep(s.b_mini_taper_pct, 0.3, dir, 5, 60);
     if (id === "v3-rec-a") s.recovery_after_a_days = Math.max(7, Math.min(28, (s.recovery_after_a_days == null ? 14 : s.recovery_after_a_days) + dir));
     if (id === "v3-rec-b") s.recovery_after_b_days = Math.max(0, Math.min(7, (s.recovery_after_b_days == null ? 4 : s.recovery_after_b_days) + dir));
-    state.settings.settings = s;
   }
 
   function paintSettingsLabels(s) {
     setLab("v3-hours-lab", (s.hours_available || 8) + " h");
-    setLab("v3-str-lab", (s.strength_count || 2) + " + " + (s.plyo_count || 1) + " plyo");
+    setLab("v3-str-lab", (s.strength_count == null ? 2 : s.strength_count) + " a week");
+    setLab("v3-plyo-lab", (s.plyo_count == null ? 1 : s.plyo_count) + " a week");
     setLab("v3-peak-lab", "CTL " + Math.round(s.peak_ctl || 58));
     setLab("v3-ramp-lab", "+" + (s.max_ramp_ctl || 4) + " / wk");
-    setLab("v3-ez-lab", (s.easier_every || 3) + "rd · −" + Math.round((s.easier_pct || 0.25) * 100) + "%");
-    setLab("v3-ataper-lab", (s.a_taper_factors || []).length + " weeks · " +
-      (s.a_taper_factors || []).map(function (f) { return Math.round(f * 100); }).join(" / ") + "%");
-    setLab("v3-btaper-lab", (s.b_mini_taper_days || 5) + " d · −" + Math.round((s.b_mini_taper_pct || 0.3) * 100) + "%");
+    setLab("v3-ez-every-lab", "every " + (s.easier_every || 3) + " wk");
+    setLab("v3-ez-pct-lab", "−" + Math.round((s.easier_pct || 0.25) * 100) + "%");
+    setLab("v3-ataper-weeks-lab", (s.a_taper_factors || []).length + " weeks");
+    setLab("v3-btaper-days-lab", (s.b_mini_taper_days || 5) + " days");
+    setLab("v3-btaper-pct-lab", "−" + Math.round((s.b_mini_taper_pct || 0.3) * 100) + "%");
     setLab("v3-rec-a-lab", (s.recovery_after_a_days == null ? 14 : s.recovery_after_a_days) + " days");
     setLab("v3-rec-b-lab", (s.recovery_after_b_days == null ? 4 : s.recovery_after_b_days) + " days");
   }
@@ -1664,7 +1738,7 @@
   function debouncePreview() {
     clearTimeout(state.previewTimer);
     state.previewTimer = setTimeout(function () {
-      var s = Object.assign({}, settingsOf());
+      var s = Object.assign({}, curSettings());
       var rd = state.raceDraft;
       if (rd && rd.id && rd.recovery_days_default != null) {
         s.race_id = rd.id;
@@ -1685,6 +1759,10 @@
   }
 
   function saveSettings(s) {
+    if (state.saving) return;
+    state.saving = true;
+    var btn = document.getElementById("v3-settings-apply");
+    if (btn) btn.disabled = true;
     csrfFetch(PLAN_SETTINGS_API, {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s)
     }).then(function (r) {
@@ -1692,7 +1770,12 @@
       return csrfFetch(LOAD_PLAN_APPLY, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s)
       });
-    }).then(function () { location.reload(); });
+    }).then(function () { state.draftBase = JSON.stringify(s); location.reload(); }, function () {
+      state.saving = false;
+      if (btn) btn.disabled = false;
+      var el = document.getElementById("v3-settings-preview");
+      if (el) el.textContent = "Could not save settings. Nothing was changed.";
+    });
   }
 
   function findRaceForModal(id) {
