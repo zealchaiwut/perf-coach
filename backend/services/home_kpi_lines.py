@@ -97,23 +97,28 @@ def week_strip_payload(board: dict[str, Any], today: Any, week_target: Any = Non
     done = 0 if done is None else done
     apart = view.get("race_planned_tss")
     out_days = []
+    drafts_by_day: dict[str, list] = {}
+    for dr in board.get("drafts") or []:  # drafts live beside the day cards (week_payload), not inside them
+        drafts_by_day.setdefault(str(dr.get("date") or dr.get("planned_date")), []).append(dr)
     for d in days:
         dd = _date.fromisoformat(d["date"])
         sessions = []
         from backend.services.revamp_home import _v4_start, sort_day_items
-        items = sort_day_items([{**it, **_v4_start(it)} for it in d.get("items") or []])
+        have = {str(it.get("id")) for it in d.get("items") or []}
+        items = sort_day_items([{**it, **_v4_start(it)} for it in (d.get("items") or []) +
+                                [x for x in drafts_by_day.get(d["date"], []) if str(x.get("id")) not in have]])
         for it in items:
             tss = it.get("estimated_tss") if it.get("tss") is None else it.get("tss")
             sessions.append({
                 "id": it.get("id"), "date": d["date"], "kind": it.get("kind"), "name": it.get("name"), "tss": tss,
-                "state": it.get("status"), "color": strip_color_key(it), "workout_id": it.get("workout_id"),
+                "state": it.get("status"), "draft": it.get("status") == "draft", "color": strip_color_key(it), "workout_id": it.get("workout_id"),
                 "planned_id": it.get("planned_id"), "race_id": it.get("race_id"),
                 "subtitle": it.get("subtitle"), "result_label": it.get("result_label"),
                 "start_label": it.get("start_label"), "is_night": it.get("is_night"),
                 "label": (it.get("name") or "Session") + (f" · {it['priority']}" if it.get("kind") == "race" and it.get("priority") else ""),
             })
         out_days.append({"date": d["date"], "dow": dd.strftime("%a"), "day": dd.day, "today": dd == today,
-                         "future_empty": dd > today, "sessions": sessions})
+                         "recovery": d.get("recovery"), "future_empty": dd > today, "sessions": sessions})
     return {
         "week_start": board.get("week_start"), "range_label": rng,
         "done_tss": done, "target_tss": target, "km": tot.get("km"), "race_apart": apart or None,
