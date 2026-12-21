@@ -55,6 +55,14 @@ class _PreviewDraft(_SettingsDraft):
     race_recovery_days: Optional[int] = None
 
 
+def _check_blocked(draft: dict[str, Any]) -> None:
+    from backend.services.v3_load_plan import validate_blocked_ranges
+
+    err = validate_blocked_ranges(draft.get("blocked_ranges"))
+    if err:
+        raise HTTPException(status_code=422, detail=err)
+
+
 def _today_q(raw: Optional[str]) -> date:
     if not raw:
         return today_bangkok()
@@ -158,6 +166,7 @@ def get_load_plan(
 @router.post("/api/load-plan/preview")
 def preview_load_plan(body: _PreviewDraft, user: User = Depends(resolve_user)):
     draft = body.model_dump(exclude_none=True, exclude={"race_id", "race_recovery_days"})
+    _check_blocked(draft)
     with Session(engine) as db:
         if body.race_id and body.race_recovery_days is not None:
             try:
@@ -179,6 +188,7 @@ def preview_load_plan(body: _PreviewDraft, user: User = Depends(resolve_user)):
 @router.post("/api/load-plan/apply")
 def apply_plan(body: _SettingsDraft, user: User = Depends(resolve_user)):
     draft = body.model_dump(exclude_none=True)
+    _check_blocked(draft)
     with Session(engine) as db:
         plan = apply_load_plan(db, user.id, draft_settings=draft or None, persist_settings=bool(draft))
         db.commit()
@@ -234,6 +244,7 @@ def apply_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
 @router.put("/api/plan-settings")
 def put_plan_settings(body: _SettingsDraft, user: User = Depends(resolve_user)):
     draft = body.model_dump(exclude_none=True)
+    _check_blocked(draft)
     with Session(engine) as db:
         plan = apply_load_plan(db, user.id, draft_settings=draft, persist_settings=True)
         db.commit()
