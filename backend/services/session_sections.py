@@ -204,13 +204,20 @@ def _run_v2(name: Optional[str], structure: Any, notes: Optional[str]) -> dict:
     return {"schema_version": SCHEMA_VERSION, "kind": "run", "sections": sections}
 
 
+SLOT_META_KEYS = ("slot", "variant", "ladder_step", "why")
+
+
 def build_session_v2(
     session_type: Optional[str],
     name: Optional[str] = None,
     structure: Any = None,
     notes: Optional[str] = None,
+    slot_meta: Optional[dict] = None,
 ) -> Optional[dict]:
     """Return a valid schema 2 session for a planned session, or None for rest.
+
+    ``slot_meta`` (slot, variant, ladder_step, why; see slot_catalog.session_meta)
+    is stored on the session so the week payload and phone bundle expose it.
 
     An existing valid schema 2 ``structure`` is returned unchanged. The result
     always carries sections; notes (coach text) are preserved in ``notes``.
@@ -236,6 +243,10 @@ def build_session_v2(
         v2["duration_minutes"] = st["duration_minutes"]
     if _is_num(st.get("target_tss")) and st["target_tss"] > 0:
         v2["target_tss"] = st["target_tss"]
+    meta = slot_meta if isinstance(slot_meta, dict) else {k: st.get(k) for k in SLOT_META_KEYS}
+    for k in SLOT_META_KEYS:
+        if meta.get(k) is not None:
+            v2[k] = meta[k]
     errs = validate_session(v2)
     if errs:
         raise ValueError(f"{errs[0]['path']}: {errs[0]['message']}")
