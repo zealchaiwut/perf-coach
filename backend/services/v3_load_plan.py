@@ -68,6 +68,7 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "quality_types": None,  # S-6 Advanced: override of the phase quality pair
     "gym_after_run_days": [],  # T-4: weekday indexes (0=Mon) that add a gym session after that day's run
     "ai_refine_enabled": False,  # S-6: stored only, works from sprint U
+    "ai_refine_checked": False,  # U-4: remembered Refine with AI checkbox (check-in / Draft the week)
     "ai_read_notes": False,  # S-6: stored only, works from sprint U
 }
 

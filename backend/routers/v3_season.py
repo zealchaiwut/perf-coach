@@ -51,6 +51,7 @@ class _SettingsDraft(BaseModel):
     quality_types: Optional[list[str]] = None  # [] = let the phase decide
     gym_after_run_days: Optional[list[int]] = None
     ai_refine_enabled: Optional[bool] = None
+    ai_refine_checked: Optional[bool] = None
     ai_read_notes: Optional[bool] = None
 
 

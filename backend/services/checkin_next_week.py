@@ -216,8 +216,40 @@ def week_has_kept_or_done(db: Session, user_id: uuid.UUID, ws: date) -> bool:
     return any(_is_user_kept(r) for r in rows)
 
 
-def complete_and_draft(db: Session, user_id: uuid.UUID, row: WeeklyCheckIn) -> dict[str, Any]:
-    """Draft the coming week from the saved inputs. A late check-in re-drafts only while nothing is kept or done."""
+def remember_refine_checked(db: Session, user_id: uuid.UUID, checked: bool) -> None:
+    """Persist the Refine with AI checkbox per user (inside revamp_load_settings.phase)."""
+    from backend.models import RevampLoadSettings
+
+    r = db.get(RevampLoadSettings, user_id)
+    if r is None:
+        r = RevampLoadSettings(user_id=user_id)
+        db.add(r)
+    phase = dict(r.phase) if isinstance(r.phase, dict) else {}
+    phase["ai_refine_checked"] = bool(checked)
+    r.phase = phase
+    db.flush()
+
+
+def _queue_refinement(db: Session, user_id: uuid.UUID, ws: date) -> dict[str, Any]:
+    """Optional layer 3 after the Python draft. Never raises: the draft is already saved."""
+    from backend.services import refine_week_draft as rwd
+
+    try:
+        out = rwd.request_refinement(db, user_id, ws)
+        return {"queued": True, "proposal_id": out.get("proposal_id"), "status": out.get("status")}
+    except rwd.RefineDisabled:
+        return {"queued": False, "reason": "disabled"}
+    except rwd.RefineLimit:
+        return {"queued": False, "reason": "limit"}
+    except Exception:  # noqa: BLE001 - a queue failure must not undo the draft
+        return {"queued": False, "reason": "error"}
+
+
+def complete_and_draft(db: Session, user_id: uuid.UUID, row: WeeklyCheckIn, refine: bool = False) -> dict[str, Any]:
+    """Draft the coming week from the saved inputs. A late check-in re-drafts only while nothing is kept or done.
+
+    The draft is always Python. With ``refine`` the AI refinement is queued afterwards as a proposal.
+    """
     from backend.services import week_draft as wd
 
     ws = next_week_start(row)
@@ -226,7 +258,10 @@ def complete_and_draft(db: Session, user_id: uuid.UUID, row: WeeklyCheckIn) -> d
     wd.discard_week_drafts(db, user_id, ws)
     wd.apply_draft(db, user_id, ws, keep_user=True, checkin=inputs_from_row(row))
     row.drafted_at = datetime.now(timezone.utc)
-    return {"drafted": True, "reason": None, "week_start": ws.isoformat()}
+    out = {"drafted": True, "reason": None, "week_start": ws.isoformat()}
+    if refine:
+        out["refinement"] = _queue_refinement(db, user_id, ws)
+    return out
 
 
 def mark_defaults_drafted(db: Session, user_id: uuid.UUID, ws: date) -> None:
