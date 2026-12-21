@@ -30,7 +30,7 @@ def test_subtitle_uses_board_line_not_also_planned():
 
 def test_failing_rule_has_add_strength_action():
     assert "v2-rule-add-strength" in JS and "+ Add strength" in JS
-    assert "strengthOk ? ''" in JS
+    assert "c.key === 'strength' && !c.ok" in JS  # #2279: the check line comes from week_checks; the button stays on a failing strength check
 
 
 def test_duplicated_draft_stays_draft():

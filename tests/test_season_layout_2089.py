@@ -7,9 +7,14 @@ JS = (REPO / "frontend/js/v3-season.js").read_text()
 CSS = (REPO / "frontend/css/v3.css").read_text()
 
 
+STRIP = (REPO / "frontend/js/v3-season-strip.js").read_text()  # #2279: renderPlanChart is the shared component
+
+
 def _fn(name):
-    i = JS.index("function " + name)
-    return JS[i:JS.index("\n  function ", i + 10)]
+    src = STRIP if name == "renderPlanChart" else JS
+    i = src.index("function " + name)
+    j = src.find("\n  function ", i + 10)
+    return src[i:j if j != -1 else len(src)]
 
 
 def test_plan_card_full_width_before_split():
