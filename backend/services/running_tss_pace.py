@@ -149,3 +149,24 @@ def calculate_running_tss_pace(
         "method": "pace",
         "debug": {"laps": computed_laps},
     }
+
+
+def tss_for_segments(threshold_pace_seconds_per_km, segments) -> dict:
+    """Run TSS and distance for ``segments`` = [(minutes, intensity_ratio)] (ratio = threshold pace / pace).
+
+    The one drafting entry into :func:`calculate_running_tss_pace`: each segment becomes a lap at
+    ``threshold / ratio`` s/km. Returns ``{"tss": float (1 dp), "km": float, "minutes": float}``.
+    """
+    laps = [
+        {"lap_duration_seconds": m * 60.0, "lap_pace_seconds_per_km": threshold_pace_seconds_per_km / r}
+        for m, r in segments if m > 0 and r > 0
+    ]
+    res = calculate_running_tss_pace(threshold_pace_seconds_per_km=threshold_pace_seconds_per_km, laps=laps)
+    if not res.get("debug"):
+        return {"tss": 0.0, "km": 0.0, "minutes": 0.0}
+    out = res["debug"]["laps"]
+    return {
+        "tss": round(sum(l["lap_tss"] for l in out), 1),
+        "km": sum(l["lap_duration_seconds"] / l["lap_pace_seconds_per_km"] for l in out),
+        "minutes": sum(l["lap_duration_seconds"] for l in out) / 60.0,
+    }

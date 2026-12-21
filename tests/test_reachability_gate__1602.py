@@ -411,6 +411,10 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
+    "/api/plan/ladder-state": (
+        "#2273 backend owner of the ladder starting-step suggestion (GET) and confirm/change "
+        "(POST). The UI (Plan settings > Advanced) is sprint T; no JS caller until then."
+    ),
     "/api/exercise-catalog": (
         "Only caller was the old standalone strength-view.js renderer, deleted "
         "in #2104 when the page was rebuilt on SessionDrawerView. Endpoint kept "

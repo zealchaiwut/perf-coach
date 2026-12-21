@@ -35,24 +35,28 @@ BAND_THRESHOLD = "threshold"
 BAND_HARD = "hard"
 
 
-def _ratio_to_band(ratio):
-    """Map a numeric ratio to an intensity band string.
+# One band table for everything that needs a zone: (band, lower ratio inclusive,
+# upper ratio exclusive). athlete_profile builds pace/power ranges from it.
+BANDS = (
+    (BAND_EASY, 0.0, 0.80),
+    (BAND_STEADY, 0.80, 0.90),
+    (BAND_TEMPO, 0.90, 1.00),
+    (BAND_THRESHOLD, 1.00, 1.06),
+    (BAND_HARD, 1.06, None),
+)
 
-    easy:      ratio below 0.80
-    steady:    ratio at least 0.80 and below 0.90
-    tempo:     ratio at least 0.90 and below 1.00
-    threshold: ratio at least 1.00 and below 1.06
-    hard:      ratio at least 1.06
-    """
-    if ratio < 0.80:
-        return BAND_EASY
-    if ratio < 0.90:
-        return BAND_STEADY
-    if ratio < 1.00:
-        return BAND_TEMPO
-    if ratio < 1.06:
-        return BAND_THRESHOLD
+
+def zone_for(ratio):
+    """Map a numeric ratio to an intensity band string (see BANDS)."""
+    for band, _lo, hi in BANDS:
+        if hi is None or ratio < hi:
+            return band
     return BAND_HARD
+
+
+def _ratio_to_band(ratio):
+    """Backward-compatible alias of :func:`zone_for`."""
+    return zone_for(ratio)
 
 
 def classify_laps(splits, prefs):

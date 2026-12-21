@@ -989,6 +989,33 @@ def week_km_totals(items: list[dict[str, Any]], drafts: list[dict[str, Any]]) ->
     }
 
 
+def _week_intensity(session, user_id, ws: date, days: list, draft_rows: list) -> Optional[dict[str, Any]]:
+    """S-4: {z1, z2, z3, target, ok} for the week's runs (drafts carry their own mix); None without a plan phase."""
+    from backend.models import LoadPlanWeek
+    from backend.services import intensity_mix
+    from backend.services.week_draft import build_stage
+
+    try:
+        rows = session.query(LoadPlanWeek).filter(LoadPlanWeek.user_id == user_id).order_by(LoadPlanWeek.week_start).all()
+        weeks = [{"week_start": r.week_start, "phase": r.phase} for r in rows]
+        cur = next((w for w in weeks if w["week_start"] == ws), None)
+        if cur is None:
+            return None
+        target = intensity_mix.target_for(cur["phase"], build_stage(weeks, ws))
+    except Exception:
+        return None
+    runs = []
+    for r in draft_rows:
+        st = r.structure if isinstance(getattr(r, "structure", None), dict) else {}
+        if r.session_type == "run" and st.get("duration_minutes") and not st.get("race"):
+            runs.append((float(st["duration_minutes"]), st.get("run_subtype"), st.get("intensity_mix")))
+    for dd in days:
+        for it in dd["items"]:
+            if it.get("kind") == "run" and it.get("status") not in ("skipped", "missed") and it.get("duration_min"):
+                runs.append((float(it["duration_min"]), it.get("run_subtype") or "easy", None))
+    return intensity_mix.intensity_payload(runs, target)
+
+
 def week_payload(
     user_id: uuid.UUID,
     week_start: date,
@@ -1077,6 +1104,7 @@ def week_payload(
     km = week_km_totals([it for dd in days for it in dd["items"]], drafts)
     return {
         "km": km,
+        "intensity": _week_intensity(session, user_id, ws, days, draft_rows),
         "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,
         "days": days, "drafts": drafts, "skipped_count": skipped_count,
         "draft_tss": max(0, int(round(sum(float(i.get("estimated_tss") or 0) for i in drafts)))),

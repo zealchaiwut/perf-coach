@@ -319,6 +319,8 @@ class Workout(Base):
     tss_method = Column(String(20), nullable=True)
     strength_tss_method = Column(String(20), nullable=True)
     session_effort = Column(Integer, nullable=True)
+    # #2273: execution score vs the planned ladder step (backend/services/execution.py)
+    execution = Column(JSONB, nullable=True)
     # Set when the athlete clicks Done · next / Skip review (#2053); NULL = in review queue.
     reviewed_at = Column(DateTime(timezone=True), nullable=True)
     source = Column(String(20), nullable=True)
@@ -2747,4 +2749,22 @@ class SessionTemplateOverride(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "template_key", "exercise_key", name="uq_session_template_overrides"),
         Index("ix_session_template_overrides_user", "user_id"),
+    )
+
+
+class UserLadderState(Base):
+    """#2273: where each user is on each quality ladder (one row per user and slot)."""
+
+    __tablename__ = "user_ladder_state"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    slot = Column(String(20), nullable=False)
+    step = Column(String(8), nullable=False)
+    source = Column(String(12), nullable=False, server_default=text("'suggested'"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "slot", name="uq_user_ladder_state_user_slot"),
+        CheckConstraint("source IN ('suggested', 'confirmed', 'auto')", name="ck_user_ladder_state_source"),
     )

@@ -6003,11 +6003,19 @@ async def mark_workout_reviewed(workout_id: str, request: Request, user: User = 
             raise HTTPException(status_code=404, detail="Workout not found")
         if w.user_id != user.id:
             raise HTTPException(status_code=403, detail="Forbidden")
+        was_reviewed = w.reviewed_at is not None
         try:
             stats = apply_review_link(session, user, w, payload, _today_bkk())
         except PlanLinkConflict as exc:
             raise HTTPException(status_code=exc.status, detail=exc.detail)
         session.commit()
+        if not was_reviewed:
+            try:  # #2302: ladder auto-update; never blocks the review
+                from backend.services import ladder_state as _ls
+                _ls.on_session_reviewed(session, user.id, w, _today_bkk())
+            except Exception:
+                session.rollback()
+                _logging.getLogger(__name__).exception("ladder update failed for workout %s", wid)
         refresh = getattr(session, "refresh", None)
         if refresh:
             refresh(w)
@@ -6462,6 +6470,8 @@ def get_workout_full(
                 .first()
             )
             response_body["run_sections"] = _pvd.run_drawer_sections(_ps, split_rows) if _ps is not None else []
+            from backend.services.execution import ensure_execution as _ensure_exec  # #2273
+            response_body["execution"] = _ensure_exec(session, workout, _ps) if _ps is not None else None
         except Exception:
             response_body["run_sections"] = []
         if plan_match and plan_match.get("planned_tss") is not None:
@@ -7800,6 +7810,11 @@ def planned_session_drawer(ps_id: str, user: User = Depends(resolve_user)):
             out["total"] = _pa.partial_total(row, w, ptss, w.tss)
             out["workout_id"] = str(w.id)
             out["workout_date"] = w.workout_date.isoformat()
+            try:  # #2273: execution vs the planned ladder step
+                from backend.services.execution import ensure_execution
+                out["execution"] = ensure_execution(session, w, row)
+            except Exception:
+                out["execution"] = None
         elif row.status == "skipped":
             out["state"] = "skipped"
         elif is_missed_planned(row, today) or row.status in ("missed", "missed_auto", "missed_manual"):
@@ -13961,6 +13976,13 @@ _PREFS_EDITABLE = {"ftp_w", "threshold_hr", "threshold_pace_seconds_per_km", "di
 _PREFS_NON_EDITABLE = {"preferred_units", "date_format"}
 
 
+def _set_threshold(prefs, key: str, value, now) -> None:
+    """Manual threshold write: value + source + set date (S-1 #2269)."""
+    setattr(prefs, key, value)
+    setattr(prefs, f"{key}_source", "manual")
+    setattr(prefs, f"{key}_updated_at", now)
+
+
 def _prefs_row_dict(prefs: UserPreferences) -> dict:
     def _isoformat(dt):
         return dt.isoformat() if dt is not None else None
@@ -13972,7 +13994,9 @@ def _prefs_row_dict(prefs: UserPreferences) -> dict:
         "ftp_w_source": getattr(prefs, "ftp_w_source", None),
         "threshold_hr": prefs.threshold_hr,
         "threshold_hr_updated_at": _isoformat(getattr(prefs, "threshold_hr_updated_at", None)),
+        "threshold_hr_source": getattr(prefs, "threshold_hr_source", None),
         "threshold_pace_seconds_per_km": prefs.threshold_pace_seconds_per_km,
+        "threshold_pace_seconds_per_km_source": getattr(prefs, "threshold_pace_seconds_per_km_source", None),
         "threshold_pace_seconds_per_km_updated_at": _isoformat(
             getattr(prefs, "threshold_pace_seconds_per_km_updated_at", None)
         ),
@@ -14153,11 +14177,9 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
             prefs.ftp_w = ftp_w
             prefs.ftp_w_updated_at = _now
         if threshold_hr is not _PREFS_SENTINEL:
-            prefs.threshold_hr = threshold_hr
-            prefs.threshold_hr_updated_at = _now
+            _set_threshold(prefs, "threshold_hr", threshold_hr, _now)
         if threshold_pace is not _PREFS_SENTINEL:
-            prefs.threshold_pace_seconds_per_km = threshold_pace
-            prefs.threshold_pace_seconds_per_km_updated_at = _now
+            _set_threshold(prefs, "threshold_pace_seconds_per_km", threshold_pace, _now)
         if max_hr is not _PREFS_SENTINEL:
             prefs.max_hr = max_hr
         if zone2_hr_min is not _PREFS_SENTINEL:
@@ -16197,6 +16219,54 @@ def _build_user_recent_runs(session, user_id, limit: int = 30) -> list:
     return runs
 
 
+def _build_user_race_efforts(session, user_id, limit: int = 10) -> list:
+    """Finished races / tests of 20-60 min as pace efforts (one query)."""
+    rows = (
+        session.query(Race)
+        .filter(
+            Race.user_id == user_id,
+            Race.actual_time_seconds.isnot(None),
+            Race.distance_km.isnot(None),
+            Race.actual_time_seconds.between(1200, 3600),
+        )
+        .order_by(Race.race_date.desc())
+        .limit(limit)
+        .all()
+    )
+    out = []
+    for r in rows:
+        if float(r.distance_km) <= 0:
+            continue
+        out.append({
+            "duration_seconds": r.actual_time_seconds,
+            "avg_pace_seconds_per_km": r.actual_time_seconds / float(r.distance_km),
+            "avg_hr_bpm": None,
+            "source": "race" if r.race_type == "race" else "test",
+        })
+    return out
+
+
+def _cp_source_runs(session, user_id, curve: dict) -> dict:
+    """Which run the best 20-minute power came from: {1200: {...}} (one query)."""
+    best = curve.get(1200)
+    if best is None:
+        return {}
+    w = (
+        session.query(Workout)
+        .filter(
+            Workout.user_id == user_id,
+            Workout.duration_seconds >= 1200,
+            Workout.avg_power.isnot(None),
+        )
+        .order_by(Workout.avg_power.desc())
+        .first()
+    )
+    if w is None:
+        return {}
+    return {1200: {"workout_id": str(w.id), "date": w.workout_date.isoformat(), "name": w.name,
+                   "avg_power_w": w.avg_power}}
+
+
 def _pending_suggestions(session, user_id) -> dict:
     """Compute suggestions and filter out already-accepted ones.
 
@@ -16209,7 +16279,9 @@ def _pending_suggestions(session, user_id) -> dict:
 
     duration_curve = _build_user_power_curve(session, user_id)
     recent_runs = _build_user_recent_runs(session, user_id)
-    result = suggest_thresholds(duration_curve, recent_runs)
+    race_efforts = _build_user_race_efforts(session, user_id)
+    cp_sources = _cp_source_runs(session, user_id, duration_curve)
+    result = suggest_thresholds(duration_curve, recent_runs, race_efforts, cp_sources)
 
     # Insufficient-data sentinel: the service returns {"suggestions": {}, "reason": ...}
     if "suggestions" in result:
@@ -16232,6 +16304,10 @@ def _pending_suggestions(session, user_id) -> dict:
         if existing_source != "user_accepted":
             entry = dict(result[key])
             entry["formula"] = (debug.get(key) or {}).get("formula", "")
+            if (debug.get(key) or {}).get("source_run"):
+                entry["source_run"] = debug[key]["source_run"]
+            if (debug.get(key) or {}).get("source"):
+                entry["source"] = debug[key]["source"]
             pending[key] = entry
     return pending
 
@@ -16352,7 +16428,61 @@ def get_threshold_suggestions(user: User = Depends(resolve_user)):
     """
     with Session(engine) as session:
         pending = _pending_suggestions(session, user.id)
-        return JSONResponse({"pending": pending})
+        from backend.services import ladder_state as _ls
+        # #2302: two faster-than-plan quality sessions in a row raise the Accept prompt
+        return JSONResponse({"pending": pending,
+                             "ladder_trigger": _ls.threshold_suggestion_raised(session, user.id, _today_bkk())})
+
+
+@app.get("/api/thresholds/warnings")
+def get_threshold_warnings(user: User = Depends(resolve_user)):
+    """Consistency warnings for Settings > Thresholds (never automatic changes)."""
+    from backend.services.athlete_profile import athlete_profile, threshold_warnings
+
+    with Session(engine) as session:
+        profile = athlete_profile(session, user.id, _today_bkk())
+        return JSONResponse({"warnings": threshold_warnings(profile),
+                             "thresholds": profile["thresholds"]})
+
+
+# ── Ladder state (#2273) ─────────────────────────────────────────────────────
+@app.get("/api/plan/ladder-state")
+def get_ladder_state(user: User = Depends(resolve_user)):
+    """Step per ladder; a missing ladder is filled with its starting-step suggestion (source suggested)."""
+    from backend.services import ladder_state as _ls
+
+    with Session(engine) as session:
+        return JSONResponse({"ladders": _ls.ladder_overview(session, user.id, _today_bkk())})
+
+
+@app.post("/api/plan/ladder-state")
+async def post_ladder_state(request: Request, user: User = Depends(resolve_user)):
+    """Confirm or change the step of one ladder: {slot, step?}. No step confirms the stored one."""
+    from backend.services import ladder_state as _ls
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="body must be a JSON object")
+    slot, step = body.get("slot"), body.get("step")
+    if slot not in _ls.LADDER_SLOTS:
+        raise HTTPException(status_code=422, detail=f"slot must be one of {list(_ls.LADDER_SLOTS)}")
+    with Session(engine) as session:
+        if step is None:
+            step = _ls.ladder_overview(session, user.id, _today_bkk())[slot]["step"]
+        if step not in _ls.step_ids(slot):
+            raise HTTPException(status_code=422, detail=f"step must be one of {_ls.step_ids(slot)}")
+        return JSONResponse(_ls.set_state(session, user.id, slot, step, "confirmed"))
+
+
+@app.get("/api/athlete-profile")
+def get_athlete_profile(user: User = Depends(resolve_user)):
+    from backend.services.athlete_profile import athlete_profile
+
+    with Session(engine) as session:
+        return JSONResponse(athlete_profile(session, user.id, _today_bkk()))
 
 
 @app.post("/api/thresholds/suggestions/accept")

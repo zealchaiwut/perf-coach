@@ -256,6 +256,8 @@ INVALIDATING_PREFIXES = (
     # #2215: Performance page / Season overview snapshots drop on their own writes too
     "/api/performance/mobility-tests", "/api/v2/season", "/api/load-plan", "/api/plan-settings",
     "/api/decisions", "/api/weight",
+    # S-1 (#2269): athlete profile depends on thresholds and review/check-in writes
+    "/api/thresholds", "/api/user-preferences",
 )
 
 
