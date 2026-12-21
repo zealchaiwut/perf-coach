@@ -1703,7 +1703,7 @@
           (chosen ? "" : " disabled") + ">" + c[1] + "</button>";
       }).join("") + "</div></div>" +
       '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Ladder starting steps</b><span>Suggested from your last 8 weeks · change if wrong</span></div>' +
-      '<div id="v3-ladders"><span class="rv-subtitle">Loading…</span></div></div>' +
+      '<div id="v3-ladders"><span class="rv-subtitle">Checking your recent sessions</span></div></div>' +
       switchRow("Refine drafts with AI", "Web only · max 4 a week · Python draft stays until you accept", "ai_refine_enabled", s.ai_refine_enabled) +
       switchRow("Let AI read my notes", "Review and check-in notes are sent to the configured model", "ai_read_notes", s.ai_read_notes) + "</div>";
   }
