@@ -24,8 +24,9 @@ def test_header_bar_and_legend():
     assert "season plan " in BOARD
     assert "wk-bar" in BOARD and "wk-tick" in BOARD
     # #2255: hours come from the payload
-    assert "Hard days ' + esc(String(hd.hours_apart)) + ' h apart" in BOARD
-    assert "Long run share" in BOARD
+    checks = (ROOT / "backend/services/week_checks.py").read_text()  # #2279: check line text owned by week_checks
+    assert "Hard days {hd.get('hours_apart', 48)} h apart" in checks and "data.checks" in BOARD
+    assert "Long run share" in checks
 
 
 # --- Scope: toolbar -----------------------------------------------------

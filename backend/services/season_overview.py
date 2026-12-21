@@ -506,7 +506,7 @@ def _chart_int(v) -> int:
         return 0
 
 
-def _chart_day(day: dict, today: date) -> dict:
+def _chart_day(day: dict, today: date, draft_tss: int = 0) -> dict:
     """One day bar for the opened week. States come from the week_view items."""
     d = date.fromisoformat(str(day.get("date"))[:10])
     done = planned = race = 0
@@ -532,6 +532,8 @@ def _chart_day(day: dict, today: date) -> dict:
             planned += _chart_int(it.get("estimated_tss") if it.get("estimated_tss") is not None else it.get("tss"))
     if race_open:
         state = "race"
+    elif draft_tss > 0 and done == 0 and planned == 0 and d >= today:
+        state = "draft"
     elif missed and done == 0 and d < today:
         state = "missed"
     elif done > 0:
@@ -546,11 +548,12 @@ def _chart_day(day: dict, today: date) -> dict:
         "done_tss": done,
         "planned_tss": planned,
         "race_tss": race,
+        "draft_tss": draft_tss,
         "state": state,
     }
 
 
-def current_week_from_view(view: dict, today: date) -> dict:
+def current_week_from_view(view: dict, today: date, draft_by_day: Optional[dict] = None) -> dict:
     """This-week column. Every figure is already on the week_view payload."""
     totals = view.get("totals") or {}
     done = int(totals.get("done_tss") or 0)
@@ -570,7 +573,8 @@ def current_week_from_view(view: dict, today: date) -> dict:
         pace = "on pace"
     by_date = {str(d.get("date"))[:10]: d for d in (view.get("days") or [])}
     days = [
-        _chart_day(by_date.get((ws + timedelta(days=i)).isoformat()) or {"date": (ws + timedelta(days=i)).isoformat()}, today)
+        _chart_day(by_date.get((ws + timedelta(days=i)).isoformat()) or {"date": (ws + timedelta(days=i)).isoformat()}, today,
+                   int((draft_by_day or {}).get((ws + timedelta(days=i)).isoformat()) or 0))
         for i in range(7)
     ]
     idx = (today - ws).days
@@ -588,8 +592,38 @@ def current_week_from_view(view: dict, today: date) -> dict:
         "pace": pace,
         "pace_pct": int(round(100 * done / target)) if target else 0,
         "today_index": idx if 0 <= idx <= 6 else None,
+        "draft_tss": sum(int(v) for v in (draft_by_day or {}).values()),
         "days": days,
     }
+
+
+def _week_block(session: Session, user_id: uuid.UUID, ws: date, today: date) -> dict:
+    """The this-week block for any week: week_view numbers plus the draft TSS per day (week_view owner)."""
+    from backend.services.week_view import draft_tss_by_day
+
+    return current_week_from_view(week_view(session, user_id, ws, today=today), today,
+                                  draft_tss_by_day(session, user_id, ws, ws + timedelta(days=6), today))
+
+
+STRIP_BACK, STRIP_AHEAD = 2, 4
+
+
+def strip_from_overview(overview: dict, week_start: date, opened: dict) -> dict:
+    """#2279 Week board strip: 2 weeks back, the viewed week opened Mon-Sun, 4 ahead. Every bar is a slice of
+    the overview's own ``weeks`` (the Season chart), so the two always show the same numbers."""
+    iso = week_start.isoformat()
+    weeks = overview.get("weeks") or []
+    idx = next((i for i, w in enumerate(weeks) if str(w.get("week_start"))[:10] == iso), None)
+    if idx is None:
+        idx = sum(1 for w in weeks if str(w.get("week_start"))[:10] < iso)
+    lo, hi = max(0, idx - STRIP_BACK), idx + 1 + STRIP_AHEAD
+    window = [w for w in weeks[lo:hi]]
+    strip_weeks = [dict(w) for w in window if str(w.get("week_start"))[:10] != iso]
+    strip_weeks.append({**next((w for w in window if str(w.get("week_start"))[:10] == iso), {"week_start": iso,
+                        "week_end": (week_start + timedelta(days=6)).isoformat()}), "week_start": iso})
+    strip_weeks.sort(key=lambda w: str(w["week_start"]))
+    return {"today": overview.get("today"), "weeks": strip_weeks, "current_week": opened,
+            "viewed_week": iso, "season_url": "/v2/performance?tab=season"}
 
 
 def _race_tss_totals(race_rows: list[dict]) -> dict[str, int]:
@@ -799,7 +833,7 @@ def build_overview(
             }
         )
 
-    current_week = current_week_from_view(week_view(session, user_id, today, today=today), today)
+    current_week = _week_block(session, user_id, normalize_week_start(today), today)
 
     peak_ctl = None
     peak_ctl_week = None

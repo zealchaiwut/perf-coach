@@ -24,7 +24,8 @@ def test_subtitle_wraps_arrows_left():
 
 
 def test_rules_row_counts_drafts_separately():
-    assert "' of 2 strength kept'" in BOARD and "' drafted'" in BOARD
+    checks = (ROOT / "backend/services/week_checks.py").read_text()  # #2279: the text is built by the check-line owner
+    assert 'of {strength_target} strength' in checks and ' drafted' in checks and "data.checks" in BOARD
 
 
 def test_source_icons_only_with_tooltip():

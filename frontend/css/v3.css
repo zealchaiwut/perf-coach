@@ -754,3 +754,20 @@ body.rv-page .v3-ql-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 6p
 body.rv-page .v3-ql-step { padding: 2px 8px; border-radius: 8px; font-size: 12px; background: #f0f3f9; color: #5f6b84; }
 body.rv-page .v3-ql-step.done { background: #dff5e6; color: #1d6b3a; }
 body.rv-page .v3-ql-step.current { background: #1f4fd8; color: #fff; font-weight: 700; }
+
+/* #2279 Week board v3: season load strip, session card lines, why chip, check line */
+.wk-strip-card { padding: 12px 14px; }
+.wk-strip-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.wk-strip-scroll { overflow-x: auto; }
+.wk-strip-scroll .v3-plan-svg { width: 100%; min-width: 640px; height: auto; display: block; }
+.sc-slotrow { display: flex; gap: 6px; align-items: center; }
+.sc-slot { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #0F4C81; background: #e8f0fa; border-radius: 999px; padding: 1px 8px; }
+.sc-step { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; color: #56627f; background: #f1f3f8; border-radius: 6px; padding: 1px 6px; }
+.sc-line { display: block; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.04em; font-size: 12px; color: #0b1530; }
+.sc-line--rpe, .sc-line--struct { color: #56627f; }
+.sc-ex { display: grid; gap: 2px; margin: 2px 0; }
+.sc-ex-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.sc-ex-row b { font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+.sc-ex-last { font-style: normal; color: #9aa6c2; }
+.sc-why { display: block; margin: -2px 2px 8px; font-size: 11.5px; line-height: 1.3; color: #56627f; background: #f6f7fa; border-radius: 8px; padding: 4px 8px; }
+@media (max-width: 480px) { .wk-strip-scroll .v3-plan-svg { min-width: 560px; } }

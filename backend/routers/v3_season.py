@@ -133,6 +133,32 @@ def get_season_overview(date_q: Optional[str] = None, user: User = Depends(resol
     return JSONResponse(data, headers={"X-Snapshot-Age": str(int(age))})
 
 
+@router.get("/api/v2/season/strip")
+def get_season_strip(week: Optional[str] = None, date_q: Optional[str] = None, user: User = Depends(resolve_user)):
+    """#2279 Week board load strip: the Season overview's weeks around the viewed week (same cached payload as
+    the Season chart) plus the viewed week opened Mon-Sun with draft TSS per day."""
+    from fastapi.encoders import jsonable_encoder
+
+    from backend.services import home_cache
+    from backend.services.season_overview import _week_block, strip_from_overview, timed_build_overview
+    from backend.services.weekly_rollup import normalize_week_start
+
+    today = _today_q(date_q)
+    try:
+        ws = normalize_week_start(date.fromisoformat(week[:10])) if week else normalize_week_start(today)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week must be YYYY-MM-DD")
+
+    def _compute():
+        with Session(engine) as db:
+            return jsonable_encoder(timed_build_overview(db, user.id, today=today))
+
+    overview, _age = home_cache.get_swr(user.id, today.isoformat(), _compute, key=home_cache.SNAPSHOT_KEY_SEASON, write_async=True)
+    with Session(engine) as db:
+        opened = _week_block(db, user.id, ws, today)
+    return JSONResponse(jsonable_encoder(strip_from_overview(overview, ws, opened)))
+
+
 class _SeasonUi(BaseModel):
     show_c_race_targets: Optional[bool] = None
     show_completed_races: Optional[bool] = None

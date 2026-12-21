@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from backend.db import engine
 from backend.models import PlannedSession, Race, Workout
 from backend.services.plan_match_payload import planned_item_status
+from backend.services.session_cards import card_lines
 from backend.services.weekly_rollup import normalize_week_start, session_local_date
 from backend.utils.time import today_bangkok
 
@@ -914,6 +915,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
             "distance_km": float(dist) if dist is not None else None,
             "notes": getattr(r, "notes", None), "skip_reason": reason,
             "skip_label": _skip_label(reason) if skipped else None,
+            **card_lines(getattr(r, "session_v2", None) or struct, kind),
         })
     if race_card is not None and not linked_wid:
         items.append(dict(race_card))  # linked race: the done card replaces it
@@ -973,7 +975,23 @@ def _draft_item(session, r, today) -> dict[str, Any]:
         "estimated_tss": est, "duration_min": struct.get("duration_minutes"),
         "distance_km": float(dist) if dist is not None else None, "notes": getattr(r, "notes", None),
         "skip_reason": None, "skip_label": None,
+        **card_lines(getattr(r, "session_v2", None) or struct, kind),
     }
+
+
+def draft_tss_by_day(session, user_id, ws: date, we: date, today: Optional[date] = None) -> dict[str, int]:
+    """Draft TSS per ISO day for [ws, we]: the one owner the Season strip reads (one baseline lookup, no loop queries)."""
+    from backend.services.plan_match_payload import planned_tss_estimates
+    from backend.services.revamp_week_board import draft_allowed, draft_rows_for_week
+
+    today = today or today_bangkok()
+    rows = [r for r in draft_rows_for_week(session, user_id, ws, we) if draft_allowed(r, today)]
+    est = planned_tss_estimates(session, rows) if rows else {}
+    out: dict[str, int] = {}
+    for r in rows:
+        k = r.planned_date.isoformat()
+        out[k] = out.get(k, 0) + int(round(float(est.get(str(r.id)) or 0)))
+    return out
 
 
 def week_km_totals(items: list[dict[str, Any]], drafts: list[dict[str, Any]]) -> dict[str, float]:
@@ -1102,9 +1120,28 @@ def week_payload(
         [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts, hard_hours)
     live = [it for dd in days for it in dd["items"] if it["kind"] == "strength" and it["status"] in ("done", "planned")]
     km = week_km_totals([it for dd in days for it in dd["items"]], drafts)
+    intensity = _week_intensity(session, user_id, ws, days, draft_rows)
+    draft_by_day: dict[str, int] = {}
+    for dr in drafts:
+        draft_by_day[dr["planned_date"]] = draft_by_day.get(dr["planned_date"], 0) + int(round(float(dr.get("estimated_tss") or 0)))
+    for dd in days:
+        dd["draft_tss"] = draft_by_day.get(dd["date"], 0)
+    try:
+        hours_available = merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id))).get("hours_available")
+    except Exception:
+        hours_available = None
+    n_drafted = sum(1 for dr in drafts if str(dr.get("kind") or "").lower() == "strength")
+    from backend.services.week_checks import check_line
+
+    checks = check_line(
+        hard_days=hard_days, long_run_share=long_run_share_check(
+            [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts),
+        strength_kept=len(live), strength_drafted=n_drafted, strength_target=2, intensity=intensity,
+        items=[it for dd in days for it in dd["items"]] + drafts, hours_available=hours_available)
     return {
         "km": km,
-        "intensity": _week_intensity(session, user_id, ws, days, draft_rows),
+        "checks": checks,
+        "intensity": intensity,
         "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,
         "days": days, "drafts": drafts, "skipped_count": skipped_count,
         "draft_tss": max(0, int(round(sum(float(i.get("estimated_tss") or 0) for i in drafts)))),

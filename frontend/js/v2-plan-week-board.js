@@ -100,6 +100,8 @@
       percent: item.percent, planName: planName, movedFrom: moved,
       skipReason: item.skip_reason, priority: item.priority,
       draggable: state === 'planned' || state === 'draft' || state === 'missed',
+      slot: item.slot, ladderStep: item.ladder_step, why: item.why, paceLine: item.pace_line, powerLine: item.power_line,
+      rpeLine: item.rpe_line, structureLine: item.structure_line, strengthRows: item.strength_rows,
     };
   }
 
@@ -192,24 +194,13 @@
         ' (' + esc(String(race.item.priority || 'C')) + ') ' + String(race.day.label || '').slice(0, 3) : '';
       var sub = [phase, rel, raceBit].filter(Boolean).join(' · ');
       var nothing = !done && !planned && !drafts;
-      var nStr = wl.rules ? wl.rules.strength_sessions : null;
-      var nStrDraft = (data.drafts || []).filter(function (d) { return String(d.kind || '').toLowerCase() === 'strength'; }).length;
-      var strengthOk = nStr == null || nStr >= 2;
       var rules = nothing
         ? '<span class="wk-rule wk-rule--idle">Rules not checked yet</span>'
-        : (function () {
-            var hd = data.hard_days || { ok: true, hours_apart: data.hard_days_apart_hours || 48 };
-            return '<span class="wk-rule"><b class="' + (hd.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Hard days ' + esc(String(hd.hours_apart)) + ' h apart' +
-              (hd.ok ? '' : ' · ' + (hd.violations || []).length + ' too close') + '</span>';
-          })() +
-          (function () {
-            var ls = data.long_run_share || { ok: true };
-            return '<span class="wk-rule"><b class="' + (ls.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Long run share' +
-              (ls.share != null ? ' ' + Math.round(ls.share * 100) + '% (max ' + Math.round((ls.max || 0.3) * 100) + '%)' : '') + '</span>';
-          })() +
-          '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
-          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength kept' + (nStrDraft ? ' · ' + nStrDraft + ' drafted' : '')) +
-          (strengthOk ? '' : ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>') + '</span>';
+        : (data.checks || []).map(function (c) {
+            var add = c.key === 'strength' && !c.ok
+              ? ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>' : '';
+            return '<span class="wk-rule" data-check="' + esc(c.key) + '"><b class="' + (c.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' + esc(c.text) + add + '</span>';
+          }).join('');
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var menu =
         '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
@@ -382,6 +373,32 @@
         if (gen !== loadGen) return null;
         return data;
       });
+    }
+
+    /* #2279 Season load strip: the Season chart renderer, 2 weeks back / viewed week / 4 ahead. */
+    function paintStrip(data) {
+      var host = document.getElementById('v3-week-strip');
+      if (!host || !window.V3SeasonStrip || !data || !data.week_start) return;
+      var ws = data.week_start;
+      var req = csrfFetch('/api/v2/season/strip?week=' + encodeURIComponent(ws), { credentials: 'same-origin' });
+      req.then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
+        if (!b || state.weekStart !== ws) return;
+        host.innerHTML = '<div class="rv-card wk-strip-card"><div class="wk-strip-head"><span class="wk-lbl">Season load</span>' +
+          '<a class="wk-link" id="v3-strip-open-season" href="' + esc(b.season_url) + '">Open Season ›</a></div>' +
+          '<div class="wk-strip-scroll">' + window.V3SeasonStrip.render(b.weeks || [], { today: b.today, current_week: b.current_week, openWeek: b.viewed_week, fit: true }) + '</div></div>';
+        host.querySelectorAll('svg [data-week]').forEach(function (g) {
+          g.style.cursor = 'pointer';
+          g.addEventListener('click', function () { gotoWeek(g.getAttribute('data-week')); });
+          g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); gotoWeek(g.getAttribute('data-week')); } });
+        });
+      }).catch(function () {});
+    }
+
+    function gotoWeek(iso) {
+      if (!iso || iso === state.weekStart) return;
+      state.weekStart = iso;
+      if (state.onWeekChanged) state.onWeekChanged(iso);
+      refresh();
     }
 
     function paintNextWeek(data) {
@@ -624,6 +641,7 @@
       paintHeader();
       boardHost.innerHTML = boardHtml(data, today);
       paintNextWeek(data);
+      paintStrip(data);
       var drafts = data.drafts || [];
       // #2080: show the drop note ("One easy run dropped to fit the target") under the bar.
       if (drafts.length && state.lastWl) {
