@@ -744,6 +744,17 @@ def _h_week_draft(p: dict) -> None:
         logger.error("week_draft failed: %s", exc, exc_info=True)
 
 
+def _h_refine_week_draft(p: dict) -> None:
+    """#2285: one structured LLM call proposing edits to a week's draft; saves a proposal."""
+    from backend.services.refine_week_draft import run_refinement
+
+    pid = p.get("proposal_id")
+    if not pid:
+        return
+    with Session(engine) as db:
+        run_refinement(db, pid)
+
+
 def _h_training_load_replay(p: dict) -> None:
     """Replay CTL/ATL/TSB after strength session edits."""
     from backend.models import Workout
@@ -783,6 +794,7 @@ _DISPATCH = {
     "garmin_sync": _h_garmin_sync,
     "coach_export": _h_coach_export,
     "week_draft": _h_week_draft,
+    "refine_week_draft": _h_refine_week_draft,
     "training_load_replay": _h_training_load_replay,
 }
 
