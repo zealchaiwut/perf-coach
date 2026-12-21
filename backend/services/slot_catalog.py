@@ -41,7 +41,7 @@ SLOTS: dict[str, dict[str, Any]] = {
                  "can_share_day": True, "never_before": ("long", "intervals")},
     "plyo": {"variants": ("P1", "P2", "P3", "P4"), "hard_day": False, "zone": None,
              "duration_range": (15, 30), "phases": _TRAIN, "can_share_day": True,
-             "never_before": ("threshold", "intervals", "race_pace", "long", "race")},
+             "never_before": ("threshold", "intervals", "race_pace", "race")},
     "race": {"variants": ("race",), "hard_day": True, "zone": None,
              "duration_range": (20, 300), "phases": _ALL, "can_share_day": False,
              "never_before": ()},

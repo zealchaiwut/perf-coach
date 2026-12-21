@@ -82,6 +82,29 @@
     if (c.plannedNote) parts.push('planned: ' + c.plannedNote);
     return parts.length ? '<span class="sc-note">' + esc(parts.join(' · ')) + '</span>' : '';
   }
+  /* #2279 slot pill + ladder step chip, then pace / power lines, structure line and strength rows (all text from the payload). */
+  function slotHtml(c) {
+    if (!c.slot && !c.ladderStep) return '';
+    return '<span class="sc-slotrow">' + (c.slot ? '<span class="sc-slot" data-sc-slot="' + esc(c.slot) + '">' + esc(String(c.slot).replace(/_/g, ' ')) + '</span>' : '') +
+      (c.ladderStep ? '<span class="sc-step">' + esc(c.ladderStep) + '</span>' : '') + '</span>';
+  }
+  function linesHtml(c) {
+    var out = '';
+    if (c.paceLine) out += '<span class="sc-line sc-line--pace">' + esc(c.paceLine) + '</span>';
+    if (c.powerLine) out += '<span class="sc-line sc-line--power">' + esc(c.powerLine) + '</span>';
+    if (c.rpeLine) out += '<span class="sc-line sc-line--rpe">' + esc(c.rpeLine) + '</span>';
+    if (c.structureLine) out += '<span class="sc-line sc-line--struct">' + esc(c.structureLine) + '</span>';
+    if (c.strengthRows && c.strengthRows.length) {
+      out += '<span class="sc-ex">' + c.strengthRows.map(function (r) {
+        return '<span class="sc-ex-row"><span>' + esc(r.name) + '</span><b>' + esc(r.text) + '</b>' +
+          (r.last ? '<i class="sc-ex-last">' + esc(r.last) + '</i>' : '') + '</span>';
+      }).join('') + '</span>';
+    }
+    return out;
+  }
+  function whyHtml(c) {
+    return c.why ? '<span class="sc-why" title="Why this session">' + esc(c.why) + '</span>' : '';
+  }
   function dataAttrs(c) {
     return ' data-sc-state="' + esc(c.state) + '"' +
       (c.plannedId ? ' data-id="' + esc(c.plannedId) + '" data-planned-id="' + esc(c.plannedId) + '"' : '') +
@@ -119,16 +142,21 @@
       top = ty + sourceHtml(c);
     }
     var inner = '<span class="sc-top">' + top + '</span>' +
+      slotHtml(c) +
       '<span class="sc-name">' + esc(c.name) + '</span>' +
       (c.subtitle ? '<span class="sc-sub">' + esc(c.subtitle) + '</span>' : '') +
+      linesHtml(c) +
       (metaLine(c) ? '<span class="sc-meta">' + esc(metaLine(c)) + '</span>' : '') +
       noteHtml(c) + tail;
     var drag = c.draggable ? ' draggable="true"' : '';
     // Draft/missed carry nested buttons, so the card is a div[role=button]; the rest are real buttons.
+    var card;
     if (st === 'draft' || st === 'missed') {
-      return '<div class="' + cls + '" role="button" tabindex="0"' + drag + dataAttrs(c) + '>' + inner + '</div>';
+      card = '<div class="' + cls + '" role="button" tabindex="0"' + drag + dataAttrs(c) + '>' + inner + '</div>';
+    } else {
+      card = '<button type="button" class="' + cls + '"' + drag + dataAttrs(c) + '>' + inner + '</button>';
     }
-    return '<button type="button" class="' + cls + '"' + drag + dataAttrs(c) + '>' + inner + '</button>';
+    return c.why ? card + whyHtml(c) : card;
   }
   function ghostHtml(g) {
     return '<div class="sc sc--ghost" aria-hidden="true" data-planned-id="' + esc(g.planned_id || '') + '">' + esc(g.label || '') + '</div>';

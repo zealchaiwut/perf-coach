@@ -9,10 +9,13 @@ class _Q:
     def filter(self, *a, **k): return self
     def count(self): return 0
     def all(self): return []
+    def first(self): return None
 
 
 class _DB:
     def query(self, *a, **k): return _Q()
+    def add(self, *a, **k): pass
+    def flush(self): pass
 
 
 def _record(monkeypatch):

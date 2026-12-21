@@ -47,6 +47,11 @@ class _SettingsDraft(BaseModel):
     c_train_through: Optional[bool] = None
     guardrail_mult: Optional[float] = None
     hard_days_apart_hours: Optional[int] = None
+    min_run_days: Optional[int] = None
+    quality_types: Optional[list[str]] = None  # [] = let the phase decide
+    gym_after_run_days: Optional[list[int]] = None
+    ai_refine_enabled: Optional[bool] = None
+    ai_read_notes: Optional[bool] = None
 
 
 class _PreviewDraft(_SettingsDraft):
@@ -55,7 +60,27 @@ class _PreviewDraft(_SettingsDraft):
     race_recovery_days: Optional[int] = None
 
 
+def _check_advanced(draft: dict[str, Any]) -> None:
+    n = draft.get("min_run_days")
+    if n is not None and not 1 <= int(n) <= 7:
+        raise HTTPException(status_code=422, detail={"field": "min_run_days", "error": "1 to 7"})
+    roles = draft.get("day_roles")
+    if roles is not None and (len(roles) != 7 or sum(1 for r in roles if r == "quality") > 2):
+        raise HTTPException(status_code=422, detail={"field": "day_roles", "error": "7 days, at most 2 quality days"})
+    qt = draft.get("quality_types")
+    if qt:
+        from backend.services.ladder_state import LADDER_SLOTS
+
+        bad = [q for q in qt if q not in LADDER_SLOTS]
+        if bad:
+            raise HTTPException(status_code=422, detail={"field": "quality_types", "error": "one of %s" % list(LADDER_SLOTS)})
+    g = draft.get("gym_after_run_days")
+    if g is not None and any(not 0 <= int(d) <= 6 for d in g):
+        raise HTTPException(status_code=422, detail={"field": "gym_after_run_days", "error": "0 to 6"})
+
+
 def _check_blocked(draft: dict[str, Any]) -> None:
+    _check_advanced(draft)
     from backend.services.v3_load_plan import validate_blocked_ranges
 
     err = validate_blocked_ranges(draft.get("blocked_ranges"))
@@ -106,6 +131,32 @@ def get_season_overview(date_q: Optional[str] = None, user: User = Depends(resol
     # #2215: durable SWR snapshot; the day key carries the requested date.
     data, age = home_cache.get_swr(user.id, today.isoformat(), _compute, key=home_cache.SNAPSHOT_KEY_SEASON, write_async=True)
     return JSONResponse(data, headers={"X-Snapshot-Age": str(int(age))})
+
+
+@router.get("/api/v2/season/strip")
+def get_season_strip(week: Optional[str] = None, date_q: Optional[str] = None, user: User = Depends(resolve_user)):
+    """#2279 Week board load strip: the Season overview's weeks around the viewed week (same cached payload as
+    the Season chart) plus the viewed week opened Mon-Sun with draft TSS per day."""
+    from fastapi.encoders import jsonable_encoder
+
+    from backend.services import home_cache
+    from backend.services.season_overview import _week_block, strip_from_overview, timed_build_overview
+    from backend.services.weekly_rollup import normalize_week_start
+
+    today = _today_q(date_q)
+    try:
+        ws = normalize_week_start(date.fromisoformat(week[:10])) if week else normalize_week_start(today)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week must be YYYY-MM-DD")
+
+    def _compute():
+        with Session(engine) as db:
+            return jsonable_encoder(timed_build_overview(db, user.id, today=today))
+
+    overview, _age = home_cache.get_swr(user.id, today.isoformat(), _compute, key=home_cache.SNAPSHOT_KEY_SEASON, write_async=True)
+    with Session(engine) as db:
+        opened = _week_block(db, user.id, ws, today)
+    return JSONResponse(jsonable_encoder(strip_from_overview(overview, ws, opened)))
 
 
 class _SeasonUi(BaseModel):

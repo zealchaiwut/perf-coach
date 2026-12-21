@@ -35,12 +35,15 @@ def na_val(value: Any, *, unit: str | None = None) -> dict[str, Any]:
 
 
 def target_checkin_week_start(today: date) -> date:
+    """Monday of the week the check-in reviews. It opens Sunday (after the long run) and its Next week block
+    drafts the coming week (this + 7). Mon–Sat resolves to the week just ended, so a late check-in still works."""
     if today.weekday() == 6:
         return today - timedelta(days=6)
     return today - timedelta(days=today.weekday() + 7)
 
 
 def checkin_open_for_week(today: date, week_start: date) -> bool:
+    """Opens on the Sunday of the reviewed week and stays open (late check-in)."""
     return today >= week_start + timedelta(days=6)
 
 
@@ -303,8 +306,30 @@ def checkin_payload(session: Session, row: WeeklyCheckIn, meta: dict[str, Any], 
             "motivation": row.motivation,
             "note": row.note,
         },
+        "next_week": _next_week_payload(session, row),
         "prompt_preview": build_prompt_preview_stub(session, row.user_id, snap, carried, row, today),
         "paste_back_href": "/coach#paste",
+    }
+
+
+def _next_week_payload(session: Session, row: WeeklyCheckIn) -> dict[str, Any]:
+    from backend.models import RevampLoadSettings
+    from backend.services.checkin_next_week import AREAS, inputs_from_row, next_week_start
+    from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
+
+    ci = inputs_from_row(row)
+    base = merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, row.user_id)))
+    nws = next_week_start(row)
+    return {
+        "week_start": nws.isoformat(),
+        "week_end": (nws + timedelta(days=6)).isoformat(),
+        "blocked": ci["blocked"],
+        "hours": ci["hours"],
+        "hours_default": base.get("hours_available"),
+        "soreness": ci["soreness"],
+        "soreness_areas": list(AREAS),
+        "focus": ci["focus"],
+        "drafted": row.drafted_at is not None,
     }
 
 

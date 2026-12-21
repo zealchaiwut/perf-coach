@@ -541,6 +541,7 @@ Migrations: `ec0e2c456452` (initial table), `53b033936666` (make stage cols null
 | user_id | UUID FK→users | CASCADE |
 | name | varchar(200) | |
 | exercises | jsonb | |
+| slot_tag | varchar(20) null | drafting slot (#2278): strength_a, strength_b, strength_light, plyo_p1..plyo_p4 |
 | created_at | timestamptz | |
 
 ---
@@ -1358,3 +1359,14 @@ Where a user is on each quality ladder. One row per `(user_id, slot)` (unique).
 | updated_at | timestamptz | |
 
 `workouts.execution` (JSONB, #2273): `{basis, reps_total, reps_on_target, execution_pct, work_done_pct, faster_than_band, step, slot}`, computed by `backend/services/execution.py`.
+
+## weekly_check_ins — Next week block _(#2281; migration `8db232772922`)_
+`week_start` is the week just finished; the Next week block applies to `week_start + 7`. The check-in opens on that Sunday.
+
+| Column | Type | Notes |
+|---|---|---|
+| next_blocked | jsonb | `[{"day": 0-6 (Mon=0), "mode": "none"\|"easy"}]` → single-day blocked ranges for that week only |
+| next_hours | numeric(4,1) null | hours available for that week; null = Plan settings value |
+| soreness | jsonb | `[{"area": calf\|achilles\|shin\|knee\|hip\|back, "severity": "light"\|"real"}]`; light = notice, real = no plyo + easy first quality |
+| focus | varchar(10) null | normal · easier (≈ −15% target) · push (+5%, never above the ramp limit) |
+| drafted_at | timestamptz null | set when completing the check-in (or the Monday 00:05 job) drafted next week; drives the Week board line |

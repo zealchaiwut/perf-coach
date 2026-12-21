@@ -16452,7 +16452,8 @@ def get_ladder_state(user: User = Depends(resolve_user)):
     from backend.services import ladder_state as _ls
 
     with Session(engine) as session:
-        return JSONResponse({"ladders": _ls.ladder_overview(session, user.id, _today_bkk())})
+        return JSONResponse({"ladders": _ls.ladder_overview(session, user.id, _today_bkk()),
+                             "step_ids": {k: _ls.step_ids(k) for k in _ls.LADDER_SLOTS}})
 
 
 @app.post("/api/plan/ladder-state")
@@ -19204,6 +19205,16 @@ def get_plan_revamp_week(
             db, user.id, week_start=ws, sections=wanted, today=today, include_skipped=include_skipped,
         )
         return JSONResponse(body, headers=etag_headers(etag))
+
+
+@app.post("/api/plan/pain-notice/clear")
+def clear_plan_pain_notice(user: User = Depends(resolve_user)):
+    """T-6: Clear the Week board pain notice. Earlier pain notes stop raising it and stop adjusting drafts."""
+    from backend.services.feedback_signals import clear_pain_notice, pain_notice
+
+    with Session(engine) as db:
+        clear_pain_notice(db, user.id)
+        return JSONResponse({"ok": True, "pain_notice": pain_notice(db, user.id, _today_bkk())})
 
 
 # ── Plan drafts (A-1) ─────────────────────────────────────────────────────

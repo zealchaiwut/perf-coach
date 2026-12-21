@@ -228,7 +228,7 @@
       renderPlanCard(weeks, range, applied) +
       '<div class="v3-v4-split">' +
       renderRaceList() +
-      '<div class="v3-v4-right">' + renderRaceDetail(sel) + "</div>" +
+      '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderQualityLadders() + "</div>" +
       "</div></div>";
     bindV4();
     syncRaceCardHeight();
@@ -398,6 +398,30 @@
       '<span class="v3-rl-est">' + estInner + "</span>" +
       '<span class="v3-rl-tss">' + tssChip(r) + "</span>" +
       '<button type="button" class="v3-rl-consult" data-race-consult="' + esc(r.id) + '" aria-label="Consult" title="Copy 3 months, including race and PB points, for Claude"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button></div>' + extra;
+  }
+
+  function lastLine(l) {
+    if (!l) return "No scored session yet";
+    var reps = l.reps_total ? " · " + l.reps_on_target + "/" + l.reps_total + " on target" : "";
+    var rpe = l.rpe != null ? " · RPE " + l.rpe + " " + (l.rpe_vs_plan === "=" ? "= plan" : l.rpe_vs_plan + " plan") : "";
+    return "Last " + l.step + ": " + l.date_label + (l.name ? " · " + l.name : "") + reps + rpe + " → " + l.outcome;
+  }
+
+  function renderQualityLadders() {
+    var q = ov().quality_ladders || {};
+    var names = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
+    if (!(q.ladders || []).length) return "";
+    var rows = q.ladders.map(function (l) {
+      var steps = l.steps.map(function (s) {
+        return '<span class="v3-ql-step ' + esc(s.status) + '" title="' + esc(s.label || "") + '">' + esc(s.id) + "</span>";
+      }).join("");
+      return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '"><div class="v3-ql-head"><b>' + esc(names[l.slot] || l.slot) +
+        '</b><span class="v3-ql-next">' + (l.next ? "next: " + esc(l.next) : "top step") + "</span></div>" +
+        '<div class="v3-ql-steps">' + steps + '</div><div class="v3-ql-last">' + esc(lastLine(l.last)) + "</div></div>";
+    }).join("");
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="v3-ql-title">Quality ladders</h3>' +
+      '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + rows +
+      '<p class="v3-ql-rules">' + esc(q.rules || "") + "</p></section>";
   }
 
   function renderRaceList() {
@@ -1203,255 +1227,7 @@
   }
 
   function renderPlanChart(weeks) {
-    if (!weeks.length) return '<p class="rv-subtitle">Apply a plan to see weekly targets.</p>';
-    var today = String((ov().today || "")).slice(0, 10);
-    var cw = ov().current_week || null;
-    var past = [], future = [], current = null;
-    weeks.forEach(function (w) {
-      var ws = String(w.week_start || "").slice(0, 10);
-      var we = String(w.week_end || "").slice(0, 10);
-      if (today && we && we < today) past.push(w);
-      else if (today && ws && ws > today) future.push(w);
-      else current = w;
-    });
-    var plotL = 56, plotR = 1410, base = 570, axisTop = 70;
-    var zoneGap = 6, thisMul = current ? 3.2 : 0;
-    var slots = past.length + thisMul + future.length;
-    if (slots < 1) slots = 1;
-    var zones = (past.length ? 1 : 0) + (current ? 1 : 0) + (future.length ? 1 : 0);
-    var gaps = Math.max(0, zones - 1) * zoneGap;
-    var slotW = (plotR - plotL - gaps) / slots;
-    var cursor = plotL;
-    var pastX = 0, pastW = 0, thisX = 0, thisW = 0, futX = 0, futW = 0;
-    if (past.length) {
-      pastX = cursor;
-      pastW = past.length * slotW;
-      cursor += pastW + ((current || future.length) ? zoneGap : 0);
-    }
-    if (current) {
-      thisX = cursor;
-      thisW = thisMul * slotW;
-      cursor += thisW + (future.length ? zoneGap : 0);
-    }
-    if (future.length) {
-      futX = cursor;
-      futW = future.length * slotW;
-    }
-    var visible = 2 + 3.2 + 4;
-    var chartW = slots > visible ? (slots / visible * 100) : 100;
-
-    function n(v) { var x = Number(v); return isFinite(x) ? x : 0; }
-    function yTss(v) {
-      var c = Math.max(0, Math.min(500, n(v)));
-      return base - (c / 500) * (base - axisTop);
-    }
-    function hTss(v) { return Math.max(0, base - yTss(v)); }
-    function barGeom(i, origin) {
-      var bw = Math.max(16, slotW * 0.58);
-      var inner = Math.max(12, bw - 8);
-      var sx = origin + i * slotW;
-      var bx = sx + (slotW - bw) / 2;
-      return { bw: bw, inner: inner, bx: bx, ix: bx + (bw - inner) / 2, cx: sx + slotW / 2 };
-    }
-    function weekTitle(w) {
-      var planned = Math.round(n(w.training_tss) + n(w.race_tss));
-      var done = w.done_tss == null ? 0 : Math.round(n(w.done_tss));
-      var bits = done + " TSS done of " + planned + " planned";
-      if (w.phase) bits += " · " + w.phase;
-      if (n(w.done_race_tss) > 0) bits += " · race done " + Math.round(n(w.done_race_tss));
-      return bits;
-    }
-    function phaseHead(p) {
-      var raw = String(p || "").trim();
-      if (!raw) return "";
-      var key = raw.toLowerCase().replace(/-/g, " ").replace(/_/g, " ");
-      var map = {
-        "mini taper": "MINI-TAPER", "race week": "RACE WEEK", build: "BUILD", peak: "PEAK",
-        taper: "TAPER", recovery: "RECOVERY", deload: "DELOAD", blocked: "BLOCKED"
-      };
-      return map[key] || raw.toUpperCase();
-    }
-    function rangeLabel(ws, we) {
-      var months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-      var a = String(ws || "").split("-");
-      var b = String(we || "").split("-");
-      if (a.length < 3 || b.length < 3) return fmtDay(ws);
-      if (a[1] === b[1]) return parseInt(a[2], 10) + " \u2013 " + parseInt(b[2], 10) + " " + months[parseInt(b[1], 10) - 1];
-      return parseInt(a[2], 10) + " " + months[parseInt(a[1], 10) - 1] + " \u2013 " + parseInt(b[2], 10) + " " + months[parseInt(b[1], 10) - 1];
-    }
-    function addDays(iso, k) {
-      var p = String(iso).split("-");
-      var dt = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + k));
-      return dt.toISOString().slice(0, 10);
-    }
-
-    var svg = '<svg class="v3-svg v3-plan-svg" viewBox="0 0 1440 660" role="img" aria-label="Weekly load plan" style="--v3-chart-w:' + chartW.toFixed(2) + '%">';
-    svg += '<defs><pattern id="v3st" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">';
-    svg += '<rect width="7" height="7" fill="#ffd2bf"></rect><rect width="3" height="7" fill="#FF6F3C" opacity="0.45"></rect></pattern></defs>';
-    if (past.length) {
-      svg += '<rect x="' + pastX.toFixed(1) + '" y="40" width="' + pastW.toFixed(1) + '" height="550" rx="10" fill="#f4f5f7"></rect>';
-      svg += '<text x="' + (pastX + 10).toFixed(1) + '" y="58" font-size="11" font-weight="800" fill="#7a8499" letter-spacing="1.2">PAST</text>';
-    }
-    if (current) {
-      svg += '<rect data-this-week="1" x="' + thisX.toFixed(1) + '" y="30" width="' + thisW.toFixed(1) + '" height="564" rx="14" fill="#fff4ee" stroke="#FF6F3C" stroke-width="1.5"></rect>';
-    }
-    if (future.length) {
-      svg += '<rect x="' + futX.toFixed(1) + '" y="40" width="' + futW.toFixed(1) + '" height="550" rx="10" fill="#f3f7fc"></rect>';
-      svg += '<text x="' + (futX + 10).toFixed(1) + '" y="58" font-size="11" font-weight="800" fill="#7a8499" letter-spacing="1.2">PLAN AHEAD</text>';
-    }
-    var grid;
-    for (grid = 0; grid <= 500; grid += 100) {
-      var gy = yTss(grid);
-      svg += '<line x1="' + plotL + '" y1="' + gy.toFixed(1) + '" x2="' + plotR + '" y2="' + gy.toFixed(1) + '" stroke="#eef2fb" stroke-width="1"></line>';
-      svg += '<text x="48" y="' + (gy + 4).toFixed(1) + '" font-size="11" fill="#9aa6c2" text-anchor="end">' + grid + "</text>";
-    }
-
-    past.forEach(function (w, i) {
-      var planned = n(w.training_tss) + n(w.race_tss);
-      var done = n(w.done_tss);
-      var raceDone = Math.min(done, n(w.done_race_tss));
-      var g = barGeom(i, pastX);
-      var top = Math.min(yTss(planned), yTss(done));
-      var delta = Math.round(done - planned);
-      var chip = delta >= 0 ? ("+" + delta) : ("\u2212" + Math.abs(delta));
-      var chipFill = delta >= 0 ? "#e3f6dc" : "#fde4e4";
-      var chipInk = delta >= 0 ? "#2d8a3e" : "#b91c1c";
-      var chipW = Math.max(44, 10 + String(chip).length * 8);
-      svg += '<g data-week="' + esc(String(w.week_start).slice(0, 10)) + '" tabindex="0" role="img">';
-      svg += "<title>" + esc(weekTitle(w)) + "</title>";
-      if (planned > 0) {
-        svg += '<rect x="' + g.bx.toFixed(1) + '" y="' + yTss(planned).toFixed(1) + '" width="' + g.bw.toFixed(1) + '" height="' + hTss(planned).toFixed(1) + '" fill="none" stroke="#6b7280" stroke-width="1.5" stroke-dasharray="4 3" rx="3"></rect>';
-      }
-      if (done > 0) {
-        svg += '<rect x="' + g.ix.toFixed(1) + '" y="' + yTss(done).toFixed(1) + '" width="' + g.inner.toFixed(1) + '" height="' + hTss(done).toFixed(1) + '" fill="#6b7280" rx="3"></rect>';
-      }
-      if (raceDone > 0) {
-        svg += '<rect x="' + g.ix.toFixed(1) + '" y="' + yTss(done).toFixed(1) + '" width="' + g.inner.toFixed(1) + '" height="' + hTss(raceDone).toFixed(1) + '" fill="#374151" rx="3"></rect>';
-      }
-      svg += '<text x="' + g.cx.toFixed(1) + '" y="' + (top - 10).toFixed(1) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#0b1530" font-family="JetBrains Mono, ui-monospace, monospace">' + Math.round(done) + "</text>";
-      svg += '<text x="' + g.cx.toFixed(1) + '" y="588" text-anchor="middle" font-size="12" font-weight="600" fill="#7a8499">' + esc(fmtDay(w.week_start)) + "</text>";
-      svg += '<rect x="' + (g.cx - chipW / 2).toFixed(1) + '" y="598" width="' + chipW + '" height="20" rx="10" fill="' + chipFill + '"></rect>';
-      svg += '<text x="' + g.cx.toFixed(1) + '" y="612" text-anchor="middle" font-size="11" font-weight="800" fill="' + chipInk + '" font-family="JetBrains Mono, ui-monospace, monospace">' + chip + "</text>";
-      svg += "</g>";
-    });
-
-    future.forEach(function (w, i) {
-      var train = n(w.training_tss);
-      var race = n(w.race_tss);
-      var total = train + race;
-      var g = barGeom(i, futX);
-      var stackTop = yTss(total);
-      svg += '<g data-week="' + esc(String(w.week_start).slice(0, 10)) + '" tabindex="0" role="img">';
-      svg += "<title>" + esc(weekTitle(w)) + "</title>";
-      if (train > 0) {
-        var trainY = base - hTss(train);
-        svg += '<rect x="' + g.bx.toFixed(1) + '" y="' + trainY.toFixed(1) + '" width="' + g.bw.toFixed(1) + '" height="' + hTss(train).toFixed(1) + '" fill="#0F4C81" rx="3"></rect>';
-      }
-      if (race > 0) {
-        var raceY = base - hTss(train) - hTss(race);
-        svg += '<rect x="' + g.bx.toFixed(1) + '" y="' + raceY.toFixed(1) + '" width="' + g.bw.toFixed(1) + '" height="' + hTss(race).toFixed(1) + '" fill="#7aa6d6" rx="3"></rect>';
-        if (hTss(race) >= 28) {
-          svg += '<text x="' + g.cx.toFixed(1) + '" y="' + (raceY + Math.min(hTss(race) / 2, 22) + 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">\uD83C\uDFC1 ' + Math.round(race) + "</text>";
-        }
-      }
-      if (total > 0) {
-        svg += '<text x="' + g.cx.toFixed(1) + '" y="' + (stackTop - 10).toFixed(1) + '" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F4C81" font-family="JetBrains Mono, ui-monospace, monospace">' + Math.round(total) + "</text>";
-      }
-      svg += '<text x="' + g.cx.toFixed(1) + '" y="588" text-anchor="middle" font-size="12" font-weight="600" fill="#7a8499">' + esc(fmtDay(w.week_start)) + "</text>";
-      svg += "</g>";
-    });
-
-    if (current) {
-      var info = cw || {};
-      var ws = String(info.week_start || current.week_start || "").slice(0, 10);
-      var we = String(info.week_end || current.week_end || "").slice(0, 10);
-      var phase = phaseHead(info.phase || current.phase);
-      var head = "THIS WEEK \u00b7 " + (info.span || rangeLabel(ws, we)) + (phase ? " \u00b7 " + phase : "");
-      var doneN = Math.round(n(info.done_tss != null ? info.done_tss : current.done_tss));
-      var targetN = info.target_tss == null ? null : Math.round(n(info.target_tss));
-      var plannedN = Math.round(n(info.planned_remaining_tss));
-      var missedN = Math.round(n(info.missed_tss));
-      var raceN = Math.round(n(info.race_tss != null ? info.race_tss : current.race_tss));
-      var planN = (targetN == null ? 0 : targetN) + raceN;
-      var pct = planN ? Math.round(100 * doneN / planN) : (info.pace_pct != null ? info.pace_pct : null);
-      var pace = info.pace || "on pace";
-      var missedInk = missedN > 0 ? "#b91c1c" : "#2d8a3e";
-      svg += '<g data-week="' + esc(ws) + '" tabindex="0" role="img">';
-      svg += "<title>" + esc(weekTitle(current)) + "</title>";
-      svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="52" font-size="11" font-weight="800" fill="#FF6F3C">' + esc(head) + "</text>";
-      svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="84" font-size="26" font-weight="700" fill="#0b1530" font-family="JetBrains Mono, ui-monospace, monospace">' + doneN;
-      svg += '<tspan font-size="14" font-weight="600" fill="#7a8499"> / ' + (planN ? planN : "\u2014") + " TSS</tspan></text>";
-      if (pct != null) {
-        svg += '<text x="' + (thisX + thisW - 14).toFixed(1) + '" y="72" text-anchor="end" font-size="12" font-weight="800" fill="#FF6F3C">' + pct + "% \u00b7 " + esc(pace) + "</text>";
-      }
-      var trackX = thisX + 14, trackW = Math.max(40, thisW - 28), trackY = 96;
-      var doneW = 0, planW = 0;
-      if (planN) {
-        doneW = Math.max(0, Math.min(trackW, trackW * doneN / planN));
-        planW = Math.max(0, Math.min(trackW - doneW, trackW * plannedN / planN));
-      }
-      svg += '<rect x="' + trackX.toFixed(1) + '" y="' + trackY + '" width="' + trackW.toFixed(1) + '" height="10" rx="5" fill="#ffe4d6"></rect>';
-      if (doneW > 0) svg += '<rect x="' + trackX.toFixed(1) + '" y="' + trackY + '" width="' + doneW.toFixed(1) + '" height="10" rx="5" fill="#FF6F3C"></rect>';
-      if (planW > 0) svg += '<rect x="' + (trackX + doneW).toFixed(1) + '" y="' + trackY + '" width="' + planW.toFixed(1) + '" height="10" rx="5" fill="url(#v3st)"></rect>';
-      svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="122" font-size="12" font-weight="600" fill="#7a8499">';
-      svg += 'done <tspan fill="#FF6F3C" font-weight="700">' + doneN + "</tspan>";
-      svg += ' \u00b7 planned <tspan fill="#0b1530" font-weight="700">' + plannedN + "</tspan>";
-      svg += ' \u00b7 missed <tspan fill="' + missedInk + '" font-weight="700">' + missedN + "</tspan>";
-      svg += ' \u00b7 race <tspan fill="#0b1530" font-weight="700">' + raceN + "</tspan></text>";
-
-      var days = (info.days || []).slice();
-      if (days.length < 7 && ws) {
-        var letters = "MTWTFSS";
-        days = [];
-        for (var di = 0; di < 7; di++) {
-          days.push({ date: addDays(ws, di), letter: letters[di], state: "empty", done_tss: 0, planned_tss: 0, race_tss: 0 });
-        }
-      }
-      var pad = 14, daySlot = (thisW - pad * 2) / 7, dayW = Math.max(10, daySlot * 0.62);
-      var maxDay = 1;
-      days.forEach(function (d) { maxDay = Math.max(maxDay, n(d.done_tss), n(d.planned_tss), n(d.race_tss)); });
-      var dayScale = Math.min(2, (base - 168) / maxDay);
-      var todayIdx = info.today_index;
-      days.forEach(function (d, i) {
-        var cx = thisX + pad + i * daySlot + daySlot / 2;
-        var bx = cx - dayW / 2;
-        var state = d.state || "empty";
-        var val = state === "done" ? n(d.done_tss) : (state === "race" ? n(d.race_tss) : n(d.planned_tss));
-        var h = state === "empty" ? 3 : Math.max(8, val * dayScale);
-        var y = base - h;
-        if (state === "empty") {
-          svg += '<rect x="' + bx.toFixed(1) + '" y="' + (base - 3) + '" width="' + dayW.toFixed(1) + '" height="3" rx="1" fill="#f5c2ad"></rect>';
-        } else if (state === "done") {
-          svg += '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="#FF6F3C"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#0b1530">' + Math.round(val) + "</text>";
-        } else if (state === "planned") {
-          svg += '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="url(#v3st)"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#FF6F3C">~' + Math.round(val) + "</text>";
-        } else if (state === "missed") {
-          svg += '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="none" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 16).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">' + Math.round(val) + "</text>";
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">missed</text>';
-        } else if (state === "race") {
-          svg += '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="#ffffff" stroke="#FF6F3C" stroke-width="2"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y + h / 2).toFixed(1) + '" text-anchor="middle" font-size="11" fill="#FF6F3C">\uD83C\uDFC1</text>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#FF6F3C">' + Math.round(val) + "</text>";
-        }
-        var onToday = todayIdx === i;
-        svg += '<text x="' + cx.toFixed(1) + '" y="588" text-anchor="middle" font-size="12" font-weight="' + (onToday ? "800" : "600") + '" fill="' + (onToday ? "#FF6F3C" : "#7a8499") + '">' + esc(d.letter || "") + "</text>";
-        if (onToday) {
-          var pillW = 52, pillX = Math.max(thisX + 6, Math.min(cx - pillW / 2, thisX + thisW - pillW - 6));
-          var lineTop = Math.min(y, 150) - 22;
-          if (lineTop < 132) lineTop = 132;
-          svg += '<line x1="' + cx.toFixed(1) + '" y1="' + (lineTop + 20) + '" x2="' + cx.toFixed(1) + '" y2="' + (base + 4) + '" stroke="#FF6F3C" stroke-width="2" stroke-dasharray="2 3"></line>';
-          svg += '<rect x="' + pillX.toFixed(1) + '" y="' + lineTop + '" width="' + pillW + '" height="20" rx="10" fill="#FF6F3C"></rect>';
-          svg += '<text x="' + (pillX + pillW / 2).toFixed(1) + '" y="' + (lineTop + 14) + '" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">TODAY</text>';
-        }
-      });
-      svg += '<text x="' + (thisX + thisW / 2).toFixed(1) + '" y="636" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FF6F3C">\u25cf ' + esc(fmtDay(ws)) + " \u00b7 bars here are per day</text>";
-      svg += "</g>";
-    }
-    svg += "</svg>";
-    return svg;
+    return global.V3SeasonStrip.render(weeks, { today: ov().today, current_week: ov().current_week });
   }
 
   function settingsOf() {
@@ -1674,11 +1450,120 @@
     }, function () { closeDrawer(); });
   }
 
-  function dayChip(role, i) {
-    var label = ROLE_FULL[role] || role;
-    return '<button type="button" class="' + roleClass(role) + '" data-day="' + i + '" title="' + esc(DAY_FULL[i] + ": " + label) +
+  function hasGym(s, i) { return (s.gym_after_run_days || []).indexOf(i) >= 0; }
+
+  function dayChip(role, i, s) {
+    s = s && s.day_roles ? s : state.draft || {};
+    var gym = role !== "rest" && role !== "strength" && hasGym(s, i);
+    var label = (ROLE_FULL[role] || role) + (gym ? " + gym session after the run" : "");
+    return '<span class="v3-dycol"><button type="button" class="' + roleClass(role) + '" data-day="' + i + '" title="' + esc(DAY_FULL[i] + ": " + label) +
       '" aria-label="' + esc(DAY_FULL[i] + ": " + label) + '">' + DAY_NAMES[i] +
-      '<small>' + esc(ROLE_SHORT[role] || label) + "</small></button>";
+      '<small>' + esc((ROLE_SHORT[role] || label) + (gym ? " + Str B" : "")) + "</small></button>" +
+      (role === "rest" || role === "strength" ? "" :
+        '<button type="button" class="v3-gym' + (gym ? " on" : "") + '" data-gym="' + i + '" aria-pressed="' + gym +
+        '" aria-label="' + esc(DAY_FULL[i] + ": " + (gym ? "remove" : "add") + " gym session after the run") + '">' + (gym ? "−" : "＋") + "</button>") +
+      "</span>";
+  }
+
+  var QUALITY_CHOICES = [["threshold", "Threshold"], ["intervals", "Intervals"], ["race_pace", "Race pace"]];
+
+  function advancedHtml(s) {
+    var chosen = s.quality_types && s.quality_types.length;
+    return '<div class="v3-sec" id="v3-advanced"><span class="rv-label">Advanced</span>' +
+      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Quality types</b><span>Which quality sessions the plan may use</span></div>' +
+      '<label class="v3-rad"><input type="radio" name="v3-qt" value="phase"' + (chosen ? "" : " checked") + '> Let the phase decide <span class="v3-xs">(default)</span></label>' +
+      '<label class="v3-rad"><input type="radio" name="v3-qt" value="choose"' + (chosen ? " checked" : "") + '> Choose</label>' +
+      '<div class="v3-qchips" id="v3-qchips">' + QUALITY_CHOICES.map(function (c) {
+        var on = chosen && s.quality_types.indexOf(c[0]) >= 0;
+        return '<button type="button" class="v3-qchip' + (on ? " on" : "") + '" data-qt="' + c[0] + '" aria-pressed="' + !!on + '"' +
+          (chosen ? "" : " disabled") + ">" + c[1] + "</button>";
+      }).join("") + "</div></div>" +
+      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Ladder starting steps</b><span>Suggested from your last 8 weeks · change if wrong</span></div>' +
+      '<div id="v3-ladders"><span class="rv-subtitle">Checking your recent sessions</span></div></div>' +
+      switchRow("Refine drafts with AI", "Web only · max 4 a week · Python draft stays until you accept", "ai_refine_enabled", s.ai_refine_enabled) +
+      switchRow("Let AI read my notes", "Review and check-in notes are sent to the configured model", "ai_read_notes", s.ai_read_notes) + "</div>";
+  }
+
+  function switchRow(title, sub, key, on) {
+    return '<div class="v3-rw"><div class="v3-rl"><b>' + esc(title) + "</b><span>" + esc(sub) + "</span></div>" +
+      '<button type="button" role="switch" class="v3-tgl' + (on ? " on" : "") + '" data-switch="' + key + '" aria-checked="' + !!on +
+      '" aria-label="' + esc(title) + '"></button></div>';
+  }
+
+  var LADDER_NAMES = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
+
+  function paintLadders() {
+    var box = document.getElementById("v3-ladders");
+    if (!box) return;
+    var L = state.ladders || {};
+    box.innerHTML = Object.keys(LADDER_NAMES).filter(function (k) { return L[k]; }).map(function (k) {
+      var l = L[k], src = l.basis || (l.source === "confirmed" ? "confirmed by you" : l.source === "auto" ? "moved up after your last session" : "");
+      return '<div class="v3-lad"><span>' + LADDER_NAMES[k] + '</span><span class="v3-lad-mid"><b class="v3-pill" id="v3-lad-' + k + '">' + esc(l.step) +
+        '</b><span class="v3-xs">' + esc(src) + '</span></span><span class="v3-stp-btns">' +
+        '<button type="button" class="v3-sb" data-lad="' + k + '" data-dir="-1" aria-label="Earlier ' + LADDER_NAMES[k] + ' step">−</button>' +
+        '<button type="button" class="v3-sb" data-lad="' + k + '" data-dir="1" aria-label="Later ' + LADDER_NAMES[k] + ' step">+</button></span></div>';
+    }).join("") + '<div class="v3-lad-foot"><button type="button" class="rv-btn" id="v3-lad-confirm">Confirm</button>' +
+      '<span class="v3-xs" id="v3-lad-msg" role="status"></span></div>';
+    box.querySelectorAll("[data-lad]").forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-lad"), ids = (state.ladderIds || {})[k] || [], dir = parseInt(b.getAttribute("data-dir"), 10);
+        var i = Math.max(0, Math.min(ids.length - 1, ids.indexOf(L[k].step) + dir));
+        if (ids[i]) { L[k].step = ids[i]; L[k].changed = true; document.getElementById("v3-lad-" + k).textContent = ids[i]; }
+      };
+    });
+    document.getElementById("v3-lad-confirm").onclick = confirmLadders;
+  }
+
+  function confirmLadders() {
+    var L = state.ladders || {}, msg = document.getElementById("v3-lad-msg");
+    var jobs = Object.keys(L).map(function (k) {
+      return csrfFetch("/api/plan/ladder-state", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slot: k, step: L[k].step }) }).then(function (r) {
+        if (!r.ok) throw new Error("ladder");
+        return r.json();
+      }).then(function (d) { L[k].source = d.source; L[k].basis = null; L[k].changed = false; });
+    });
+    Promise.all(jobs).then(function () { paintLadders(); var m = document.getElementById("v3-lad-msg"); if (m) m.textContent = "Starting steps confirmed."; })
+      .catch(function () { if (msg) msg.textContent = "Could not confirm. Nothing was changed."; });
+  }
+
+  function loadLadders() {
+    csrfFetch("/api/plan/ladder-state").then(function (r) { return r.json(); }).then(function (d) {
+      state.ladders = d.ladders || {};
+      state.ladderIds = d.step_ids || state.ladderIds || {};
+      paintLadders();
+    }).catch(function () { var b = document.getElementById("v3-ladders"); if (b) b.textContent = "Ladders unavailable."; });
+  }
+
+  function bindAdvanced(host, s) {
+    host.querySelectorAll('input[name="v3-qt"]').forEach(function (r) {
+      r.onchange = function () {
+        s.quality_types = r.value === "phase" ? [] : (s.quality_types && s.quality_types.length ? s.quality_types : ["threshold", "intervals"]);
+        host.querySelector("#v3-advanced").outerHTML = advancedHtml(s);
+        bindAdvanced(host, s);
+        debouncePreview();
+      };
+    });
+    host.querySelectorAll("[data-qt]").forEach(function (b) {
+      b.onclick = function () {
+        var t = b.getAttribute("data-qt"), cur = (s.quality_types || []).slice(), i = cur.indexOf(t);
+        if (i >= 0) { if (cur.length > 1) cur.splice(i, 1); } else cur.push(t);
+        s.quality_types = cur;
+        b.classList.toggle("on", cur.indexOf(t) >= 0);
+        b.setAttribute("aria-pressed", cur.indexOf(t) >= 0);
+        host.querySelectorAll("[data-qt]").forEach(function (x) {
+          var on = cur.indexOf(x.getAttribute("data-qt")) >= 0; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on);
+        });
+        debouncePreview();
+      };
+    });
+    host.querySelectorAll("[data-switch]").forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-switch"); s[k] = !s[k];
+        b.classList.toggle("on", !!s[k]); b.setAttribute("aria-checked", !!s[k]);
+      };
+    });
+    loadLadders();
   }
 
   function taperChips(s) {
@@ -1713,10 +1598,11 @@
       '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
       '<div class="v3-drawer-body">' +
       '<div class="v3-sec"><span class="rv-label">Your week</span>' +
-      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to cycle: easy · quality · long · strength · rest</span></div>' +
+      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to change · ＋ adds a gym session after a run · up to 2 quality days</span></div>' +
       '<div class="v3-days" id="v3-days">' +
-      (s.day_roles || ROLE_CYCLE).map(dayChip).join("") + "</div></div>" +
+      (s.day_roles || ROLE_CYCLE).map(function (r, i) { return dayChip(r, i, s); }).join("") + "</div></div>" +
       stepperRow("Time available", "Hours a week the plan can use at its biggest", "v3-hours", (s.hours_available || 8) + " h") +
+      stepperRow("Minimum run days", "Gym moves onto a quality day before a run is dropped", "v3-minrun", (s.min_run_days == null ? 4 : s.min_run_days) + " days") +
       stepperRow("Strength sessions", "Lower A, upper/core B", "v3-str", (s.strength_count == null ? 2 : s.strength_count) + " a week") +
       stepperRow("Plyo sessions", "Plyometrics for Economy", "v3-plyo", (s.plyo_count == null ? 1 : s.plyo_count) + " a week") +
       "</div>" +
@@ -1748,24 +1634,43 @@
       '<div class="v3-rw"><div class="v3-rl"><b>Long run share</b><span>Of the week\'s TSS</span></div><span class="v3-mono" style="font-weight:700">≤ 30%</span></div>' +
       '<div class="v3-rw"><div class="v3-rl"><b>Weekly ceiling</b><span>Never plan above, from your 4-week load</span></div>' +
       '<span class="v3-mono" style="font-weight:700">' + (s.guardrail_mult || 1.3) + " × avg</span></div></div>" +
-      "</div>" +
+      advancedHtml(s) + "</div>" +
       '<div class="v3-drawer-foot"><div class="v3-drawer-confirm"></div>' +
       '<span class="rv-subtitle" id="v3-settings-preview">Changes stay a draft until you save.</span>' +
       '<div class="v3-calibrate"><button type="button" class="rv-btn rv-btn--secondary" id="v3-settings-cancel">Cancel</button>' +
       '<button type="button" class="rv-btn" id="v3-settings-apply">Save and update plan</button></div></div></div>';
     host.querySelectorAll("[data-close]").forEach(function (el) { el.onclick = requestClose; });
     document.getElementById("v3-settings-cancel").onclick = closeDrawer;
-    host.querySelectorAll("[data-day]").forEach(function (btn) {
-      btn.onclick = function () {
-        var roles = (s.day_roles || ROLE_CYCLE).slice();
-        var i = parseInt(btn.getAttribute("data-day"), 10);
-        roles[i] = ROLE_CYCLE[(ROLE_CYCLE.indexOf(roles[i]) + 1) % ROLE_CYCLE.length];
-        s.day_roles = roles;
-        btn.outerHTML = dayChip(roles[i], i);
-        host.querySelector('[data-day="' + i + '"]').onclick = btn.onclick;
-        debouncePreview();
-      };
-    });
+    function paintDays() {
+      document.getElementById("v3-days").innerHTML = (s.day_roles || ROLE_CYCLE).map(function (r, i) { return dayChip(r, i, s); }).join("");
+      bindDays();
+    }
+    function bindDays() {
+      host.querySelectorAll("[data-day]").forEach(function (btn) {
+        btn.onclick = function () {
+          var roles = (s.day_roles || ROLE_CYCLE).slice();
+          var i = parseInt(btn.getAttribute("data-day"), 10), n = ROLE_CYCLE.indexOf(roles[i]);
+          do {
+            n = (n + 1) % ROLE_CYCLE.length;
+            roles[i] = ROLE_CYCLE[n];
+          } while (roles[i] === "quality" && roles.filter(function (r) { return r === "quality"; }).length > 2);
+          s.day_roles = roles;
+          if (roles[i] === "rest" || roles[i] === "strength") s.gym_after_run_days = (s.gym_after_run_days || []).filter(function (d) { return d !== i; });
+          paintDays();
+          debouncePreview();
+        };
+      });
+      host.querySelectorAll("[data-gym]").forEach(function (btn) {
+        btn.onclick = function () {
+          var i = parseInt(btn.getAttribute("data-gym"), 10), g = (s.gym_after_run_days || []).slice(), at = g.indexOf(i);
+          if (at >= 0) g.splice(at, 1); else g.push(i);
+          s.gym_after_run_days = g.sort();
+          paintDays();
+          debouncePreview();
+        };
+      });
+    }
+    bindDays();
     host.querySelectorAll("[data-step]").forEach(function (btn) {
       btn.onclick = function () {
         stepSetting(s, btn.getAttribute("data-step"), parseInt(btn.getAttribute("data-dir"), 10));
@@ -1774,6 +1679,7 @@
       };
     });
     bindTaperChips(host, s);
+    bindAdvanced(host, s);
     bindBlockedDates(host, function (ns) { s.blocked_ranges = ns.blocked_ranges; renderDrawer(); });
     document.getElementById("v3-settings-apply").onclick = function () { saveSettings(s); };
     debouncePreview();
@@ -1807,6 +1713,7 @@
 
   function stepSetting(s, id, dir) {
     if (id === "v3-hours") s.hours_available = Math.max(4, (s.hours_available || 8) + dir);
+    if (id === "v3-minrun") s.min_run_days = Math.max(1, Math.min(7, (s.min_run_days == null ? 4 : s.min_run_days) + dir));
     if (id === "v3-str") s.strength_count = Math.max(0, Math.min(5, (s.strength_count == null ? 2 : s.strength_count) + dir));
     if (id === "v3-plyo") s.plyo_count = Math.max(0, Math.min(3, (s.plyo_count == null ? 1 : s.plyo_count) + dir));
     if (id === "v3-peak") s.peak_ctl = Math.max(30, (s.peak_ctl || 58) + dir);
@@ -1831,6 +1738,7 @@
 
   function paintSettingsLabels(s) {
     setLab("v3-hours-lab", (s.hours_available || 8) + " h");
+    setLab("v3-minrun-lab", (s.min_run_days == null ? 4 : s.min_run_days) + " days");
     setLab("v3-str-lab", (s.strength_count == null ? 2 : s.strength_count) + " a week");
     setLab("v3-plyo-lab", (s.plyo_count == null ? 1 : s.plyo_count) + " a week");
     setLab("v3-peak-lab", "CTL " + Math.round(s.peak_ctl || 58));

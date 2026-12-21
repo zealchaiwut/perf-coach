@@ -272,8 +272,11 @@
       "</div>" +
       '<label for="wci-note">Anything else</label>' +
       '<textarea id="wci-note" rows="3" class="rv-input wci-textarea" placeholder="Optional · e.g. travel next week, coach changed Thursday">' +
-      esc(self.note || "") + "</textarea></section></div>" +
+      esc(self.note || "") + "</textarea></section>" +
+      renderNextWeek(data.next_week) + "</div>" +
       '<div class="wci-col">' +
+      '<section class="rv-card rv-stack" id="wci-effects" aria-live="polite"><h2 class="rv-label">What this check-in changes in next week\'s draft</h2>' +
+      '<div id="wci-effects-body"><p class="rv-subtitle">Loading…</p></div></section>' +
       '<section class="rv-card rv-stack wci-prompt-card" id="step-4" data-checkin-step="4">' +
       '<div class="rv-row"><h2 class="rv-label wci-prompt-lbl">4 · PROMPT PREVIEW</h2>' +
       (ver ? '<span class="rv-mono wci-prompt-ver">' + esc(ver) + "</span>" : "") + "</div>" +
@@ -297,6 +300,182 @@
 
     bindStepper();
     bindCardEvents();
+    bindNextWeek();
+    refreshEffects();
+  }
+
+  // ── T-5 Next week block. All numbers and effect text come from the API (Python); JS only renders. ──
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var FOCUS = [["normal", "Normal"], ["easier", "Easier week"], ["push", "Push a bit"]];
+
+  function renderNextWeek(nw) {
+    nw = nw || {};
+    var blocked = {};
+    (nw.blocked || []).forEach(function (b) { blocked[b.day] = b.mode; });
+    var sore = {};
+    (nw.soreness || []).forEach(function (x) { sore[x.area] = x.severity; });
+    var hours = nw.hours != null ? nw.hours : nw.hours_default;
+    var h = '<section class="rv-card rv-stack" id="wci-next" data-checkin-step="next">' +
+      '<div class="rv-row"><h2 class="rv-label">Next week · ' + esc(rangeLabel(nw.week_start, nw.week_end)) + '</h2>' +
+      '<span class="rv-subtitle">drafts next week when you complete</span></div>' +
+      '<div class="wci-score-row"><div><p class="wci-score-title">Days I can\'t train</p>' +
+      '<p class="rv-subtitle">Tap to block a day, tap again for Easy only, again to clear</p></div>' +
+      '<div class="wci-seg" role="group" aria-label="Days I can\'t train">' +
+      DAYS.map(function (d, i) {
+        var m = blocked[i];
+        return '<button type="button" class="wci-seg-btn" data-nw-day="' + i + '" aria-pressed="' + (m ? "true" : "false") + '">' +
+          esc(d) + (m ? '<span class="wci-tile-suf"> · ' + (m === "easy" ? "Easy only" : "No training") + "</span>" : "") + "</button>";
+      }).join("") + "</div></div>" +
+      '<div class="wci-score-row"><div><p class="wci-score-title">Hours available</p>' +
+      '<p class="rv-subtitle">From Plan settings: ' + esc(nw.hours_default != null ? nw.hours_default + " h" : "not set") + "</p></div>" +
+      '<div class="wci-seg" role="group" aria-label="Hours available">' +
+      '<button type="button" class="wci-seg-btn" data-nw-hours="-0.5" aria-label="Fewer hours">−</button>' +
+      '<span class="rv-mono wci-tile-val" id="wci-hours" data-hours="' + esc(hours == null ? "" : hours) + '">' + esc(hours == null ? "—" : hours + " h") + "</span>" +
+      '<button type="button" class="wci-seg-btn" data-nw-hours="0.5" aria-label="More hours">+</button></div></div>' +
+      '<div class="wci-score-row"><div><p class="wci-score-title">Soreness</p>' +
+      '<p class="rv-subtitle">Tap an area, tap again for light / real</p></div>' +
+      '<div class="wci-seg" role="group" aria-label="Soreness">' +
+      (nw.soreness_areas || []).map(function (a) {
+        var sv = sore[a];
+        return '<button type="button" class="wci-seg-btn" data-nw-sore="' + esc(a) + '" aria-pressed="' + (sv ? "true" : "false") + '">' +
+          esc(a.charAt(0).toUpperCase() + a.slice(1)) + (sv ? " · " + esc(sv) : "") + "</button>";
+      }).join("") +
+      '<button type="button" class="wci-seg-btn" data-nw-sore="none" aria-pressed="' + ((nw.soreness || []).length ? "false" : "true") + '">None</button></div></div>' +
+      '<div class="wci-score-row"><div><p class="wci-score-title">Focus</p>' +
+      '<p class="rv-subtitle">Easier ≈ −15% target · Push ≈ +5%, never past the ramp limit</p></div>' +
+      segButtons("nw-focus", FOCUS.map(function (f) { return { value: f[0], label: f[1] }; }), nw.focus || "normal", "Focus") + "</div>" +
+      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--accent" id="wci-complete">Complete and draft ' +
+      esc(rangeLabel(nw.week_start, nw.week_end)) + "</button>" +
+      (nw.drafted ? '<span class="rv-subtitle" id="wci-drafted">Drafted</span>' : "") + "</div></section>";
+    return h;
+  }
+
+  function rangeLabel(a, b) {
+    var s = utcDate(a), e = utcDate(b);
+    if (!s || !e) return "";
+    return s.getUTCDate() + "–" + fmtDayMon(e);
+  }
+
+  function nwState() {
+    var nw = (state && state.next_week) || {};
+    return nw;
+  }
+
+  function nwBody() {
+    var nw = nwState();
+    return { next_blocked: nw.blocked || [], next_hours: nw.hours, soreness: nw.soreness || [], focus: nw.focus || "normal" };
+  }
+
+  function nwSave() {
+    var nw = nwState();
+    var body = { next_blocked: nw.blocked || [], soreness: nw.soreness || [], focus: nw.focus || "normal" };
+    if (nw.hours != null) body.next_hours = nw.hours;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      csrfFetch("/api/weekly-check-in", {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      }).then(function (r) { if (!r.ok) throw new Error("save"); setStatus("Saved"); })
+        .catch(function () { toast("Could not save, try again"); });
+    }, 300);
+    refreshEffects();
+  }
+
+  function paintBlock() {
+    var host = document.getElementById("wci-next");
+    if (!host) return;
+    var tmp = document.createElement("div");
+    tmp.innerHTML = renderNextWeek(nwState());
+    host.parentNode.replaceChild(tmp.firstChild, host);
+    bindNextWeek();
+  }
+
+  var effectsSeq = 0;
+  function refreshEffects() {
+    var body = document.getElementById("wci-effects-body");
+    if (!body) return;
+    var seq = ++effectsSeq;
+    csrfFetch("/api/weekly-check-in/preview", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(nwBody()),
+    }).then(function (r) { if (!r.ok) throw new Error("preview"); return r.json(); })
+      .then(function (p) {
+        if (seq !== effectsSeq) return;
+        var el = document.getElementById("wci-effects-body");
+        if (!el) return;
+        el.innerHTML = (p.effects || []).map(function (e) {
+          return '<div class="rv-row" data-effect="' + esc(e.key) + '"><span aria-hidden="true">' + esc(e.icon) + "</span>" +
+            "<p><strong>" + esc(e.title) + '</strong> <span class="rv-subtitle">· ' + esc(e.detail) + "</span></p></div>";
+        }).join("") +
+          '<h3 class="rv-label">Signals from this week (applied to next week)</h3>' +
+          ((p.signals || []).map(function (g) {
+            return '<div class="rv-row" data-signal="' + esc(g.key) + '"><p><strong>' + esc(g.label) + '</strong> <span class="rv-subtitle">· ' + esc(g.detail) + "</span></p></div>";
+          }).join("") || '<p class="rv-subtitle">No signals yet.</p>') +
+          '<p class="rv-subtitle">Two in a row rule: no single bad session changes the plan. Missed sessions are skipped, not made up.</p>' +
+          (p.two_in_a_row || []).map(function (t) { return '<p class="rv-subtitle">' + esc(t) + "</p>"; }).join("");
+      }).catch(function () {
+        var el = document.getElementById("wci-effects-body");
+        if (el && seq === effectsSeq) el.innerHTML = '<p class="rv-subtitle">Could not load the preview.</p>';
+      });
+  }
+
+  function bindNextWeek() {
+    var host = document.getElementById("wci-next");
+    if (!host) return;
+    host.querySelectorAll("[data-nw-day]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var nw = nwState(), d = parseInt(b.getAttribute("data-nw-day"), 10);
+        var cur = (nw.blocked || []).filter(function (x) { return x.day === d; })[0];
+        var rest = (nw.blocked || []).filter(function (x) { return x.day !== d; });
+        if (!cur) rest.push({ day: d, mode: "none" });
+        else if (cur.mode === "none") rest.push({ day: d, mode: "easy" });
+        nw.blocked = rest.sort(function (a, c) { return a.day - c.day; });
+        paintBlock(); nwSave();
+      });
+    });
+    host.querySelectorAll("[data-nw-hours]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var nw = nwState();
+        var cur = nw.hours != null ? nw.hours : (nw.hours_default || 0);
+        nw.hours = Math.max(0.5, Math.min(40, cur + parseFloat(b.getAttribute("data-nw-hours"))));
+        paintBlock(); nwSave();
+      });
+    });
+    host.querySelectorAll("[data-nw-sore]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var nw = nwState(), a = b.getAttribute("data-nw-sore");
+        if (a === "none") { nw.soreness = []; }
+        else {
+          var cur = (nw.soreness || []).filter(function (x) { return x.area === a; })[0];
+          var rest = (nw.soreness || []).filter(function (x) { return x.area !== a; });
+          if (!cur) rest.push({ area: a, severity: "light" });
+          else if (cur.severity === "light") rest.push({ area: a, severity: "real" });
+          nw.soreness = rest;
+        }
+        paintBlock(); nwSave();
+      });
+    });
+    host.querySelectorAll('[data-field="nw-focus"]').forEach(function (b) {
+      b.addEventListener("click", function () {
+        nwState().focus = b.getAttribute("data-val");
+        paintBlock(); nwSave();
+      });
+    });
+    var done = host.querySelector("#wci-complete");
+    if (done) {
+      done.addEventListener("click", function () {
+        done.disabled = true;
+        clearTimeout(saveTimer);
+        var body = nwBody();
+        csrfFetch("/api/weekly-check-in", {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ next_blocked: body.next_blocked, next_hours: body.next_hours, soreness: body.soreness, focus: body.focus, complete: true }),
+        }).then(function (r) { if (!r.ok) throw new Error("complete"); return r.json(); })
+          .then(function (d) {
+            state = d;
+            paintBlock();
+            toast(d.drafted && d.drafted.drafted ? "Next week drafted" : "Check-in saved; next week already has kept sessions, not re-drafted");
+          }).catch(function () { done.disabled = false; toast("Could not complete, try again"); });
+      });
+    }
   }
 
   function bindCardEvents() {
@@ -318,7 +497,7 @@
       });
     });
 
-    root.querySelectorAll("[data-field]").forEach(function (btn) {
+    root.querySelectorAll("[data-field]:not([data-field^='nw-'])").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var field = btn.getAttribute("data-field");
         var val = btn.getAttribute("data-val");

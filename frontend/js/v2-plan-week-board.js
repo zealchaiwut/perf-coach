@@ -3,6 +3,13 @@
 
   var esc = window.AppCommon ? window.AppCommon.escapeHtml.bind(window.AppCommon) : function (s) { return String(s); };
 
+  function csrfFetch(url, opts) {
+    var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
+      ? window.AppCommon.fetchWithCsrf
+      : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+    return fetchFn(url, opts);
+  }
+
   function toast(msg) {
     if (window.RevampUI && window.RevampUI.showToast) {
       window.RevampUI.showToast(msg);
@@ -100,6 +107,8 @@
       percent: item.percent, planName: planName, movedFrom: moved,
       skipReason: item.skip_reason, priority: item.priority,
       draggable: state === 'planned' || state === 'draft' || state === 'missed',
+      slot: item.slot, ladderStep: item.ladder_step, why: item.why, paceLine: item.pace_line, powerLine: item.power_line,
+      rpeLine: item.rpe_line, structureLine: item.structure_line, strengthRows: item.strength_rows,
     };
   }
 
@@ -192,24 +201,13 @@
         ' (' + esc(String(race.item.priority || 'C')) + ') ' + String(race.day.label || '').slice(0, 3) : '';
       var sub = [phase, rel, raceBit].filter(Boolean).join(' · ');
       var nothing = !done && !planned && !drafts;
-      var nStr = wl.rules ? wl.rules.strength_sessions : null;
-      var nStrDraft = (data.drafts || []).filter(function (d) { return String(d.kind || '').toLowerCase() === 'strength'; }).length;
-      var strengthOk = nStr == null || nStr >= 2;
       var rules = nothing
         ? '<span class="wk-rule wk-rule--idle">Rules not checked yet</span>'
-        : (function () {
-            var hd = data.hard_days || { ok: true, hours_apart: data.hard_days_apart_hours || 48 };
-            return '<span class="wk-rule"><b class="' + (hd.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Hard days ' + esc(String(hd.hours_apart)) + ' h apart' +
-              (hd.ok ? '' : ' · ' + (hd.violations || []).length + ' too close') + '</span>';
-          })() +
-          (function () {
-            var ls = data.long_run_share || { ok: true };
-            return '<span class="wk-rule"><b class="' + (ls.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>Long run share' +
-              (ls.share != null ? ' ' + Math.round(ls.share * 100) + '% (max ' + Math.round((ls.max || 0.3) * 100) + '%)' : '') + '</span>';
-          })() +
-          '<span class="wk-rule"><b class="' + (strengthOk ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' +
-          esc(nStr == null ? '2 strength sessions' : nStr + ' of 2 strength kept' + (nStrDraft ? ' · ' + nStrDraft + ' drafted' : '')) +
-          (strengthOk ? '' : ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>') + '</span>';
+        : (data.checks || []).map(function (c) {
+            var add = c.key === 'strength' && !c.ok
+              ? ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>' : '';
+            return '<span class="wk-rule" data-check="' + esc(c.key) + '"><b class="' + (c.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' + esc(c.text) + add + '</span>';
+          }).join('');
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var menu =
         '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
@@ -316,8 +314,32 @@
         (isToday ? '<span class="wk-chip-today">TODAY</span>' : add) + '</div>' + body + '</div>';
     }
 
+    /* T-6: pain notes show a notice here only (no automatic change this week); Clear dismisses it. */
+    function painNoticeHtml(data) {
+      var n = data && data.pain_notice;
+      if (!n || !n.active) return '';
+      return '<div class="wk-pain-notice" role="status" data-pain-notice>' +
+        '<span class="wk-pain-text">' + esc(n.text || 'Check this: pain note') + '</span>' +
+        '<button type="button" class="rv-btn rv-btn--ghost" data-pain-clear>Clear</button></div>';
+    }
+
+    function bindPainNotice(rootEl, data) {
+      var b = rootEl.querySelector('[data-pain-clear]');
+      if (!b) return;
+      b.onclick = function () {
+        b.disabled = true;
+        csrfFetch('/api/plan/pain-notice/clear', { method: 'POST', credentials: 'same-origin' }).then(function (r) {
+          if (!r.ok) throw new Error('clear failed');
+          data.pain_notice = { active: false, flags: [], text: null };
+          var el = rootEl.querySelector('[data-pain-notice]');
+          if (el) el.remove();
+          toast('Notice cleared');
+        }).catch(function () { b.disabled = false; toast('Could not clear the notice'); });
+      };
+    }
+
     function boardHtml(data, today) {
-      return '<div class="rv-card wk-board-card"><div class="wk-board">' +
+      return painNoticeHtml(data) + '<div class="rv-card wk-board-card"><div class="wk-board">' +
         data.days.map(function (d) { return dayColHtml(d, data, today); }).join('') + '</div>' +
         '<div class="wk-legend"><div class="wk-leg">' +
         '<span class="wk-k"><span class="wk-sw wk-sw--l-done"></span>Done (placed on the day you did it)</span>' +
@@ -384,6 +406,32 @@
       });
     }
 
+    /* #2279 Season load strip: the Season chart renderer, 2 weeks back / viewed week / 4 ahead. */
+    function paintStrip(data) {
+      var host = document.getElementById('v3-week-strip');
+      if (!host || !window.V3SeasonStrip || !data || !data.week_start) return;
+      var ws = data.week_start;
+      var req = csrfFetch('/api/v2/season/strip?week=' + encodeURIComponent(ws), { credentials: 'same-origin' });
+      req.then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
+        if (!b || state.weekStart !== ws) return;
+        host.innerHTML = '<div class="rv-card wk-strip-card"><div class="wk-strip-head"><span class="wk-lbl">Season load</span>' +
+          '<a class="wk-link" id="v3-strip-open-season" href="' + esc(b.season_url) + '">Open Season ›</a></div>' +
+          '<div class="wk-strip-scroll">' + window.V3SeasonStrip.render(b.weeks || [], { today: b.today, current_week: b.current_week, openWeek: b.viewed_week, fit: true }) + '</div></div>';
+        host.querySelectorAll('svg [data-week]').forEach(function (g) {
+          g.style.cursor = 'pointer';
+          g.addEventListener('click', function () { gotoWeek(g.getAttribute('data-week')); });
+          g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); gotoWeek(g.getAttribute('data-week')); } });
+        });
+      }).catch(function () {});
+    }
+
+    function gotoWeek(iso) {
+      if (!iso || iso === state.weekStart) return;
+      state.weekStart = iso;
+      if (state.onWeekChanged) state.onWeekChanged(iso);
+      refresh();
+    }
+
     function paintNextWeek(data) {
       var nextHost = document.getElementById('v3-week-bottom');
       if (!nextHost || !data || !data.week_start) return;
@@ -439,13 +487,6 @@
       } else {
         toast('Session editor did not load. Refresh and try again.');
       }
-    }
-
-    function csrfFetch(url, opts) {
-      var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
-        ? window.AppCommon.fetchWithCsrf
-        : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
-      return fetchFn(url, opts);
     }
 
     /* #2134: toast with an Undo button (no browser dialogs). */
@@ -623,7 +664,9 @@
       if (state.lastWl) state.lastWl.draft_notes = [];
       paintHeader();
       boardHost.innerHTML = boardHtml(data, today);
+      bindPainNotice(boardHost, data);
       paintNextWeek(data);
+      paintStrip(data);
       var drafts = data.drafts || [];
       // #2080: show the drop note ("One easy run dropped to fit the target") under the bar.
       if (drafts.length && state.lastWl) {
@@ -1036,5 +1079,5 @@
     }
   }
 
-  window.V2PlanWeekBoard = { mount: mount, _test: { headerHtml: headerHtml, boardHtml: boardHtml, nextWeekHtml: nextWeekHtml } };
+  window.V2PlanWeekBoard = { mount: mount, _test: { headerHtml: headerHtml, boardHtml: boardHtml, bindPainNotice: bindPainNotice, nextWeekHtml: nextWeekHtml } };
 })();

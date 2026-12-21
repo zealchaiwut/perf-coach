@@ -1067,6 +1067,8 @@ class WorkoutTemplate(Base):
     session_v2 = Column(JSONB, nullable=True)  # schema_version 2 session JSON
     session_type = Column(String(20), nullable=False, server_default=text("'strength'"))
     tss_estimate = Column(Float, nullable=True)
+    # Drafting slot (#2278): strength_a|strength_b|strength_light|plyo_p1..plyo_p4; NULL = untagged.
+    slot_tag = Column(String(20), nullable=True)
     last_used_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
 
@@ -1088,6 +1090,8 @@ class UserPreferences(Base):
     # Strength-axis anchor lifts (P4-4): [{key, label, target_factor, match: [...]}].
     # NULL = DEFAULT_ANCHOR_LIFTS in backend/services/axis_strength.py.
     anchor_lifts = Column(JSONB, nullable=True)
+    # T-6: pain notes written before this moment no longer raise the Week board notice or adjust drafts.
+    pain_cleared_at = Column(DateTime(timezone=True), nullable=True)
     ftp_w = Column(Integer, nullable=True)
     ftp_w_source = Column(String(30), nullable=True)
     ftp_w_updated_at = Column(DateTime(timezone=True), nullable=True)
@@ -2604,6 +2608,12 @@ class WeeklyCheckIn(Base):
     motivation = Column(String(10), nullable=True)
     note = Column(Text, nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    # T-5 Next week block (week_start is the COMING week; the snapshot describes the week just finished)
+    next_blocked = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))  # [{"day": 0-6 (Mon=0), "mode": "none"|"easy"}]
+    next_hours = Column(Numeric(4, 1), nullable=True)
+    soreness = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))  # [{"area": "calf", "severity": "light"|"real"}]
+    focus = Column(String(10), nullable=True)  # normal | easier | push
+    drafted_at = Column(DateTime(timezone=True), nullable=True)  # set when completing the check-in drafted the week
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
     updated_at = Column(DateTime(timezone=True), nullable=True, onupdate=text("now()"))
 
