@@ -143,10 +143,10 @@
 
   function tabFromUrl() {
     var hash = (location.hash || '').replace(/^#/, '');
-    if (hash === 'patterns' || hash === 'exercises' || hash === 'preview') return hash;
+    if (hash === 'patterns' || hash === 'exercises' || hash === 'preview' || hash === 'templates') return hash;
     var params = new URLSearchParams(location.search);
     var t = params.get('tab');
-    if (t === 'patterns' || t === 'exercises' || t === 'preview') return t;
+    if (t === 'patterns' || t === 'exercises' || t === 'preview' || t === 'templates') return t;
     return 'exercises';
   }
 
@@ -179,9 +179,9 @@
   }
 
   function setTab(tab) {
-    if (tab !== 'patterns' && tab !== 'preview' && tab !== 'mobility') tab = 'exercises';
+    if (tab !== 'patterns' && tab !== 'preview' && tab !== 'mobility' && tab !== 'templates') tab = 'exercises';
     _tab = tab;
-    ['exercises', 'patterns', 'preview', 'mobility'].forEach(function (name) {
+    ['exercises', 'patterns', 'preview', 'mobility', 'templates'].forEach(function (name) {
       var on = _tab === name;
       var btn = document.getElementById('tab-' + name);
       var panel = document.getElementById('panel-' + name);
@@ -193,7 +193,11 @@
     });
     var btnNew = document.getElementById('btn-new');
     var pageSub = document.getElementById('page-sub');
-    if (_tab === 'preview') {
+    if (_tab === 'templates') {
+      btnNew.hidden = true;
+      if (pageSub) pageSub.textContent = 'Tag strength and plyo templates; drafts pick templates by tag.';
+      loadTemplates();
+    } else if (_tab === 'preview') {
       btnNew.hidden = true;
       if (pageSub) {
         pageSub.textContent = 'Dry-run pattern fill — pool depth and pick-by-pick budget.';
@@ -226,6 +230,53 @@
       refreshPoolSummary();
     }
   }
+
+  // ── Template slot tags (#2278) ──────────────────────────────────────────────
+  var _tplTags = [];
+  function loadTemplates() {
+    var f = document.getElementById('tpl-filter');
+    var q = f && f.value ? '?tag=' + encodeURIComponent(f.value) : '';
+    return api('/api/admin/workout-templates' + q).then(function (res) {
+      if (res.status === 401) { window.location.href = '/admin'; return; }
+      if (!res.ok) { fb((res.data && res.data.detail) || 'Failed to load templates', false); return; }
+      if (!_tplTags.length) {
+        _tplTags = res.data.tags || [];
+        _tplTags.forEach(function (t) {
+          var o = document.createElement('option'); o.value = t; o.textContent = t; f.appendChild(o);
+        });
+        f.value = '';
+      }
+      renderTemplates(res.data.templates || []);
+    });
+  }
+  function renderTemplates(list) {
+    var el = document.getElementById('tpl-list');
+    if (!list.length) { el.innerHTML = '<p>No templates.</p>'; return; }
+    el.innerHTML = list.map(function (t) {
+      var opts = ['<option value="">(untagged)</option>'].concat(_tplTags.map(function (g) {
+        return '<option value="' + esc(g) + '"' + (t.slot_tag === g ? ' selected' : '') + '>' + esc(g) + '</option>';
+      })).join('');
+      var exs = t.exercises.map(function (e) {
+        return '<li>' + esc(e.name) + (e.missing_swap_list && t.slot_tag
+          ? ' <strong class="swap-flag" title="No swap candidates (same body part)">⚠ no swap list</strong>' : '') + '</li>';
+      }).join('');
+      return '<div class="tpl-row" data-id="' + esc(t.id) + '" style="margin-bottom:14px"><strong>' + esc(t.name) +
+        '</strong> <select class="tpl-tag">' + opts + '</select><ul>' + exs + '</ul></div>';
+    }).join('');
+    Array.prototype.forEach.call(el.querySelectorAll('.tpl-tag'), function (sel) {
+      sel.onchange = function () {
+        var id = sel.closest('.tpl-row').getAttribute('data-id');
+        api('/api/admin/workout-templates/' + id, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slot_tag: sel.value || null })
+        }).then(function (res) {
+          if (!res.ok) fb((res.data && res.data.detail) || 'Tag failed', false);
+          loadTemplates();
+        });
+      };
+    });
+  }
+  (function () { var f = document.getElementById('tpl-filter'); if (f) f.onchange = loadTemplates; })();
 
   // ── Exercise helpers ───────────────────────────────────────────────────────
 
@@ -1882,6 +1933,7 @@
   document.getElementById('tab-patterns').onclick = function () { setTab('patterns'); };
   document.getElementById('tab-mobility').onclick = function () { setTab('mobility'); };
   document.getElementById('tab-preview').onclick = function () { setTab('preview'); };
+  document.getElementById('tab-templates').onclick = function () { setTab('templates'); };
 
   document.getElementById('btn-new').onclick = function () {
     if (_tab === 'patterns') fillPatternForm(blankPattern());
