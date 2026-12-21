@@ -9,7 +9,7 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from backend.models import PlannedSession, Race, User
-from backend.services import slot_catalog
+from backend.services import intensity_mix, slot_catalog
 from backend.services.race_tss_estimate import estimate_race_tss
 from backend.services import week_slots
 from backend.services.week_slots import run_tss
@@ -550,6 +550,7 @@ def draft_week(
     stage: Optional[str] = None,
     threshold_pace: Optional[float] = None,
     planned_km: Optional[float] = None,
+    goal_km: Optional[float] = None,
 ) -> list[dict[str, Any]]:
     """Return planned-session specs for week_start (Monday). Pure; no DB writes.
 
@@ -959,6 +960,7 @@ def draft_week(
     if mixed_days:
         n_open_strength = sum(1 for sp in specs if sp["session_type"] == "strength")
         notes.append(f"{n_open_strength} of {n_strength} strength fit the open days")
+    notes += intensity_mix.adjust_week(specs, intensity_mix.target_for(phase, stage, goal_km), pace, budget)
     out = sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
     if notes_out is not None:
         notes_out.extend(notes)
