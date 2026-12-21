@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>20d · Weekly check-in · Next week</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.f{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid #eef2fb}
+.f:last-child{border-bottom:none}
+.fl{font-weight:700;font-size:14.5px}
+.fh{font-size:12.5px;color:#5f6b84}
+.dchip{width:52px;text-align:center;border:1px solid #c9d2e3;border-radius:10px;padding:7px 0;font-weight:700;font-size:13px;background:#fff}
+.dchip.off{background:#0b1530;color:#fff;border-color:#0b1530}
+.ta{border:1px solid #c9d2e3;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5;min-height:62px}
+.eff{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #eef2fb;font-size:13.5px;line-height:1.45}
+.eff:last-child{border-bottom:none}
+.eff .k{flex:none;width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+.nb{border:2px solid #e4ff52;border-radius:16px;padding:4px 16px 6px;background:#fcfff0}
+</style>
+</helmet>
+<div class="bd"><div class="cap">20d</div><div class="ct">Weekly check-in · Next week block drafts next week</div><div class="cd">Sunday 17 Jan. Four new fields feed next week’s draft together with this week’s signals (RPE, execution, notes).</div><div style="display:grid;grid-template-columns:1fr 520px;gap:18px">
+<div class="card">
+ <div class="row" style="justify-content:space-between"><div><div class="lab">Weekly check-in · Sun 17 Jan</div><div style="font-size:22px;font-weight:800">How was the week?</div></div><span class="pill p-src">opens Sunday · after the long run</span></div>
+ <div class="f"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px"><div><div class="fl">Feet</div><div class="fh">Blisters, toes, plantar · 0 none – 3 sore</div></div><div><div class="seg"><span>0</span><span class="on">1</span><span>2</span><span>3</span></div></div></div></div>
+ <div class="f"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px"><div><div class="fl">Nights in bed before 00:30</div><div class="fh">Sleep this week</div></div><div><div class="seg"><span>0–2</span><span class="on">3–5</span><span>6–7</span></div></div></div></div>
+ <div class="f"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px"><div><div class="fl">Motivation</div><div class="fh"></div></div><div><div class="seg"><span>Low</span><span class="on">OK</span><span>High</span></div></div></div></div>
+ <div class="f"><div class="fl">Note</div><div class="ta">Family lunch next Sunday, only about 45 min free in the morning. Calf a bit tight after today’s race.</div><div class="fh">Read by the AI refinement when it is on. Keywords (calf, knee, pain…) are also caught by the rules.</div></div>
+ <div class="nb" style="margin-top:12px">
+  <div class="row" style="justify-content:space-between;padding-top:10px"><div class="lab" style="color:#0b1530">Next week · 18–24 Jan <span class="new">NEW</span></div><span class="xs">drafts next week when you complete</span></div>
+  <div class="f"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px"><div><div class="fl">Days I can’t train</div><div class="fh">Tap to block a day · then choose No training or Easy only</div></div><div><div class="row" style="gap:6px"><span class="dchip">Mon</span><span class="dchip">Tue</span><span class="dchip">Wed</span><span class="dchip">Thu</span><span class="dchip">Fri</span><span class="dchip">Sat</span><span class="dchip">Sun</span></div></div></div></div>
+  <div class="f"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px"><div><div class="fl">Hours available</div><div class="fh">From Plan settings: 8 h</div></div><div><div class="stp"><i>−</i><b>8 h</b><i>+</i></div></div></div></div>
+  <div class="f"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px"><div><div class="fl">Soreness</div><div class="fh">Tap an area, tap again for light / real</div></div><div><div class="row" style="gap:6px;flex-wrap:wrap;max-width:430px;justify-content:flex-end"><span class="chip lime">Calf · light</span> <span class="chip">Achilles</span> <span class="chip">Shin</span> <span class="chip">Knee</span> <span class="chip">Hip</span> <span class="chip">Back</span> <span class="chip">None</span></div></div></div></div>
+  <div class="f"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px"><div><div class="fl">Focus</div><div class="fh">Easier ≈ −15% target · Push ≈ +5%, never past the ramp limit</div></div><div><div class="seg"><span class="on">Normal</span><span>Easier week</span><span>Push a bit</span></div></div></div></div>
+ </div>
+ <div class="row" style="justify-content:flex-end;gap:14px;margin-top:16px">
+  <label class="row" style="gap:8px;font-size:14px;font-weight:600"><span class="cb on">✓</span>Refine with AI</label>
+  <button class="btn ghost">Save for later</button><button class="btn pri">Complete and draft 18–24 Jan</button>
+ </div>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px">
+ <div class="card">
+  <div class="lab">What this check-in changes in next week’s draft</div>
+  <div class="eff"><span class="k" style="background:#e1ecfb;color:#16407a">h</span><div><b>Hours 8 h</b> · same as Plan settings · the draft plans 7 h 45</div></div>
+  <div class="eff"><span class="k" style="background:#fde4e4;color:#8a1c1c">!</span><div><b>Calf · light</b> · rules: notice only (real would remove plyo) · the AI refinement may swap calf work (see 20c)</div></div>
+  <div class="eff"><span class="k" style="background:#e3f6dc;color:#2d5e10">✓</span><div><b>Feet 1 · sleep 3–5 · motivation OK</b> · no change</div></div>
+  <div class="eff"><span class="k" style="background:#f2f5fb;color:#33405e">◎</span><div><b>Focus Normal</b> · target 329 from Season</div></div>
+  <div class="eff"><span class="k" style="background:#f3f0ff;color:#5b21b6">✨</span><div><b>Note</b> · only the AI refinement reads free text: it can move the long run off Sunday (see 20c)</div></div>
+ </div>
+ <div class="card">
+  <div class="lab">Signals from this week (applied to next week)</div>
+  <div class="eff"><span class="k" style="background:#fdeedd;color:#8a4a0c">T</span><div><b>Threshold T2</b> · 6 of 6 reps on target · RPE 7 = plan → step up to <b>T3</b></div></div>
+  <div class="eff"><span class="k" style="background:#fde4e4;color:#8a1c1c">I</span><div><b>Intervals I2</b> · 5 of 6 on target · RPE 8 = plan → step up to <b>I3</b></div></div>
+  <div class="eff"><span class="k" style="background:#e1ecfb;color:#16407a">L</span><div><b>Long 110 min</b> · RPE 6 → next long 120 min (+9%)</div></div>
+  <div class="eff"><span class="k" style="background:#f2f5fb;color:#33405e">–</span><div>Two in a row rule: no single bad session changes the plan. Missed sessions are skipped, not made up.</div></div>
+ </div>
+ <div class="card" style="padding:14px 18px"><div class="sm"><b>No check-in by Monday 00:05?</b> The week is drafted with defaults (Python only) and the Week board shows: Check-in not done · draft used defaults. A late check-in re-drafts only while nothing is kept or done.</div></div>
+</div></div><div class="ann"><div><b>Sunday</b> the check-in opens after the long run, for the coming week. The existing fields stay; the Next week block is new.</div><div><b>Complete = draft</b> completing drafts next week with Python straight away, plus an optional AI refinement in the background.</div><div><b>Transparent</b> the right side shows what each answer and each signal from this week will change before you complete.</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":998}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

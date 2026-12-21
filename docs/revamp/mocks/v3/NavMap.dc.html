@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>1 · What lives where (21 Dec)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.col{background:#fff;border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.col h3{margin:0;font-size:20px}
+.tab{border:1px solid #e3e8f2;border-radius:14px;padding:12px 14px}
+.tab b{font-size:15px}
+.tab ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55;color:#33405e}
+.mv{border:2px dashed #FF6F3C;background:#fff8f4}
+.rule{background:#0b1530;color:#fff;border-radius:16px;padding:14px 18px;font-size:14px;line-height:1.6}
+.rule b{color:#e4ff52}
+</style>
+</helmet>
+<div class="bd"><div class="cap">1</div><div class="ct">What lives where · 21 Dec</div><div class="cd">Home acts on today · Training runs the week · Performance holds the season (unchanged). Start here.</div><div style="display:grid;grid-template-columns:1fr 1.25fr 1fr 1fr;gap:14px;align-items:start"><div class="col"><h3>Home</h3><div class="sm">Today at a glance · what to do now</div>
+ <div class="tab "><span class="xs" style="float:right">16f</span><b>Home</b><ul><li>KPIs: fitness, freshness, this week</li><li>Your days (today, next sessions)</li><li>This week strip (refreshes after any week change)</li><li>Next goal race card</li><li>Review queue · AI refinement ready notice</li></ul></div>
+</div><div class="col"><h3>Training</h3><div class="sm">This week’s sessions, the log and trends</div>
+ <div class="tab mv"><span class="xs" style="float:right">20b · 20c</span><b>Week</b><ul><li>Season load strip <span class="new">NEW</span>: same chart as Season, this week opened by day</li><li>Draft the week (Python) · Refine with AI (web)</li><li>Cards with ladder step, pace · power, RPE strength</li><li>Recovery / blocked tags, edit recovery in place</li></ul></div>
+ <div class="tab "><span class="xs" style="float:right">3 · 19f · 15</span><b>Log</b><ul><li>Sessions, review card linked to the plan</li><li>Session drawer</li></ul></div>
+ <div class="tab "><span class="xs" style="float:right">4b</span><b>Trends</b><ul><li>Fitness, volume mix, zones, long runs, strength</li></ul></div>
+</div><div class="col"><h3>Performance</h3><div class="sm">The season and where you stand</div>
+ <div class="tab "><span class="xs" style="float:right">20f · 20e · 2</span><b>Season · unchanged chart</b><ul><li>Season &amp; load plan chart (as today)</li><li>Races + history + Based on line <span class="new">NEW</span></li><li>Quality ladders <span class="new">NEW</span></li><li>Calibrate · Plan settings (Advanced)</li><li>Race detail, goal check</li></ul></div>
+ <div class="tab "><span class="xs" style="float:right">2b</span><b>Status</b><ul><li>Radar + details, what to work on</li><li>Anchors trend, readiness</li></ul></div>
+</div><div class="col"><h3>Elsewhere</h3><div class="sm">Settings, check-in, phone</div>
+ <div class="tab "><span class="xs" style="float:right">20d</span><b>Weekly check-in</b><ul><li>Opens Sunday · Next week block</li><li>Complete = draft next week</li></ul></div>
+ <div class="tab "><span class="xs" style="float:right">11</span><b>Settings</b><ul><li>Thresholds (CP, pace, HR) with Accept for suggestions</li><li>Profile, connections, phone</li></ul></div>
+ <div class="tab "><span class="xs" style="float:right">17a–17s</span><b>Phone app</b><ul><li>Home · Log · Gym · More</li><li>Python drafts only, no AI review</li></ul></div>
+</div></div>
+<div class="rule" style="margin-top:14px"><b>Rule</b> · the season shape lives in <b>Performance › Season</b> (chart unchanged); the week is run in <b>Training › Week</b>, which shows the same chart as a strip; <b>Home</b> acts on today. Sessions, recovery and blocked dates are edited on the Week board; the season shape on Season. Every screen reads the same backend owners, so numbers never disagree. Board numbers on the right of each box point to the current mock on this canvas.</div><div class="ann"><div><b>Current boards only</b> superseded variants were removed on 21 Dec (Home A–D and v2, old Android board, old Week boards, chart A–C, review 1–5). Version history keeps them.</div><div><b>New on 21 Dec</b> 20b Week v3 · 20c AI review · 20d check-in · 20e Plan settings v2 · 20f Performance › Season additions.</div><div><b>Still current</b> Status, Log, Trends, editors, session drawer, week card states and cases, strength boards, Home E, phone app, chart D, review 19f.</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":831}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

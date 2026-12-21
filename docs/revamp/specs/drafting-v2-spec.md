@@ -1,0 +1,228 @@
+# Drafting spec: decisions so far (discussion with Zeal, 21 Dec 2026)
+
+Becomes the sprint prompt once the discussion is finished. Mock the new layouts only after the discussion is done.
+
+## Layers
+- **Layer 1, Python, structure:** targets, which slot on which day, and each slot's TSS / minutes budget. It **depends on the week's TSS, km and hours**: session count and intensity scale with the budget, not only durations.
+- **Layer 2, Python, personal:** pace and power from thresholds, the variant and progression for each slot, strength loads from last numbers and anchors. It reads reviews, notes, RPE and the weekly check-in.
+- **Layer 3, LLM, optional and minimal:** turns free-text notes into flags, picks between valid layer 2 options, and writes the one-line why. One call per week, in the worker queue, cached, with an 8 s timeout and the Python version as fallback. It uses the existing llm.py. Never numbers.
+
+## Slot types (9) and their variants
+Layer 1 only places the 9 slot types. Layer 2 picks the variant for each slot (by phase, week in the block, TSS budget and feedback), so drafting stays simple.
+
+| # | Slot | Variants (picked by layer 2) | Hard day |
+|---|---|---|---|
+| 1 | Easy | recovery · easy · easy + strides | no |
+| 2 | Long | long easy · long progression · long with race pace | yes |
+| 3 | Threshold | tempo (90–100%) · threshold reps (100–106%) | yes |
+| 4 | Intervals | VO2 reps · hills | yes |
+| 5 | Race pace | goal-pace blocks · taper sharpener | yes (the sharpener is light) |
+| 6 | Strength | A lower · B upper/core · light | no |
+| 7 | Plyo | progression: pogo → bounds → drop jumps | no (never the day before quality) |
+| 8 | Race | from Season | yes |
+| 9 | Rest / blocked | rest role · Travel · recovery no-training | — |
+
+## Quality per week
+- **1 quality** under about 250 TSS, or in deload / taper weeks.
+- **2 quality** from about 250 TSS in build / peak.
+- The quality budget is 20–25% of week TSS, split about 55 / 45 between the main and the second session. At most about 20% of run time at threshold or harder.
+- The phase picks the pair by default. Advanced setting: **Quality types I want** (chips).
+- Hard days at least 48 h apart, and no quality on the day before the long run.
+
+## Days and doubles
+- **Default layout:** Mon Strength A · Tue Intervals + Strength B · Wed Easy + strides · Thu Threshold · Fri Rest · Sat Easy · Sun Long.
+- Configurable in Plan settings: Days by role allows Quality on two days.
+- **Doubles allowed:** run first, then gym (for example Intervals 50 min + Strength 30 min).
+- **Minimum run days:** a setting, default 4. When the week needs both, strength shares a quality day rather than a run being dropped.
+
+## Navigation (revised 21 Dec, 11:30)
+- **Season stays in Performance, unchanged.** Performance › Season keeps today's Season & load plan chart, Calibrate and Plan settings. The only additions there: race history with calibration (R-8) and a quality ladders panel.
+- **Training › Week gets a season load strip <NEW>.** It uses the same design as the Season chart:
+  - 2 weeks back (done grey, dashed planned outline, race dark, done-vs-plan chip);
+  - **this week opened Mon–Sun:** a coral panel with done / target TSS, % and on pace, done · planned · draft · missed · race, a bar per day (done solid, still planned striped, draft dashed, missed red dashed, race outlined) and Today;
+  - 4 weeks ahead (planned training Classic Blue, planned race light blue with its TSS).
+  - Click a week to open it; Open Season › goes to Performance › Season.
+- The Training tabs stay Week · Log · Trends.
+- Editing: sessions, recovery and blocked dates on the Week board; the season shape on Performance › Season. Both read the same backend owners.
+
+## Intensity mix by phase (agreed: it shifts by phase)
+Three zones by **run time**, mapped onto the app's lap bands:
+- **Z1** easy + steady (below 90% of threshold);
+- **Z2** tempo + threshold + marathon pace (90–106%);
+- **Z3** hard / VO2 (above 106%).
+
+Targets are guardrails ±5 points, not exact quotas. Marathon goal (pyramidal):
+
+| Phase | Z1 | Z2 | Z3 |
+|---|---|---|---|
+| Early build | 85 | 10 | 5 |
+| Mid build | 80 | 12 | 8 |
+| Late build / peak | 78 | 17 | 5 |
+| Taper | 80 | 12 | 8 |
+| Deload / recovery | 92 | 6 | 2 |
+
+- For a 5k / 10k goal, the peak phase shifts toward polarized: Z2 about 7%, Z3 up to 15%.
+- Used by layer 1 when sizing quality slots, and shown as a check on the Week board (for example: Intensity 81 / 13 / 6 · on plan).
+- Basis:
+  - elite distance runners mostly train pyramidal, shifting toward polarized in competition, with marathoners more pyramidal (Casado 2022 review);
+  - about 80% low intensity is typical (Seiler);
+  - recreational runners improved with 80/20 polarized, but the difference from between-thresholds training wasn't significant (Muñoz 2014);
+  - polarized is better only for VO2peak and in short blocks (Oliveira 2024 meta-analysis).
+
+## Thresholds (agreed)
+Current values (21 Dec):
+- **CP:** 297 W, set 24 Nov. Pending suggestion: 279 W, from best 20-min power × 0.95.
+- **Threshold HR:** 150, set 23 Nov.
+- **Max HR:** 180.
+- **Threshold pace:** 360 s/km (6:00/km), with no last-set date shown.
+- **Zone 2 HR:** 130–149.
+
+**Staying up to date: options a + b with confirmation.**
+- Stryd CP is tracked automatically, with its age shown (cp_staleness).
+- Threshold pace is proposed from races and test efforts (threshold_suggestions).
+- Nothing changes until the user taps Accept.
+- When a value changes, the next draft uses it and the drafted cards show: Paces updated from the new threshold (6:00 → 5:55/km).
+
+**Every zone has a pace and power range from these two numbers** (pace = threshold pace ÷ ratio, power = CP × ratio). With today's values:
+
+| Band | Ratio | Pace | Power |
+|---|---|---|---|
+| Easy | < 0.80 | slower than 7:30/km | < 238 W |
+| Steady | 0.80–0.90 | 6:40–7:30 | 238–267 W |
+| Tempo | 0.90–1.00 | 6:00–6:40 | 267–297 W |
+| Threshold | 1.00–1.06 | 5:40–6:00 | 297–315 W |
+| Hard / VO2 | ≥ 1.06 | faster than 5:40 | > 315 W |
+
+The marathon goal (6:24/km) is about 0.94 of threshold pace, inside Tempo / Z2.
+
+**Run cards show both, pace first:** for example, Easy 45 min · ~6.0 km · 7:30–8:00/km · 220–238 W. HR shows only when there is no power data.
+
+**Consistency checks for the Thresholds page** (warnings, never automatic changes):
+- **Zone 2 HR top (149) is about the same as threshold HR (150).** Zone 2 should end well below threshold (about 85–89% of threshold HR, which is 128–134). Ask the user, and suggest a corrected band.
+- **Threshold HR is 83% of max HR (150 / 180).** The usual range is 88–92%. Either threshold HR is low or max HR is high: suggest a test or a check against a race.
+- **CP 297 vs suggested 279 (−6%).** Show which run the 20-min best came from, and whether it was an all-out effort, before Accept.
+- **Threshold pace and CP should agree.** Compare the power at threshold pace on recent steady runs with CP, and warn when they are more than about 5% apart.
+- **Threshold pace has no last-set date.** Record its source and date like CP.
+
+## Quality progression (agreed)
+Ladders, one per slot:
+- **Threshold:** T1 20 min tempo · T2 2×12 · T3 2×15 · T4 5×6 threshold · T5 4×8 · T6 3×10 · T7 2×20.
+- **Intervals:** I1 8×60 s hills or 8×400 m · I2 6×800 m · I3 5×1 km · I4 4×1.2 km · I5 5×1.2 km · I6 3×1.6 km.
+- **Race pace:** R1 2×15 min at marathon pace · R2 3×15 · R3 2×25 · R4 40 min continuous · taper sharpener 4×1 km.
+- **Long variants:**
+  - long easy: recent longest + at most 10%, capped at about 150 min;
+  - progression: the last 20 → 30 min at steady;
+  - long with race pace: 2×15 → 3×15 → 2×25 min at marathon pace in the last 6–8 weeks, with the longest (150–165 min) 3 weeks out.
+- The slot's TSS budget sets the highest step; each step's TSS uses personal paces.
+
+**Moving along the ladder uses the review RPE and the actual execution from laps** (Stryd laps and manual laps):
+- **Execution** = the share of work reps whose average power is within ±3% of the target band, or pace within ±5 s/km (power first, pace if there is no power). It is computed by the backend from the lap owner; the UI shows it on the review card and in the session drawer (for example 5 of 6 reps on target).
+- **Step up:** at least 90% of the work done, execution ≥ 80%, and RPE at or below plan.
+- **Repeat:** execution 60–80%, or RPE 1–2 above plan, or the session was cut short.
+- **Step back:** execution below 60%, or RPE 3+ above plan, or a pain note.
+- **Faster than the band at or below the planned RPE on two sessions in a row:** suggest a threshold update (feeds the Accept flow), rather than only stepping up.
+- **Deload week:** one step back, fewer reps. **A break of more than 10 days:** two steps back.
+- **Starting step (agreed: option a):**
+  - At go-live, the app matches the last 6–8 weeks of quality sessions to the nearest step of each ladder, using reps, durations and execution. For example, Wed 16 Dec Intervals 8 × 2 min incline 3% is about I1–I2, so Intervals starts at I2.
+  - It shows the suggested starting step per ladder once for the user to confirm or change.
+  - A manual override per ladder lives in Plan settings › Advanced.
+
+## Strength (agreed)
+- **Use the existing strength templates.** No new hard-coded templates in week_draft.
+  - The templates are managed in the admin plan library.
+  - Each template gets a slot tag: Strength A · lower, Strength B · upper/core, Light, or Plyo step P1–P4.
+  - Layer 2 picks by tag and phase: A/B alternate in build/peak, Light in deload/taper. Plyo steps follow the ladder.
+- **Equipment:** full gym, with barbell and dumbbells the normal kit. Templates should stick to barbell, dumbbell and bodyweight exercises; the swap feature covers anything else.
+- **Prescribed by sets × reps @ RPE, no weights.** For example: Back squat 3 × 5 @ RPE 8. The user picks the weight.
+  - RPE by phase: build 7–8, peak 8, deload 6–7, taper 6.
+  - Reps by phase: build 5–6, peak 3–5 on the main lifts.
+  - Deload: about 20% fewer sets. Taper: Light only.
+  - The card shows the last logged set as a hint only, for example last: 60 kg × 5 @ RPE 7. No suggested kg.
+- **Anchors are tracked** (estimated 1RM trend from logged sets, through axis_strength) for progress views. They don't set the drafted weights.
+- **Placement:** heavy A is never the day before the long run or intervals. Doing it on the same day after a quality run is fine.
+
+## Feedback rules (agreed)
+- **The current week's drafts and sessions never change automatically.**
+  - Signals collect during the week and apply when the **next week is drafted**.
+  - A pain note shows a notice on the Week board (no change). The user edits by hand if needed.
+- **Two in a row:** single bad sessions don't trigger anything.
+
+| Signal | Applied to next week's draft |
+|---|---|
+| RPE 2+ above plan on 2 sessions in a row | easy runs −10–15%; the quality slot repeats or drops a step (ladder rules) |
+| Long run RPE ≥ 8 or cut short, 2 in a row | the long run repeats its length, no race-pace segments |
+| Pain note (keyword rules; the optional LLM improves reading) | no plyo; the first quality becomes easy + strides; a check-this notice until cleared |
+| Feet ≥ 2 in the check-in | no plyo; light calf work |
+| Poor sleep 2+ nights or low motivation (check-in) | the second quality becomes easy + strides |
+| Freshness very low (TSB under about −25) | one fewer hard day |
+| Run type corrected to a lower type in review | counts as missed for the ladder |
+
+- **Missed sessions are skipped, never made up.** A missed quality session repeats its step next time. A missed long run keeps the same length (no +10%).
+- Every changed slot carries its reason on the card (for example: Adjusted: calf note on Sat review).
+
+## Weekly check-in (agreed)
+- **When:** the check-in opens **Sunday** (after the long run) for the coming week.
+- **The Next week block has four fields:**
+  - **Days I can't train:** they become that week's blocked dates (No training / Easy only).
+  - **Hours available:** starts from the Plan settings value.
+  - **Soreness:** chips (calf · achilles · shin · knee · hip · back · none), each light or real.
+  - **Focus:** Normal · Easier week (about −15% target) · Push a bit (+5%, never above the ramp limit).
+- **Completing the check-in drafts next week,** using these inputs plus the week's feedback signals. The draft shows: Built from your check-in: … .
+- **No check-in:** the Monday 00:05 job drafts with defaults, and the Week board shows: Check-in not done · draft used defaults.
+- **Late check-in** (after the Monday auto-draft): it re-drafts the week only while nothing in it has been kept or done yet.
+
+## Layer 3: LLM improves the draft only (agreed direction)
+- Keep the provider already configured in llm.py, with the fast tier. Sending notes to it is OK. There is a toggle in Advanced.
+- **No coach messages or week summaries.** Conversation belongs to the consult feature.
+- **The LLM's only output is structured draft edits.** Python checks and applies them:
+
+| Edit | Example | Python check |
+|---|---|---|
+| **Flags from notes** | calf · real · from Sat review | area and severity from fixed lists |
+| **Constraints from free text** (check-in note, review notes) | busy Wed → max 30 min · treadmill only this week · hotel gym Fri | constraint types from a fixed list: day off, max minutes, time of day, environment (treadmill / outdoor / hotel gym) |
+| **Option pick per slot** | Thu Threshold: 2×15 tempo instead of 5×6, since last 2 threshold sessions were cut short | must be one of the 2–3 options layer 2 offered |
+| **Day swap** | move Thu quality to Fri (note: busy Thu) | hard days ≥48 h apart, no quality the day before the long run, no blocked days |
+| **Exercise swap from the library** | calf sore → swap single-leg calf raise for hip thrust | must be in the template's swap list / exercise library, and equipment must fit |
+| **Variety** | when two options are equal, avoid repeating the last 3 weeks | — |
+
+- **Every applied edit shows a reason chip on the card,** for example ✨ Moved from Thu · note: busy Thu. Rejected edits are logged, not shown.
+- **Flow:**
+  1. Python draft v1 shows at once.
+  2. One LLM call (8 s timeout, cached) returns the edits.
+  3. Python validates them (TSS band, hours, hard days, phases, library) and applies the valid ones as draft v2.
+  4. The changed cards animate. On a timeout or invalid output, v1 stays.
+- **Measuring whether it helps** (admin): the share of AI-edited slots kept unchanged by the user vs non-AI slots, and the execution / RPE outcome of AI-edited sessions.
+- Limits unchanged: at most 4 calls a week, the fast model, about 2–4k tokens.
+
+### AI refinement as a proposal (Zeal's flow, agreed)
+- **Draft the week always writes the Python draft first, instantly.**
+  - A checkbox next to the button, **Refine with AI** (remembered per user), queues a refinement job.
+  - Refinement can also be started by hand: More › Refine with AI.
+  - **Web (PC) only.** The phone app always uses Python drafts, for a quick session in the gym.
+- **Automatic drafts are Python only:**
+  - the Monday 00:05 auto-draft of the current week;
+  - the draft made when the Sunday check-in is completed (it shows the same Refine with AI checkbox).
+- **The result is saved as a proposal. It never overwrites drafts on its own.**
+  - When it is ready, a notice shows on the Week board and on Home: AI refinement ready · 3 changes · Review.
+  - **Compare view:** per session, Python vs AI side by side, with the reason chip. Accept or Keep Python for each session, plus Accept all.
+  - **Linked edits are one change:** a day swap touches two days and is accepted or kept as a unit.
+  - Every accepted change is validated again against the current week first.
+- **Proposals go stale and are not applied** when the week is edited after the refinement started (a hash of the base drafts no longer matches). They show: Outdated · refine again. Sessions that are kept or done are left out. Proposals expire when the week ends.
+
+### Technical design (no LangGraph)
+- **History:** LangGraph and pydantic-ai ran the earlier plan-suggestion orchestrators and were removed on 31 Jul 2026 after their A/B comparison ended. A LangGraph coach-facts pipeline is parked.
+- This job is a fixed, short pipeline: one model call with deterministic steps around it. A graph framework would add dependencies and latency for no gain.
+- **Plain Python worker job, refine_week_draft, on the existing job_queue:**
+  1. Context (Python): phase, ladder steps, last 2 weeks' execution and RPE, flags, notes text, check-in Next week block, constraints, equipment.
+  2. Options (layer 2): 2–3 valid variants per slot, the swap lists, the allowed day moves.
+  3. One call: llm.complete_structured(json_schema = DraftEdits, fast tier, 8 s timeout). The output is a list of typed edits: flag, constraint, pick, day_swap, exercise_swap, each with a reason of at most 60 characters.
+  4. Validate (Python rules): option ids, the TSS band, hours, hard days 48 h, phases, the library, equipment. Invalid edits are dropped and logged.
+  5. Optional single repair call with the validator's errors, if time is left in the budget. Off by default.
+  6. Save the proposal and notify.
+- **Tables:**
+  - draft_proposals: id, user, week_start, base_hash, status (pending · ready · applied · stale · failed), model, latency_ms, tokens, created_at;
+  - draft_proposal_items: proposal, session refs, kind, before / after JSON, reason, group_id, decision.
+- **Admin metrics:** kept-unchanged rate of AI-accepted sessions vs Python sessions; the execution and RPE of each.
+
+## Open points (to discuss next)
+- Layer 3 scope and limits.
