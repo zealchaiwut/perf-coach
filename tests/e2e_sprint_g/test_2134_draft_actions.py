@@ -84,6 +84,7 @@ def test_keep_all_then_undo(env):
     page, seed, st, _ = env
     _seed(seed)
     open_week(page)
+    page.locator("#v2-week-more").click(timeout=3000)
     page.locator("#v3-draft-accept-all").click(timeout=3000)
     page.wait_for_function("document.querySelectorAll('.sc[data-sc-state=\"draft\"]').length === 0", timeout=4000)
     assert seed.calls[0][0] == "keep-all"
