@@ -68,7 +68,8 @@ def base_hash(rows: list[dict]) -> str:
 
 
 def _enabled(settings: dict) -> bool:
-    return bool(settings.get("ai_refine_enabled")) and llm.llm_enabled()
+    from backend.services.ai_refinement_metrics import refinement_globally_enabled
+    return bool(settings.get("ai_refine_enabled")) and llm.llm_enabled() and refinement_globally_enabled()
 
 
 def build_context(db: Session, user_id, ws: date, settings: dict, rows: list[dict]) -> dict[str, Any]:
