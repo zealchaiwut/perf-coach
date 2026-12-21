@@ -185,6 +185,10 @@ def build_revamp_week(
         from backend.services.checkin_next_week import checkin_line
 
         out["checkin_line"] = checkin_line(session, uid, ws)  # one query; None when no check-in drove this draft
+
+        from backend.services.feedback_signals import pain_notice
+
+        out["pain_notice"] = pain_notice(session, uid, today)  # T-6: notice only, this week never changes
     if "week_load" in wanted:
         load = revamp_week_load(uid, ws, session=session, today=today, ctx=ctx)
         if load is None:
