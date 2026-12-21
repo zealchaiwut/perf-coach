@@ -4,6 +4,7 @@ from datetime import date
 from backend.services.week_draft import draft_week, hard_days_check
 
 WS = date(2026, 12, 21)
+LEGACY = {"day_roles": ["strength", "strength", "quality", "run", "rest", "run", "long"]}  # pre-#2274 default layout
 
 
 def _mins(specs):
@@ -16,13 +17,13 @@ def test_plyo_count_zero_drops_plyo():
 
 
 def test_plyo_count_default_keeps_plyo():
-    specs = draft_week(WS, phase="build", training_tss=300)
+    specs = draft_week(WS, phase="build", training_tss=300, settings=LEGACY)
     assert len([s for s in specs if s["session_type"] == "plyo"]) == 1
 
 
 def test_hours_available_caps_and_notes():
     notes = []
-    specs = draft_week(WS, phase="build", training_tss=300, settings={"hours_available": 5}, notes_out=notes)
+    specs = draft_week(WS, phase="build", training_tss=300, settings={**LEGACY, "hours_available": 5}, notes_out=notes)
     assert _mins(specs) <= 300
     assert any(n.startswith("Capped at 5 h") for n in notes)
 

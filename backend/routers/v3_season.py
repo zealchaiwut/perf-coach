@@ -47,6 +47,10 @@ class _SettingsDraft(BaseModel):
     c_train_through: Optional[bool] = None
     guardrail_mult: Optional[float] = None
     hard_days_apart_hours: Optional[int] = None
+    min_run_days: Optional[int] = None
+    quality_types: Optional[list[str]] = None
+    ai_refine_enabled: Optional[bool] = None
+    ai_read_notes: Optional[bool] = None
 
 
 class _PreviewDraft(_SettingsDraft):
@@ -58,7 +62,9 @@ class _PreviewDraft(_SettingsDraft):
 def _check_blocked(draft: dict[str, Any]) -> None:
     from backend.services.v3_load_plan import validate_blocked_ranges
 
-    err = validate_blocked_ranges(draft.get("blocked_ranges"))
+    from backend.services.v3_load_plan import validate_drafting_settings
+
+    err = validate_drafting_settings(draft) or validate_blocked_ranges(draft.get("blocked_ranges"))
     if err:
         raise HTTPException(status_code=422, detail=err)
 
@@ -185,6 +191,11 @@ def preview_load_plan(body: _PreviewDraft, user: User = Depends(resolve_user)):
             {**w, "week_start": w["week_start"].isoformat(), "week_end": w["week_end"].isoformat()}
             for w in plan.get("weeks") or []
         ]
+        from backend.services.v3_load_plan import drafting_effect
+
+        serial["drafting_effect"] = drafting_effect(
+            merge_v3_settings({**settings_from_row(db.get(RevampLoadSettings, user.id)), **draft})
+        )
         if base_plan is not None:
             from backend.services.v3_load_plan import changed_days
 

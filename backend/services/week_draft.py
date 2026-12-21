@@ -94,10 +94,25 @@ def _iso(d: date) -> str:
     return d.isoformat()
 
 
-def _role_for_day(roles: list[str], weekday: int) -> str:
+def _role_parts(roles: list[str], weekday: int) -> list[str]:
+    """Parts of a day role: "quality+strength_b" -> ["quality", "strength"] (S-6 doubles)."""
     if weekday < 0 or weekday >= len(roles):
-        return "run"
-    return str(roles[weekday] or "run").lower()
+        return ["run"]
+    raw = str(roles[weekday] or "run").lower()
+    return [("strength" if p.startswith("strength") else p) for p in raw.split("+") if p] or ["run"]
+
+
+def _role_for_day(roles: list[str], weekday: int) -> str:
+    """Primary role: the run part of a double, else the single role."""
+    parts = _role_parts(roles, weekday)
+    for p in parts:
+        if p != "strength":
+            return p
+    return "strength"
+
+
+def _has_strength(roles: list[str], weekday: int) -> bool:
+    return "strength" in _role_parts(roles, weekday)
 
 
 def _spec(
@@ -646,7 +661,8 @@ def draft_week(
     pace = float(threshold_pace) if threshold_pace else None
     pace_ctx = {"pace": pace}
     n_q = week_slots.quality_count(phase, budget) if mix["quality"] else 0
-    qpair = week_slots.quality_pair(phase, stage, n_q, cfg.get("quality_types")) if n_q else []
+    qpair = week_slots.quality_pair(
+        phase, stage, n_q, [str(x).lower().replace(" ", "_") for x in (cfg.get("quality_types") or [])] or None) if n_q else []
     if mix["sharpener"] and not qpair:
         qpair = week_slots.quality_pair("taper", None, 1)
 
@@ -795,7 +811,7 @@ def draft_week(
     for i in range(7):
         if strength_left <= 0:
             break
-        if i in closed or i in rest_set or _role_for_day(roles, i) != "strength":
+        if i in closed or i in rest_set or not _has_strength(roles, i):
             continue
         if i in used_days and i not in q_days:
             continue

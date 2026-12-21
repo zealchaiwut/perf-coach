@@ -11,10 +11,11 @@ from backend.services.week_draft import draft_week
 
 WS = date(2026, 1, 19)  # Monday, mid build
 PACE = 360
+LEGACY = {"day_roles": ["strength", "strength", "quality", "run", "rest", "run", "long"]}  # pre-#2274 default layout
 
 
 def _week(tss, **kw):
-    return draft_week(WS, phase="build", stage="mid", training_tss=tss, threshold_pace=PACE, notes_out=[], **kw)
+    return draft_week(WS, phase="build", stage="mid", training_tss=tss, threshold_pace=PACE, notes_out=[], settings=LEGACY, **kw)
 
 
 def _layout(specs):

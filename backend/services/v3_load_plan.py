@@ -58,7 +58,8 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "recovery_after_b_days": 4,
     "c_train_through": True,
     "guardrail_mult": ACWR_CEILING_MULT,
-    "day_roles": ["strength", "strength", "quality", "run", "rest", "run", "long"],
+    # S-6: Mon Strength A · Tue Quality + Strength B · Wed Easy · Thu Quality · Fri Rest · Sat Easy · Sun Long
+    "day_roles": ["strength_a", "quality+strength_b", "run", "quality", "rest", "run", "long"],
     "hours_available": 8,
     "strength_count": 2,
     "plyo_count": 1,
@@ -66,7 +67,60 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "hard_days_apart_hours": 48,
     "min_run_days": 4,  # S-3: minimum runs in a drafted week
     "quality_types": None,  # S-6 Advanced: override of the phase quality pair
+    "ai_refine_enabled": True,  # S-6: stored only; used in sprint U
+    "ai_read_notes": True,  # S-6: stored only; used in sprint U
 }
+
+ROLE_PARTS = ("quality", "run", "long", "rest", "strength", "strength_a", "strength_b")
+QUALITY_TYPE_CHOICES = ("Threshold", "Intervals", "Race pace")
+
+
+def validate_drafting_settings(draft: dict[str, Any]) -> Optional[dict[str, str]]:
+    """First problem in the S-6 drafting fields as {"field", "error"}, else None."""
+    roles = draft.get("day_roles")
+    if roles is not None:
+        if not isinstance(roles, list) or len(roles) != 7:
+            return {"field": "day_roles", "error": "must be a list of 7 roles, Mon to Sun"}
+        nq = 0
+        for i, r in enumerate(roles):
+            parts = str(r or "").lower().split("+")
+            if len(parts) > 2 or any(p not in ROLE_PARTS for p in parts):
+                return {"field": "day_roles", "error": f"day {i + 1}: unknown role {r!r}"}
+            runs = [p for p in parts if not p.startswith("strength")]
+            gyms = [p for p in parts if p.startswith("strength")]
+            if len(runs) > 1 or len(gyms) > 1:
+                return {"field": "day_roles", "error": f"day {i + 1}: at most one run and one gym session per day"}
+            if "rest" in parts and len(parts) > 1:
+                return {"field": "day_roles", "error": f"day {i + 1}: rest cannot be combined"}
+            if "quality" in parts:
+                nq += 1
+        if nq > 2:
+            return {"field": "day_roles", "error": "at most two quality days"}
+    mrd = draft.get("min_run_days")
+    if mrd is not None and (isinstance(mrd, bool) or not isinstance(mrd, int) or not 3 <= mrd <= 6):
+        return {"field": "min_run_days", "error": "must be a whole number from 3 to 6"}
+    qt = draft.get("quality_types")
+    if qt is not None:
+        if not isinstance(qt, list) or not qt or len(set(qt)) != len(qt) or any(x not in QUALITY_TYPE_CHOICES for x in qt):
+            return {"field": "quality_types", "error": "must be a non-empty list from Threshold, Intervals, Race pace"}
+    for k in ("ai_refine_enabled", "ai_read_notes"):
+        if draft.get(k) is not None and not isinstance(draft[k], bool):
+            return {"field": k, "error": "must be true or false"}
+    return None
+
+
+def drafting_effect(settings: dict[str, Any], week_tss: float = 250.0) -> dict[str, Any]:
+    """What the settings do to drafting, for the preview: quality days from the TSS rule."""
+    roles = settings.get("day_roles") or []
+    slots = sum(1 for r in roles if "quality" in str(r).split("+"))
+    n_q = min(2 if week_tss >= 250 else 1, slots)
+    return {
+        "week_tss": week_tss,
+        "quality_days": n_q,
+        "quality_day_slots": slots,
+        "min_run_days": settings.get("min_run_days"),
+        "summary": f"{n_q} quality day{'s' if n_q != 1 else ''} from {int(week_tss)} TSS",
+    }
 
 
 def merge_v3_settings(raw: Optional[dict[str, Any]] = None) -> dict[str, Any]:

@@ -5,6 +5,7 @@ from backend.services.week_draft import LONG_RUN_SHARE_MAX, draft_week, long_run
 from backend.services.week_draft import run_tss as _run_tss
 
 WS = date(2026, 12, 21)
+LEGACY = {"day_roles": ["strength", "strength", "quality", "run", "rest", "run", "long"]}  # pre-#2274 default layout
 
 
 def _runs(specs):
@@ -17,10 +18,10 @@ def _total(specs):
 
 
 def test_build_week_under_target_fills_band_with_notes():
-    under = _total(draft_week(WS, phase="build", training_tss=300))
+    under = _total(draft_week(WS, phase="build", training_tss=300, settings=LEGACY))
     target = 450  # #2271: the sizer lands 340 directly; 450 needs the fill (longer easy / long runs)
     notes = []
-    specs = draft_week(WS, phase="build", training_tss=target, notes_out=notes)
+    specs = draft_week(WS, phase="build", training_tss=target, notes_out=notes, settings=LEGACY)
     assert _total(specs) > under
     assert any("to reach the week target" in n for n in notes)
     assert any(" → " in n for n in notes)
@@ -116,7 +117,7 @@ def test_21_27_dec_fills_only_open_days():
 
 def test_fill_titles_follow_duration_and_tss_is_from_duration():
     from backend.services.week_draft import run_tss as _run_tss
-    for s in _runs(draft_week(WS, phase="build", training_tss=900, notes_out=[])):
+    for s in _runs(draft_week(WS, phase="build", training_tss=900, notes_out=[], settings=LEGACY)):
         sub = s["structure"].get("run_subtype")
         if sub == "easy" and "recovery" not in (s["notes"] or ""):
             assert s["name"] == f"Easy {s['structure']['duration_minutes']} min"
