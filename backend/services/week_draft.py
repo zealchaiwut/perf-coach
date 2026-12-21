@@ -652,6 +652,23 @@ def draft_week(
     qpair = week_slots.quality_pair(phase, stage, n_q, cfg.get("quality_types")) if n_q else []
     if mix["sharpener"] and not qpair:
         qpair = week_slots.quality_pair("taper", None, 1)
+    fb = session_builder.feedback_for_week(layer2, ws, layer2["today"]) if layer2 else session_builder.feedback_rules([])
+    # T-6 spec table: pain -> first quality, poor sleep / low motivation -> second quality become easy (+ strides);
+    # TSB very low -> one fewer hard day. Each carries its reason on the card.
+    forced_strides: list[str] = []
+    forced_plain: list[str] = []
+    if layer2 and qpair:
+        by = fb.get("by_rule") or {}
+        drop: dict[int, tuple[str, bool]] = {}
+        if fb["first_quality_easy"]:
+            drop[0] = (by.get("pain") or "Adjusted: pain note", True)
+        if fb["second_quality_easy"] and len(qpair) > 1:
+            drop[1] = (by.get("sleep") or "Adjusted: poor sleep or low motivation", True)
+        if fb["drop_hard_day"] and not drop:
+            drop[len(qpair) - 1] = (by.get("tsb") or "Adjusted: freshness very low", False)
+        for k in sorted(drop):
+            (forced_strides if drop[k][1] else forced_plain).append(drop[k][0])
+        qpair = [q for i, q in enumerate(qpair) if i not in drop]
 
     long_i = day_of("long") if mix["long"] else None
     if mix["long"] and long_i is None and closed:
@@ -752,7 +769,6 @@ def draft_week(
     for d in q_days:
         if d is not None and _role_for_day(roles, d) != "quality":
             fallback_notes_by_day[d] = f"Moved to {(ws + timedelta(days=d)).strftime('%a')} · {hard_hours} h between hard days"
-    fb = session_builder.feedback_for_week(layer2, ws, layer2["today"]) if layer2 else session_builder.feedback_rules([])
     q_specs = []
     for slot, steps in qpair:
         st_id, st_why = (session_builder.resolve_ladder_step(slot, steps, layer2["ladder_state"].get(slot), fb)
@@ -773,7 +789,8 @@ def draft_week(
                                   mix["plyo"] * float(_PLYO["target_tss"]))
     # an unplaced second quality turns into an easy + strides run
     lost = sum(1 for d in q_days if d is None)
-    n_easy += lost
+    n_easy += lost + len(forced_strides) + len(forced_plain)
+    lost += len(forced_strides)
     # The ladder rungs carry their own warm-up / cool-down, so quality can exceed its 20-25 % share in a small
     # week; the long run then gives way (never below its floor) so the week still lands in the band.
     if has_long:
@@ -807,6 +824,8 @@ def draft_week(
             variant = session_builder.long_variant(phase, weeks_to_a, no_race_pace=fb["no_race_pace"], stage=stage)
             if recent:
                 lm, lwhy = session_builder.long_minutes(recent, repeat=fb["long_repeat"])
+                if fb["long_repeat"] and fb["by_rule"].get("long"):
+                    lwhy = f"{fb['by_rule']['long']} · {lwhy}"
                 lm = int(min(lm, week_slots.LONG_MAX_MIN))
                 long_meta = slot_catalog.session_meta("long", variant, "R1" if variant == "long_race_pace" else None, lwhy)
         lkm = week_slots.run_km(lm, "longrun", pace=pace)
@@ -1006,13 +1025,15 @@ def draft_week(
         if strides_left > 0 and i in keep:
             strides_left -= 1
             e = week_slots.run_tss(mins, "easy", pace=pace)
+            why = forced_strides.pop(0) if forced_strides else None
             specs.append(_spec(day, "run", f"Easy {mins} min + strides", e, minutes=mins, subtype="easy",
                                notes="; ".join(fallback_notes) or None,
-                               structure=slot_catalog.session_meta("easy", "easy_strides")))
+                               structure=slot_catalog.session_meta("easy", "easy_strides", None, why)))
             continue
+        why = forced_plain.pop(0) if forced_plain else None
         specs.append(_spec(day, "run", f"Easy {mins} min", week_slots.run_tss(mins, "easy", pace=pace),
                            minutes=mins, subtype="easy",
-                           structure=slot_catalog.session_meta("easy", "easy")))
+                           structure=slot_catalog.session_meta("easy", "easy", None, why)))
 
     # Race TSS is NOT part of the drafted budget (weekly_target already excludes it).
     free_dates = {
@@ -1035,8 +1056,18 @@ def draft_week(
         for sp in specs:
             if (sp["structure"] or {}).get("slot") == "easy" and fb["easy_scale"] < 1:
                 sp["structure"]["duration_minutes"] = max(20, int(round(sp["structure"]["duration_minutes"] * fb["easy_scale"])))
+                if not sp["structure"].get("why"):
+                    sp["structure"]["why"] = f"{fb['by_rule']['rpe']} · easy runs −{round((1 - fb['easy_scale']) * 100)}%"
         layer2 = {**layer2, "strength_role_days": [i for i in range(7) if _role_for_day(roles, i) == "strength"]}
         session_builder.enrich_specs(specs, layer2, phase, stage)
+        if fb["calf_work"]:  # feet 2+: light calf work on the strength sessions
+            for sp in specs:
+                st = sp["structure"] or {}
+                if st.get("slot") == "strength" and st.get("sections"):
+                    st["sections"][0]["exercises"].append(
+                        {"name": "Calf raise (light)", "sets": [{"reps": 12, "rpe": 5} for _ in range(2)]})
+                    st["why"] = f"{st.get('why') or 'Strength'} · {fb['by_rule']['feet']}, light calf work"
+                    sp["why"] = st["why"]
         notes += fb["reasons"]
     out = sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
     if notes_out is not None:

@@ -93,6 +93,7 @@ def revamp_week_etag(
     w_max, p_max = max_range_updated_at(session, user_id, week_start, week_end)
     settings = session.get(RevampLoadSettings, user_id)
     settings_at = getattr(settings, "updated_at", None) if settings is not None else None
+    cleared = session.query(UserPreferences.pain_cleared_at).filter(UserPreferences.user_id == user_id).scalar()
     race_max = (
         session.query(func.max(func.coalesce(Race.updated_at, Race.created_at)))
         .filter(Race.user_id == user_id)
@@ -113,6 +114,7 @@ def revamp_week_etag(
         settings_at,
         race_max,
         snap_max,
+        cleared,
     )
 
 

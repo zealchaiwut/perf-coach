@@ -214,9 +214,9 @@ def _load(session, user_id, today: date) -> dict[str, Any]:
         checkin = {"week_start": ci.week_start.isoformat(), "feet": ci.feet, "bed_bucket": ci.bed_bucket,
                    "motivation": ci.motivation, "note": ci.note,
                    "completed": ci.completed_at is not None}
-    texts = [("review", w.remarks) for w in runs if w.remarks and w.reviewed_at is not None]
-    if ci is not None and ci.note:
-        texts.append(("check-in", ci.note))
+    from backend.services import feedback_signals  # T-6: one owner for note collection and Clear
+
+    texts = feedback_signals.pain_texts(runs, ci, g("pain_cleared_at"))
 
     return {
         "as_of": today.isoformat(),
