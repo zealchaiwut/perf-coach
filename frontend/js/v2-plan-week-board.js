@@ -221,7 +221,9 @@
         '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
         '</div>';
       function num(label, big, unit) {
-        return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big">' + big + ' ' + unit + '</div></div>';
+        var nv = Number(big);
+        var cnt = isFinite(nv) && String(big) !== '' ? ' data-count="' + esc(label) + '" data-val="' + nv + '"' : '';
+        return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big"><span' + cnt + '>' + big + '</span> ' + unit + '</div></div>';
       }
       function oneDp(n) {
         var x = Math.round(Number(n) * 10) / 10;
@@ -260,19 +262,19 @@
         num('Done', done, '<span class="wk-unit">TSS</span>') +
         num('Still ahead', ahead, '<span class="wk-unit">' + aheadUnit + '</span>') +
         num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
-        '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big">' + (plan || '—') +
+        '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big"><span' + (plan ? ' data-count="Week target" data-val="' + plan + '"' : '') + '>' + (plan || '—') + '</span>' +
         ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a>' +
         (raceTss ? '<div class="wk-sub">+ race ' + raceTss + '</div>' : '') + '</div></div></div>' +
         prevWeekHtml(wl.prev_week) +
         '<div class="wk-prog"><div class="wk-barwrap"><div class="wk-bar" role="presentation">' +
-        '<span class="wk-bar-done" style="width:' + pct(done) + '%"></span>' +
-        (planned ? '<span class="wk-bar-plan" style="width:' + pct(planned) + '%"></span>' : '') +
-        '<span class="wk-bar-draft" style="width:' + pct(drafts) + '%"></span></div>' +
+        '<span class="wk-bar-done" data-bar="bd" style="width:' + pct(done) + '%"></span>' +
+        (planned ? '<span class="wk-bar-plan" data-bar="bp" style="width:' + pct(planned) + '%"></span>' : '') +
+        '<span class="wk-bar-draft" data-bar="bf" style="width:' + pct(drafts) + '%"></span></div>' +
         (tick != null ? '<span class="wk-tick" style="left:' + tick + '%"></span>' : '') + '</div>' +
         '<div class="wk-bar wk-bar--km" role="presentation">' +
-        '<span class="wk-kbar-done" style="width:' + kpct(km.done) + '%"></span>' +
-        (km.planned ? '<span class="wk-kbar-plan" style="width:' + kpct(km.planned) + '%"></span>' : '') +
-        '<span class="wk-kbar-draft" style="width:' + kpct(km.draft) + '%"></span></div>' +
+        '<span class="wk-kbar-done" data-bar="kd" style="width:' + kpct(km.done) + '%"></span>' +
+        (km.planned ? '<span class="wk-kbar-plan" data-bar="kp" style="width:' + kpct(km.planned) + '%"></span>' : '') +
+        '<span class="wk-kbar-draft" data-bar="kf" style="width:' + kpct(km.draft) + '%"></span></div>' +
         '<div class="wk-legrow"><div class="wk-leg">' +
         '<span class="wk-k"><span class="wk-sw wk-sw--done"></span>done ' + done + '</span>' +
         (planned ? '<span class="wk-k"><span class="wk-sw wk-sw--plan"></span>planned ' + planned + '</span>' : '') +
@@ -419,7 +421,8 @@
       else if (payload.week_load !== undefined) applyWeekLoad(payload.week_load);
     }
 
-    function afterSave() {
+    function afterSave(info) {
+      if (info && info.id) state.pulseId = info.id;
       if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) {
         window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
       }
@@ -431,7 +434,7 @@
         window.V2SessionEditor.openPlanned({
           plannedDate: d || '',
           weekStart: state.data ? state.data.week_start : state.weekStart,
-          onSaved: afterSave,
+          onSaved: function () { state.dropDate = d || ''; afterSave(); },
         });
       } else {
         toast('Session editor did not load. Refresh and try again.');
@@ -459,23 +462,39 @@
       el.querySelector('#rv-undo-btn').onclick = function () { window.clearTimeout(t); el.remove(); onUndo(); };
     }
 
-    function draftCall(url, method, body) {
-      return csrfFetch(url, {
-        method: method,
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: body ? JSON.stringify(body) : undefined
-      }).then(function (r) {
-        if (!r.ok) throw new Error('Draft action failed (' + r.status + ')');
-        afterSave();
-      }).catch(function () { toast('Draft action failed. Try again.'); });
+    /* One optimistic request: caller animates first; on failure revert() runs, the card shakes, toast offers Retry. */
+    function draftCall(url, method, body, el, revert, cls) {
+      return window.OptimisticUI.act(el, {
+        cls: cls,
+        failMsg: 'Draft action failed. Try again.',
+        request: function () {
+          return csrfFetch(url, {
+            method: method,
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: body ? JSON.stringify(body) : undefined
+          }).then(function (r) {
+            if (!r.ok) throw new Error('Draft action failed (' + r.status + ')');
+            return r;
+          });
+        },
+        onRevert: revert,
+        onSuccess: function () { afterSave(); }
+      });
+    }
+
+    /* Card-level request wrapper for skip / duplicate / unmatch etc. */
+    function cardCall(el, cls, request, onDone, failMsg, revert) {
+      return window.OptimisticUI.act(el, { cls: cls, request: request, failMsg: failMsg, onRevert: revert, onSuccess: onDone });
     }
 
     function paintHeader() {
       var headHost = document.getElementById('v2-plan-week-head') || host;
       var data = state.data;
+      var snap = window.OptimisticUI ? window.OptimisticUI.snapshot(headHost) : null;
       headHost.innerHTML = headerHtml(data, state.lastWl, todayIso());
       bindHeader(headHost, data);
+      if (snap) window.OptimisticUI.play(headHost, snap);
     }
 
     function bindRecovery(rootEl, data) {
@@ -529,33 +548,49 @@
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = keepAll;
       function keepAll() {
-        csrfFetch('/api/plan/weeks/' + data.week_start + '/accept-drafts', { method: 'POST', credentials: 'same-origin' })
-          .then(function (r) { if (!r.ok) throw new Error('keep ' + r.status); return r.json(); })
-          .then(function (res) {
+        var cards = Array.prototype.slice.call(document.querySelectorAll('.wk-board .sc[data-sc-state="draft"]'));
+        var O = window.OptimisticUI;
+        O.stagger(cards, 'opt-keep', 60);
+        O.act(accAll, {
+          failMsg: 'Could not keep drafts. Reverted.',
+          request: function () {
+            return csrfFetch('/api/plan/weeks/' + data.week_start + '/accept-drafts', { method: 'POST', credentials: 'same-origin' })
+              .then(function (r) { if (!r.ok) throw new Error('keep ' + r.status); return r.json(); });
+          },
+          onRevert: function () { cards.forEach(function (c) { c.classList.remove('opt-keep'); }); },
+          onSuccess: function (res) {
             afterSave();
             undoToast('Kept ' + res.accepted + ' draft' + (res.accepted === 1 ? '' : 's') + '.', function () {
               draftCall('/api/plan/weeks/' + data.week_start + '/revert-drafts', 'POST', { ids: res.ids || [] });
             });
-          })
-          .catch(function () { toast('Draft action failed. Try again.'); });
+          }
+        });
       }
       var disc = q('#v3-draft-discard');
-      if (disc) disc.onclick = function () { draftCall('/api/plan/weeks/' + data.week_start + '/drafts', 'DELETE'); };
+      if (disc) disc.onclick = function () {
+        var cards = Array.prototype.slice.call(document.querySelectorAll('.wk-board .sc[data-sc-state="draft"]'));
+        cards.forEach(function (c) { c.classList.add('opt-fadeout'); });
+        draftCall('/api/plan/weeks/' + data.week_start + '/drafts', 'DELETE', null, disc, function () {
+          cards.forEach(function (c) { c.classList.remove('opt-fadeout'); });
+        });
+      };
       var draftBtn = q('#v3-draft-week');
       if (draftBtn) {
         draftBtn.onclick = function () {
-          draftBtn.disabled = true;
-          csrfFetch('/api/week-draft', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ week: data.week_start, keep_user: true })
-          }).then(function (r) {
-            if (!r.ok) throw new Error('Draft failed (' + r.status + ')');
-            return r.json();
-          }).then(function () { afterSave(); }).catch(function () {
-            draftBtn.disabled = false;
-            toast('Could not draft the week. Try again.');
+          window.OptimisticUI.act(draftBtn, {
+            failMsg: 'Could not draft the week.',
+            request: function () {
+              return csrfFetch('/api/week-draft', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ week: data.week_start, keep_user: true })
+              }).then(function (r) {
+                if (!r.ok) throw new Error('Draft failed (' + r.status + ')');
+                return r.json();
+              });
+            },
+            onSuccess: function () { state.reveal = 'ltr'; afterSave(); }
           });
         };
       }
@@ -618,6 +653,33 @@
       });
       bindDnD(boardHost, data);
       bindRecovery(boardHost, data);
+      if (state.reveal) {
+        var mode = state.reveal; state.reveal = null;
+        var fresh = boardHost.querySelectorAll(mode === 'ltr' ? '.sc[data-sc-state="draft"]' : '.sc');
+        Array.prototype.forEach.call(fresh, function (c) { c.style.animationDelay = ''; });
+        if (!window.OptimisticUI.reduced()) {
+          /* day by day, left to right */
+          boardHost.querySelectorAll('.wk-day').forEach(function (col, i) {
+            col.querySelectorAll('.sc[data-sc-state="draft"]').forEach(function (c) { c.classList.add('opt-fadein'); c.style.animationDelay = (i * 60) + 'ms'; });
+          });
+        }
+      }
+      if (state.dropDate != null) {
+        var dd = state.dropDate; state.dropDate = null;
+        var col = dd ? boardHost.querySelector('.wk-day[data-date="' + dd + '"]') : null;
+        var cs = col ? col.querySelectorAll('.sc') : [];
+        if (cs.length && !window.OptimisticUI.reduced()) cs[cs.length - 1].classList.add('opt-dropin');
+      }
+      if (state.settleId) {
+        var sc = boardHost.querySelector('.sc[data-planned-id="' + state.settleId + '"]');
+        state.settleId = null;
+        if (sc && !window.OptimisticUI.reduced()) sc.classList.add('opt-settle');
+      }
+      if (state.pulseId) {
+        var pc = boardHost.querySelector('.sc[data-planned-id="' + state.pulseId + '"]');
+        state.pulseId = null;
+        if (pc && !window.OptimisticUI.reduced()) pc.classList.add('opt-pulse');
+      }
       bindCoachImport(document.getElementById('v2-plan-week-head') || host, data);
     }
 
@@ -860,6 +922,21 @@
     function applyMove(id, targetDate, fromDate, quiet) {
       var D = window.V2PlanWeekDrag;
       var sess = D.findSession ? D.findSession(state.data || {}, id) : null;
+      var cardEl = document.querySelector('.wk-board .sc[data-planned-id="' + id + '"]');
+      var O = window.OptimisticUI;
+      var failBody = null;
+      if (cardEl) { cardEl.classList.add('opt-ghost', 'opt-inflight'); }
+      function cleanup(failed) {
+        if (!cardEl) { if (failed) revertMove(); return; }
+        cardEl.classList.remove('opt-inflight');
+        if (failed) { cardEl.classList.remove('opt-ghost'); revertMove(); }
+      }
+      function revertMove() {
+        if (cardEl && !O.reduced()) { cardEl.classList.add('opt-shake'); window.setTimeout(function () { cardEl.classList.remove('opt-shake'); }, 400); }
+        toast(errMsg(failBody, 'Could not move session'));
+        if (window.V2Toast) window.V2Toast.show(errMsg(failBody, 'Could not move session'), { actionLabel: 'Retry', ms: 8000, onAction: function () { applyMove(id, targetDate, fromDate, quiet); } });
+        refresh();
+      }
       function doPatch(confirm, reason) {
         patchMove(id, targetDate, confirm, function (res) {
           if (res.status === 409 && res.body && res.body.detail && res.body.detail.needs_confirm && !confirm) {
@@ -868,10 +945,12 @@
             return;
           }
           if (res.status >= 400 || !res.status) {
-            toast(errMsg(res.body, 'Could not move session'));
-            refresh();
+            failBody = res.body;
+            cleanup(true);
             return;
           }
+          cleanup(false);
+          state.settleId = id;
           refreshAfterMove(res.body);
           if (quiet) return;
           var name = (sess && sess.name) || 'session';
@@ -894,33 +973,36 @@
       if (name === 'open') window.SessionCard.open(el, ctx);
       else if (name === 'edit') {
         if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
-          window.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: date, weekStart: ctx.weekStart, onSaved: afterSave });
+          window.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: date, weekStart: ctx.weekStart, onSaved: function () { state.pulseId = pid; afterSave(); } });
         } else toast('Session editor did not load. Refresh and try again.');
       } else if (name === 'move-to') applyMove(pid, extra.date, date);
       else if (name === 'duplicate') {
-        csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/duplicate', {
-          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
-        }).then(function (r) { if (!r.ok) throw new Error('dup'); toast('Duplicated'); afterSave(); })
-          .catch(function () { toast('Could not duplicate session'); });
+        cardCall(el, 'opt-pulse', function () {
+          return csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/duplicate', {
+            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+          }).then(function (r) { if (!r.ok) throw new Error('dup'); return r; });
+        }, function () { toast('Duplicated'); afterSave(); }, 'Could not duplicate session');
       } else if (name === 'skip') {
-        csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
-          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
-        }).then(function (r) {
-          if (!r.ok) throw new Error('skip');
+        cardCall(el, 'opt-skip', function () {
+          return csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
+            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+          }).then(function (r) { if (!r.ok) throw new Error('skip'); return r; });
+        }, function () {
           afterSave();
           if (window.V2Toast) window.V2Toast.show('Skipped ' + (el.querySelector('.sc-name') ? el.querySelector('.sc-name').textContent : 'session'), {
             actionLabel: 'Undo', ms: 8000,
             onAction: function () { csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' }).then(afterSave); },
           });
-        }).catch(function () { toast('Could not skip session'); });
+        }, 'Could not skip session');
       } else if (name === 'delete' || name === 'discard') {
-        draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
-      } else if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {});
+        draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE', null, el, null, 'opt-fadeout');
+      } else if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {}, el, null, 'opt-keep');
       else if ((name === 'retype' || name === 'unlink') && wid) {
         if (name === 'unlink' && pid) {
-          csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST', credentials: 'same-origin' })
-            .then(function (r) { if (!r.ok) throw new Error('unlink'); afterSave(); })
-            .catch(function () { toast('Could not unlink session'); });
+          cardCall(el, null, function () {
+            return csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST', credentials: 'same-origin' })
+              .then(function (r) { if (!r.ok) throw new Error('unlink'); return r; });
+          }, function () { afterSave(); }, 'Could not unlink session');
         } else window.SessionCard.open(el, ctx);
       }
     }

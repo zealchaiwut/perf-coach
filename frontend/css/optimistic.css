@@ -1,0 +1,29 @@
+/* #2266 optimistic actions: instant animation, in-flight progress line, revert shake. */
+.opt-inflight{position:relative;pointer-events:none}
+.opt-inflight::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#0F4C81,transparent);background-size:50% 100%;background-repeat:no-repeat;animation:opt-line 1s linear infinite}
+@keyframes opt-line{from{background-position:-50% 0}to{background-position:150% 0}}
+.opt-shake{animation:opt-shake .3s}
+@keyframes opt-shake{20%{transform:translateX(-4px)}60%{transform:translateX(4px)}100%{transform:none}}
+.opt-keep{border-style:solid!important;animation:opt-keep .4s ease-out}
+.opt-keep .sc-badge,.opt-keep [class*="draft-badge"]{opacity:0;transition:opacity .3s}
+.opt-keep::before{content:"\2713";position:absolute;top:6px;right:8px;color:#0b1530;background:#e4ff52;border-radius:50%;width:18px;height:18px;line-height:18px;text-align:center;font-size:12px;animation:opt-flash .8s ease-out forwards}
+@keyframes opt-keep{50%{transform:scale(1.02)}}
+@keyframes opt-flash{0%{opacity:0;transform:scale(.4)}30%{opacity:1;transform:scale(1)}100%{opacity:0}}
+.opt-leave{animation:opt-leave .2s ease-in forwards}
+@keyframes opt-leave{to{opacity:0;transform:scale(.92);max-height:0;margin:0;padding-top:0;padding-bottom:0}}
+.opt-grow{animation:opt-grow .2s ease-out}
+@keyframes opt-grow{from{opacity:0;transform:scale(.92)}}
+.opt-ghost{opacity:.35;border-style:dashed}
+.opt-settle{animation:opt-settle .3s ease-out}
+@keyframes opt-settle{40%{transform:translateY(3px)}70%{transform:translateY(-2px)}100%{transform:none}}
+.sc--moving{box-shadow:0 8px 18px rgba(11,21,48,.25)}
+.opt-dropin{animation:opt-dropin .3s ease-out}
+@keyframes opt-dropin{from{opacity:0;transform:translateY(-14px)}}
+.opt-pulse{animation:opt-pulse .5s ease-out}
+@keyframes opt-pulse{40%{box-shadow:0 0 0 3px #e4ff52}}
+.opt-tick::before{content:"\2713";position:absolute;top:6px;right:8px;font-weight:700;color:#0F4C81;animation:opt-flash .8s ease-out forwards}
+.opt-skip{opacity:.45;transform:translateX(6px);transition:opacity .25s,transform .25s}
+.opt-bar{transition:width .3s ease-out}
+.opt-fadein{animation:opt-grow .3s ease-out both}
+.opt-fadeout{animation:opt-leave .2s ease-in forwards}
+@media (prefers-reduced-motion:reduce){.opt-inflight::after{animation:none;background:#0F4C81}.opt-shake,.opt-keep,.opt-keep::before,.opt-leave,.opt-grow,.opt-settle,.opt-dropin,.opt-pulse,.opt-tick::before,.opt-fadein,.opt-fadeout{animation:none}.opt-skip,.opt-bar,.opt-keep .sc-badge{transition:none}}
