@@ -100,7 +100,7 @@ def review_queue(session: Session, user_id, today: date, match_fn=plan_match_map
 
 def _fill_execution(session: Session, user_id, rows: list) -> None:
     """#2273: compute and store execution for rows linked to a planned quality session (one query)."""
-    todo = [w for w in rows if w.execution is None]
+    todo = [w for w in rows if getattr(w, "execution", None) is None]
     if not todo:
         return
     from backend.models import PlannedSession
