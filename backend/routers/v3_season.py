@@ -47,6 +47,11 @@ class _SettingsDraft(BaseModel):
     c_train_through: Optional[bool] = None
     guardrail_mult: Optional[float] = None
     hard_days_apart_hours: Optional[int] = None
+    min_run_days: Optional[int] = None
+    quality_types: Optional[list[str]] = None  # [] = let the phase decide
+    gym_after_run_days: Optional[list[int]] = None
+    ai_refine_enabled: Optional[bool] = None
+    ai_read_notes: Optional[bool] = None
 
 
 class _PreviewDraft(_SettingsDraft):
@@ -55,7 +60,27 @@ class _PreviewDraft(_SettingsDraft):
     race_recovery_days: Optional[int] = None
 
 
+def _check_advanced(draft: dict[str, Any]) -> None:
+    n = draft.get("min_run_days")
+    if n is not None and not 1 <= int(n) <= 7:
+        raise HTTPException(status_code=422, detail={"field": "min_run_days", "error": "1 to 7"})
+    roles = draft.get("day_roles")
+    if roles is not None and (len(roles) != 7 or sum(1 for r in roles if r == "quality") > 2):
+        raise HTTPException(status_code=422, detail={"field": "day_roles", "error": "7 days, at most 2 quality days"})
+    qt = draft.get("quality_types")
+    if qt:
+        from backend.services.ladder_state import LADDER_SLOTS
+
+        bad = [q for q in qt if q not in LADDER_SLOTS]
+        if bad:
+            raise HTTPException(status_code=422, detail={"field": "quality_types", "error": "one of %s" % list(LADDER_SLOTS)})
+    g = draft.get("gym_after_run_days")
+    if g is not None and any(not 0 <= int(d) <= 6 for d in g):
+        raise HTTPException(status_code=422, detail={"field": "gym_after_run_days", "error": "0 to 6"})
+
+
 def _check_blocked(draft: dict[str, Any]) -> None:
+    _check_advanced(draft)
     from backend.services.v3_load_plan import validate_blocked_ranges
 
     err = validate_blocked_ranges(draft.get("blocked_ranges"))

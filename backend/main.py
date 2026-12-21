@@ -16452,7 +16452,8 @@ def get_ladder_state(user: User = Depends(resolve_user)):
     from backend.services import ladder_state as _ls
 
     with Session(engine) as session:
-        return JSONResponse({"ladders": _ls.ladder_overview(session, user.id, _today_bkk())})
+        return JSONResponse({"ladders": _ls.ladder_overview(session, user.id, _today_bkk()),
+                             "step_ids": {k: _ls.step_ids(k) for k in _ls.LADDER_SLOTS}})
 
 
 @app.post("/api/plan/ladder-state")

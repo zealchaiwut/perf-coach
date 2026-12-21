@@ -66,6 +66,9 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "hard_days_apart_hours": 48,
     "min_run_days": 4,  # S-3: minimum runs in a drafted week
     "quality_types": None,  # S-6 Advanced: override of the phase quality pair
+    "gym_after_run_days": [],  # T-4: weekday indexes (0=Mon) that add a gym session after that day's run
+    "ai_refine_enabled": False,  # S-6: stored only, works from sprint U
+    "ai_read_notes": False,  # S-6: stored only, works from sprint U
 }
 
 
