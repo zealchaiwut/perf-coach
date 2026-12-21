@@ -661,6 +661,33 @@
     return _currentUserPromise;
   };
 })();
+;/* --- /js/lib/week-changed.js --- */
+/* week-changed (#2260): one small client event for every plan write.
+   Wraps window.fetch; after a successful POST/PUT/PATCH/DELETE to a plan-affecting route it fires
+   window "week-changed" with detail.week_start (when the request names one). Readers reload from their owner. */
+(function () {
+  "use strict";
+  if (window._weekChangedPatched) return;
+  window._weekChangedPatched = true;
+  var PREFIXES = ["/api/planned-sessions", "/api/week-draft", "/api/plan", "/api/races", "/api/load-plan", "/api/plan-settings", "/api/v2/season", "/api/workouts", "/api/sync"];
+  var orig = window.fetch.bind(window);
+  function path(u) { try { return new URL(typeof u === "string" ? u : u.url, location.origin).pathname; } catch (e) { return ""; } }
+  function weekOf(u, body) {
+    try { var w = new URL(typeof u === "string" ? u : u.url, location.origin).searchParams.get("week_start"); if (w) return w; } catch (e) {}
+    try { if (typeof body === "string") { var j = JSON.parse(body); return j.week_start || j.planned_date || j.date || null; } } catch (e) {}
+    return null;
+  }
+  window.fetch = function (input, init) {
+    var method = String((init && init.method) || (typeof input === "object" && input && input.method) || "GET").toUpperCase();
+    var p = path(input), hit = method !== "GET" && method !== "HEAD" && PREFIXES.some(function (x) { return p.indexOf(x) === 0; });
+    var pr = orig(input, init);
+    if (!hit) return pr;
+    return pr.then(function (res) {
+      if (res && res.ok) window.dispatchEvent(new CustomEvent("week-changed", { detail: { week_start: weekOf(input, init && init.body) } }));
+      return res;
+    });
+  };
+})();
 ;/* --- /js/lib/copy-for-claude.js --- */
 // Consult/check-in copy helper for revamp pages that do not load nav.js.
 (function () {
@@ -8506,17 +8533,22 @@
 
   function weekHref(date) { return "/v2/training/plan?week=" + encodeURIComponent(date); }
   function session(s) {
-    var race = s.color === "race";
-    return '<button type="button" class="h4-wi' + (race ? " h4-wi--race" : "") + '" data-wk-session="' + esc(s.id) + '"' +
+    var race = s.color === "race", st = s.state;
+    return '<button type="button" class="h4-wi' + (race ? " h4-wi--race" : "") + (s.draft || st === "draft" ? " h4-wi--draft" : st === "done" ? " h4-wi--done" : race ? "" : " h4-wi--planned") + '" data-wk-session="' + esc(s.id) + '"' +
       (s.workout_id ? ' data-wid="' + esc(s.workout_id) + '"' : "") + (s.planned_id ? ' data-pid="' + esc(s.planned_id) + '"' : "") +
       (s.race_id ? ' data-race="' + esc(s.race_id) + '"' : "") + ' data-date="' + esc(s.date) + '"><i style="background:' + (DOT[s.color] || DOT.easy) + '"></i><span class="h4-win">' + (s.is_night ? "Night · " : "") + esc(s.label) +
       '</span><b class="h4-mono">' + (s.tss == null ? "–" : esc(s.tss)) + "</b></button>";
+  }
+  function recTag(r) {
+    if (!r) return "";
+    var t = r.blocked ? "Blocked" : "Recovery" + (r.day && r.of ? " " + r.day + "/" + r.of : "");
+    return '<span class="h4-wtag">' + esc(t) + "</span>";
   }
   function day(d) {
     var body = d.sessions.length ? d.sessions.map(session).join("") :
       '<span class="h4-dash">' + (d.today ? "today" : "—") + "</span>";
     return '<div class="h4-wd' + (d.today ? " h4-wd--today" : "") + '"><button type="button" class="h4-wdh" data-wk-day="' + esc(d.date) +
-      '" aria-label="Open week board on ' + esc(d.dow + " " + d.day) + '">' + esc(d.dow) + " <b>" + esc(d.day) + "</b></button>" + body + "</div>";
+      '" aria-label="Open week board on ' + esc(d.dow + " " + d.day) + '">' + esc(d.dow) + " <b>" + esc(d.day) + "</b></button>" + recTag(d.recovery) + body + "</div>";
   }
   function render(w) {
     if (!host) return;
@@ -9209,6 +9241,11 @@
     window.HomeV4Days.init($("your-days"), function () { load(); });
     paintCached();
     load();
+  });
+  var weekTimer = null; // #2260: any plan write (Home or Week board) reloads the strip and Your days from the owner
+  window.addEventListener("week-changed", function () {
+    clearTimeout(weekTimer);
+    weekTimer = setTimeout(function () { if (shellReady) load(true); }, 250);
   });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && data && Date.now() - loadedAt > REFRESH_MS) load();
