@@ -14619,7 +14619,23 @@ def list_races(user: User = Depends(resolve_user)):
             .all()
         )
         _rs = _recovery_settings(session, user.id)
-        return JSONResponse([_race_dict_enriched(session, user, r, settings=_rs) for r in rows])
+        out = [_race_dict_enriched(session, user, r, settings=_rs) for r in rows]
+        # #2267: result / race-eve estimate / error / weight for finished races,
+        # one joined calibration query for the whole list.
+        from backend.services.race_calibration import (
+            blend_breakdown as _blend_breakdown,
+            history_fields as _history_fields,
+            load_calibration_rows_by_race as _cal_by_race,
+        )
+        from backend.services.race_roles import recalibrates as _recal
+
+        cals = _cal_by_race(user.id, session)
+        used_rows = [c for rid, c in cals.items() if any(str(r.id) == rid and _recal(r) for r in rows)]
+        blend = _blend_breakdown(used_rows, None)
+        for r, d in zip(rows, out):
+            if r.status == "done":
+                d.update(_history_fields(r, cals.get(str(r.id)), blend))
+        return JSONResponse(out)
 
 
 @app.get("/api/athletes/{athlete_id}/races")
@@ -15105,6 +15121,37 @@ def calibrate_race(
         "race": _race_dict(race),
         "suggestions": suggestions,
     })
+
+
+class _CalibrationExcludeBody(BaseModel):
+    excluded: bool
+
+
+@app.post("/api/races/{race_id}/calibration/exclude")
+def set_race_calibration_excluded(
+    race_id: str,
+    body: _CalibrationExcludeBody,
+    user: User = Depends(resolve_user),
+):
+    """Exclude / include a finished race in the calibration blend (#2267)."""
+    from backend.models import RaceCalibration
+    from backend.services.race_calibration import after_race_write as _after_race_write
+
+    try:
+        rid = _uuid.UUID(race_id)
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="invalid race_id")
+    with Session(engine) as session:
+        race = session.get(Race, rid)
+        if race is None or race.user_id != user.id:
+            raise HTTPException(status_code=404, detail="race not found")
+        cal = session.query(RaceCalibration).filter(RaceCalibration.race_id == rid).first()
+        if cal is None:
+            raise HTTPException(status_code=404, detail="race has no calibration")
+        cal.excluded = bool(body.excluded)
+        session.commit()
+        _after_race_write(session, user.id, force_from=race.race_date)
+    return JSONResponse({"race_id": race_id, "excluded": bool(body.excluded)})
 
 
 @app.post("/api/races/{race_id}/calibrate/accept")

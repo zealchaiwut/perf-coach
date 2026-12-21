@@ -42,7 +42,7 @@
   var state = {
     season: null, plan: null, settings: null, startingCtl: 41, previewTimer: 0, raceDraft: null,
     overview: null, selectedRaceId: null, hoverWeek: null, gearOpen: false, dirty: false,
-    savedSettings: null, weeksTable: false, hoverTimer: 0, pastOpen: false
+    savedSettings: null, weeksTable: false, hoverTimer: 0, pastOpen: false, histFilter: "all"
   };
 
   function tab() {
@@ -320,6 +320,46 @@
     return '<span class="v3-ts' + (real ? " v3-ts--real" : "") + '">' + esc(String(n)) + "</span>";
   }
 
+  function histFiltered(past) {
+    var today = String((ov().today) || "");
+    var f = state.histFilter;
+    if (f === "all" || !today) return past;
+    var cut;
+    if (f === "12m") {
+      var d = new Date(today + "T00:00:00"); d.setFullYear(d.getFullYear() - 1);
+      cut = d.toISOString().slice(0, 10);
+    } else {
+      var cur = (ov().current || {});
+      cut = cur.start || "0000-01-01";
+    }
+    return past.filter(function (r) { return String(r.date || r.race_date).slice(0, 10) >= cut; });
+  }
+
+  function errPct(v) {
+    if (v == null) return "";
+    return (v > 0 ? "+" : (v < 0 ? "\u2212" : "")) + Math.abs(v).toFixed(1) + "%";
+  }
+
+  function histRowHtml(r, sel) {
+    var ran = r.chip_time_seconds != null || r.result_sec != null;
+    var cls = "v3-rl-row v3-hist-row" + (sel && sel.id === r.id ? " is-on" : "") + (ran ? "" : " is-dns");
+    var chip = ran ? esc(r.chip_time || r.result_time || clock(r.result_sec)) : "DNS";
+    var est = r.estimate
+      ? esc(r.estimate) + (r.estimate_source === "backcast" ? ' <span class="muted" title="Backcast: not stored before the race">(backcast)</span>' : "")
+      : "\u2014";
+    var tag = r.calibration_used
+      ? '<span class="v3-used-tag" title="Used for the estimate">Used for estimate \u00b7 ' + Number(r.calibration_weight).toFixed(1) + "</span>"
+      : "";
+    var goal = r.goal_time ? " \u00b7 goal " + esc(r.goal_time) : "";
+    var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " \u00b7 " + kmLabel(r.distance_km) + goal;
+    return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" role="button" tabindex="0" style="' + (ran ? "" : "opacity:.5") + '">' +
+      '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(r.priority || "A", true) + "<b>" + esc(r.name) + "</b></span>" +
+      '<span class="v3-rm v3-rl-meta">' + meta + " " + tag + "</span></span>" +
+      '<span class="v3-rl-time"><span class="v3-mono v3-rl-result">' + chip + "</span></span>" +
+      '<span class="v3-rl-est"><span class="v3-mono">' + est + '</span> <b class="v3-hist-err">' + esc(errPct(r.estimate_error_pct)) + "</b></span>" +
+      '<span class="v3-rl-tss">' + tssChip(r) + "</span><span></span></div>";
+  }
+
   function raceRowHtml(r, sel, hoverId, gc) {
     var done = !!r.done;
     var pri = r.priority || "A";
@@ -380,7 +420,14 @@
         '" id="v3-earlier" aria-expanded="' + (state.pastOpen ? "true" : "false") + '">Earlier · ' +
         pastN + " race" + (pastN === 1 ? "" : "s") + " ›</button>";
       if (state.pastOpen) {
-        earlier += past.map(function (r) { return raceRowHtml(r, sel, hoverId, gc); }).join("");
+        var filt = [["season", "This season"], ["12m", "Last 12 months"], ["all", "All"]].map(function (f) {
+          return '<button type="button" class="v3-tgl' + (state.histFilter === f[0] ? " on" : "") + '" data-hist-filter="' + f[0] + '">' + f[1] + "</button>";
+        }).join("");
+        var shown = histFiltered(past).slice().sort(function (a, b) {
+          return String(b.date || b.race_date) < String(a.date || a.race_date) ? -1 : 1;
+        });
+        earlier += '<div class="v3-hist-filter" role="group" aria-label="History filter">' + filt + "</div>" +
+          (shown.length ? shown.map(function (r) { return histRowHtml(r, sel); }).join("") : '<p class="rv-subtitle">No races in this range.</p>');
       }
     }
     var rows = upcoming.map(function (r) { return raceRowHtml(r, sel, hoverId, gc); }).join("");
@@ -394,9 +441,47 @@
       '<div class="v3-rl-scroll">' + earlier + rows + "</div>" +
       '<div class="v3-rl-bottom">' +
       crowdingWarning(all) +
-      '<div class="v3-tss-key"><span>TSS</span><span class="v3-k">' + tssChip({ tss: 296, tss_source: "real", done: true }) + " real</span>" +
-      '<span class="v3-k">' + tssChip({ tss: 121, tss_source: "estimated" }) + " estimated</span>" +
+      raceTssKey() +
       '<button type="button" class="v3-k-tip v3-tss-tip" tabindex="0" aria-label="How race time and TSS are counted" data-tip="Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours × IF² × 100. IF from planned RPE: 5 · 0.72 · 6 · 0.76 · 7 · 0.80 · 8 · 0.80 · 9 · 0.90. Real TSS replaces the estimate after the race.">?</button></div></div></section>';
+  }
+
+  function raceTssKey() {
+    var t = ov().race_tss_totals || {};
+    return '<div class="v3-tss-key"><span>Season race TSS \u00b7 ' + esc(String(t.done != null ? t.done : 0)) + " done \u00b7 " +
+      esc(String(t.estimated != null ? t.estimated : 0)) + " still estimated</span>";
+  }
+
+  function basedOnLine(r) {
+    var b = r.based_on;
+    if (!b || !b.races || !b.races.length) return "";
+    var parts = b.races.map(function (x) {
+      return esc(x.name) + " " + esc(fmtDay(x.race_date)) + " (" + Number(x.share).toFixed(1) + ")";
+    });
+    return '<p class="rv-subtitle v3-based-on" id="v3-based-on">Based on: ' + parts.join(" \u00b7 ") + " \u2192 " + esc(errPct(b.correction_pct)) + "</p>";
+  }
+
+  function renderPastDetail(r) {
+    var splitsNote = (r.goal_sec != null && r.result_sec != null)
+      ? (r.result_sec <= r.goal_sec ? "Beat goal by " : "Missed goal by ") + clock(Math.abs(r.result_sec - r.goal_sec)) +
+        " \u00b7 goal pace " + pacePerKm(r.goal_sec, r.distance_km) + " vs actual " + pacePerKm(r.result_sec, r.distance_km)
+      : "";
+    var excl = r.has_calibration
+      ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-exclude" data-excluded="' + (r.calibration_excluded ? "1" : "0") +
+        '" style="min-height:36px">' + (r.calibration_excluded ? "Include again" : "Exclude from calibration") + "</button>"
+      : "";
+    var run = r.workout_id
+      ? '<p class="rv-subtitle">Matched run \u00b7 <a href="#" class="v3-lk" data-open-run="' + esc(r.workout_id) + '">Open session \u203a</a></p>'
+      : '<p class="rv-subtitle">No matched run.</p>';
+    return '<div class="v3-past-view" id="v3-past-view"><div class="v3-kpis">' +
+      '<div class="v3-kpi"><i>Result</i><b>' + esc(r.chip_time || r.result_time || clock(r.result_sec)) + "</b></div>" +
+      '<div class="v3-kpi"><i>Race-eve estimate</i><b>' + esc(r.estimate || "\u2014") + "</b><span>" +
+      (r.estimate_source === "backcast" ? "backcast" : "") + "</span></div>" +
+      '<div class="v3-kpi"><i>Error</i><b>' + esc(errPct(r.estimate_error_pct) || "\u2014") + "</b></div>" +
+      '<div class="v3-kpi"><i>Calibration weight</i><b>' + (r.calibration_used ? Number(r.calibration_weight).toFixed(2) : "\u2014") +
+      "</b><span>" + (r.calibration_excluded ? "excluded" : (r.calibration_used ? "used" : "left out")) + "</span></div></div>" +
+      (splitsNote ? '<p class="rv-subtitle">Splits vs goal: ' + esc(splitsNote) + "</p>" : "") + run +
+      '<div class="v3-past-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate-past" style="min-height:36px">Recalibrate</button>' + excl +
+      '<span id="v3-past-slot"></span></div></div>';
   }
 
   function syncRaceCardHeight() {
@@ -449,6 +534,8 @@
       }
     }
     var chart = (pri === "A" || pri === "B") && !done ? renderEstimateChart(r) : "";
+    var basedOn = !done ? basedOnLine(r) : "";
+    var pastView = done ? renderPastDetail(r) : "";
     var goalCheck = (pri === "A" || pri === "B") && !done ? renderGoalCheck(r) : "";
     return '<section class="rv-card v3-card v3-v4-race-panel"><div class="v3-card-h v3-race-head"><div class="v3-race-id">' +
       badgeHtml(pri, done).replace("v3-pr", "v3-pr v3-pr-lg") +
@@ -797,6 +884,33 @@
     };
     var earlier = document.getElementById("v3-earlier");
     if (earlier) earlier.onclick = function () { state.pastOpen = !state.pastOpen; renderSeason(); };
+    document.querySelectorAll("[data-hist-filter]").forEach(function (b) {
+      b.onclick = function (e) { e.stopPropagation(); state.histFilter = b.getAttribute("data-hist-filter"); renderSeason(); };
+    });
+    var recPast = document.getElementById("v3-recalibrate-past");
+    if (recPast) recPast.onclick = function () {
+      var r = selectedRace();
+      if (!r) return;
+      csrfFetch(RACES_API + "/" + encodeURIComponent(r.id) + "/calibrate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actual_time_seconds: r.result_sec != null ? r.result_sec : r.chip_time_seconds })
+      }).then(function () { load(); });
+    };
+    var exc = document.getElementById("v3-cal-exclude");
+    if (exc) exc.onclick = function () {
+      var r = selectedRace();
+      if (!r) return;
+      csrfFetch("/api/races/" + encodeURIComponent(r.id) + "/calibration/exclude", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ excluded: exc.getAttribute("data-excluded") !== "1" })
+      }).then(function () { load(); });
+    };
+    document.querySelectorAll("[data-open-run]").forEach(function (a) {
+      a.onclick = function (e) {
+        e.preventDefault();
+        if (global.V2SessionDrawer) global.V2SessionDrawer.open({ workoutId: a.getAttribute("data-open-run") });
+      };
+    });
     var edit = document.getElementById("v3-edit-race");
     if (edit) edit.onclick = function () { var r = selectedRace(); if (r) openRaceModal(r.id); };
     var setGoalChart = document.getElementById("v3-set-goal-chart");
