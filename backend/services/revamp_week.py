@@ -182,6 +182,9 @@ def build_revamp_week(
 
     if "board" in wanted:
         out["board"] = week_board(uid, ws, session=session, today=today, include_skipped=include_skipped)
+        from backend.services.checkin_next_week import checkin_line
+
+        out["checkin_line"] = checkin_line(session, uid, ws)  # one query; None when no check-in drove this draft
     if "week_load" in wanted:
         load = revamp_week_load(uid, ws, session=session, today=today, ctx=ctx)
         if load is None:

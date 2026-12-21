@@ -487,6 +487,10 @@ class _WeeklyCheckInPatch(BaseModel):
     motivation: str | None = None
     note: str | None = None
     complete: bool | None = None
+    next_blocked: list[dict[str, Any]] | None = None
+    next_hours: float | None = None
+    soreness: list[dict[str, Any]] | None = None
+    focus: str | None = None
 
 
 @router.get("/api/weekly-check-in")
@@ -575,10 +579,40 @@ def patch_weekly_check_in(body: _WeeklyCheckInPatch, user: User = Depends(resolv
                 report["note"] = body.note
             if report:
                 save_self_report(db, row, **report)
+            nxt = {k: getattr(body, k) for k in ("next_blocked", "next_hours", "soreness", "focus") if k in fields}
+            if nxt:
+                from backend.services.checkin_next_week import save_next_week
+
+                save_next_week(row, **nxt)
+            drafted = None
             if body.complete:
+                from backend.services.checkin_next_week import complete_and_draft
+
                 mark_complete(db, row)
+                drafted = complete_and_draft(db, user.id, row)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         db.commit()
         db.refresh(row)
-        return JSONResponse(checkin_payload(db, row, meta, today_bangkok()))
+        payload = checkin_payload(db, row, meta, today_bangkok())
+        if drafted is not None:
+            payload["drafted"] = drafted
+        return JSONResponse(payload)
+
+
+@router.post("/api/weekly-check-in/preview")
+def post_weekly_check_in_preview(body: dict[str, Any], user: User = Depends(resolve_user)):
+    """What this check-in changes in next week's draft, and the signals from this week. Writes nothing."""
+    from backend.services.checkin_next_week import build_preview, inputs_from_body
+    from backend.services.weekly_checkin import get_or_create_checkin
+    from backend.utils.time import today_bangkok
+
+    with Session(engine) as db:
+        row, _meta = get_or_create_checkin(db, user.id, today_bangkok())
+        try:
+            ci = inputs_from_body(row, body or {})
+            out = build_preview(db, user.id, row, ci)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        db.rollback()
+        return JSONResponse(out)

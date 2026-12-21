@@ -2606,6 +2606,12 @@ class WeeklyCheckIn(Base):
     motivation = Column(String(10), nullable=True)
     note = Column(Text, nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    # T-5 Next week block (week_start is the COMING week; the snapshot describes the week just finished)
+    next_blocked = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))  # [{"day": 0-6 (Mon=0), "mode": "none"|"easy"}]
+    next_hours = Column(Numeric(4, 1), nullable=True)
+    soreness = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))  # [{"area": "calf", "severity": "light"|"real"}]
+    focus = Column(String(10), nullable=True)  # normal | easier | push
+    drafted_at = Column(DateTime(timezone=True), nullable=True)  # set when completing the check-in drafted the week
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
     updated_at = Column(DateTime(timezone=True), nullable=True, onupdate=text("now()"))
 
