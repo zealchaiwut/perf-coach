@@ -130,6 +130,7 @@ def complete_structured(
     json_schema: dict,
     model_tier: str = "fast",
     max_tokens: int | None = None,
+    usage_out: dict | None = None,
 ) -> dict | None:
     """Call Groq with JSON-schema structured output. Returns parsed dict or None.
 
@@ -205,6 +206,9 @@ def complete_structured(
             resp.raise_for_status()
             data = resp.json()
             usage = data.get("usage") or {}
+            if usage_out is not None:  # #2285: callers that record model/tokens
+                usage_out.update(model=model, tokens_in=usage.get("prompt_tokens"),
+                                 tokens_out=usage.get("completion_tokens"))
             _log.info(
                 "LLM call ok",
                 extra={

@@ -3,6 +3,8 @@
 
   var esc = window.AppCommon ? window.AppCommon.escapeHtml.bind(window.AppCommon) : function (s) { return String(s); };
 
+  var rfState = null; /* #2287 proposal state for the viewed week */
+
   function csrfFetch(url, opts) {
     var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
       ? window.AppCommon.fetchWithCsrf
@@ -209,10 +211,12 @@
             return '<span class="wk-rule" data-check="' + esc(c.key) + '"><b class="' + (c.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' + esc(c.text) + add + '</span>';
           }).join('');
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
+      var rfs = rfState;
       var menu =
         '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
         (drafts ? '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-accept-all">Keep all drafts</button>' +
           '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-discard">Discard drafts</button>' : '') +
+        (rfs && rfs.enabled ? '<button type="button" class="wk-menu-i" role="menuitem" id="v3-refine-now"' + (rfs.left <= 0 ? ' disabled' : '') + '>Refine with AI now <span class="rf-sub">' + rfs.left + ' of ' + rfs.max + ' left</span></button>' : '') +
         '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
         '<button type="button" class="wk-menu-i" role="menuitemcheckbox" aria-checked="' + (showSk ? 'true' : 'false') + '" id="v2-show-skipped">' +
         '<span class="wk-chk" aria-hidden="true">' + (showSk ? '✓' : '') + '</span>Show skipped' + (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</button>' +
@@ -254,8 +258,10 @@
         '</div>' +
         '<div class="wk-tools">' +
         '<button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week">Draft the week</button>' +
+        (rfs && rfs.enabled ? '<label class="wk-ai"><input type="checkbox" id="v3-refine-check"' + (rfs.checked ? ' checked' : '') + '> Refine with AI</label>' : '') +
         '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
+        '<div id="rf-notice-host">' + (window.RefineAI ? window.RefineAI.noticeHtml(rfs) : '') + '</div>' +
         '<div class="wk-nums">' +
         num('Done', done, '<span class="wk-unit">TSS</span>') +
         num('Still ahead', ahead, '<span class="wk-unit">' + aheadUnit + '</span>') +
@@ -529,6 +535,16 @@
       return window.OptimisticUI.act(el, { cls: cls, request: request, failMsg: failMsg, onRevert: revert, onSuccess: onDone });
     }
 
+    function loadProposal(ws) {
+      if (!window.RefineAI) return;
+      window.RefineAI.fetchState(ws).then(function (st) {
+        if (!st || state.weekStart !== ws) return;
+        rfState = st;
+        paintHeader();
+        if (st.state === 'refining') setTimeout(function () { if (state.weekStart === ws) loadProposal(ws); }, 4000);
+      });
+    }
+
     function paintHeader() {
       var headHost = document.getElementById('v2-plan-week-head') || host;
       var data = state.data;
@@ -586,6 +602,17 @@
         menu.addEventListener('click', closeMenu);
       }
       bindRecovery(headHost, data);
+      var rfHost = q('#rf-notice-host');
+      if (rfHost && window.RefineAI) window.RefineAI.bindNotice(rfHost, rfState, data.week_start, function () { afterSave(); loadProposal(data.week_start); });
+      var rfBox = q('#v3-refine-check');
+      if (rfBox) rfBox.onchange = function () { window.RefineAI.setChecked(rfBox.checked); if (rfState) rfState.checked = rfBox.checked; };
+      var rfNow = q('#v3-refine-now');
+      if (rfNow) rfNow.onclick = function () {
+        window.RefineAI.startRefine(data.week_start).then(function (r) {
+          if (r.status === 429) toast('No AI refinements left this week.');
+          loadProposal(data.week_start);
+        });
+      };
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = keepAll;
       function keepAll() {
@@ -631,7 +658,11 @@
                 return r.json();
               });
             },
-            onSuccess: function () { state.reveal = 'ltr'; afterSave(); }
+            onSuccess: function () {
+              state.reveal = 'ltr';
+              if (rfState && rfState.enabled && rfState.checked && window.RefineAI) window.RefineAI.startRefine(data.week_start).then(function () { loadProposal(data.week_start); });
+              afterSave();
+            }
           });
         };
       }
@@ -663,6 +694,7 @@
       var today = todayIso();
       if (state.lastWl) state.lastWl.draft_notes = [];
       paintHeader();
+      loadProposal(data.week_start);
       boardHost.innerHTML = boardHtml(data, today);
       bindPainNotice(boardHost, data);
       paintNextWeek(data);

@@ -326,6 +326,8 @@ def _next_week_payload(session: Session, row: WeeklyCheckIn) -> dict[str, Any]:
         "blocked": ci["blocked"],
         "hours": ci["hours"],
         "hours_default": base.get("hours_available"),
+        "refine_ai": bool(base.get("ai_refine_checked")),
+        "refine_available": bool(base.get("ai_refine_enabled")),
         "soreness": ci["soreness"],
         "soreness_areas": list(AREAS),
         "focus": ci["focus"],

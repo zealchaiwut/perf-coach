@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI refinement – Admin – perf-coach</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <style>
+    body { background: var(--surface-2); color: var(--text); margin: 0; }
+    .bar { background: var(--ink); color: #fff; padding: 0 20px; min-height: 54px; display: flex; align-items: center; gap: 16px; }
+    .bar a { color: #fff; text-decoration: none; font-weight: 700; }
+    main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+    h2 { margin: 24px 0 8px; font-size: 16px; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface, #fff); font-size: 13px; }
+    th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid rgba(0,0,0,.08); }
+    td.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .switch { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--surface, #fff); }
+    .muted { color: var(--text-muted, #666); }
+  </style>
+</head>
+<body>
+  <div class="bar"><a href="/admin">&larr; Admin</a><span>AI refinement</span></div>
+  <main>
+    <div class="switch">
+      <strong>Refinement for everyone:</strong>
+      <span id="state" data-testid="kill-state">…</span>
+      <button id="toggle" type="button">Toggle</button>
+    </div>
+    <h2>Last 4 weeks: AI-accepted vs Python sessions</h2>
+    <table id="cohorts"><thead><tr><th>Cohort</th><th>Finished</th><th>Kept unchanged</th><th>Share</th><th>Avg execution %</th><th>RPE vs plan</th></tr></thead><tbody></tbody></table>
+    <h2>Accept rate per edit kind</h2>
+    <table id="kinds"><thead><tr><th>Kind</th><th>Proposed</th><th>Valid</th><th>Accepted</th><th>Rate</th></tr></thead><tbody></tbody></table>
+    <h2>Refinement jobs</h2>
+    <table id="jobs"><thead><tr><th>User</th><th>Week</th><th>Status</th><th>Model</th><th>Latency ms</th><th>Tokens in/out</th><th>Edits proposed / valid / accepted</th></tr></thead><tbody></tbody></table>
+  </main>
+  <script src="/js/lib/app-common.js"></script>
+  <script src="/js/admin-ai-refinement.js?v=20261222a"></script>
+</body>
+</html>

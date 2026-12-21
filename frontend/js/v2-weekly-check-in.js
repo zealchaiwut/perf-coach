@@ -344,6 +344,8 @@
       '<div class="wci-score-row"><div><p class="wci-score-title">Focus</p>' +
       '<p class="rv-subtitle">Easier ≈ −15% target · Push ≈ +5%, never past the ramp limit</p></div>' +
       segButtons("nw-focus", FOCUS.map(function (f) { return { value: f[0], label: f[1] }; }), nw.focus || "normal", "Focus") + "</div>" +
+      (nw.refine_available ? '<label class="rv-row rv-subtitle" id="wci-refine-row"><input type="checkbox" id="wci-refine"' +
+        (nw.refine_ai ? " checked" : "") + '> Refine with AI <span>(web only · draft stays Python until you accept)</span></label>' : "") +
       '<div class="rv-row"><button type="button" class="rv-btn rv-btn--accent" id="wci-complete">Complete and draft ' +
       esc(rangeLabel(nw.week_start, nw.week_end)) + "</button>" +
       (nw.drafted ? '<span class="rv-subtitle" id="wci-drafted">Drafted</span>' : "") + "</div></section>";
@@ -459,6 +461,10 @@
         paintBlock(); nwSave();
       });
     });
+    var refineBox = host.querySelector("#wci-refine");
+    if (refineBox) {
+      refineBox.addEventListener("change", function () { nwState().refine_ai = refineBox.checked; });
+    }
     var done = host.querySelector("#wci-complete");
     if (done) {
       done.addEventListener("click", function () {
@@ -467,12 +473,12 @@
         var body = nwBody();
         csrfFetch("/api/weekly-check-in", {
           method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ next_blocked: body.next_blocked, next_hours: body.next_hours, soreness: body.soreness, focus: body.focus, complete: true }),
+          body: JSON.stringify({ next_blocked: body.next_blocked, next_hours: body.next_hours, soreness: body.soreness, focus: body.focus, refine_ai: !!(nwState().refine_ai), complete: true }),
         }).then(function (r) { if (!r.ok) throw new Error("complete"); return r.json(); })
           .then(function (d) {
             state = d;
             paintBlock();
-            toast(d.drafted && d.drafted.drafted ? "Next week drafted" : "Check-in saved; next week already has kept sessions, not re-drafted");
+            toast(d.drafted && d.drafted.drafted ? (d.drafted.refinement && d.drafted.refinement.queued ? "Next week drafted · AI refinement queued" : "Next week drafted") : "Check-in saved; next week already has kept sessions, not re-drafted");
           }).catch(function () { done.disabled = false; toast("Could not complete, try again"); });
       });
     }

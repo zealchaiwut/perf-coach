@@ -51,6 +51,7 @@ class _SettingsDraft(BaseModel):
     quality_types: Optional[list[str]] = None  # [] = let the phase decide
     gym_after_run_days: Optional[list[int]] = None
     ai_refine_enabled: Optional[bool] = None
+    ai_refine_checked: Optional[bool] = None
     ai_read_notes: Optional[bool] = None
 
 
@@ -286,6 +287,66 @@ def preview_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
     ws = _today_q(body.week)
     with Session(engine) as db:
         return JSONResponse(preview_week(db, user.id, ws, keep_user=body.keep_user))
+
+
+@router.post("/api/week-draft/refine")
+def refine_week_draft_endpoint(body: _WeekDraftIn, user: User = Depends(resolve_user)):
+    """#2285: queue an AI refinement proposal. 429 at 4/week, 409 when AI refinement is off."""
+    from backend.services.refine_week_draft import MAX_PER_WEEK, RefineDisabled, RefineLimit, request_refinement
+
+    ws = _today_q(body.week)
+    with Session(engine) as db:
+        try:
+            out = request_refinement(db, user.id, ws)
+        except RefineDisabled as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except RefineLimit as exc:
+            return JSONResponse({"detail": str(exc), "count": exc.count, "max": MAX_PER_WEEK}, status_code=429)
+        return JSONResponse(out, status_code=200 if out.get("cached") else 202)
+
+
+@router.get("/api/week-draft/proposal")
+def get_week_proposal(week: Optional[str] = None, user: User = Depends(resolve_user)):
+    """#2287: the AI refinement state for a week (none/refining/ready/outdated/failed) + its changes."""
+    from backend.services.proposal_view import week_state
+
+    with Session(engine) as db:
+        return JSONResponse(week_state(db, user.id, _today_q(week)))
+
+
+class _DecideIn(BaseModel):
+    item_ids: Optional[list[str]] = None  # None = every pending change
+
+
+def _proposal_uuid(pid: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(pid)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="bad proposal id")
+
+
+@router.post("/api/week-draft/proposal/{pid}/accept")
+def accept_week_proposal(pid: str, body: _DecideIn, user: User = Depends(resolve_user)):
+    from backend.services.refinement_validation import ProposalStale, accept_proposal
+
+    with Session(engine) as db:
+        try:
+            return JSONResponse(accept_proposal(db, user.id, _proposal_uuid(pid), body.item_ids))
+        except LookupError:
+            raise HTTPException(status_code=404, detail="proposal not found")
+        except ProposalStale as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.post("/api/week-draft/proposal/{pid}/keep")
+def keep_week_proposal(pid: str, body: _DecideIn, user: User = Depends(resolve_user)):
+    from backend.services.proposal_view import decide_keep
+
+    with Session(engine) as db:
+        try:
+            return JSONResponse(decide_keep(db, user.id, _proposal_uuid(pid), body.item_ids))
+        except LookupError:
+            raise HTTPException(status_code=404, detail="proposal not found")
 
 
 @router.post("/api/week-draft")

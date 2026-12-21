@@ -167,6 +167,7 @@ from backend.routers.coach import router as _coach_router
 from backend.routers.preferences import router as _preferences_router
 from backend.routers.decisions import router as _decisions_router
 from backend.routers.admin import router as _admin_router
+from backend.routers.admin_ai_refinement import router as _admin_ai_refinement_router
 from backend.routers.performance_axes import router as _performance_axes_router
 from backend.routers.athlete_shoes import router as _athlete_shoes_router
 from backend.routers.mobile import router as _mobile_router
@@ -249,6 +250,7 @@ app.include_router(_coach_router)
 app.include_router(_preferences_router)
 app.include_router(_decisions_router)
 app.include_router(_admin_router)
+app.include_router(_admin_ai_refinement_router)
 app.include_router(_performance_axes_router)
 app.include_router(_athlete_shoes_router)
 app.include_router(_mobile_router)
