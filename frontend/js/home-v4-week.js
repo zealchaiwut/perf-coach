@@ -37,6 +37,21 @@
       '<div class="h4-wk">' + w.days.map(day).join("") + "</div>" +
       '<div class="h4-sm h4-wkkey">' + (w.key || []).map(function (k) { return '<span><i class="h4-lg" style="background:' + (DOT[k.id] || DOT.easy) + '"></i>' + esc(k.label) + "</span>"; }).join("") + "</div>";
     host.classList.remove("h4-slot");
+    notice(w.week_start);
+  }
+  /* #2287: the AI refinement notice (same states as the Week board); fetched, not computed. */
+  function notice(ws) {
+    if (!window.RefineAI || !ws) return;
+    window.RefineAI.fetchState(ws).then(function (s) {
+      if (!s) return;
+      var old = host.querySelector(".rf-notice"); if (old) old.remove();
+      var h = window.RefineAI.noticeHtml(s);
+      if (!h) return;
+      var row = host.querySelector(".h4-hrow");
+      if (row) row.insertAdjacentHTML("afterend", h);
+      var n = host.querySelector(".rf-notice");
+      if (n && !n.__bound) { n.__bound = true; window.RefineAI.bindNotice(n, s, ws, function () { notice(ws); }); }
+    });
   }
   function init(el) {
     host = el;

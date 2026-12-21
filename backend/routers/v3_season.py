@@ -305,6 +305,50 @@ def refine_week_draft_endpoint(body: _WeekDraftIn, user: User = Depends(resolve_
         return JSONResponse(out, status_code=200 if out.get("cached") else 202)
 
 
+@router.get("/api/week-draft/proposal")
+def get_week_proposal(week: Optional[str] = None, user: User = Depends(resolve_user)):
+    """#2287: the AI refinement state for a week (none/refining/ready/outdated/failed) + its changes."""
+    from backend.services.proposal_view import week_state
+
+    with Session(engine) as db:
+        return JSONResponse(week_state(db, user.id, _today_q(week)))
+
+
+class _DecideIn(BaseModel):
+    item_ids: Optional[list[str]] = None  # None = every pending change
+
+
+def _proposal_uuid(pid: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(pid)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="bad proposal id")
+
+
+@router.post("/api/week-draft/proposal/{pid}/accept")
+def accept_week_proposal(pid: str, body: _DecideIn, user: User = Depends(resolve_user)):
+    from backend.services.refinement_validation import ProposalStale, accept_proposal
+
+    with Session(engine) as db:
+        try:
+            return JSONResponse(accept_proposal(db, user.id, _proposal_uuid(pid), body.item_ids))
+        except LookupError:
+            raise HTTPException(status_code=404, detail="proposal not found")
+        except ProposalStale as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.post("/api/week-draft/proposal/{pid}/keep")
+def keep_week_proposal(pid: str, body: _DecideIn, user: User = Depends(resolve_user)):
+    from backend.services.proposal_view import decide_keep
+
+    with Session(engine) as db:
+        try:
+            return JSONResponse(decide_keep(db, user.id, _proposal_uuid(pid), body.item_ids))
+        except LookupError:
+            raise HTTPException(status_code=404, detail="proposal not found")
+
+
 @router.post("/api/week-draft")
 def apply_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
     from backend.services.week_draft import apply_draft
