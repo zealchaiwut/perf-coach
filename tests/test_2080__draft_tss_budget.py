@@ -2,7 +2,7 @@
 from datetime import date
 from types import SimpleNamespace
 
-from backend.services.week_draft import draft_week, _run_tss, EASY_DROPPED_NOTE
+from backend.services.week_draft import draft_week, run_tss as _run_tss, EASY_DROPPED_NOTE
 
 WS = date(2026, 12, 7)
 
@@ -32,8 +32,9 @@ def test_c_race_not_subtracted_runs_nonzero(monkeypatch):
     assert 193 * 0.9 - 1 <= total <= 193 * 1.1 + 1
     iv = next(s for s in runs if s["structure"]["run_subtype"] == "interval")
     ez = next(s for s in runs if s["structure"]["run_subtype"] == "easy")
-    assert 60 <= iv["estimated_tss"] <= 75
-    assert 35 <= ez["estimated_tss"] <= 45
+    # #2271: quality is a ladder rung priced from its own minutes and zone; easy from its own minutes
+    assert 55 <= iv["estimated_tss"] <= 90
+    assert 15 <= ez["estimated_tss"] <= 45
     # C race replaces long run
     assert not any(s["structure"].get("run_subtype") == "longrun" for s in specs)
 

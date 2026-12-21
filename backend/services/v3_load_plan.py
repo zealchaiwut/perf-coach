@@ -64,6 +64,8 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "plyo_count": 1,
     "blocked_ranges": [],
     "hard_days_apart_hours": 48,
+    "min_run_days": 4,  # S-3: minimum runs in a drafted week
+    "quality_types": None,  # S-6 Advanced: override of the phase quality pair
 }
 
 
@@ -494,8 +496,8 @@ def build_load_plan(
             solved = _tss_for_ctl(ctl_now, max(wanted, ctl_now))
             ramp_cap = _tss_for_ctl(ctl_now, ctl_now + max_ramp)
             guard_cap = guard * (sum(trailing) / len(trailing)) if trailing else solved
-            from backend.services.week_draft import _run_tss  # local: avoid import cycle
-            hours_cap = _run_tss(float(cfg["hours_available"]) * 60.0, "longrun")
+            from backend.services.week_draft import run_tss  # local: avoid import cycle
+            hours_cap = run_tss(float(cfg["hours_available"]) * 60.0, "longrun")
             load = max(solved, float(training) + c_tss if (c_tss and cfg.get("c_train_through")) else float(training))
             binding = []
             for name, cap in (("ramp", ramp_cap), ("build_ramp", pct_cap), ("guardrail", guard_cap), ("hours", hours_cap)):
