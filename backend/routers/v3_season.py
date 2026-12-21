@@ -168,6 +168,9 @@ def preview_load_plan(body: _PreviewDraft, user: User = Depends(resolve_user)):
     draft = body.model_dump(exclude_none=True, exclude={"race_id", "race_recovery_days"})
     _check_blocked(draft)
     with Session(engine) as db:
+        base_plan = None
+        if body.race_id and body.race_recovery_days is not None:
+            base_plan = plan_from_user(db, user.id, draft_settings=draft)
         if body.race_id and body.race_recovery_days is not None:
             try:
                 rid = uuid.UUID(body.race_id)
@@ -182,6 +185,10 @@ def preview_load_plan(body: _PreviewDraft, user: User = Depends(resolve_user)):
             {**w, "week_start": w["week_start"].isoformat(), "week_end": w["week_end"].isoformat()}
             for w in plan.get("weeks") or []
         ]
+        if base_plan is not None:
+            from backend.services.v3_load_plan import changed_days
+
+            serial["changed_days"] = changed_days(base_plan, plan)
         return JSONResponse(serial)
 
 

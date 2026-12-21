@@ -715,3 +715,8 @@ body.rv-page .wk-sw--kdraft { background: repeating-linear-gradient(90deg, #3A8F
 body.rv-page .wk-btn--primary { background: #0b1530; color: #e4ff52; border-color: #0b1530; }
 body.rv-page .wk-chk { display: inline-block; width: 16px; }
 @media (max-width: 768px) { body.rv-page .wk-head-top { flex-direction: column; align-items: stretch; } }
+body.rv-page .wk-rec-tag--btn { appearance: none; border: 0; font-family: inherit; cursor: pointer; }
+body.rv-page .wk-rec-tag--btn:hover { background: #dbe3f2; }
+body.rv-page .wk-board--swap .wk-day { animation: wk-swap .25s ease-out; }
+@keyframes wk-swap { from { opacity: .3; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { body.rv-page .wk-board--swap .wk-day { animation: none; } }

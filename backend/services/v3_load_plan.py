@@ -596,6 +596,18 @@ def build_load_plan(
     return out
 
 
+def changed_days(base: dict[str, Any], new: dict[str, Any]) -> list[dict[str, str]]:
+    """Days whose phase differs between two plans: [{date, from, to}] (owner of the popover's live note)."""
+    old = {d["date"]: d["phase"] for w in base.get("weeks") or [] for d in w.get("days") or []}
+    out = []
+    for w in new.get("weeks") or []:
+        for d in w.get("days") or []:
+            was = old.get(d["date"])
+            if was is not None and was != d["phase"]:
+                out.append({"date": d["date"], "from": was, "to": d["phase"]})
+    return sorted(out, key=lambda x: x["date"])
+
+
 def plan_from_user(
     session: Session,
     user_id: uuid.UUID,
