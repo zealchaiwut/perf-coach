@@ -51,6 +51,7 @@ def review_queue_dict(w: Any, plan_match: Any, race: Any = None, plan_link: Any 
         "source": _source_label(w),
         "plan_match": plan_match,
         "plan_link": plan_link,
+        "execution": getattr(w, "execution", None),  # #2273
     }
 
 
@@ -79,6 +80,7 @@ def review_queue(session: Session, user_id, today: date, match_fn=plan_match_map
             r.workout_id: r
             for r in session.query(Race).filter(Race.user_id == user_id, Race.workout_id.in_([w.id for w in rows])).all()
         }
+    _fill_execution(session, user_id, rows)
     out = []
     for w in rows:
         race = race_by_wid.get(w.id)
@@ -94,3 +96,20 @@ def review_queue(session: Session, user_id, today: date, match_fn=plan_match_map
         for item in out:
             item["plan_link"] = by_id.get(item["id"])
     return out
+
+
+def _fill_execution(session: Session, user_id, rows: list) -> None:
+    """#2273: compute and store execution for rows linked to a planned quality session (one query)."""
+    todo = [w for w in rows if w.execution is None]
+    if not todo:
+        return
+    from backend.models import PlannedSession
+    from backend.services.execution import ensure_execution
+
+    planned = {p.matched_workout_id: p for p in session.query(PlannedSession).filter(
+        PlannedSession.user_id == user_id, PlannedSession.status != "draft",
+        PlannedSession.matched_workout_id.in_([w.id for w in todo])).all()}
+    for w in todo:
+        p = planned.get(w.id)
+        if p is not None:
+            ensure_execution(session, w, p)

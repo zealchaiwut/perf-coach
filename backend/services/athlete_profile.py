@@ -228,6 +228,8 @@ def _load(session, user_id, today: date) -> dict[str, Any]:
             "longest_run_4w": longest_run,
             "quality_slots": slots,
             "weekly_zone_minutes": weekly_zone_minutes,
+            "execution": [{"date": w.workout_date.isoformat(), "workout_id": str(w.id), **w.execution}
+                          for w in runs if w.execution],  # #2273
         },
         "strength": strength,
         "inputs": {"checkin": checkin, "pain_flags": pain_flags(texts)},
