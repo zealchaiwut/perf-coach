@@ -17,4 +17,3 @@ html,body{overflow-x:hidden}
 .h4-grid,.h4-drafts,.h4-splits,.h4-stops,.h4-wk,.h4-ckg,.h4-two{display:grid}
 .h4-chip,.h4-pills,.h4-seg,.h4-btn--navy,.h4-rpe-sug{display:inline-flex}
 .h4-ids{font:11px ui-monospace,Menlo,monospace;color:#7a859f;background:none;border:0;min-width:28px;min-height:28px;cursor:pointer;opacity:.7}.h4-ids:hover,.h4-ids:focus-visible{opacity:1}.h4-rpe-sug{gap:6px}.h4-rpe-sug__pill{border:1px dashed;border-radius:9px;padding:2px 8px;font-size:11px;color:#567}
-.h4-wi--planned{background:#fff;border:1.5px solid #0F4C81}.h4-wi--done{background:#eef2fb;border-color:transparent}.h4-wi--draft{background:transparent;border:1.5px dashed #8a97b3}.h4-wtag{align-self:flex-start;font-size:11px;padding:2px 7px;border-radius:99px;background:#e3ecff;color:#0F4C81}

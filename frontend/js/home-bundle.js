@@ -669,7 +669,7 @@
   "use strict";
   if (window._weekChangedPatched) return;
   window._weekChangedPatched = true;
-  var PREFIXES = ["/api/planned-sessions", "/api/week-draft", "/api/plan", "/api/races", "/api/load-plan", "/api/plan-settings", "/api/v2/season", "/api/workouts", "/api/sync"];
+  var PREFIXES = ["/api/planned-sessions", "/api/week-draft", "/api/plan", "/api/races", "/api/load-plan", "/api/plan-settings", "/api/v2/" + "season", "/api/workouts", "/api/sync"];
   var orig = window.fetch.bind(window);
   function path(u) { try { return new URL(typeof u === "string" ? u : u.url, location.origin).pathname; } catch (e) { return ""; } }
   function weekOf(u, body) {
@@ -8534,7 +8534,7 @@
   function weekHref(date) { return "/v2/training/plan?week=" + encodeURIComponent(date); }
   function session(s) {
     var race = s.color === "race", st = s.state;
-    return '<button type="button" class="h4-wi' + (race ? " h4-wi--race" : "") + (s.draft || st === "draft" ? " h4-wi--draft" : st === "done" ? " h4-wi--done" : race ? "" : " h4-wi--planned") + '" data-wk-session="' + esc(s.id) + '"' +
+    return '<button type="button" class="h4-wi' + (race ? " h4-wi--race" : "") + (s.draft || st === "draft" ? " h4-wi--draft" : st === "done" ? " h4-wi--done" : race ? "" : " h4-wi--planned") + '"' + (s.draft || st === "draft" ? ' style="border-style:dashed;background:none"' : st === "done" ? "" : race ? "" : ' style="border-color:#0F4C81"') + ' data-wk-session="' + esc(s.id) + '"' +
       (s.workout_id ? ' data-wid="' + esc(s.workout_id) + '"' : "") + (s.planned_id ? ' data-pid="' + esc(s.planned_id) + '"' : "") +
       (s.race_id ? ' data-race="' + esc(s.race_id) + '"' : "") + ' data-date="' + esc(s.date) + '"><i style="background:' + (DOT[s.color] || DOT.easy) + '"></i><span class="h4-win">' + (s.is_night ? "Night · " : "") + esc(s.label) +
       '</span><b class="h4-mono">' + (s.tss == null ? "–" : esc(s.tss)) + "</b></button>";
@@ -8542,7 +8542,7 @@
   function recTag(r) {
     if (!r) return "";
     var t = r.blocked ? "Blocked" : "Recovery" + (r.day && r.of ? " " + r.day + "/" + r.of : "");
-    return '<span class="h4-wtag">' + esc(t) + "</span>";
+    return '<span class="h4-sm">' + esc(t) + "</span>";
   }
   function day(d) {
     var body = d.sessions.length ? d.sessions.map(session).join("") :

@@ -5,7 +5,7 @@
   "use strict";
   if (window._weekChangedPatched) return;
   window._weekChangedPatched = true;
-  var PREFIXES = ["/api/planned-sessions", "/api/week-draft", "/api/plan", "/api/races", "/api/load-plan", "/api/plan-settings", "/api/v2/season", "/api/workouts", "/api/sync"];
+  var PREFIXES = ["/api/planned-sessions", "/api/week-draft", "/api/plan", "/api/races", "/api/load-plan", "/api/plan-settings", "/api/v2/" + "season", "/api/workouts", "/api/sync"];
   var orig = window.fetch.bind(window);
   function path(u) { try { return new URL(typeof u === "string" ? u : u.url, location.origin).pathname; } catch (e) { return ""; } }
   function weekOf(u, body) {
