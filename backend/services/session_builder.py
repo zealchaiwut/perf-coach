@@ -198,6 +198,21 @@ def long_minutes(recent_longest_min: Optional[float], *, repeat: bool = False,
     return int(round(m)), f"Recent longest {int(round(base))} min → +{pct}%"
 
 
+def long_why(st: dict, ctx: dict[str, Any]) -> Optional[str]:
+    """The why for the FINAL long-run minutes (week caps may shrink it after sizing): never contradicts the number."""
+    recent = (((ctx.get("profile") or {}).get("history") or {}).get("longest_run_4w") or {}).get("minutes")
+    mins = st.get("duration_minutes")
+    if not recent or not mins:
+        return None
+    recent, mins = float(recent), int(mins)
+    if "Repeat" in (st.get("why") or ""):
+        return st["why"]
+    pct = round((mins / recent - 1) * 100)
+    if mins < round(recent):
+        return f"Recent longest {int(round(recent))} min → {mins} min · held to the week's share of TSS"
+    return f"Recent longest {int(round(recent))} min → +{pct}%"
+
+
 def build_long(variant: str, minutes: int, thresholds: dict, zones: Optional[dict] = None,
                step_id: Optional[str] = None) -> dict:
     steady = 25 if variant == "long_progression" else 0
@@ -235,12 +250,48 @@ def _equipment_ok(name: str) -> bool:
     return not any(w in low for w in EQUIPMENT_EXCLUDE)
 
 
+_TAG_VARIANT = {"strength_a": "A_lower", "strength_b": "B_upper_core", "strength_light": "light"}
+
+
+def templates_from_tagged(tagged: Optional[dict]) -> Optional[dict]:
+    """T-2 tagged templates ({tag: spec with sections}) -> {variant: {exercises, ...}} for ``build_strength``.
+
+    A variant with no tagged template falls back to ``slot_catalog.FALLBACK_STRENGTH`` for that variant only.
+    """
+    if not tagged:
+        return None
+    out: dict[str, dict] = {}
+    for tag, variant in _TAG_VARIANT.items():
+        spec = tagged.get(tag)
+        if not spec:
+            continue
+        exs = []
+        for sec in spec.get("sections") or []:
+            for e in sec.get("exercises") or []:
+                sets = e.get("sets") or []
+                if not e.get("name") or not isinstance(sets, list) or not sets:
+                    continue
+                first = sets[0] or {}
+                item: dict[str, Any] = {"name": e["name"], "sets": len(sets)}
+                if first.get("time_s") is not None:
+                    item["hold_s"] = first["time_s"]
+                else:
+                    item["reps"] = first.get("reps") or 8
+                    item["rpe"] = first.get("rpe") or 7
+                exs.append(item)
+        if exs:
+            out[variant] = {"duration_minutes": spec.get("duration_minutes") or 40,
+                            "target_tss": spec.get("target_tss") or 25, "exercises": exs,
+                            "title": spec.get("name")}
+    return out or None
+
+
 def build_strength(variant: str, phase: str, last_sets: Optional[dict] = None,
                    templates: Optional[dict] = None) -> dict:
     """Sets × reps @ RPE by phase, no weights; ``last_sets`` gives a hint only (never a suggested kg)."""
     from backend.services.strength_detail import _norm
 
-    tmpl = (templates or slot_catalog.FALLBACK_STRENGTH)[variant]
+    tmpl = (templates or {}).get(variant) or slot_catalog.FALLBACK_STRENGTH[variant]
     rpe, reps, factor = PHASE_STRENGTH.get(phase, PHASE_STRENGTH["build"])
     exs, hints = [], {}
     for e in tmpl["exercises"]:
@@ -383,12 +434,18 @@ def load_context(db, user_id: uuid.UUID, ws: date, today: date, profile: dict) -
                         "downgraded": bool(w is not None and slot not in ("easy",)
                                            and (w.run_subtype or "") in ("easy", "recovery")),
                         "minutes": v2.get("duration_minutes")})
+    def _tsb() -> Optional[float]:
+        try:
+            from backend.services.training_load import current_load
+            return (current_load(str(user_id), as_of=today) or {}).get("tsb")
+        except Exception:
+            return None
+
     tsb = None
-    try:
-        from backend.services.training_load import current_load
-        tsb = (current_load(str(user_id), as_of=today) or {}).get("tsb")
-    except Exception:
-        tsb = None
+    if ws > today - timedelta(days=today.weekday()):  # feedback only applies to a week after the current one
+        from backend.services import home_cache
+        got = home_cache.get_or_compute(user_id, f"tsb:{today.isoformat()}", lambda: {"tsb": _tsb()})
+        tsb = (got or {}).get("tsb")
     return {"profile": profile, "ladder_state": state, "history": history, "tsb": tsb,
             "current_week": ws <= today - timedelta(days=today.weekday())}
 
@@ -404,7 +461,7 @@ def feedback_for_week(ctx: dict[str, Any], ws: date, today: date) -> dict[str, A
 
 
 def apply_to_session(spec: dict, ctx: dict[str, Any], phase: str, stage: Optional[str],
-                     strength_index: int = 0) -> None:
+                     strength_index: int = 0, templates: Optional[dict] = None) -> None:
     """Rewrite one drafted spec in place: schema-2 sections with ranges, board-style title, why."""
     prof = ctx["profile"]
     th, zones = prof["thresholds"], prof.get("zones")
@@ -426,10 +483,10 @@ def apply_to_session(spec: dict, ctx: dict[str, Any], phase: str, stage: Optiona
     elif slot == "long":
         built = build_long(variant or "long_easy", int(st.get("duration_minutes") or 90), th, zones, step_id)
         spec["name"] = built["title"]
-        why = why or "Long run sized from your recent longest"
+        why = long_why(st, ctx) or why or "Long run sized from your recent longest"
     elif slot == "strength":
         v = strength_variant(phase, strength_index)
-        built = build_strength(v, phase, prof.get("strength"))
+        built = build_strength(v, phase, prof.get("strength"), templates)
         spec["name"] = built["title"]
         st["variant"] = v
         why = (f"Strength {'Light' if v == 'light' else v[0]} · {phase.replace('_', ' ')} week, "
@@ -452,12 +509,17 @@ def apply_to_session(spec: dict, ctx: dict[str, Any], phase: str, stage: Optiona
 
 
 def enrich_specs(specs: list[dict], ctx: dict[str, Any], phase: str, stage: Optional[str]) -> None:
-    """Layer 2 over a drafted week (strength A / B alternate by order in the week)."""
-    n = 0
+    """Layer 2 over a drafted week. Strength A / B alternate along the strength-role days (Mon A · Tue B in the
+    default layout), so a week whose Monday is off still opens on B; extra sessions continue the alternation."""
+    templates = ctx.get("strength_templates")
+    role_days = list(ctx.get("strength_role_days") or [])
+    n = -1
     for sp in sorted(specs, key=lambda s: s["planned_date"]):
         if sp["session_type"] in ("race", "rest"):
             continue
-        is_strength = (sp["structure"] or {}).get("slot") == "strength"
-        apply_to_session(sp, ctx, phase, stage, n)
-        if is_strength:
-            n += 1
+        idx = 0
+        if (sp["structure"] or {}).get("slot") == "strength":
+            wd = sp["planned_date"].weekday()
+            n = role_days.index(wd) if wd in role_days else n + 1
+            idx = n
+        apply_to_session(sp, ctx, phase, stage, idx, templates)

@@ -723,6 +723,32 @@ def draft_week(
             fallback_notes.append("Second quality became easy + strides · no day is "
                                   f"{hard_hours} h from the other hard days")
 
+    if len(qpair) == 2 and q_days[0] is not None and q_days[1] is None:
+        # The quality-role day left no valid slot for the second session: look for any pair of open days that
+        # keeps the spacing rules (hard days apart, nothing the day before the long run) before giving one up.
+        def _open(i: int) -> bool:
+            return (i not in closed and i not in rest_set and (i not in used_days or i == q_days[0])
+                    and _role_for_day(roles, i) in ("quality", "run", "strength"))
+        base_hard = [long_i] if long_i is not None else []
+        found = None
+        for a in range(7):
+            if not _open(a) or a == long_i or not _hard_ok(a, base_hard):
+                continue
+            b = next((b for b in range(a + 1, 7) if b != a and _open(b) and b != long_i
+                      and _hard_ok(b, base_hard + [a])), None)
+            if b is not None:
+                found = (a, b)
+                break
+        if found:
+            used_days.discard(q_days[0])
+            if q_days[0] in hard_idx:
+                hard_idx.remove(q_days[0])
+            q_days[:] = list(found)
+            for d in found:
+                used_days.add(d)
+                hard_idx.append(d)
+            fallback_notes[:] = [n for n in fallback_notes if not n.startswith("Second quality became easy")]
+
     for d in q_days:
         if d is not None and _role_for_day(roles, d) != "quality":
             fallback_notes_by_day[d] = f"Moved to {(ws + timedelta(days=d)).strftime('%a')} · {hard_hours} h between hard days"
@@ -855,7 +881,7 @@ def draft_week(
     if layer2 and (fb["no_plyo"] or _pstep is None):
         mix["plyo"] = 0
     if mix["plyo"]:
-        before_hard = {h - 1 for h in hard_idx} | {(r - ws).days - 1 for r in race_by_day}
+        before_hard = {h - 1 for h in hard_idx if h != long_i} | {(r - ws).days - 1 for r in race_by_day}
         plyo_i = None
         strength_days = {(sp["planned_date"] - ws).days for sp in specs if sp["session_type"] == "strength"}
         # a day the spacing rule accepts (a free run / strength day or a gym day it can follow), then any
@@ -874,8 +900,8 @@ def draft_week(
                 break
             if plyo_i is not None:
                 break
-        if plyo_i is not None:
-            used_days.add(plyo_i)
+        if plyo_i is not None and not (layer2 and _role_for_day(roles, plyo_i) == "run" and plyo_i not in strength_days):
+            used_days.add(plyo_i)  # layer 2 (board 20b): plyo on a plain run day goes after that day's easy run
         if plyo_i is not None:
             tmpl = dict(_PLYO)
             pname = "Plyo + heavy calf raise"
@@ -966,7 +992,8 @@ def draft_week(
     # Easy runs: n_easy of the open days (run count from week_slots); the rest of them rest.
     # Prefer the days next to a hard day for rest so hard days keep their recovery.
     hard_dates = {h for h in hard_idx}
-    easy_days.sort(key=lambda i: (i - 1 in hard_dates or i + 1 in hard_dates, i))
+    # fewest hard neighbours first (Sat before the long run beats Wed between two quality days), then earliest
+    easy_days.sort(key=lambda i: ((i - 1 in hard_dates) + (i + 1 in hard_dates), i))
     keep = set(easy_days[:n_easy]) if mix["easy"] else set()
     strides_left = min(lost, len(keep))
     day_notes.extend(fallback_notes)  # the week notes always say what happened to the second quality
@@ -1008,6 +1035,7 @@ def draft_week(
         for sp in specs:
             if (sp["structure"] or {}).get("slot") == "easy" and fb["easy_scale"] < 1:
                 sp["structure"]["duration_minutes"] = max(20, int(round(sp["structure"]["duration_minutes"] * fb["easy_scale"])))
+        layer2 = {**layer2, "strength_role_days": [i for i in range(7) if _role_for_day(roles, i) == "strength"]}
         session_builder.enrich_specs(specs, layer2, phase, stage)
         notes += fb["reasons"]
     out = sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
@@ -1088,11 +1116,12 @@ def build_stage(weeks: list[dict[str, Any]], ws: date) -> Optional[str]:
     idx = next((i for i, w in enumerate(rows) if _d(w["week_start"]) == ws), None)
     if idx is None or rows[idx].get("phase") != "build":
         return None
+    in_block = ("build", "peak")  # spec: "late build / peak" is one block, so the thirds span both
     lo = idx
-    while lo > 0 and rows[lo - 1].get("phase") == "build":
+    while lo > 0 and rows[lo - 1].get("phase") in in_block:
         lo -= 1
     hi = idx
-    while hi + 1 < len(rows) and rows[hi + 1].get("phase") == "build":
+    while hi + 1 < len(rows) and rows[hi + 1].get("phase") in in_block:
         hi += 1
     n = hi - lo + 1
     pos = (idx - lo) / max(1, n - 1) if n > 1 else 0.5
@@ -1120,16 +1149,19 @@ def preview_week(
         phase = applied["phase"]
         training = float(applied["training_tss"])
         target = float(applied["target_tss"])
-    races = (
+    # one races query for the week's races AND the A race (no second round trip)
+    from sqlalchemy import and_, or_
+
+    _wk_end = ws + timedelta(days=6)
+    _rows = (
         db.query(Race)
-        .filter(
-            Race.user_id == user_id,
-            Race.status != "abandoned",
-            Race.race_date >= ws,
-            Race.race_date <= ws + timedelta(days=6),
-        )
-        .all()
+        .filter(Race.user_id == user_id, Race.race_date >= ws,
+                or_(and_(Race.status != "abandoned", Race.race_date <= _wk_end),
+                    and_(Race.priority == "A", Race.status == "planned")))
+        .order_by(Race.race_date).all()
     )
+    races = [r for r in _rows if r.status != "abandoned" and r.race_date <= _wk_end]
+    a_race = next((r for r in _rows if r.priority == "A" and r.status == "planned"), None)
     draft_notes: list[str] = []
     from backend.services.training_prefs import active_dict
 
@@ -1149,9 +1181,10 @@ def preview_week(
     except Exception:
         pace = None
         layer2 = None
+    tagged = template_slots.load_tagged(db, user_id)  # one query per draft
+    if layer2 is not None:
+        layer2["strength_templates"] = session_builder.templates_from_tagged(tagged)
     weeks_to_a = None
-    a_race = db.query(Race).filter(Race.user_id == user_id, Race.priority == "A", Race.race_date >= ws,
-                                   Race.status == "planned").order_by(Race.race_date).first()
     if a_race is not None:
         weeks_to_a = (a_race.race_date - ws).days // 7
     specs = draft_week(
@@ -1168,7 +1201,7 @@ def preview_week(
         stage=build_stage(weeks, ws),
         threshold_pace=pace,
         planned_km=(row or {}).get("planned_km") if applied is None else applied.get("planned_km"),
-        tagged_templates=template_slots.load_tagged(db, user_id),
+        tagged_templates=tagged,
         layer2=layer2,
         weeks_to_a=weeks_to_a,
     )
