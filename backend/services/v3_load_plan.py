@@ -157,13 +157,53 @@ def _overlaps(ws: date, we: date, lo: date, hi: date) -> bool:
     return not (we < lo or ws > hi)
 
 
-def _blocked_ranges(settings: dict[str, Any]) -> list[tuple[date, date, str]]:
+BLOCKED_MODES = ("easy", "none")
+
+
+def validate_blocked_ranges(items: Any) -> Optional[dict[str, str]]:
+    """First problem in a blocked_ranges list as {"field", "error"}, else None."""
+    if items is None:
+        return None
+    if not isinstance(items, list):
+        return {"field": "blocked_ranges", "error": "must be a list"}
+    spans: list[tuple[date, date]] = []
+    for i, it in enumerate(items):
+        f = f"blocked_ranges[{i}]"
+        if not isinstance(it, dict):
+            return {"field": f, "error": "must be an object"}
+        try:
+            lo = date.fromisoformat(str(it.get("start"))[:10])
+        except ValueError:
+            return {"field": f + ".start", "error": "start must be YYYY-MM-DD"}
+        try:
+            hi = date.fromisoformat(str(it.get("end"))[:10])
+        except ValueError:
+            return {"field": f + ".end", "error": "end must be YYYY-MM-DD"}
+        if lo > hi:
+            return {"field": f + ".end", "error": "start must be on or before end"}
+        if (hi - lo).days + 1 > 366:
+            return {"field": f + ".end", "error": "a range can be at most 1 year long"}
+        if len(str(it.get("label") or "")) > 30:
+            return {"field": f + ".label", "error": "label must be at most 30 characters"}
+        if it.get("mode") is not None and it.get("mode") not in BLOCKED_MODES:
+            return {"field": f + ".mode", "error": "mode must be easy or none"}
+        for a, b in spans:
+            if not (hi < a or lo > b):
+                return {"field": f, "error": "ranges must not overlap"}
+        spans.append((lo, hi))
+    return None
+
+
+def _blocked_ranges(settings: dict[str, Any]) -> list[tuple[date, date, str, str]]:
+    """(start, end, label, mode); mode easy|none, missing reads as none."""
     out = []
     for item in settings.get("blocked_ranges") or []:
         label = "Travel"
+        mode = "none"
         if isinstance(item, dict):
             a, b = item.get("start") or item.get("from"), item.get("end") or item.get("to")
             label = str(item.get("label") or item.get("name") or "Travel")
+            mode = "easy" if item.get("mode") == "easy" else "none"
         elif isinstance(item, (list, tuple)) and len(item) >= 2:
             a, b = item[0], item[1]
             if len(item) >= 3:
@@ -177,7 +217,7 @@ def _blocked_ranges(settings: dict[str, Any]) -> list[tuple[date, date, str]]:
             continue
         if hi < lo:
             lo, hi = hi, lo
-        out.append((lo, hi, label))
+        out.append((lo, hi, label, mode))
     return out
 
 
@@ -195,10 +235,11 @@ def _day_kinds(ws, cfg, b_races, a_races, start, blocked) -> list[dict[str, Any]
     out = []
     for k in range(7):
         d = ws + timedelta(days=k)
-        kind, label = None, None
-        for lo, hi, lab in blocked:
+        kind, label, bmode = None, None, None
+        for lo, hi, lab, mode in blocked:
             if lo <= d <= hi:
-                kind, label = "blocked", lab
+                # easy mode: easy runs only, priced and drafted like a recovery day
+                kind, label, bmode = ("recovery" if mode == "easy" else "blocked"), lab, mode
                 break
         if kind is None:
             for br in b_races:
@@ -211,7 +252,7 @@ def _day_kinds(ws, cfg, b_races, a_races, start, blocked) -> list[dict[str, Any]
             for br in b_races:
                 if br.race_date - timedelta(days=b_days - 1) <= d <= br.race_date:
                     kind = "mini_taper"
-        out.append({"date": d, "kind": kind, "blocked_label": label})
+        out.append({"date": d, "kind": kind, "blocked_label": label, "blocked_mode": bmode})
     return out
 
 
@@ -499,8 +540,10 @@ def build_load_plan(
             else:
                 dph = phase
             entry = {"date": dk["date"].isoformat(), "phase": dph}
-            if dph == "blocked" and dk["blocked_label"]:
+            if dk["blocked_label"] and dph == dk["kind"] and dph in ("blocked", "recovery"):
                 entry["label"] = dk["blocked_label"]
+                if dk["blocked_mode"]:
+                    entry["blocked_mode"] = dk["blocked_mode"]
             days_out.append(entry)
         if len({x["phase"] for x in days_out}) > 1:
             label = phase_label_from_days(days_out, label)
@@ -551,6 +594,18 @@ def build_load_plan(
     elif cap_warnings:
         out["warning"] = cap_warnings[0]
     return out
+
+
+def changed_days(base: dict[str, Any], new: dict[str, Any]) -> list[dict[str, str]]:
+    """Days whose phase differs between two plans: [{date, from, to}] (owner of the popover's live note)."""
+    old = {d["date"]: d["phase"] for w in base.get("weeks") or [] for d in w.get("days") or []}
+    out = []
+    for w in new.get("weeks") or []:
+        for d in w.get("days") or []:
+            was = old.get(d["date"])
+            if was is not None and was != d["phase"]:
+                out.append({"date": d["date"], "from": was, "to": d["phase"]})
+    return sorted(out, key=lambda x: x["date"])
 
 
 def plan_from_user(
@@ -680,12 +735,6 @@ def apply_load_plan(
         if ws not in keep and ws >= next_week:
             session.delete(row)
     session.flush()
-    try:
-        from backend.services.week_draft import auto_draft_empty_weeks
-
-        auto_draft_empty_weeks(session, user_id, today=today)
-    except Exception:
-        pass
     session.flush()
     plan["applied"] = True
     return plan

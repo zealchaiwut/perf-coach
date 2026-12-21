@@ -229,6 +229,11 @@
     paintCached();
     load();
   });
+  var weekTimer = null; // #2260: any plan write (Home or Week board) reloads the strip and Your days from the owner
+  window.addEventListener("week-changed", function () {
+    clearTimeout(weekTimer);
+    weekTimer = setTimeout(function () { if (shellReady) load(true); }, 250);
+  });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && data && Date.now() - loadedAt > REFRESH_MS) load();
   });

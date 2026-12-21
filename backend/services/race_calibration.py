@@ -69,8 +69,12 @@ def calibration_weight(
     cal_distance_km: float,
     target_distance_km: Optional[float],
     today: date,
+    excluded: bool = False,
 ) -> float:
-    """Combined recency × distance-similarity weight for one calibration."""
+    """Combined recency × distance-similarity weight for one calibration.
+    An athlete-excluded calibration (#2267) carries no weight."""
+    if excluded:
+        return 0.0
     age_days = max(0, (today - cal_race_date).days)
     recency_w = 0.5 ** (age_days / RECENCY_HALF_LIFE_DAYS)
     if not target_distance_km or not cal_distance_km or cal_distance_km <= 0 or target_distance_km <= 0:
@@ -101,6 +105,8 @@ def combined_correction(
     n = 0
     lo_p, hi_p = CORRECTION_PLAUSIBLE_RANGE
     for c in calibrations:
+        if c.get("excluded"):
+            continue
         corr = c.get("correction")
         if not isinstance(corr, (int, float)) or corr <= 0:
             continue
@@ -118,6 +124,43 @@ def combined_correction(
     raw = math.exp(num / den)
     lo, hi = CORRECTION_CLAMP
     return {"correction": max(lo, min(hi, raw)), "n": n, "raw_correction": round(raw, 4)}
+
+
+def blend_breakdown(
+    calibrations: list[dict],
+    target_distance_km: Optional[float],
+    today: Optional[date] = None,
+) -> dict[str, Any]:
+    """Per-race weights behind ``combined_correction`` — the same inclusion
+    rules (not excluded, plausible correction, weight > 0), so the "Based on"
+    line can never disagree with the estimate. ``share`` is the weight
+    normalised to sum to 1 across used races.
+    Returns {"correction", "n", "races": {race_id: {used, weight, share}}}."""
+    today = today or today_bangkok()
+    lo_p, hi_p = CORRECTION_PLAUSIBLE_RANGE
+    weights: dict[str, float] = {}
+    out: dict[str, dict] = {}
+    for c in calibrations:
+        rid = str(c.get("race_id"))
+        corr = c.get("correction")
+        ok = (
+            not c.get("excluded")
+            and isinstance(corr, (int, float))
+            and corr > 0
+            and lo_p <= corr <= hi_p
+        )
+        w = calibration_weight(
+            c["race_date"], float(c.get("distance_km") or 0), target_distance_km, today,
+            excluded=bool(c.get("excluded")),
+        ) if ok else 0.0
+        if w > 0:
+            weights[rid] = w
+        out[rid] = {"used": w > 0, "weight": round(w, 4), "share": 0.0}
+    total = sum(weights.values())
+    for rid, w in weights.items():
+        out[rid]["share"] = round(w / total, 2) if total > 0 else 0.0
+    blend = combined_correction(calibrations, target_distance_km, today=today)
+    return {"correction": blend["correction"], "n": blend["n"], "races": out}
 
 
 # ── Backcast: what the raw model predicted on race eve ──────────────────────
@@ -327,6 +370,8 @@ def load_calibrations(user_id: str, db) -> list[dict]:
             "correction": float(r.correction),
             "predicted_seconds": r.predicted_seconds,
             "actual_seconds": r.actual_seconds,
+            "source": getattr(r, "source", None),
+            "excluded": bool(getattr(r, "excluded", False)),
             "created_at": r.created_at.isoformat() if r.created_at else None,
         }
         for r, race in rows
@@ -596,3 +641,86 @@ def run_daily_predictions(as_of: Optional[date] = None) -> dict[str, str]:
             _log.warning("daily race predictions failed for %s", uid, exc_info=True)
             results[str(uid)] = "error"
     return results
+
+
+# ── Race history payload (#2267) ─────────────────────────────────────────────
+
+def _fmt_clock(sec: Optional[int]) -> Optional[str]:
+    if sec is None:
+        return None
+    sec = int(sec)
+    h, rem = divmod(sec, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def load_calibration_rows_by_race(user_id, db) -> dict[str, dict]:
+    """ONE query: every calibration for the user keyed by race id (no N+1)."""
+    from backend.models import RaceCalibration
+
+    rows = db.query(RaceCalibration).filter(RaceCalibration.user_id == user_id).all()
+    return {
+        str(r.race_id): {
+            "race_id": str(r.race_id),
+            "race_date": r.race_date,
+            "distance_km": float(r.distance_km),
+            "correction": float(r.correction),
+            "predicted_seconds": r.predicted_seconds,
+            "actual_seconds": r.actual_seconds,
+            "source": r.source,
+            "excluded": bool(r.excluded),
+        }
+        for r in rows
+    }
+
+
+def history_fields(race, cal: Optional[dict], blend: Optional[dict]) -> dict[str, Any]:
+    """Per-finished-race result/estimate/error/weight fields. ``cal`` is the
+    race's calibration row (or None), ``blend`` the ``blend_breakdown`` for
+    the reference distance (or None)."""
+    chip = getattr(race, "actual_time_seconds", None)
+    pred = cal["predicted_seconds"] if cal else None
+    corr = cal["correction"] if cal else None
+    info = ((blend or {}).get("races") or {}).get(str(race.id)) or {}
+    return {
+        "chip_time_seconds": chip,
+        "chip_time": _fmt_clock(chip),
+        "estimate_seconds": pred,
+        "estimate": _fmt_clock(pred),
+        "estimate_source": cal["source"] if cal else None,
+        "estimate_error_pct": round((corr - 1.0) * 100.0, 1) if corr is not None else None,
+        "calibration_weight": info.get("weight") if cal else None,
+        "calibration_used": bool(info.get("used")) if cal else False,
+        "calibration_excluded": bool(cal["excluded"]) if cal else False,
+        "has_calibration": cal is not None,
+        "workout_id": str(getattr(race, "workout_id", None)) if getattr(race, "workout_id", None) else None,
+    }
+
+
+def based_on(races_by_id: dict, cals: dict[str, dict], target_distance_km: Optional[float],
+             today: Optional[date] = None) -> Optional[dict]:
+    """The 'Based on' payload for an upcoming race estimate: the used races,
+    their share of the blend, and the combined correction (as % delta).
+    Only races whose role recalibrates feed the estimate (same as
+    ``load_calibrations``)."""
+    from backend.services.race_roles import recalibrates
+
+    rows = [c for rid, c in cals.items() if rid in races_by_id and recalibrates(races_by_id[rid])]
+    bd = blend_breakdown(rows, target_distance_km, today=today)
+    items = []
+    for rid, info in bd["races"].items():
+        if not info["used"]:
+            continue
+        r = races_by_id[rid]
+        items.append({
+            "race_id": rid, "name": r.name, "race_date": r.race_date.isoformat(),
+            "weight": info["weight"], "share": info["share"],
+        })
+    items.sort(key=lambda x: -x["share"])
+    if not items:
+        return None
+    return {
+        "races": items,
+        "correction": bd["correction"],
+        "correction_pct": round((bd["correction"] - 1.0) * 100.0, 1),
+    }

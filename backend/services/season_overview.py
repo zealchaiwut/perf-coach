@@ -592,6 +592,14 @@ def current_week_from_view(view: dict, today: date) -> dict:
     }
 
 
+def _race_tss_totals(race_rows: list[dict]) -> dict[str, int]:
+    """Season race TSS: real (done) vs still-estimated (upcoming), from the
+    same rows the list shows — the footer key reads this, no maths in JS."""
+    done = sum(int(round(r.get("tss") or 0)) for r in race_rows if r.get("done"))
+    est = sum(int(round(r.get("tss") or 0)) for r in race_rows if not r.get("done"))
+    return {"done": done, "estimated": est}
+
+
 def build_overview(
     session: Session,
     user_id: uuid.UUID,
@@ -647,6 +655,22 @@ def build_overview(
     window_ids = {s["index"] for s in window if s}
 
     race_rows = []
+    # #2267: one calibration query for the whole list (no N+1).
+    from backend.services.race_calibration import (
+        based_on as _based_on,
+        blend_breakdown as _blend_breakdown,
+        history_fields as _history_fields,
+        load_calibration_rows_by_race as _cal_by_race,
+    )
+    from backend.services.race_roles import recalibrates as _recalibrates
+
+    _cals = _cal_by_race(user_id, session)
+    _races_by_id = {str(r.id): r for r in all_races}
+    _blend_all = _blend_breakdown(
+        [c for rid, c in _cals.items() if rid in _races_by_id and _recalibrates(_races_by_id[rid])],
+        None,
+        today=today,
+    )
     projections = []
     goal_checks = []
     keep = ui.get("goal_check_keep") or {}
@@ -675,8 +699,14 @@ def build_overview(
         elif tss_src == "estimate":
             tss_src = "estimated"
         notes = _plan_note(race)
+        _extra = {}
+        if fields.get("done"):
+            _extra = _history_fields(race, _cals.get(str(race.id)), _blend_all)
+        elif fields["priority"] == "A":
+            _extra = {"based_on": _based_on(_races_by_id, _cals, km, today=today)}
         race_rows.append(
             {
+                **_extra,
                 "id": str(race.id),
                 "name": race.name,
                 "priority": fields["priority"],
@@ -819,6 +849,7 @@ def build_overview(
         "seasons": seasons_out,
         "current": current,
         "races": race_rows,
+        "race_tss_totals": _race_tss_totals(race_rows),
         "weeks": weeks_out,
         "current_week": current_week,
         "summary": {

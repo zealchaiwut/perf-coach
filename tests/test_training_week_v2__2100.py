@@ -30,10 +30,10 @@ def test_header_bar_and_legend():
 
 # --- Scope: toolbar -----------------------------------------------------
 def test_toolbar_consolidated():
-    for s in ("Show skipped", "+ Add session", "Draft the rest of the week", "More ▾",
+    for s in ("Show skipped", "Draft the week", "More ▾",
               "Import coach week", "Export"):
         assert s in BOARD
-    for gone in ("Suggest sessions", "v2-suggest-open", ">Redraft<", "bindSuggestFill", "+ New session"):
+    for gone in ("+ Add session", "Suggest sessions", "v2-suggest-open", ">Redraft<", "bindSuggestFill", "+ New session"):
         assert gone not in BOARD
 
 

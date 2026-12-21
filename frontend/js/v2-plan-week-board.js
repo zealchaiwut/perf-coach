@@ -155,7 +155,7 @@
       var ac = window.AppCommon || {};
       if (!ac.addDaysISO || !ws || !today) return false;
       var dow = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7;
-      return ws > ac.addDaysISO(today, 7 - dow); /* beyond next week's Monday */
+      return ws > ac.addDaysISO(today, -dow); /* any week after the current one */
     }
 
     function raceOfWeek(data) {
@@ -181,6 +181,9 @@
       var race = raceOfWeek(data);
       var raceSub = race ? (String(race.day.label || '').slice(0, 3) + ' · ' + String(race.item.name || '').split(' ')[0]) : 'none this week';
       var scale = Math.max(plan + raceTss, done + ahead, 1);
+      var km = data.km || { done: 0, planned: 0, draft: 0 };
+      var kmScale = Math.max(km.done + km.planned + km.draft, 1);
+      function kpct(n) { return Math.round((n / kmScale) * 1000) / 10; }
       function pct(n) { return Math.round((n / scale) * 1000) / 10; }
       var tick = plan > 0 ? Math.min(100, (plan / scale) * 100) : null;
       var phase = wl.phase_label || phaseLabel(wl.phase);
@@ -210,13 +213,17 @@
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var menu =
         '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
-        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
-        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
         (drafts ? '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-accept-all">Keep all drafts</button>' +
           '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-discard">Discard drafts</button>' : '') +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
+        '<button type="button" class="wk-menu-i" role="menuitemcheckbox" aria-checked="' + (showSk ? 'true' : 'false') + '" id="v2-show-skipped">' +
+        '<span class="wk-chk" aria-hidden="true">' + (showSk ? '✓' : '') + '</span>Show skipped' + (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</button>' +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
         '</div>';
       function num(label, big, unit) {
-        return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big">' + big + ' ' + unit + '</div></div>';
+        var nv = Number(big);
+        var cnt = isFinite(nv) && String(big) !== '' ? ' data-count="' + esc(label) + '" data-val="' + nv + '"' : '';
+        return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big"><span' + cnt + '>' + big + '</span> ' + unit + '</div></div>';
       }
       function oneDp(n) {
         var x = Math.round(Number(n) * 10) / 10;
@@ -245,35 +252,38 @@
         '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
         '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button>' +
         '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
-        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted two weeks ahead. This week shows its target only.' : 'Nothing planned yet') : '') + '</span></div>' +
+        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted week by week. Press Draft the week to plan this one now.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
-        '<label class="wk-k"><input type="checkbox" id="v2-show-skipped"' + (showSk ? ' checked' : '') + '> Show skipped' +
-        (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</label>' +
-        '<button type="button" class="wk-btn" id="v2-week-new">+ Add session</button>' +
-        '<button type="button" class="wk-btn" id="v3-draft-week">Draft the rest of the week</button>' +
-        (drafts || (data.drafts || []).length ? '<button type="button" class="wk-btn" id="v3-draft-keep-all">Keep all drafts</button>' : '') +
+        '<button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week">Draft the week</button>' +
         '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
         '<div class="wk-nums">' +
         num('Done', done, '<span class="wk-unit">TSS</span>') +
         num('Still ahead', ahead, '<span class="wk-unit">' + aheadUnit + '</span>') +
         num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
-        '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big">' + (plan || '—') +
+        '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big"><span' + (plan ? ' data-count="Week target" data-val="' + plan + '"' : '') + '>' + (plan || '—') + '</span>' +
         ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a>' +
         (raceTss ? '<div class="wk-sub">+ race ' + raceTss + '</div>' : '') + '</div></div></div>' +
         prevWeekHtml(wl.prev_week) +
         '<div class="wk-prog"><div class="wk-barwrap"><div class="wk-bar" role="presentation">' +
-        '<span class="wk-bar-done" style="width:' + pct(done) + '%"></span>' +
-        (planned ? '<span class="wk-bar-plan" style="width:' + pct(planned) + '%"></span>' : '') +
-        '<span class="wk-bar-draft" style="width:' + pct(drafts) + '%"></span></div>' +
+        '<span class="wk-bar-done" data-bar="bd" style="width:' + pct(done) + '%"></span>' +
+        (planned ? '<span class="wk-bar-plan" data-bar="bp" style="width:' + pct(planned) + '%"></span>' : '') +
+        '<span class="wk-bar-draft" data-bar="bf" style="width:' + pct(drafts) + '%"></span></div>' +
         (tick != null ? '<span class="wk-tick" style="left:' + tick + '%"></span>' : '') + '</div>' +
+        '<div class="wk-bar wk-bar--km" role="presentation">' +
+        '<span class="wk-kbar-done" data-bar="kd" style="width:' + kpct(km.done) + '%"></span>' +
+        (km.planned ? '<span class="wk-kbar-plan" data-bar="kp" style="width:' + kpct(km.planned) + '%"></span>' : '') +
+        '<span class="wk-kbar-draft" data-bar="kf" style="width:' + kpct(km.draft) + '%"></span></div>' +
         '<div class="wk-legrow"><div class="wk-leg">' +
         '<span class="wk-k"><span class="wk-sw wk-sw--done"></span>done ' + done + '</span>' +
         (planned ? '<span class="wk-k"><span class="wk-sw wk-sw--plan"></span>planned ' + planned + '</span>' : '') +
         '<span class="wk-k"><span class="wk-sw wk-sw--draft"></span>draft ' + drafts + '</span>' +
         '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>season plan ' + plan + '</span>' +
-        (raceTss ? '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>+ race ' + raceTss + '</span>' : '') + '</div>' +
+        (raceTss ? '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>+ race ' + raceTss + '</span>' : '') +
+        '<span class="wk-k"><span class="wk-sw wk-sw--kdone"></span>km done ' + oneDp(km.done) + '</span>' +
+        (km.planned ? '<span class="wk-k"><span class="wk-sw wk-sw--kplan"></span>km planned ' + oneDp(km.planned) + '</span>' : '') +
+        '<span class="wk-k"><span class="wk-sw wk-sw--kdraft"></span>km draft ' + oneDp(km.draft) + '</span>' + '</div>' +
         '<div class="wk-rules">' + rules + '</div></div>' +
         ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
         '</div></div>';
@@ -291,7 +301,12 @@
       /* #2120: past -> Nothing done; today -> empty; future -> Free day (faint). No "Rest day" text. */
       if (!body) body = '<div class="wk-empty' + (!past && !isToday ? ' wk-empty--faint' : '') + '">' + (past ? 'Nothing done' : (isToday ? '' : 'Free day')) + '</div>';
       if (day.recovery) {
-        body = '<div class="wk-rec-tag" data-recovery-tag>Recovery \u00b7 day ' + day.recovery.day + ' of ' + day.recovery.of + '</div>' + body;
+        body = '<button type="button" class="wk-rec-tag wk-rec-tag--btn" data-recovery-tag data-rec-open="' + esc(day.date) + '">' +
+          (day.recovery.race_name ? 'Recovery after ' + esc(day.recovery.race_name) + ' \u00b7 day ' : 'Recovery \u00b7 day ') +
+          day.recovery.day + ' of ' + day.recovery.of + '</button>' + body;
+      }
+      if (day.blocked) {
+        body = '<div class="wk-rec-tag" data-blocked-tag>' + esc(day.blocked.text || day.blocked.label) + '</div>' + body;
       }
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
@@ -406,7 +421,8 @@
       else if (payload.week_load !== undefined) applyWeekLoad(payload.week_load);
     }
 
-    function afterSave() {
+    function afterSave(info) {
+      if (info && info.id) state.pulseId = info.id;
       if (window.V2TrainingPlan && window.V2TrainingPlan.weekCacheInvalidate) {
         window.V2TrainingPlan.weekCacheInvalidate(state.weekStart);
       }
@@ -418,7 +434,7 @@
         window.V2SessionEditor.openPlanned({
           plannedDate: d || '',
           weekStart: state.data ? state.data.week_start : state.weekStart,
-          onSaved: afterSave,
+          onSaved: function () { state.dropDate = d || ''; afterSave(); },
         });
       } else {
         toast('Session editor did not load. Refresh and try again.');
@@ -446,23 +462,59 @@
       el.querySelector('#rv-undo-btn').onclick = function () { window.clearTimeout(t); el.remove(); onUndo(); };
     }
 
-    function draftCall(url, method, body) {
-      return csrfFetch(url, {
-        method: method,
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: body ? JSON.stringify(body) : undefined
-      }).then(function (r) {
-        if (!r.ok) throw new Error('Draft action failed (' + r.status + ')');
-        afterSave();
-      }).catch(function () { toast('Draft action failed. Try again.'); });
+    /* One optimistic request: caller animates first; on failure revert() runs, the card shakes, toast offers Retry. */
+    function draftCall(url, method, body, el, revert, cls) {
+      return window.OptimisticUI.act(el, {
+        cls: cls,
+        failMsg: 'Draft action failed. Try again.',
+        request: function () {
+          return csrfFetch(url, {
+            method: method,
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: body ? JSON.stringify(body) : undefined
+          }).then(function (r) {
+            if (!r.ok) throw new Error('Draft action failed (' + r.status + ')');
+            return r;
+          });
+        },
+        onRevert: revert,
+        onSuccess: function () { afterSave(); }
+      });
+    }
+
+    /* Card-level request wrapper for skip / duplicate / unmatch etc. */
+    function cardCall(el, cls, request, onDone, failMsg, revert) {
+      return window.OptimisticUI.act(el, { cls: cls, request: request, failMsg: failMsg, onRevert: revert, onSuccess: onDone });
     }
 
     function paintHeader() {
       var headHost = document.getElementById('v2-plan-week-head') || host;
       var data = state.data;
+      var snap = window.OptimisticUI ? window.OptimisticUI.snapshot(headHost) : null;
       headHost.innerHTML = headerHtml(data, state.lastWl, todayIso());
       bindHeader(headHost, data);
+      if (snap) window.OptimisticUI.play(headHost, snap);
+    }
+
+    function bindRecovery(rootEl, data) {
+      rootEl.querySelectorAll('[data-rec-open]').forEach(function (b) {
+        b.onclick = function () {
+          var day = (data.days || []).filter(function (d) { return d.recovery && (!b.getAttribute('data-rec-open') || d.date === b.getAttribute('data-rec-open')); })[0];
+          if (!day || !window.RecoveryPopover) return;
+          var rc = day.recovery;
+          window.RecoveryPopover.open(b, {
+            race: { id: rc.race_id, name: rc.race_name, race_date: rc.race_date, priority: rc.priority },
+            effective: rc.of, 'default': rc.default, firstDay: rc.day === 1,
+            onSaved: function () {
+              var board = document.querySelector('.wk-board');
+              if (board && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) board.classList.add('wk-board--swap');
+              afterSave();
+              try { window.dispatchEvent(new CustomEvent('perf:plan-changed')); } catch (e) { /* older browsers */ }
+            }
+          });
+        };
+      });
     }
 
     function bindHeader(headHost, data) {
@@ -473,8 +525,6 @@
       if (next) next.onclick = function () { shiftWeek(7); };
       var addStr = q('#v2-rule-add-strength');
       if (addStr) addStr.onclick = function () { openNew(''); };
-      var newBtn = q('#v2-week-new');
-      if (newBtn) newBtn.onclick = function () { openNew(''); };
       var more = q('#v2-week-more');
       var menu = q('#v2-week-menu');
       function closeMenu() {
@@ -494,44 +544,59 @@
         };
         menu.addEventListener('click', closeMenu);
       }
+      bindRecovery(headHost, data);
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = keepAll;
-      var accTool = q('#v3-draft-keep-all');
-      if (accTool) accTool.onclick = keepAll;
       function keepAll() {
-        csrfFetch('/api/plan/weeks/' + data.week_start + '/accept-drafts', { method: 'POST', credentials: 'same-origin' })
-          .then(function (r) { if (!r.ok) throw new Error('keep ' + r.status); return r.json(); })
-          .then(function (res) {
+        var cards = Array.prototype.slice.call(document.querySelectorAll('.wk-board .sc[data-sc-state="draft"]'));
+        var O = window.OptimisticUI;
+        O.stagger(cards, 'opt-keep', 60);
+        O.act(accAll, {
+          failMsg: 'Could not keep drafts. Reverted.',
+          request: function () {
+            return csrfFetch('/api/plan/weeks/' + data.week_start + '/accept-drafts', { method: 'POST', credentials: 'same-origin' })
+              .then(function (r) { if (!r.ok) throw new Error('keep ' + r.status); return r.json(); });
+          },
+          onRevert: function () { cards.forEach(function (c) { c.classList.remove('opt-keep'); }); },
+          onSuccess: function (res) {
             afterSave();
             undoToast('Kept ' + res.accepted + ' draft' + (res.accepted === 1 ? '' : 's') + '.', function () {
               draftCall('/api/plan/weeks/' + data.week_start + '/revert-drafts', 'POST', { ids: res.ids || [] });
             });
-          })
-          .catch(function () { toast('Draft action failed. Try again.'); });
+          }
+        });
       }
       var disc = q('#v3-draft-discard');
-      if (disc) disc.onclick = function () { draftCall('/api/plan/weeks/' + data.week_start + '/drafts', 'DELETE'); };
+      if (disc) disc.onclick = function () {
+        var cards = Array.prototype.slice.call(document.querySelectorAll('.wk-board .sc[data-sc-state="draft"]'));
+        cards.forEach(function (c) { c.classList.add('opt-fadeout'); });
+        draftCall('/api/plan/weeks/' + data.week_start + '/drafts', 'DELETE', null, disc, function () {
+          cards.forEach(function (c) { c.classList.remove('opt-fadeout'); });
+        });
+      };
       var draftBtn = q('#v3-draft-week');
       if (draftBtn) {
         draftBtn.onclick = function () {
-          draftBtn.disabled = true;
-          csrfFetch('/api/week-draft', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ week: data.week_start, keep_user: true })
-          }).then(function (r) {
-            if (!r.ok) throw new Error('Draft failed (' + r.status + ')');
-            return r.json();
-          }).then(function () { afterSave(); }).catch(function () {
-            draftBtn.disabled = false;
-            toast('Could not draft the week. Try again.');
+          window.OptimisticUI.act(draftBtn, {
+            failMsg: 'Could not draft the week.',
+            request: function () {
+              return csrfFetch('/api/week-draft', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ week: data.week_start, keep_user: true })
+              }).then(function (r) {
+                if (!r.ok) throw new Error('Draft failed (' + r.status + ')');
+                return r.json();
+              });
+            },
+            onSuccess: function () { state.reveal = 'ltr'; afterSave(); }
           });
         };
       }
       var skTog = q('#v2-show-skipped');
-      if (skTog) skTog.addEventListener('change', function () {
-        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.checked);
+      if (skTog) skTog.addEventListener('click', function () {
+        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.getAttribute('aria-checked') !== 'true');
       });
       var expBtn = q('#v2-week-export');
       if (expBtn) {
@@ -587,6 +652,34 @@
         },
       });
       bindDnD(boardHost, data);
+      bindRecovery(boardHost, data);
+      if (state.reveal) {
+        var mode = state.reveal; state.reveal = null;
+        var fresh = boardHost.querySelectorAll(mode === 'ltr' ? '.sc[data-sc-state="draft"]' : '.sc');
+        Array.prototype.forEach.call(fresh, function (c) { c.style.animationDelay = ''; });
+        if (!window.OptimisticUI.reduced()) {
+          /* day by day, left to right */
+          boardHost.querySelectorAll('.wk-day').forEach(function (col, i) {
+            col.querySelectorAll('.sc[data-sc-state="draft"]').forEach(function (c) { c.classList.add('opt-fadein'); c.style.animationDelay = (i * 60) + 'ms'; });
+          });
+        }
+      }
+      if (state.dropDate != null) {
+        var dd = state.dropDate; state.dropDate = null;
+        var col = dd ? boardHost.querySelector('.wk-day[data-date="' + dd + '"]') : null;
+        var cs = col ? col.querySelectorAll('.sc') : [];
+        if (cs.length && !window.OptimisticUI.reduced()) cs[cs.length - 1].classList.add('opt-dropin');
+      }
+      if (state.settleId) {
+        var sc = boardHost.querySelector('.sc[data-planned-id="' + state.settleId + '"]');
+        state.settleId = null;
+        if (sc && !window.OptimisticUI.reduced()) sc.classList.add('opt-settle');
+      }
+      if (state.pulseId) {
+        var pc = boardHost.querySelector('.sc[data-planned-id="' + state.pulseId + '"]');
+        state.pulseId = null;
+        if (pc && !window.OptimisticUI.reduced()) pc.classList.add('opt-pulse');
+      }
       bindCoachImport(document.getElementById('v2-plan-week-head') || host, data);
     }
 
@@ -829,6 +922,21 @@
     function applyMove(id, targetDate, fromDate, quiet) {
       var D = window.V2PlanWeekDrag;
       var sess = D.findSession ? D.findSession(state.data || {}, id) : null;
+      var cardEl = document.querySelector('.wk-board .sc[data-planned-id="' + id + '"]');
+      var O = window.OptimisticUI;
+      var failBody = null;
+      if (cardEl) { cardEl.classList.add('opt-ghost', 'opt-inflight'); }
+      function cleanup(failed) {
+        if (!cardEl) { if (failed) revertMove(); return; }
+        cardEl.classList.remove('opt-inflight');
+        if (failed) { cardEl.classList.remove('opt-ghost'); revertMove(); }
+      }
+      function revertMove() {
+        if (cardEl && !O.reduced()) { cardEl.classList.add('opt-shake'); window.setTimeout(function () { cardEl.classList.remove('opt-shake'); }, 400); }
+        toast(errMsg(failBody, 'Could not move session'));
+        if (window.V2Toast) window.V2Toast.show(errMsg(failBody, 'Could not move session'), { actionLabel: 'Retry', ms: 8000, onAction: function () { applyMove(id, targetDate, fromDate, quiet); } });
+        refresh();
+      }
       function doPatch(confirm, reason) {
         patchMove(id, targetDate, confirm, function (res) {
           if (res.status === 409 && res.body && res.body.detail && res.body.detail.needs_confirm && !confirm) {
@@ -837,10 +945,12 @@
             return;
           }
           if (res.status >= 400 || !res.status) {
-            toast(errMsg(res.body, 'Could not move session'));
-            refresh();
+            failBody = res.body;
+            cleanup(true);
             return;
           }
+          cleanup(false);
+          state.settleId = id;
           refreshAfterMove(res.body);
           if (quiet) return;
           var name = (sess && sess.name) || 'session';
@@ -863,33 +973,36 @@
       if (name === 'open') window.SessionCard.open(el, ctx);
       else if (name === 'edit') {
         if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
-          window.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: date, weekStart: ctx.weekStart, onSaved: afterSave });
+          window.V2SessionEditor.openPlanned({ sessionId: pid, plannedDate: date, weekStart: ctx.weekStart, onSaved: function () { state.pulseId = pid; afterSave(); } });
         } else toast('Session editor did not load. Refresh and try again.');
       } else if (name === 'move-to') applyMove(pid, extra.date, date);
       else if (name === 'duplicate') {
-        csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/duplicate', {
-          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
-        }).then(function (r) { if (!r.ok) throw new Error('dup'); toast('Duplicated'); afterSave(); })
-          .catch(function () { toast('Could not duplicate session'); });
+        cardCall(el, 'opt-pulse', function () {
+          return csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/duplicate', {
+            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+          }).then(function (r) { if (!r.ok) throw new Error('dup'); return r; });
+        }, function () { toast('Duplicated'); afterSave(); }, 'Could not duplicate session');
       } else if (name === 'skip') {
-        csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
-          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
-        }).then(function (r) {
-          if (!r.ok) throw new Error('skip');
+        cardCall(el, 'opt-skip', function () {
+          return csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', {
+            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+          }).then(function (r) { if (!r.ok) throw new Error('skip'); return r; });
+        }, function () {
           afterSave();
           if (window.V2Toast) window.V2Toast.show('Skipped ' + (el.querySelector('.sc-name') ? el.querySelector('.sc-name').textContent : 'session'), {
             actionLabel: 'Undo', ms: 8000,
             onAction: function () { csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', { method: 'POST', credentials: 'same-origin' }).then(afterSave); },
           });
-        }).catch(function () { toast('Could not skip session'); });
+        }, 'Could not skip session');
       } else if (name === 'delete' || name === 'discard') {
-        draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE');
-      } else if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {});
+        draftCall('/api/planned-sessions/' + encodeURIComponent(pid), 'DELETE', null, el, null, 'opt-fadeout');
+      } else if (name === 'keep') draftCall('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {}, el, null, 'opt-keep');
       else if ((name === 'retype' || name === 'unlink') && wid) {
         if (name === 'unlink' && pid) {
-          csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST', credentials: 'same-origin' })
-            .then(function (r) { if (!r.ok) throw new Error('unlink'); afterSave(); })
-            .catch(function () { toast('Could not unlink session'); });
+          cardCall(el, null, function () {
+            return csrfFetch('/api/planned-sessions/' + encodeURIComponent(pid) + '/unmatch', { method: 'POST', credentials: 'same-origin' })
+              .then(function (r) { if (!r.ok) throw new Error('unlink'); return r; });
+          }, function () { afterSave(); }, 'Could not unlink session');
         } else window.SessionCard.open(el, ctx);
       }
     }
