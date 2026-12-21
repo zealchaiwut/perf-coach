@@ -1165,11 +1165,22 @@ def preview_week(
     week_start: date,
     *,
     keep_user: bool = True,
+    checkin: Optional[dict[str, Any]] = None,
+    with_signals: bool = False,
 ) -> dict[str, Any]:
+    """``checkin`` (T-5): the Next week block inputs for this week only; None drafts with defaults.
+    Default (``checkin`` None) behaviour is unchanged, except that a COMPLETED check-in covering
+    this week is read automatically so every drafting path agrees."""
+    from backend.services import checkin_next_week as cnw
+
     ws = monday(week_start)
+    if checkin is None:
+        checkin = cnw.inputs_for_week(db, user_id, ws)
     settings = settings_from_row(db.get(RevampLoadSettings, user_id))
+    ci_over = cnw.draft_settings(checkin, settings, ws)
+    settings = {**settings, **ci_over} if ci_over else settings
     applied = week_from_applied(db, user_id, ws)
-    plan = plan_from_user(db, user_id, today=ws)
+    plan = plan_from_user(db, user_id, today=ws, draft_settings=ci_over or None)
     row = next((w for w in plan.get("weeks") or [] if w["week_start"] == ws), None)
     days = (row or {}).get("days")
     if applied is None:
@@ -1180,6 +1191,14 @@ def preview_week(
         phase = applied["phase"]
         training = float(applied["training_tss"])
         target = float(applied["target_tss"])
+    focus_note = None
+    if checkin and checkin.get("focus") in ("easier", "push"):
+        from backend.services.v3_load_plan import _live_ctl
+
+        prev = next((w for w in (plan.get("weeks") or []) if w["week_start"] == ws - timedelta(days=7)), None)
+        prev_ctl = float(prev["ctl_end_raw"]) if prev else _live_ctl(db, user_id, today_bangkok())
+        training, target, focus_note = cnw.focus_adjust(
+            training, target, checkin["focus"], prev_ctl, float(settings.get("max_ramp_ctl") or 4.0))
     # one races query for the week's races AND the A race (no second round trip)
     from sqlalchemy import and_, or_
 
@@ -1209,6 +1228,7 @@ def preview_week(
         pace = ((prof.get("thresholds") or {}).get("threshold_pace") or {}).get("value")
         layer2 = session_builder.load_context(db, user_id, ws, today_bangkok(), prof)
         layer2["today"] = today_bangkok()
+        layer2 = cnw.layer2_with_checkin(layer2, checkin)
     except Exception:
         pace = None
         layer2 = None
@@ -1236,6 +1256,7 @@ def preview_week(
         layer2=layer2,
         weeks_to_a=weeks_to_a,
     )
+    draft_notes += cnw.light_notes(checkin)
     existing = (
         db.query(PlannedSession)
         .filter(
@@ -1261,7 +1282,27 @@ def preview_week(
         "draft_notes": draft_notes,
         "kept_user_sessions": [str(r.id) for r in kept],
         "planned_tss": round(sum(s["estimated_tss"] for s in specs), 1),
+        "focus_note": focus_note,
+        **({"signals": _signals(layer2, ws)} if with_signals else {}),
     }
+
+
+def _signals(layer2: Optional[dict[str, Any]], ws: date) -> dict[str, Any]:
+    """This week's feedback signals as applied to the draft: ladder steps, long-run change, two-in-a-row notes."""
+    if not layer2:
+        return {"rows": [], "two_in_a_row": []}
+    fb = session_builder.feedback_for_week(layer2, ws, layer2["today"])
+    rows = []
+    for slot in ("threshold", "intervals"):
+        step = (layer2.get("ladder_state") or {}).get(slot)
+        if step:
+            _, why = session_builder.resolve_ladder_step(slot, tuple(x["id"] for x in slot_catalog.ladder(slot)), step, fb)
+            rows.append({"key": slot, "label": f"{slot.capitalize()} {step}", "detail": why or f"draft {step}"})
+    recent = ((layer2["profile"].get("history") or {}).get("longest_run_4w") or {}).get("minutes")
+    if recent:
+        lm, lwhy = session_builder.long_minutes(recent, repeat=fb["long_repeat"])
+        rows.append({"key": "long", "label": f"Long {int(recent)} min", "detail": f"next long {int(lm)} min · {lwhy}"})
+    return {"rows": rows, "two_in_a_row": [r for r in fb["reasons"]]}
 
 
 def apply_draft(
@@ -1270,8 +1311,9 @@ def apply_draft(
     week_start: date,
     *,
     keep_user: bool = True,
+    checkin: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
-    preview = preview_week(db, user_id, week_start, keep_user=keep_user)
+    preview = preview_week(db, user_id, week_start, keep_user=keep_user, checkin=checkin)
     specs = []
     for s in preview["sessions"]:
         item = dict(s)
@@ -1333,6 +1375,9 @@ def auto_draft_empty_weeks(
         if n_coach:
             continue
         apply_draft(db, user_id, ws, keep_user=True)
+        from backend.services.checkin_next_week import mark_defaults_drafted
+
+        mark_defaults_drafted(db, user_id, ws)
         done.append(ws)
     return done
 

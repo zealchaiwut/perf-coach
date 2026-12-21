@@ -118,6 +118,16 @@
     renderRoadChart(host._roadData, host, host._weekLoad);
   }
 
+  // T-5: "Built from your check-in: …" / "Check-in not done · draft used defaults" (text built in Python).
+  function renderCheckinLine(data) {
+    var host = document.getElementById('v3-checkin-line');
+    if (!host || !data || data.checkin_line === undefined) return;
+    var l = data.checkin_line;
+    host.hidden = !l;
+    host.textContent = l ? l.text : '';
+    host.setAttribute('data-kind', l ? l.kind : '');
+  }
+
   function applyMutation(payload) {
     if (!payload) return;
     var road = document.getElementById('v2-plan-road');
@@ -473,7 +483,7 @@
 
     function cachePut(ws, data) {
       if (!ws || !data) return;
-      weekCache[ws] = { board: data.board, week_load: data.week_load };
+      weekCache[ws] = { board: data.board, week_load: data.week_load, checkin_line: data.checkin_line };
     }
     function cacheGet(ws) {
       return weekCache[ws] || null;
@@ -508,6 +518,7 @@
       if (data.rail !== undefined) renderRail(rail, data.rail, data.warnings, data.week_load);
       if (data.upcoming_races !== undefined) renderUpcomingSubtitle(data.upcoming_races);
       if (board && board._applyWeek) board._applyWeek(data);
+      renderCheckinLine(data);
     }
 
     function navFetch(ws, sections) {
@@ -516,6 +527,7 @@
         if (data && data._notModified) return cached || data;
         cachePut(ws, data);
         if (cached && board && board._applyWeek && state.ws === ws) board._applyWeek(data);
+        if (state.ws === ws) renderCheckinLine(data);
         return data;
       });
       if (cached) {
