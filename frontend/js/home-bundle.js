@@ -8398,13 +8398,19 @@
           var row = b.closest("[data-draft-row],[data-wid],.h4-q") || b;
           function go() {
             b.disabled = true; b.classList.add("is-pending"); M().setState(row, "pending"); M().clearRetry(row);
+            /* #2266: animate at once (keep -> solid + lime tick, discard -> shrink), in-flight line, revert on failure */
+            var oc = leave ? "opt-fadeout" : (sel.indexOf("keep") > -1 ? "opt-keep" : "");
+            row.classList.add("opt-inflight"); if (oc && !M().isReduced()) row.classList.add(oc);
             run(b.getAttribute(attr)).then(function () {
+              row.classList.remove("opt-inflight");
               b.classList.remove("is-pending");
               M().setState(row, "saved");
               if (leave) M().discard(row, function () { if (onChanged) onChanged(); });
               else { M().touch(b.getAttribute(attr), "saved"); if (onChanged) onChanged(); }
             }).catch(function () {
-              b.disabled = false; b.classList.remove("is-pending"); M().setState(row, "error"); M().retry(row, go);
+              b.disabled = false; b.classList.remove("is-pending", "opt-inflight"); row.classList.remove("opt-inflight", "opt-fadeout", "opt-keep");
+              M().setState(row, "error"); M().retry(row, go);
+              if (window.V2Toast) window.V2Toast.show("Could not save. Your change was undone.", { actionLabel: "Retry", ms: 8000, onAction: go });
             });
           }
           go();
