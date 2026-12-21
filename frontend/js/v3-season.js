@@ -1674,11 +1674,120 @@
     }, function () { closeDrawer(); });
   }
 
-  function dayChip(role, i) {
-    var label = ROLE_FULL[role] || role;
-    return '<button type="button" class="' + roleClass(role) + '" data-day="' + i + '" title="' + esc(DAY_FULL[i] + ": " + label) +
+  function hasGym(s, i) { return (s.gym_after_run_days || []).indexOf(i) >= 0; }
+
+  function dayChip(role, i, s) {
+    s = s && s.day_roles ? s : state.draft || {};
+    var gym = role !== "rest" && role !== "strength" && hasGym(s, i);
+    var label = (ROLE_FULL[role] || role) + (gym ? " + gym session after the run" : "");
+    return '<span class="v3-dycol"><button type="button" class="' + roleClass(role) + '" data-day="' + i + '" title="' + esc(DAY_FULL[i] + ": " + label) +
       '" aria-label="' + esc(DAY_FULL[i] + ": " + label) + '">' + DAY_NAMES[i] +
-      '<small>' + esc(ROLE_SHORT[role] || label) + "</small></button>";
+      '<small>' + esc((ROLE_SHORT[role] || label) + (gym ? " + Str B" : "")) + "</small></button>" +
+      (role === "rest" || role === "strength" ? "" :
+        '<button type="button" class="v3-gym' + (gym ? " on" : "") + '" data-gym="' + i + '" aria-pressed="' + gym +
+        '" aria-label="' + esc(DAY_FULL[i] + ": " + (gym ? "remove" : "add") + " gym session after the run") + '">' + (gym ? "−" : "＋") + "</button>") +
+      "</span>";
+  }
+
+  var QUALITY_CHOICES = [["threshold", "Threshold"], ["intervals", "Intervals"], ["race_pace", "Race pace"]];
+
+  function advancedHtml(s) {
+    var chosen = s.quality_types && s.quality_types.length;
+    return '<div class="v3-sec" id="v3-advanced"><span class="rv-label">Advanced</span>' +
+      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Quality types</b><span>Which quality sessions the plan may use</span></div>' +
+      '<label class="v3-rad"><input type="radio" name="v3-qt" value="phase"' + (chosen ? "" : " checked") + '> Let the phase decide <span class="v3-xs">(default)</span></label>' +
+      '<label class="v3-rad"><input type="radio" name="v3-qt" value="choose"' + (chosen ? " checked" : "") + '> Choose</label>' +
+      '<div class="v3-qchips" id="v3-qchips">' + QUALITY_CHOICES.map(function (c) {
+        var on = chosen && s.quality_types.indexOf(c[0]) >= 0;
+        return '<button type="button" class="v3-qchip' + (on ? " on" : "") + '" data-qt="' + c[0] + '" aria-pressed="' + !!on + '"' +
+          (chosen ? "" : " disabled") + ">" + c[1] + "</button>";
+      }).join("") + "</div></div>" +
+      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Ladder starting steps</b><span>Suggested from your last 8 weeks · change if wrong</span></div>' +
+      '<div id="v3-ladders"><span class="rv-subtitle">Loading…</span></div></div>' +
+      switchRow("Refine drafts with AI", "Web only · max 4 a week · Python draft stays until you accept", "ai_refine_enabled", s.ai_refine_enabled) +
+      switchRow("Let AI read my notes", "Review and check-in notes are sent to the configured model", "ai_read_notes", s.ai_read_notes) + "</div>";
+  }
+
+  function switchRow(title, sub, key, on) {
+    return '<div class="v3-rw"><div class="v3-rl"><b>' + esc(title) + "</b><span>" + esc(sub) + "</span></div>" +
+      '<button type="button" role="switch" class="v3-tgl' + (on ? " on" : "") + '" data-switch="' + key + '" aria-checked="' + !!on +
+      '" aria-label="' + esc(title) + '"></button></div>';
+  }
+
+  var LADDER_NAMES = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
+
+  function paintLadders() {
+    var box = document.getElementById("v3-ladders");
+    if (!box) return;
+    var L = state.ladders || {};
+    box.innerHTML = Object.keys(LADDER_NAMES).filter(function (k) { return L[k]; }).map(function (k) {
+      var l = L[k], src = l.basis || (l.source === "confirmed" ? "confirmed by you" : l.source === "auto" ? "moved up after your last session" : "");
+      return '<div class="v3-lad"><span>' + LADDER_NAMES[k] + '</span><span class="v3-lad-mid"><b class="v3-pill" id="v3-lad-' + k + '">' + esc(l.step) +
+        '</b><span class="v3-xs">' + esc(src) + '</span></span><span class="v3-stp-btns">' +
+        '<button type="button" class="v3-sb" data-lad="' + k + '" data-dir="-1" aria-label="Earlier ' + LADDER_NAMES[k] + ' step">−</button>' +
+        '<button type="button" class="v3-sb" data-lad="' + k + '" data-dir="1" aria-label="Later ' + LADDER_NAMES[k] + ' step">+</button></span></div>';
+    }).join("") + '<div class="v3-lad-foot"><button type="button" class="rv-btn" id="v3-lad-confirm">Confirm</button>' +
+      '<span class="v3-xs" id="v3-lad-msg" role="status"></span></div>';
+    box.querySelectorAll("[data-lad]").forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-lad"), ids = (state.ladderIds || {})[k] || [], dir = parseInt(b.getAttribute("data-dir"), 10);
+        var i = Math.max(0, Math.min(ids.length - 1, ids.indexOf(L[k].step) + dir));
+        if (ids[i]) { L[k].step = ids[i]; L[k].changed = true; document.getElementById("v3-lad-" + k).textContent = ids[i]; }
+      };
+    });
+    document.getElementById("v3-lad-confirm").onclick = confirmLadders;
+  }
+
+  function confirmLadders() {
+    var L = state.ladders || {}, msg = document.getElementById("v3-lad-msg");
+    var jobs = Object.keys(L).map(function (k) {
+      return csrfFetch("/api/plan/ladder-state", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slot: k, step: L[k].step }) }).then(function (r) {
+        if (!r.ok) throw new Error("ladder");
+        return r.json();
+      }).then(function (d) { L[k].source = d.source; L[k].basis = null; L[k].changed = false; });
+    });
+    Promise.all(jobs).then(function () { paintLadders(); var m = document.getElementById("v3-lad-msg"); if (m) m.textContent = "Starting steps confirmed."; })
+      .catch(function () { if (msg) msg.textContent = "Could not confirm. Nothing was changed."; });
+  }
+
+  function loadLadders() {
+    csrfFetch("/api/plan/ladder-state").then(function (r) { return r.json(); }).then(function (d) {
+      state.ladders = d.ladders || {};
+      state.ladderIds = d.step_ids || state.ladderIds || {};
+      paintLadders();
+    }).catch(function () { var b = document.getElementById("v3-ladders"); if (b) b.textContent = "Ladders unavailable."; });
+  }
+
+  function bindAdvanced(host, s) {
+    host.querySelectorAll('input[name="v3-qt"]').forEach(function (r) {
+      r.onchange = function () {
+        s.quality_types = r.value === "phase" ? [] : (s.quality_types && s.quality_types.length ? s.quality_types : ["threshold", "intervals"]);
+        host.querySelector("#v3-advanced").outerHTML = advancedHtml(s);
+        bindAdvanced(host, s);
+        debouncePreview();
+      };
+    });
+    host.querySelectorAll("[data-qt]").forEach(function (b) {
+      b.onclick = function () {
+        var t = b.getAttribute("data-qt"), cur = (s.quality_types || []).slice(), i = cur.indexOf(t);
+        if (i >= 0) { if (cur.length > 1) cur.splice(i, 1); } else cur.push(t);
+        s.quality_types = cur;
+        b.classList.toggle("on", cur.indexOf(t) >= 0);
+        b.setAttribute("aria-pressed", cur.indexOf(t) >= 0);
+        host.querySelectorAll("[data-qt]").forEach(function (x) {
+          var on = cur.indexOf(x.getAttribute("data-qt")) >= 0; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on);
+        });
+        debouncePreview();
+      };
+    });
+    host.querySelectorAll("[data-switch]").forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-switch"); s[k] = !s[k];
+        b.classList.toggle("on", !!s[k]); b.setAttribute("aria-checked", !!s[k]);
+      };
+    });
+    loadLadders();
   }
 
   function taperChips(s) {
@@ -1713,10 +1822,11 @@
       '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
       '<div class="v3-drawer-body">' +
       '<div class="v3-sec"><span class="rv-label">Your week</span>' +
-      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to cycle: easy · quality · long · strength · rest</span></div>' +
+      '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to change · ＋ adds a gym session after a run · up to 2 quality days</span></div>' +
       '<div class="v3-days" id="v3-days">' +
-      (s.day_roles || ROLE_CYCLE).map(dayChip).join("") + "</div></div>" +
+      (s.day_roles || ROLE_CYCLE).map(function (r, i) { return dayChip(r, i, s); }).join("") + "</div></div>" +
       stepperRow("Time available", "Hours a week the plan can use at its biggest", "v3-hours", (s.hours_available || 8) + " h") +
+      stepperRow("Minimum run days", "Gym moves onto a quality day before a run is dropped", "v3-minrun", (s.min_run_days == null ? 4 : s.min_run_days) + " days") +
       stepperRow("Strength sessions", "Lower A, upper/core B", "v3-str", (s.strength_count == null ? 2 : s.strength_count) + " a week") +
       stepperRow("Plyo sessions", "Plyometrics for Economy", "v3-plyo", (s.plyo_count == null ? 1 : s.plyo_count) + " a week") +
       "</div>" +
@@ -1748,24 +1858,43 @@
       '<div class="v3-rw"><div class="v3-rl"><b>Long run share</b><span>Of the week\'s TSS</span></div><span class="v3-mono" style="font-weight:700">≤ 30%</span></div>' +
       '<div class="v3-rw"><div class="v3-rl"><b>Weekly ceiling</b><span>Never plan above, from your 4-week load</span></div>' +
       '<span class="v3-mono" style="font-weight:700">' + (s.guardrail_mult || 1.3) + " × avg</span></div></div>" +
-      "</div>" +
+      advancedHtml(s) + "</div>" +
       '<div class="v3-drawer-foot"><div class="v3-drawer-confirm"></div>' +
       '<span class="rv-subtitle" id="v3-settings-preview">Changes stay a draft until you save.</span>' +
       '<div class="v3-calibrate"><button type="button" class="rv-btn rv-btn--secondary" id="v3-settings-cancel">Cancel</button>' +
       '<button type="button" class="rv-btn" id="v3-settings-apply">Save and update plan</button></div></div></div>';
     host.querySelectorAll("[data-close]").forEach(function (el) { el.onclick = requestClose; });
     document.getElementById("v3-settings-cancel").onclick = closeDrawer;
-    host.querySelectorAll("[data-day]").forEach(function (btn) {
-      btn.onclick = function () {
-        var roles = (s.day_roles || ROLE_CYCLE).slice();
-        var i = parseInt(btn.getAttribute("data-day"), 10);
-        roles[i] = ROLE_CYCLE[(ROLE_CYCLE.indexOf(roles[i]) + 1) % ROLE_CYCLE.length];
-        s.day_roles = roles;
-        btn.outerHTML = dayChip(roles[i], i);
-        host.querySelector('[data-day="' + i + '"]').onclick = btn.onclick;
-        debouncePreview();
-      };
-    });
+    function paintDays() {
+      document.getElementById("v3-days").innerHTML = (s.day_roles || ROLE_CYCLE).map(function (r, i) { return dayChip(r, i, s); }).join("");
+      bindDays();
+    }
+    function bindDays() {
+      host.querySelectorAll("[data-day]").forEach(function (btn) {
+        btn.onclick = function () {
+          var roles = (s.day_roles || ROLE_CYCLE).slice();
+          var i = parseInt(btn.getAttribute("data-day"), 10), n = ROLE_CYCLE.indexOf(roles[i]);
+          do {
+            n = (n + 1) % ROLE_CYCLE.length;
+            roles[i] = ROLE_CYCLE[n];
+          } while (roles[i] === "quality" && roles.filter(function (r) { return r === "quality"; }).length > 2);
+          s.day_roles = roles;
+          if (roles[i] === "rest" || roles[i] === "strength") s.gym_after_run_days = (s.gym_after_run_days || []).filter(function (d) { return d !== i; });
+          paintDays();
+          debouncePreview();
+        };
+      });
+      host.querySelectorAll("[data-gym]").forEach(function (btn) {
+        btn.onclick = function () {
+          var i = parseInt(btn.getAttribute("data-gym"), 10), g = (s.gym_after_run_days || []).slice(), at = g.indexOf(i);
+          if (at >= 0) g.splice(at, 1); else g.push(i);
+          s.gym_after_run_days = g.sort();
+          paintDays();
+          debouncePreview();
+        };
+      });
+    }
+    bindDays();
     host.querySelectorAll("[data-step]").forEach(function (btn) {
       btn.onclick = function () {
         stepSetting(s, btn.getAttribute("data-step"), parseInt(btn.getAttribute("data-dir"), 10));
@@ -1774,6 +1903,7 @@
       };
     });
     bindTaperChips(host, s);
+    bindAdvanced(host, s);
     bindBlockedDates(host, function (ns) { s.blocked_ranges = ns.blocked_ranges; renderDrawer(); });
     document.getElementById("v3-settings-apply").onclick = function () { saveSettings(s); };
     debouncePreview();
@@ -1807,6 +1937,7 @@
 
   function stepSetting(s, id, dir) {
     if (id === "v3-hours") s.hours_available = Math.max(4, (s.hours_available || 8) + dir);
+    if (id === "v3-minrun") s.min_run_days = Math.max(1, Math.min(7, (s.min_run_days == null ? 4 : s.min_run_days) + dir));
     if (id === "v3-str") s.strength_count = Math.max(0, Math.min(5, (s.strength_count == null ? 2 : s.strength_count) + dir));
     if (id === "v3-plyo") s.plyo_count = Math.max(0, Math.min(3, (s.plyo_count == null ? 1 : s.plyo_count) + dir));
     if (id === "v3-peak") s.peak_ctl = Math.max(30, (s.peak_ctl || 58) + dir);
@@ -1831,6 +1962,7 @@
 
   function paintSettingsLabels(s) {
     setLab("v3-hours-lab", (s.hours_available || 8) + " h");
+    setLab("v3-minrun-lab", (s.min_run_days == null ? 4 : s.min_run_days) + " days");
     setLab("v3-str-lab", (s.strength_count == null ? 2 : s.strength_count) + " a week");
     setLab("v3-plyo-lab", (s.plyo_count == null ? 1 : s.plyo_count) + " a week");
     setLab("v3-peak-lab", "CTL " + Math.round(s.peak_ctl || 58));

@@ -775,6 +775,9 @@ def draft_week(
             )
         )
 
+    # T-4: days flagged "gym after a run" take strength on top of that day's run (run first, gym after).
+    gym_days = {int(x) for x in (cfg.get("gym_after_run_days") or []) if str(x).isdigit() and 0 <= int(x) <= 6}
+
     # --- Strength: strength-role days first; short of days it shares a quality day (run first, gym after).
     strength_left = mix["strength"]
     light = phase in ("mini_taper", "taper", "race_week")
@@ -808,11 +811,11 @@ def draft_week(
     for i in range(7):
         if strength_left <= 0:
             break
-        if i in closed or i in rest_set or _role_for_day(roles, i) != "strength":
+        if i in closed or i in rest_set or (_role_for_day(roles, i) != "strength" and i not in gym_days):
             continue
-        if i in used_days and i not in q_days:
+        if i in used_days and i not in q_days and i not in gym_days:
             continue
-        shared = i in q_days
+        shared = i in q_days or i in used_days
         if shared and i + 1 == long_i:
             continue
         used_days.add(i)
