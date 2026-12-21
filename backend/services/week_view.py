@@ -976,6 +976,19 @@ def _draft_item(session, r, today) -> dict[str, Any]:
     }
 
 
+def week_km_totals(items: list[dict[str, Any]], drafts: list[dict[str, Any]]) -> dict[str, float]:
+    """Week km owner: done (logged workouts), planned (open plan rows), draft."""
+    def _km(its):
+        return round(sum(float(i.get("distance_km") or 0) for i in its), 1)
+
+    return {
+        "done": _km(i for i in items if i.get("workout_id")),
+        "planned": _km(i for i in items if not i.get("workout_id") and i.get("status") == "planned"
+                       and i.get("kind") != "race"),
+        "draft": _km(drafts),
+    }
+
+
 def week_payload(
     user_id: uuid.UUID,
     week_start: date,
@@ -1061,7 +1074,9 @@ def week_payload(
     hard_days = hard_days_check(
         [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts, hard_hours)
     live = [it for dd in days for it in dd["items"] if it["kind"] == "strength" and it["status"] in ("done", "planned")]
+    km = week_km_totals([it for dd in days for it in dd["items"]], drafts)
     return {
+        "km": km,
         "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,
         "days": days, "drafts": drafts, "skipped_count": skipped_count,
         "draft_tss": max(0, int(round(sum(float(i.get("estimated_tss") or 0) for i in drafts)))),

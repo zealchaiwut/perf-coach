@@ -79,7 +79,7 @@ def test_plan_week_nav_uses_week_of_not_iso_only():
     # #2100: header reads "7 – 13 Dec" with phase beneath, per TrainingWeekV2.dc.html.
     assert "fmtWeekOf" in BOARD_JS
     assert "wk-head" in BOARD_JS
-    assert "v2-week-new" in BOARD_JS and "+ Add session" in BOARD_JS
+    assert "v2-week-new" not in BOARD_JS and "+ Add session" not in BOARD_JS
     assert "SessionCard.html" in BOARD_JS  # #2099: old rv-sess-who renderer replaced by the shared card
     assert "Rest day" in BOARD_JS
 
