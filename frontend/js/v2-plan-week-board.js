@@ -155,7 +155,7 @@
       var ac = window.AppCommon || {};
       if (!ac.addDaysISO || !ws || !today) return false;
       var dow = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7;
-      return ws > ac.addDaysISO(today, 7 - dow); /* beyond next week's Monday */
+      return ws > ac.addDaysISO(today, -dow); /* any week after the current one */
     }
 
     function raceOfWeek(data) {
@@ -181,6 +181,9 @@
       var race = raceOfWeek(data);
       var raceSub = race ? (String(race.day.label || '').slice(0, 3) + ' · ' + String(race.item.name || '').split(' ')[0]) : 'none this week';
       var scale = Math.max(plan + raceTss, done + ahead, 1);
+      var km = data.km || { done: 0, planned: 0, draft: 0 };
+      var kmScale = Math.max(km.done + km.planned + km.draft, 1);
+      function kpct(n) { return Math.round((n / kmScale) * 1000) / 10; }
       function pct(n) { return Math.round((n / scale) * 1000) / 10; }
       var tick = plan > 0 ? Math.min(100, (plan / scale) * 100) : null;
       var phase = wl.phase_label || phaseLabel(wl.phase);
@@ -210,10 +213,12 @@
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var menu =
         '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
-        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
-        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
         (drafts ? '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-accept-all">Keep all drafts</button>' +
           '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-discard">Discard drafts</button>' : '') +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
+        '<button type="button" class="wk-menu-i" role="menuitemcheckbox" aria-checked="' + (showSk ? 'true' : 'false') + '" id="v2-show-skipped">' +
+        '<span class="wk-chk" aria-hidden="true">' + (showSk ? '✓' : '') + '</span>Show skipped' + (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</button>' +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
         '</div>';
       function num(label, big, unit) {
         return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big">' + big + ' ' + unit + '</div></div>';
@@ -245,14 +250,10 @@
         '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
         '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button>' +
         '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
-        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted two weeks ahead. This week shows its target only.' : 'Nothing planned yet') : '') + '</span></div>' +
+        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted week by week. Press Draft the week to plan this one now.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
-        '<label class="wk-k"><input type="checkbox" id="v2-show-skipped"' + (showSk ? ' checked' : '') + '> Show skipped' +
-        (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</label>' +
-        '<button type="button" class="wk-btn" id="v2-week-new">+ Add session</button>' +
-        '<button type="button" class="wk-btn" id="v3-draft-week">Draft the rest of the week</button>' +
-        (drafts || (data.drafts || []).length ? '<button type="button" class="wk-btn" id="v3-draft-keep-all">Keep all drafts</button>' : '') +
+        '<button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week">Draft the week</button>' +
         '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
         '<div class="wk-nums">' +
@@ -268,12 +269,19 @@
         (planned ? '<span class="wk-bar-plan" style="width:' + pct(planned) + '%"></span>' : '') +
         '<span class="wk-bar-draft" style="width:' + pct(drafts) + '%"></span></div>' +
         (tick != null ? '<span class="wk-tick" style="left:' + tick + '%"></span>' : '') + '</div>' +
+        '<div class="wk-bar wk-bar--km" role="presentation">' +
+        '<span class="wk-kbar-done" style="width:' + kpct(km.done) + '%"></span>' +
+        (km.planned ? '<span class="wk-kbar-plan" style="width:' + kpct(km.planned) + '%"></span>' : '') +
+        '<span class="wk-kbar-draft" style="width:' + kpct(km.draft) + '%"></span></div>' +
         '<div class="wk-legrow"><div class="wk-leg">' +
         '<span class="wk-k"><span class="wk-sw wk-sw--done"></span>done ' + done + '</span>' +
         (planned ? '<span class="wk-k"><span class="wk-sw wk-sw--plan"></span>planned ' + planned + '</span>' : '') +
         '<span class="wk-k"><span class="wk-sw wk-sw--draft"></span>draft ' + drafts + '</span>' +
         '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>season plan ' + plan + '</span>' +
-        (raceTss ? '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>+ race ' + raceTss + '</span>' : '') + '</div>' +
+        (raceTss ? '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>+ race ' + raceTss + '</span>' : '') +
+        '<span class="wk-k"><span class="wk-sw wk-sw--kdone"></span>km done ' + oneDp(km.done) + '</span>' +
+        (km.planned ? '<span class="wk-k"><span class="wk-sw wk-sw--kplan"></span>km planned ' + oneDp(km.planned) + '</span>' : '') +
+        '<span class="wk-k"><span class="wk-sw wk-sw--kdraft"></span>km draft ' + oneDp(km.draft) + '</span>' + '</div>' +
         '<div class="wk-rules">' + rules + '</div></div>' +
         ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
         '</div></div>';
@@ -291,7 +299,12 @@
       /* #2120: past -> Nothing done; today -> empty; future -> Free day (faint). No "Rest day" text. */
       if (!body) body = '<div class="wk-empty' + (!past && !isToday ? ' wk-empty--faint' : '') + '">' + (past ? 'Nothing done' : (isToday ? '' : 'Free day')) + '</div>';
       if (day.recovery) {
-        body = '<div class="wk-rec-tag" data-recovery-tag>Recovery \u00b7 day ' + day.recovery.day + ' of ' + day.recovery.of + '</div>' + body;
+        body = '<button type="button" class="wk-rec-tag wk-rec-tag--btn" data-recovery-tag data-rec-open="' + esc(day.date) + '">' +
+          (day.recovery.race_name ? 'Recovery after ' + esc(day.recovery.race_name) + ' \u00b7 day ' : 'Recovery \u00b7 day ') +
+          day.recovery.day + ' of ' + day.recovery.of + '</button>' + body;
+      }
+      if (day.blocked) {
+        body = '<div class="wk-rec-tag" data-blocked-tag>' + esc(day.blocked.text || day.blocked.label) + '</div>' + body;
       }
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
@@ -465,6 +478,26 @@
       bindHeader(headHost, data);
     }
 
+    function bindRecovery(rootEl, data) {
+      rootEl.querySelectorAll('[data-rec-open]').forEach(function (b) {
+        b.onclick = function () {
+          var day = (data.days || []).filter(function (d) { return d.recovery && (!b.getAttribute('data-rec-open') || d.date === b.getAttribute('data-rec-open')); })[0];
+          if (!day || !window.RecoveryPopover) return;
+          var rc = day.recovery;
+          window.RecoveryPopover.open(b, {
+            race: { id: rc.race_id, name: rc.race_name, race_date: rc.race_date, priority: rc.priority },
+            effective: rc.of, 'default': rc.default, firstDay: rc.day === 1,
+            onSaved: function () {
+              var board = document.querySelector('.wk-board');
+              if (board && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) board.classList.add('wk-board--swap');
+              afterSave();
+              try { window.dispatchEvent(new CustomEvent('perf:plan-changed')); } catch (e) { /* older browsers */ }
+            }
+          });
+        };
+      });
+    }
+
     function bindHeader(headHost, data) {
       function q(sel) { return headHost.querySelector(sel); }
       var prev = q('#v2-week-prev');
@@ -473,8 +506,6 @@
       if (next) next.onclick = function () { shiftWeek(7); };
       var addStr = q('#v2-rule-add-strength');
       if (addStr) addStr.onclick = function () { openNew(''); };
-      var newBtn = q('#v2-week-new');
-      if (newBtn) newBtn.onclick = function () { openNew(''); };
       var more = q('#v2-week-more');
       var menu = q('#v2-week-menu');
       function closeMenu() {
@@ -494,10 +525,9 @@
         };
         menu.addEventListener('click', closeMenu);
       }
+      bindRecovery(headHost, data);
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = keepAll;
-      var accTool = q('#v3-draft-keep-all');
-      if (accTool) accTool.onclick = keepAll;
       function keepAll() {
         csrfFetch('/api/plan/weeks/' + data.week_start + '/accept-drafts', { method: 'POST', credentials: 'same-origin' })
           .then(function (r) { if (!r.ok) throw new Error('keep ' + r.status); return r.json(); })
@@ -530,8 +560,8 @@
         };
       }
       var skTog = q('#v2-show-skipped');
-      if (skTog) skTog.addEventListener('change', function () {
-        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.checked);
+      if (skTog) skTog.addEventListener('click', function () {
+        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.getAttribute('aria-checked') !== 'true');
       });
       var expBtn = q('#v2-week-export');
       if (expBtn) {
@@ -587,6 +617,7 @@
         },
       });
       bindDnD(boardHost, data);
+      bindRecovery(boardHost, data);
       bindCoachImport(document.getElementById('v2-plan-week-head') || host, data);
     }
 

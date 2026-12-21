@@ -977,10 +977,11 @@ def auto_draft_empty_weeks(
     *,
     today: Optional[date] = None,
 ) -> list[date]:
-    """Draft current + next week when they have no coach sessions."""
+    """Draft the current week only (if empty). Future weeks are drafted by the
+    user opening them and pressing Draft the week (#2265)."""
     today = today or today_bangkok()
     done: list[date] = []
-    for ws in (monday(today), monday(today) + timedelta(days=7)):
+    for ws in (monday(today),):
         n_coach = (
             db.query(PlannedSession)
             .filter(
@@ -1097,6 +1098,7 @@ def redraft_after_recovery_change(
     ws = first_ws
     while ws <= monday(hi):
         end = ws + timedelta(days=6)
+        # Whole week: every draft row goes (former recovery days included); kept, coach and done stay.
         for row in (
             db.query(PlannedSession)
             .filter(

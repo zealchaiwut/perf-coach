@@ -976,6 +976,19 @@ def _draft_item(session, r, today) -> dict[str, Any]:
     }
 
 
+def week_km_totals(items: list[dict[str, Any]], drafts: list[dict[str, Any]]) -> dict[str, float]:
+    """Week km owner: done (logged workouts), planned (open plan rows), draft."""
+    def _km(its):
+        return round(sum(float(i.get("distance_km") or 0) for i in its), 1)
+
+    return {
+        "done": _km(i for i in items if i.get("workout_id")),
+        "planned": _km(i for i in items if not i.get("workout_id") and i.get("status") == "planned"
+                       and i.get("kind") != "race"),
+        "draft": _km(drafts),
+    }
+
+
 def week_payload(
     user_id: uuid.UUID,
     week_start: date,
@@ -1020,6 +1033,18 @@ def week_payload(
         rec_tags = recovery_tags_for_week(session, user_id, ws, rec_settings)
     except Exception:
         rec_tags = {}  # a missing tag never breaks the Week board
+    try:
+        from backend.services.v3_load_plan import _blocked_ranges
+
+        blk_tags = {}
+        for k in range(7):
+            d = ws + timedelta(days=k)
+            for lo, hi, lab, mode in _blocked_ranges(rec_settings):
+                if lo <= d <= hi:
+                    blk_tags[d.isoformat()] = {"label": lab, "mode": mode, "text": lab + (" \u00b7 easy only" if mode == "easy" else " \u00b7 no training")}
+                    break
+    except Exception:
+        blk_tags = {}
     skipped_count = 0
     days = []
     for i, vd in enumerate(view["days"]):
@@ -1036,6 +1061,7 @@ def week_payload(
             "is_preferred_rest": i in rest_days, "rest_placeholder": i in rest_days and not items,
             "items": items, "ghosts": vd.get("ghosts") or [], "sections": vd.get("sections") or {},
             "recovery": rec_tags.get(vd["date"]),
+            "blocked": blk_tags.get(vd["date"]),
         })
     from backend.models import RevampLoadSettings
     from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
@@ -1048,7 +1074,9 @@ def week_payload(
     hard_days = hard_days_check(
         [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts, hard_hours)
     live = [it for dd in days for it in dd["items"] if it["kind"] == "strength" and it["status"] in ("done", "planned")]
+    km = week_km_totals([it for dd in days for it in dd["items"]], drafts)
     return {
+        "km": km,
         "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,
         "days": days, "drafts": drafts, "skipped_count": skipped_count,
         "draft_tss": max(0, int(round(sum(float(i.get("estimated_tss") or 0) for i in drafts)))),

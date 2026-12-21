@@ -1326,3 +1326,21 @@ Index: `active`.
 `workout_exercises` and `workout_templates.exercises` are read-only for one release.
 Backfill: `scripts/migrate_session_schema_v2.py` (prints a converted/skipped report).
 Validate: `POST /api/sessions/validate`.
+
+## race_calibrations _(excluded added Sprint 181 / #2267)_
+
+One predicted-vs-actual calibration per finished race (`race_id` unique).
+
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | |
+| user_id | UUID FK users | |
+| race_id | UUID FK races, unique | |
+| race_date | date | |
+| distance_km | numeric(8,3) | |
+| predicted_seconds | int | race-eve estimate |
+| actual_seconds | int | chip time |
+| correction | numeric(6,4) | actual / predicted, unclamped |
+| source | text | `backcast` \| `stored_prediction` |
+| excluded | boolean, default false | athlete left it out of the blend; `calibration_weight` is 0 and `combined_correction` skips it |
+| created_at | timestamptz | |
