@@ -491,6 +491,7 @@ class _WeeklyCheckInPatch(BaseModel):
     next_hours: float | None = None
     soreness: list[dict[str, Any]] | None = None
     focus: str | None = None
+    refine_ai: bool | None = None  # U-4: remembered Refine with AI checkbox
 
 
 @router.get("/api/weekly-check-in")
@@ -584,12 +585,17 @@ def patch_weekly_check_in(body: _WeeklyCheckInPatch, user: User = Depends(resolv
                 from backend.services.checkin_next_week import save_next_week
 
                 save_next_week(row, **nxt)
+            if body.refine_ai is not None:
+                from backend.services.checkin_next_week import remember_refine_checked
+
+                remember_refine_checked(db, user.id, body.refine_ai)
             drafted = None
             if body.complete:
                 from backend.services.checkin_next_week import complete_and_draft
 
                 mark_complete(db, row)
-                drafted = complete_and_draft(db, user.id, row)
+                drafted = (complete_and_draft(db, user.id, row, refine=True) if body.refine_ai
+                           else complete_and_draft(db, user.id, row))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         db.commit()
