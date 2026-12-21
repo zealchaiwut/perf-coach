@@ -92,7 +92,7 @@ def test_r2_1_week_stays_empty_until_drafted():
     week_get = main.split("def get_plan_revamp_week", 1)[1].split("\n@app.", 1)[0]
     assert "ensure_week_drafted" not in week_get
     board = (REPO / "frontend/js/v2-plan-week-board.js").read_text()
-    assert "Draft the rest of the week" in board  # #2100
+    assert "Draft the week" in board  # #2100
     plan = (REPO / "frontend/js/v2-training-plan.js").read_text()
     assert "Nothing planned yet" in board  # #2100: shown in the week header
     assert "state.ws === ws" in plan
@@ -103,7 +103,7 @@ def test_r9_week_drops_baseline_formula():
     board = (REPO / "frontend/js/v2-plan-week-board.js").read_text()
     html = (REPO / "frontend/pages/v2-training-plan.html").read_text()
     assert "from Season" in board  # #2100: the four numbers live in the board header
-    assert "Draft the rest of the week" in board  # #2100: replaces Redraft + Suggest sessions
+    assert "Draft the week" in board  # #2100: replaces Redraft + Suggest sessions
     assert "Redraft" not in board
     assert "Not here any more" not in board
     assert 'id="v3-week-bottom"' in html

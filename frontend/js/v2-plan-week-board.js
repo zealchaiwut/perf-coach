@@ -181,6 +181,9 @@
       var race = raceOfWeek(data);
       var raceSub = race ? (String(race.day.label || '').slice(0, 3) + ' · ' + String(race.item.name || '').split(' ')[0]) : 'none this week';
       var scale = Math.max(plan + raceTss, done + ahead, 1);
+      var km = data.km || { done: 0, planned: 0, draft: 0 };
+      var kmScale = Math.max(km.done + km.planned + km.draft, 1);
+      function kpct(n) { return Math.round((n / kmScale) * 1000) / 10; }
       function pct(n) { return Math.round((n / scale) * 1000) / 10; }
       var tick = plan > 0 ? Math.min(100, (plan / scale) * 100) : null;
       var phase = wl.phase_label || phaseLabel(wl.phase);
@@ -210,10 +213,12 @@
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var menu =
         '<div class="wk-menu" id="v2-week-menu" hidden role="menu">' +
-        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
-        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
         (drafts ? '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-accept-all">Keep all drafts</button>' +
           '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-discard">Discard drafts</button>' : '') +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
+        '<button type="button" class="wk-menu-i" role="menuitemcheckbox" aria-checked="' + (showSk ? 'true' : 'false') + '" id="v2-show-skipped">' +
+        '<span class="wk-chk" aria-hidden="true">' + (showSk ? '✓' : '') + '</span>Show skipped' + (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</button>' +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
         '</div>';
       function num(label, big, unit) {
         return '<div class="wk-num"><span class="wk-lbl">' + label + '</span><div class="wk-big">' + big + ' ' + unit + '</div></div>';
@@ -248,11 +253,7 @@
         '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted two weeks ahead. This week shows its target only.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
-        '<label class="wk-k"><input type="checkbox" id="v2-show-skipped"' + (showSk ? ' checked' : '') + '> Show skipped' +
-        (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</label>' +
-        '<button type="button" class="wk-btn" id="v2-week-new">+ Add session</button>' +
-        '<button type="button" class="wk-btn" id="v3-draft-week">Draft the rest of the week</button>' +
-        (drafts || (data.drafts || []).length ? '<button type="button" class="wk-btn" id="v3-draft-keep-all">Keep all drafts</button>' : '') +
+        '<button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week">Draft the week</button>' +
         '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
         '<div class="wk-nums">' +
@@ -268,12 +269,19 @@
         (planned ? '<span class="wk-bar-plan" style="width:' + pct(planned) + '%"></span>' : '') +
         '<span class="wk-bar-draft" style="width:' + pct(drafts) + '%"></span></div>' +
         (tick != null ? '<span class="wk-tick" style="left:' + tick + '%"></span>' : '') + '</div>' +
+        '<div class="wk-bar wk-bar--km" role="presentation">' +
+        '<span class="wk-kbar-done" style="width:' + kpct(km.done) + '%"></span>' +
+        (km.planned ? '<span class="wk-kbar-plan" style="width:' + kpct(km.planned) + '%"></span>' : '') +
+        '<span class="wk-kbar-draft" style="width:' + kpct(km.draft) + '%"></span></div>' +
         '<div class="wk-legrow"><div class="wk-leg">' +
         '<span class="wk-k"><span class="wk-sw wk-sw--done"></span>done ' + done + '</span>' +
         (planned ? '<span class="wk-k"><span class="wk-sw wk-sw--plan"></span>planned ' + planned + '</span>' : '') +
         '<span class="wk-k"><span class="wk-sw wk-sw--draft"></span>draft ' + drafts + '</span>' +
         '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>season plan ' + plan + '</span>' +
-        (raceTss ? '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>+ race ' + raceTss + '</span>' : '') + '</div>' +
+        (raceTss ? '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>+ race ' + raceTss + '</span>' : '') +
+        '<span class="wk-k"><span class="wk-sw wk-sw--kdone"></span>km done ' + oneDp(km.done) + '</span>' +
+        (km.planned ? '<span class="wk-k"><span class="wk-sw wk-sw--kplan"></span>km planned ' + oneDp(km.planned) + '</span>' : '') +
+        '<span class="wk-k"><span class="wk-sw wk-sw--kdraft"></span>km draft ' + oneDp(km.draft) + '</span>' + '</div>' +
         '<div class="wk-rules">' + rules + '</div></div>' +
         ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
         '</div></div>';
@@ -476,8 +484,6 @@
       if (next) next.onclick = function () { shiftWeek(7); };
       var addStr = q('#v2-rule-add-strength');
       if (addStr) addStr.onclick = function () { openNew(''); };
-      var newBtn = q('#v2-week-new');
-      if (newBtn) newBtn.onclick = function () { openNew(''); };
       var more = q('#v2-week-more');
       var menu = q('#v2-week-menu');
       function closeMenu() {
@@ -499,8 +505,6 @@
       }
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = keepAll;
-      var accTool = q('#v3-draft-keep-all');
-      if (accTool) accTool.onclick = keepAll;
       function keepAll() {
         csrfFetch('/api/plan/weeks/' + data.week_start + '/accept-drafts', { method: 'POST', credentials: 'same-origin' })
           .then(function (r) { if (!r.ok) throw new Error('keep ' + r.status); return r.json(); })
@@ -533,8 +537,8 @@
         };
       }
       var skTog = q('#v2-show-skipped');
-      if (skTog) skTog.addEventListener('change', function () {
-        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.checked);
+      if (skTog) skTog.addEventListener('click', function () {
+        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.getAttribute('aria-checked') !== 'true');
       });
       var expBtn = q('#v2-week-export');
       if (expBtn) {
