@@ -3,6 +3,13 @@
 
   var esc = window.AppCommon ? window.AppCommon.escapeHtml.bind(window.AppCommon) : function (s) { return String(s); };
 
+  function csrfFetch(url, opts) {
+    var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
+      ? window.AppCommon.fetchWithCsrf
+      : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
+    return fetchFn(url, opts);
+  }
+
   function toast(msg) {
     if (window.RevampUI && window.RevampUI.showToast) {
       window.RevampUI.showToast(msg);
@@ -480,13 +487,6 @@
       } else {
         toast('Session editor did not load. Refresh and try again.');
       }
-    }
-
-    function csrfFetch(url, opts) {
-      var fetchFn = window.AppCommon && window.AppCommon.fetchWithCsrf
-        ? window.AppCommon.fetchWithCsrf
-        : function (u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})); };
-      return fetchFn(url, opts);
     }
 
     /* #2134: toast with an Undo button (no browser dialogs). */
@@ -1079,5 +1079,5 @@
     }
   }
 
-  window.V2PlanWeekBoard = { mount: mount, _test: { headerHtml: headerHtml, boardHtml: boardHtml, nextWeekHtml: nextWeekHtml } };
+  window.V2PlanWeekBoard = { mount: mount, _test: { headerHtml: headerHtml, boardHtml: boardHtml, bindPainNotice: bindPainNotice, nextWeekHtml: nextWeekHtml } };
 })();
