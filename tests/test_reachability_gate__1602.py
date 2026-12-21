@@ -724,6 +724,10 @@ _PERMANENT_EXEMPT_API.update({
     "/api/performance/projection": _PAGE_SUPERSEDED,
     "/api/performance/races": _PAGE_SUPERSEDED,
     "/api/performance/coach-block": _PAGE_SUPERSEDED,
+    "/api/week-draft/refine": (
+        "#2285 U-1: queues the AI refinement proposal. The Refine with AI checkbox and "
+        "More menu entry that call it land in the next sprint U ticket (U-3)."
+    ),
     "/api/training/trends/revamp": (
         "R-12: Trends now calls GET /api/trends. This route stays registered "
         "for old clients; it is not linked from the v3 Trends page."

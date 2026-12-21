@@ -288,6 +288,22 @@ def preview_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
         return JSONResponse(preview_week(db, user.id, ws, keep_user=body.keep_user))
 
 
+@router.post("/api/week-draft/refine")
+def refine_week_draft_endpoint(body: _WeekDraftIn, user: User = Depends(resolve_user)):
+    """#2285: queue an AI refinement proposal. 429 at 4/week, 409 when AI refinement is off."""
+    from backend.services.refine_week_draft import MAX_PER_WEEK, RefineDisabled, RefineLimit, request_refinement
+
+    ws = _today_q(body.week)
+    with Session(engine) as db:
+        try:
+            out = request_refinement(db, user.id, ws)
+        except RefineDisabled as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except RefineLimit as exc:
+            return JSONResponse({"detail": str(exc), "count": exc.count, "max": MAX_PER_WEEK}, status_code=429)
+        return JSONResponse(out, status_code=200 if out.get("cached") else 202)
+
+
 @router.post("/api/week-draft")
 def apply_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
     from backend.services.week_draft import apply_draft

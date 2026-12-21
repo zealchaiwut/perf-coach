@@ -2778,3 +2778,51 @@ class UserLadderState(Base):
         UniqueConstraint("user_id", "slot", name="uq_user_ladder_state_user_slot"),
         CheckConstraint("source IN ('suggested', 'confirmed', 'auto')", name="ck_user_ladder_state_source"),
     )
+
+
+class DraftProposal(Base):
+    """#2285 U-1: an AI refinement of one week's Python draft, saved as a proposal.
+
+    Never overwrites drafts by itself; ``base_hash`` pins the draft rows it was made from.
+    """
+
+    __tablename__ = "draft_proposals"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    week_start = Column(Date, nullable=False)
+    base_hash = Column(String(64), nullable=False)
+    input_hash = Column(String(64), nullable=False)
+    # pending | ready | applied | partly_applied | stale | failed | expired
+    status = Column(String(16), nullable=False, server_default=text("'pending'"))
+    model = Column(String(80), nullable=True)
+    latency_ms = Column(Integer, nullable=True)
+    tokens_in = Column(Integer, nullable=True)
+    tokens_out = Column(Integer, nullable=True)
+    error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_draft_proposals_user_week", "user_id", "week_start"),
+        Index("ix_draft_proposals_user_input", "user_id", "input_hash"),
+    )
+
+
+class DraftProposalItem(Base):
+    """#2285 U-1: one typed edit inside a proposal (flag/constraint/pick/day_swap/exercise_swap)."""
+
+    __tablename__ = "draft_proposal_items"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    proposal_id = Column(UUID(as_uuid=True), ForeignKey("draft_proposals.id", ondelete="CASCADE"), nullable=False, index=True)
+    group_id = Column(String(40), nullable=True)  # linked edits (a day swap) share one group
+    kind = Column(String(20), nullable=False)
+    session_refs = Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    before = Column(JSONB, nullable=True)
+    after = Column(JSONB, nullable=True)
+    reason = Column(String(60), nullable=True)
+    valid = Column(Boolean, nullable=False, server_default=text("true"))
+    invalid_reason = Column(Text, nullable=True)
+    decision = Column(String(12), nullable=False, server_default=text("'pending'"))  # pending | accepted | kept_python
+    decided_at = Column(DateTime(timezone=True), nullable=True)

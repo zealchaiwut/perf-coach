@@ -1370,3 +1370,37 @@ Where a user is on each quality ladder. One row per `(user_id, slot)` (unique).
 | soreness | jsonb | `[{"area": calf\|achilles\|shin\|knee\|hip\|back, "severity": "light"\|"real"}]`; light = notice, real = no plyo + easy first quality |
 | focus | varchar(10) null | normal · easier (≈ −15% target) · push (+5%, never above the ramp limit) |
 | drafted_at | timestamptz null | set when completing the check-in (or the Monday 00:05 job) drafted next week; drives the Week board line |
+
+## draft_proposals _(#2285; migration `8457dc3a070a`)_
+One AI refinement of a week's Python draft, saved as a proposal. It never overwrites drafts by itself.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK users | cascade |
+| week_start | date | Monday |
+| base_hash | varchar(64) | hash of the week's draft rows when the job started; a mismatch later makes the proposal stale |
+| input_hash | varchar(64) | hash of the model inputs; identical inputs return the cached proposal |
+| status | varchar(16) | pending · ready · applied · partly_applied · stale · failed · expired |
+| model | varchar(80) null | |
+| latency_ms | int null | |
+| tokens_in / tokens_out | int null | |
+| error | text null | set when status is failed |
+| created_at / finished_at | timestamptz | |
+
+## draft_proposal_items _(#2285; migration `8457dc3a070a`)_
+One typed edit in a proposal. Invalid edits are kept with `valid=false` and `invalid_reason`, and are not shown as changes.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| proposal_id | uuid FK draft_proposals | cascade |
+| group_id | varchar(40) null | linked edits (a day swap) share one group |
+| kind | varchar(20) | flag · constraint · pick · day_swap · exercise_swap |
+| session_refs | jsonb | planned_session ids / dates the edit touches |
+| before / after | jsonb null | |
+| reason | varchar(60) null | at most 60 characters |
+| valid | boolean | |
+| invalid_reason | text null | |
+| decision | varchar(12) | pending · accepted · kept_python |
+| decided_at | timestamptz null | |
