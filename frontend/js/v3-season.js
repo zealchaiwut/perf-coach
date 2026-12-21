@@ -1874,6 +1874,8 @@
       '<span class="rv-subtitle" id="v3-r-rec-hint">' + esc(hint) + "</span>" +
       (d.recovery_days != null && d.recovery_days !== def
         ? '<button type="button" class="v3-link" id="v3-r-rec-reset">Reset to default</button>' : "") +
+      (d.id && window.RecoveryPopover
+        ? '<button type="button" class="v3-link" id="v3-r-rec-pop">Save and re-draft the week…</button>' : "") +
       "</div></div>";
   }
 
@@ -1996,6 +1998,15 @@
         paintRaceModal(host, existing);
       };
     });
+    var recPop = document.getElementById("v3-r-rec-pop");
+    if (recPop) recPop.onclick = function () {
+      window.RecoveryPopover.open(recPop, {
+        race: { id: d.id, name: d.name, race_date: d.race_date, priority: d.priority },
+        effective: effectiveRecovery(d), "default": d.recovery_days_default,
+        firstDay: false,
+        onSaved: function () { host.hidden = true; host.innerHTML = ""; if (typeof load === "function") load(); }
+      });
+    };
     var recReset = document.getElementById("v3-r-rec-reset");
     if (recReset) recReset.onclick = function () { d.recovery_days = null; paintRaceModal(host, existing); };
     host.querySelectorAll("[data-rec-chip]").forEach(function (btn) {

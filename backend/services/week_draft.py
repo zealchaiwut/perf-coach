@@ -1097,6 +1097,7 @@ def redraft_after_recovery_change(
     ws = first_ws
     while ws <= monday(hi):
         end = ws + timedelta(days=6)
+        # Whole week: every draft row goes (former recovery days included); kept, coach and done stay.
         for row in (
             db.query(PlannedSession)
             .filter(

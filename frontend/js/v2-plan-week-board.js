@@ -250,7 +250,7 @@
         '<button type="button" class="wk-ib" id="v2-week-prev" aria-label="Previous week">‹</button>' +
         '<button type="button" class="wk-ib" id="v2-week-next" aria-label="Next week">›</button>' +
         '<div class="wk-nav-t"><span class="wk-range">' + esc(fmtWeekOf(data.week_start, data.week_end)) + '</span>' +
-        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted two weeks ahead. This week shows its target only.' : 'Nothing planned yet') : '') + '</span></div>' +
+        '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted two weeks ahead. This week shows its target only.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
         '<button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week">Draft the week</button>' +
@@ -299,7 +299,9 @@
       /* #2120: past -> Nothing done; today -> empty; future -> Free day (faint). No "Rest day" text. */
       if (!body) body = '<div class="wk-empty' + (!past && !isToday ? ' wk-empty--faint' : '') + '">' + (past ? 'Nothing done' : (isToday ? '' : 'Free day')) + '</div>';
       if (day.recovery) {
-        body = '<div class="wk-rec-tag" data-recovery-tag>Recovery \u00b7 day ' + day.recovery.day + ' of ' + day.recovery.of + '</div>' + body;
+        body = '<button type="button" class="wk-rec-tag wk-rec-tag--btn" data-recovery-tag data-rec-open="' + esc(day.date) + '">' +
+          (day.recovery.race_name ? 'Recovery after ' + esc(day.recovery.race_name) + ' \u00b7 day ' : 'Recovery \u00b7 day ') +
+          day.recovery.day + ' of ' + day.recovery.of + '</button>' + body;
       }
       if (day.blocked) {
         body = '<div class="wk-rec-tag" data-blocked-tag>' + esc(day.blocked.text || day.blocked.label) + '</div>' + body;
@@ -476,6 +478,26 @@
       bindHeader(headHost, data);
     }
 
+    function bindRecovery(rootEl, data) {
+      rootEl.querySelectorAll('[data-rec-open]').forEach(function (b) {
+        b.onclick = function () {
+          var day = (data.days || []).filter(function (d) { return d.recovery && (!b.getAttribute('data-rec-open') || d.date === b.getAttribute('data-rec-open')); })[0];
+          if (!day || !window.RecoveryPopover) return;
+          var rc = day.recovery;
+          window.RecoveryPopover.open(b, {
+            race: { id: rc.race_id, name: rc.race_name, race_date: rc.race_date, priority: rc.priority },
+            effective: rc.of, 'default': rc.default, firstDay: rc.day === 1,
+            onSaved: function () {
+              var board = document.querySelector('.wk-board');
+              if (board && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) board.classList.add('wk-board--swap');
+              afterSave();
+              try { window.dispatchEvent(new CustomEvent('perf:plan-changed')); } catch (e) { /* older browsers */ }
+            }
+          });
+        };
+      });
+    }
+
     function bindHeader(headHost, data) {
       function q(sel) { return headHost.querySelector(sel); }
       var prev = q('#v2-week-prev');
@@ -503,6 +525,7 @@
         };
         menu.addEventListener('click', closeMenu);
       }
+      bindRecovery(headHost, data);
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = keepAll;
       function keepAll() {
@@ -594,6 +617,7 @@
         },
       });
       bindDnD(boardHost, data);
+      bindRecovery(boardHost, data);
       bindCoachImport(document.getElementById('v2-plan-week-head') || host, data);
     }
 

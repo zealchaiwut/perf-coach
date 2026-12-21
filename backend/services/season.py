@@ -320,5 +320,9 @@ def recovery_tags_for_week(
             total = recovery_days_for(r, settings)
             n = (d - r.race_date).days
             if 1 <= n <= total:
-                out[d.isoformat()] = {"day": n, "of": total}
+                out[d.isoformat()] = {
+                    "day": n, "of": total,
+                    "race_id": str(r.id), "race_name": r.name, "race_date": r.race_date.isoformat(),
+                    "priority": r.priority, "default": recovery_days_default(r, settings),
+                }
     return out
