@@ -182,6 +182,9 @@ def build_revamp_week(
 
     if "board" in wanted:
         out["board"] = week_board(uid, ws, session=session, today=today, include_skipped=include_skipped)
+        from backend.services.feedback_signals import pain_notice
+
+        out["pain_notice"] = pain_notice(session, uid, today)  # T-6: notice only, this week never changes
     if "week_load" in wanted:
         load = revamp_week_load(uid, ws, session=session, today=today, ctx=ctx)
         if load is None:

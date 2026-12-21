@@ -1090,6 +1090,8 @@ class UserPreferences(Base):
     # Strength-axis anchor lifts (P4-4): [{key, label, target_factor, match: [...]}].
     # NULL = DEFAULT_ANCHOR_LIFTS in backend/services/axis_strength.py.
     anchor_lifts = Column(JSONB, nullable=True)
+    # T-6: pain notes written before this moment no longer raise the Week board notice or adjust drafts.
+    pain_cleared_at = Column(DateTime(timezone=True), nullable=True)
     ftp_w = Column(Integer, nullable=True)
     ftp_w_source = Column(String(30), nullable=True)
     ftp_w_updated_at = Column(DateTime(timezone=True), nullable=True)

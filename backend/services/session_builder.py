@@ -353,7 +353,7 @@ def feedback_rules(history: list[dict], *, checkin: Optional[dict] = None, pain_
     fb: dict[str, Any] = {"easy_scale": 1.0, "quality_repeat": False, "long_repeat": False,
                           "no_race_pace": False, "no_plyo": False, "first_quality_easy": False,
                           "second_quality_easy": False, "drop_hard_day": False, "reasons": [],
-                          "repeat_slots": []}
+                          "repeat_slots": [], "calf_work": False, "by_rule": {}}
     seen = _counted(history)
     last2 = seen[:2]
     if len(last2) == 2 and all(h.get("rpe") is not None and h.get("planned_rpe") is not None
@@ -361,10 +361,12 @@ def feedback_rules(history: list[dict], *, checkin: Optional[dict] = None, pain_
         fb["easy_scale"] = 1 - EASY_CUT
         fb["quality_repeat"] = True
         fb["reasons"].append("Adjusted: RPE 2+ above plan on 2 sessions in a row")
+        fb["by_rule"]["rpe"] = fb["reasons"][-1]
     longs = [h for h in seen if h.get("slot") == "long"][:2]
     if len(longs) == 2 and all((h.get("rpe") or 0) >= LONG_RPE_HARD or h.get("cut_short") for h in longs):
         fb["long_repeat"] = fb["no_race_pace"] = True
         fb["reasons"].append("Adjusted: long run RPE 8+ or cut short twice in a row")
+        fb["by_rule"]["long"] = fb["reasons"][-1]
     # a missed quality repeats its step; a missed long keeps its length (no +10%)
     for h in history:
         if h.get("missed") or h.get("downgraded"):
@@ -376,16 +378,21 @@ def feedback_rules(history: list[dict], *, checkin: Optional[dict] = None, pain_
     pain = [p for p in (pain_flags or []) if p.get("severity") in ("real", "light")]
     if pain:
         fb["no_plyo"] = fb["first_quality_easy"] = True
-        fb["reasons"].append(f"Adjusted: {pain[0]['area']} note")
+        fb["reasons"].append(f"Adjusted: {pain[0]['area']} note"
+                             + (f" on {pain[0]['origin']}" if pain[0].get("origin") else ""))
+        fb["by_rule"]["pain"] = fb["reasons"][-1]
     if checkin and (checkin.get("feet") or 0) >= 2:
-        fb["no_plyo"] = True
+        fb["no_plyo"] = fb["calf_work"] = True
         fb["reasons"].append("Adjusted: feet 2+ in the check-in")
+        fb["by_rule"]["feet"] = fb["reasons"][-1]
     if checkin and (checkin.get("bed_bucket") == "0-2" or checkin.get("motivation") == "low"):
         fb["second_quality_easy"] = True
         fb["reasons"].append("Adjusted: poor sleep or low motivation")
+        fb["by_rule"]["sleep"] = fb["reasons"][-1]
     if tsb is not None and tsb < TSB_VERY_LOW:
         fb["drop_hard_day"] = True
         fb["reasons"].append("Adjusted: freshness very low")
+        fb["by_rule"]["tsb"] = fb["reasons"][-1]
     return fb
 
 

@@ -307,8 +307,32 @@
         (isToday ? '<span class="wk-chip-today">TODAY</span>' : add) + '</div>' + body + '</div>';
     }
 
+    /* T-6: pain notes show a notice here only (no automatic change this week); Clear dismisses it. */
+    function painNoticeHtml(data) {
+      var n = data && data.pain_notice;
+      if (!n || !n.active) return '';
+      return '<div class="wk-pain-notice" role="status" data-pain-notice>' +
+        '<span class="wk-pain-text">' + esc(n.text || 'Check this: pain note') + '</span>' +
+        '<button type="button" class="rv-btn rv-btn--ghost" data-pain-clear>Clear</button></div>';
+    }
+
+    function bindPainNotice(rootEl, data) {
+      var b = rootEl.querySelector('[data-pain-clear]');
+      if (!b) return;
+      b.onclick = function () {
+        b.disabled = true;
+        csrfFetch('/api/plan/pain-notice/clear', { method: 'POST', credentials: 'same-origin' }).then(function (r) {
+          if (!r.ok) throw new Error('clear failed');
+          data.pain_notice = { active: false, flags: [], text: null };
+          var el = rootEl.querySelector('[data-pain-notice]');
+          if (el) el.remove();
+          toast('Notice cleared');
+        }).catch(function () { b.disabled = false; toast('Could not clear the notice'); });
+      };
+    }
+
     function boardHtml(data, today) {
-      return '<div class="rv-card wk-board-card"><div class="wk-board">' +
+      return painNoticeHtml(data) + '<div class="rv-card wk-board-card"><div class="wk-board">' +
         data.days.map(function (d) { return dayColHtml(d, data, today); }).join('') + '</div>' +
         '<div class="wk-legend"><div class="wk-leg">' +
         '<span class="wk-k"><span class="wk-sw wk-sw--l-done"></span>Done (placed on the day you did it)</span>' +
@@ -640,6 +664,7 @@
       if (state.lastWl) state.lastWl.draft_notes = [];
       paintHeader();
       boardHost.innerHTML = boardHtml(data, today);
+      bindPainNotice(boardHost, data);
       paintNextWeek(data);
       paintStrip(data);
       var drafts = data.drafts || [];
