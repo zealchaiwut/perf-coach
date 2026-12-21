@@ -1372,3 +1372,81 @@ def admin_import_plan_library(body: AdminPlanLibraryImportIn):
         db.commit()
 
     return JSONResponse(summary)
+
+
+# ── Workout template slot tags (#2278) ────────────────────────────────────────
+
+class AdminTemplateTagIn(BaseModel):
+    slot_tag: Optional[str] = None
+
+
+def _swap_counts(db, names: list[str]) -> dict[str, int]:
+    """{exercise name: number of swap candidates} — other active plan exercises sharing a body part.
+    Two queries total (no query in a loop)."""
+    from backend.models import PlanExercise
+
+    pool = db.query(PlanExercise).filter(PlanExercise.active.is_(True)).all()
+    by_name = {p.name.strip().lower(): p for p in pool}
+    out: dict[str, int] = {}
+    for n in names:
+        p = by_name.get(str(n).strip().lower())
+        if p is None:
+            out[n] = 0
+            continue
+        bps = set(p.body_parts or [])
+        out[n] = sum(1 for o in pool if o.id != p.id and bps and bps & set(o.body_parts or []))
+    return out
+
+
+def _admin_template_dict(t, swaps: dict[str, int]) -> dict:
+    names = [str(e.get("name")) for e in (t.exercises or []) if isinstance(e, dict) and e.get("name")]
+    return {
+        "id": str(t.id),
+        "name": t.name,
+        "session_type": t.session_type,
+        "slot_tag": t.slot_tag,
+        "exercises": [{"name": n, "swap_count": swaps.get(n, 0), "missing_swap_list": swaps.get(n, 0) == 0}
+                      for n in names],
+    }
+
+
+@router.get("/api/admin/workout-templates")
+def admin_list_workout_templates(tag: Optional[str] = None, user=Depends(require_user_admin)):
+    from backend.models import WorkoutTemplate
+    from backend.services.template_slots import SLOT_TAGS
+
+    if tag and tag not in SLOT_TAGS and tag != "untagged":
+        raise HTTPException(status_code=422, detail="Unknown slot tag")
+    with Session(engine) as db:
+        q = db.query(WorkoutTemplate).filter(WorkoutTemplate.user_id == user.id)
+        if tag == "untagged":
+            q = q.filter(WorkoutTemplate.slot_tag.is_(None))
+        elif tag:
+            q = q.filter(WorkoutTemplate.slot_tag == tag)
+        rows = q.order_by(WorkoutTemplate.name).all()
+        names = [str(e.get("name")) for t in rows for e in (t.exercises or [])
+                 if isinstance(e, dict) and e.get("name")]
+        swaps = _swap_counts(db, names)
+        return JSONResponse({"tags": list(SLOT_TAGS), "templates": [_admin_template_dict(t, swaps) for t in rows]})
+
+
+@router.patch("/api/admin/workout-templates/{template_id}")
+def admin_tag_workout_template(template_id: str, body: AdminTemplateTagIn, user=Depends(require_user_admin)):
+    from backend.models import WorkoutTemplate
+    from backend.services.template_slots import valid_tag
+
+    try:
+        tid = _uuid.UUID(template_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid template_id")
+    if not valid_tag(body.slot_tag):
+        raise HTTPException(status_code=422, detail="Unknown slot tag")
+    with Session(engine) as db:
+        t = db.get(WorkoutTemplate, tid)
+        if t is None or t.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Template not found")
+        t.slot_tag = body.slot_tag
+        db.commit()
+        db.refresh(t)
+        names = [str(e.get("name")) for e in (t.exercises or []) if isinstance(e, dict) and e.get("name")]
+        return JSONResponse(_admin_template_dict(t, _swap_counts(db, names)))

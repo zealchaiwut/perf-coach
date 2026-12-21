@@ -1067,6 +1067,8 @@ class WorkoutTemplate(Base):
     session_v2 = Column(JSONB, nullable=True)  # schema_version 2 session JSON
     session_type = Column(String(20), nullable=False, server_default=text("'strength'"))
     tss_estimate = Column(Float, nullable=True)
+    # Drafting slot (#2278): strength_a|strength_b|strength_light|plyo_p1..plyo_p4; NULL = untagged.
+    slot_tag = Column(String(20), nullable=True)
     last_used_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
 

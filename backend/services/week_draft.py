@@ -9,7 +9,7 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from backend.models import PlannedSession, Race, User
-from backend.services import intensity_mix, slot_catalog
+from backend.services import intensity_mix, slot_catalog, template_slots
 from backend.services.race_tss_estimate import estimate_race_tss
 from backend.services import week_slots
 from backend.services.week_slots import run_tss
@@ -551,6 +551,7 @@ def draft_week(
     threshold_pace: Optional[float] = None,
     planned_km: Optional[float] = None,
     goal_km: Optional[float] = None,
+    tagged_templates: Optional[dict[str, dict[str, Any]]] = None,
 ) -> list[dict[str, Any]]:
     """Return planned-session specs for week_start (Monday). Pure; no DB writes.
 
@@ -778,13 +779,25 @@ def draft_week(
     strength_left = mix["strength"]
     light = phase in ("mini_taper", "taper", "race_week")
 
+    tagged = tagged_templates or {}
+    n_strength_added = [0]
+
     def _add_strength(i: int, share: bool = False) -> None:
         tmpl = dict(strength_tmpl)
         variant = "light" if light else "A_lower"
+        name = "Strength A · lower" if not light else "Light strength"
+        # #2278: an admin-tagged template wins over the built-in one (light in taper, A/B alternate).
+        pick = template_slots.pick_strength(tagged, light=light, index=n_strength_added[0])
+        n_strength_added[0] += 1
+        if pick:
+            tag, t = pick
+            tmpl = {k: v for k, v in t.items() if k not in ("name",)}
+            name = t["name"]
+            variant = {"strength_a": "A_lower", "strength_b": "B_upper_core", "strength_light": "light"}[tag]
         specs.append(
             _spec(
                 ws + timedelta(days=i), "strength",
-                "Strength A · lower" if not light else "Light strength", float(tmpl["target_tss"]),
+                name, float(tmpl["target_tss"]),
                 minutes=int(tmpl["duration_minutes"]),
                 structure={**tmpl, **slot_catalog.session_meta("strength", variant)},
                 notes="After the run" if share else None,
@@ -841,9 +854,14 @@ def draft_week(
             used_days.add(plyo_i)
         if plyo_i is not None:
             tmpl = dict(_PLYO)
+            pname = "Plyo + heavy calf raise"
+            pt = template_slots.pick_plyo(tagged, "P1")  # #2278 (ladder step wiring: P1 as before)
+            if pt:
+                tmpl = {k: v for k, v in pt.items() if k != "name"}
+                pname = pt["name"]
             specs.append(
                 _spec(
-                    ws + timedelta(days=plyo_i), "plyo", "Plyo + heavy calf raise", float(tmpl["target_tss"]),
+                    ws + timedelta(days=plyo_i), "plyo", pname, float(tmpl["target_tss"]),
                     minutes=int(tmpl["duration_minutes"]),
                     structure={**tmpl, **slot_catalog.session_meta("plyo", "P1", "P1")},
                     notes="for Economy (focus)",
@@ -1110,6 +1128,7 @@ def preview_week(
         stage=build_stage(weeks, ws),
         threshold_pace=pace,
         planned_km=(row or {}).get("planned_km") if applied is None else applied.get("planned_km"),
+        tagged_templates=template_slots.load_tagged(db, user_id),
     )
     existing = (
         db.query(PlannedSession)

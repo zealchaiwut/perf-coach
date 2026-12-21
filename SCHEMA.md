@@ -541,6 +541,7 @@ Migrations: `ec0e2c456452` (initial table), `53b033936666` (make stage cols null
 | user_id | UUID FK→users | CASCADE |
 | name | varchar(200) | |
 | exercises | jsonb | |
+| slot_tag | varchar(20) null | drafting slot (#2278): strength_a, strength_b, strength_light, plyo_p1..plyo_p4 |
 | created_at | timestamptz | |
 
 ---
