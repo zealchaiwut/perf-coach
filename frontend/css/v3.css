@@ -720,3 +720,10 @@ body.rv-page .wk-rec-tag--btn:hover { background: #dbe3f2; }
 body.rv-page .wk-board--swap .wk-day { animation: wk-swap .25s ease-out; }
 @keyframes wk-swap { from { opacity: .3; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { body.rv-page .wk-board--swap .wk-day { animation: none; } }
+
+/* #2267 race history */
+body.rv-page .v3-hist-filter { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 2px; }
+body.rv-page .v3-hist-row.is-dns { filter: grayscale(1); }
+body.rv-page .v3-hist-err { font-size: 12px; color: #56627f; }
+body.rv-page .v3-used-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #0F4C81; background: #eaf1f9; border-radius: 6px; padding: 1px 6px; }
+body.rv-page .v3-past-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }

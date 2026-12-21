@@ -1532,6 +1532,7 @@ class RaceCalibration(Base):
     actual_seconds = Column(Integer, nullable=False)
     correction = Column(Numeric(6, 4), nullable=False)  # actual / predicted, UNclamped
     source = Column(Text, nullable=False, server_default=text("'backcast'"))  # backcast | stored_prediction
+    excluded = Column(Boolean, nullable=False, server_default=text("false"))  # athlete left it out of the blend (#2267)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
 
     __table_args__ = (
