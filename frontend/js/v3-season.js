@@ -1441,7 +1441,7 @@
             return {
               week_start: typeof ws === "string" ? ws.slice(0, 10) : ws,
               week_end: w.week_end,
-              phase: PHASE[w.phase] || w.phase_label || w.phase,
+              phase: w.phase_label || PHASE[w.phase] || w.phase,
               phase_key: w.phase,
               training_tss: w.training_tss,
               race_tss: w.race_tss,
