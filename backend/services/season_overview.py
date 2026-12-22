@@ -840,6 +840,7 @@ def build_overview(
                 "week_end": (ws + timedelta(days=6)).isoformat() if isinstance(ws, date) else w.get("week_end"),
                 "phase": PHASE_LABELS.get(str(phase_key), str(phase_key or "").replace("_", " ").title()),
                 "phase_key": phase_key,
+                "phase_label": (owned or {}).get("phase_label") or w.get("phase_label"),  # #2323 per-day label
                 "training_tss": training,
                 "race_tss": race_tss,
                 "race_id": race_id,
