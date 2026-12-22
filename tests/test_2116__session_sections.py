@@ -86,7 +86,7 @@ def test_short_sharpener_has_warmup_4x400_cooldown():
     v2 = build_session_v2("run", "Short sharpener 4 × 400 m", {"duration_minutes": 35})
     assert _types(v2) == ["warmup", "interval", "cooldown"]
     p = v2["sections"][1]["params"]
-    assert p["rounds"] == 4 and p["distance_km"] == 0.4
+    assert p["rounds"] == 4 and p["work_m"] == 400  # #2322 lean: work as set, km derived
     assert validate_session(v2) == []
 
 
@@ -94,7 +94,8 @@ def test_intervals_with_pace_and_time_reps():
     v2 = build_session_v2("run", "Intervals 6 × 800 m and 6 × 2 min @ 5:20", None)
     assert v2["sections"][1]["params"]["rounds"] == 6
     v3 = build_session_v2("run", "Intervals", {"run_subtype": "intervals"}, "6 × 2 min @ 5:20")
-    assert v3["sections"][1]["params"]["pace_target"] == "5:20"
+    assert "pace_target" not in v3["sections"][1]["params"]  # #2322 pace is derived from the zone
+    assert v3["sections"][1]["zone"] == "hard" and v3["sections"][1]["kind"] == "reps"
     assert validate_session(v3) == []
 
 

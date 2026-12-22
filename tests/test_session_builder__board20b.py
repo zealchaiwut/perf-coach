@@ -57,7 +57,10 @@ def test_hard_days_spaced_and_no_quality_before_long():
 
 def test_paces_and_powers_from_owner_thresholds():
     iv = next(s for s in _week() if s["structure"].get("slot") == "intervals")
-    t = iv["structure"]["sections"][1]["target"]
+    from backend.services import run_derive as rd
+    sec = iv["structure"]["sections"][1]
+    assert "target" not in sec  # #2322 derived on read, never stored
+    t = rd.derive_section(sec, {"thresholds": {"cp": {"value": 297}, "threshold_pace": {"value": 360}}, "zones": ap.build_zones(297, 360)})
     assert t["power"]["min_w"] >= 297 and t["pace"]["mid_s_per_km"] < 360
 
 

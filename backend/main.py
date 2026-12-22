@@ -20486,10 +20486,14 @@ def post_validate_session(body: ValidateSessionBody, user: User = Depends(resolv
                 {"path": "", "line": getattr(e, "lineno", 1), "message": f"invalid JSON: {e.msg}"}]})
     if payload is None:
         raise HTTPException(status_code=422, detail="session or text is required")
+    from backend.services import run_derive
     with Session(engine) as session:
         ftp, _hr, tpace = get_user_thresholds(user.id, session)
-    return JSONResponse(validate_and_derive(
-        payload, threshold_pace_s_per_km=tpace, ftp_w=ftp))
+        run_ctx = run_derive.load_ctx(session, user.id)
+    res = validate_and_derive(payload, threshold_pace_s_per_km=tpace, ftp_w=ftp)
+    if res.get("ok"):
+        res["derived"] = run_derive.derive_session(payload, run_ctx)  # #2322 read-only pace / power / km
+    return JSONResponse(res)
 
 
 class SessionDryRunBody(BaseModel):
