@@ -27,8 +27,9 @@ def test_header_actions_moved_to_more():
     assert "Add session" not in JS and "v2-week-new" not in JS
     assert ">Draft the week<" in JS and "Draft the rest of the week" not in JS
     menu = JS[JS.index("var menu ="):JS.index("function num(")]
-    for s in ("v3-draft-accept-all", "v3-draft-discard", "v2-coach-import-open", "v2-show-skipped", "Show skipped"):
+    for s in ("v3-draft-accept-all", "v3-draft-discard", "v2-coach-import-open", "v2-plan-settings-menu", "Plan settings"):
         assert s in menu
+    assert "Show skipped" not in menu and "v2-show-skipped" not in menu  # #2318: now a legend chip
     assert 'type="checkbox" id="v2-show-skipped"' not in JS
     assert "v3-draft-keep-all" not in JS
 

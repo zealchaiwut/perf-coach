@@ -2384,6 +2384,7 @@
   function bootTabs() {
     var seasonShell = document.getElementById("v3-season-root");
     var statusShell = document.getElementById("v2-perf-shell");
+    if (!seasonShell) return; // #2318: loaded on the Week board only for the Plan settings drawer
     var t = tab();
     document.querySelectorAll("[data-v3-tab]").forEach(function (a) {
       a.classList.toggle("on", a.getAttribute("data-v3-tab") === t);

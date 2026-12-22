@@ -212,9 +212,8 @@
           '<button type="button" class="wk-menu-i" role="menuitem" id="v3-draft-discard">Discard drafts</button>' : '') +
         (rfs && rfs.enabled ? '<button type="button" class="wk-menu-i" role="menuitem" id="v3-refine-now"' + (rfs.left <= 0 ? ' disabled' : '') + '>Refine with AI now <span class="rf-sub">' + rfs.left + ' of ' + rfs.max + ' left</span></button>' : '') +
         '<button type="button" class="wk-menu-i" role="menuitem" id="v2-coach-import-open">' + (data.coach_imported ? 'Re-import coach week' : 'Import coach week') + '</button>' +
-        '<button type="button" class="wk-menu-i" role="menuitemcheckbox" aria-checked="' + (showSk ? 'true' : 'false') + '" id="v2-show-skipped">' +
-        '<span class="wk-chk" aria-hidden="true">' + (showSk ? '✓' : '') + '</span>Show skipped' + (data.skipped_count ? ' (' + data.skipped_count + ')' : '') + '</button>' +
         '<button type="button" class="wk-menu-i" role="menuitem" id="v2-week-export">Export</button>' +
+        '<button type="button" class="wk-menu-i" role="menuitem" id="v2-plan-settings-menu">Plan settings</button>' +
         '</div>';
       function num(label, big, unit) {
         var nv = Number(big);
@@ -257,11 +256,14 @@
         num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
         '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big"><span' + (plan ? ' data-count="Week target" data-val="' + plan + '"' : '') + '>' + (plan || '—') + '</span>' +
         ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a>' +
+        ' <button type="button" class="wk-link wk-link--btn wk-gear" id="v2-plan-settings-gear" aria-label="Plan settings" title="Plan settings">⚙</button>' +
         (raceTss ? '<div class="wk-sub">+ race ' + raceTss + '</div>' : '') + '</div></div></div>' +
         '<div class="wk-prog">' + barHtml((data.bars || {}).km, 'km', 'k') + barHtml((data.bars || {}).tss, 'tss', 't') +
         ((data.bars || {}).strength_line ? '<div class="wk-sub" id="wk-strength-line">' + esc(data.bars.strength_line) + '</div>' : '') +
         '<div class="wk-legrow">' +
-        '<div class="wk-rules">' + rules + '</div></div>' +
+        '<div class="wk-rules">' + rules + '</div>' +
+        (data.skipped_count ? '<button type="button" class="wk-chip-btn" id="v2-show-skipped" aria-pressed="' + (showSk ? 'true' : 'false') + '">' + (showSk ? 'Hide skipped' : 'Show skipped') + ' (' + data.skipped_count + ')</button>' : '') +
+        '</div>' +
         ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
         '</div></div>';
     }
@@ -641,7 +643,14 @@
       }
       var skTog = q('#v2-show-skipped');
       if (skTog) skTog.addEventListener('click', function () {
-        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.getAttribute('aria-checked') !== 'true');
+        if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.getAttribute('aria-pressed') !== 'true');
+      });
+      ['#v2-plan-settings-menu', '#v2-plan-settings-gear'].forEach(function (sel) {
+        var b = q(sel);
+        if (b) b.addEventListener('click', function () {
+          var m = q('#v2-week-menu'); if (m) m.hidden = true;
+          if (window.V3Season && window.V3Season.openSettings) window.V3Season.openSettings();
+        });
       });
       var expBtn = q('#v2-week-export');
       if (expBtn) {
