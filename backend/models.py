@@ -1430,6 +1430,8 @@ class Race(Base):
     """Days of recovery after this race (0-28). Null uses the priority default (season.recovery_days_for)."""
     notes = Column(Text, nullable=True)
     toilet_plan_done = Column(Boolean, nullable=False, server_default=text("false"))
+    pacing_plan = Column(JSONB, nullable=True)
+    """W-1 start cap: {cap_km, cap_type hr|power|pace, cap_value, then_target, notes}; owner: pacing_plan."""
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
     """Timestamp when this record was first created."""
     updated_at = Column(DateTime(timezone=True), server_default=text("now()"), onupdate=text("now()"))

@@ -560,6 +560,7 @@ User target race entries. `goal_pace_seconds_per_km` is derived from `goal_time_
 | goal_time_seconds | int | nullable; >0 |
 | goal_pace_seconds_per_km | int | nullable; derived from goal_time_seconds / distance_km |
 | actual_time_seconds | int | nullable; recorded after the race via `POST /api/races/{id}/calibrate` |
+| pacing_plan | jsonb | nullable; W-1 start cap `{cap_km (default 5), cap_type hr\|power\|pace, cap_value, then_target, notes}`; owner `backend/services/pacing_plan.py`, suggestions via `GET /api/races/{id}/pacing-suggestion`, migration `00cbe2ef513a` |
 | workout_id | uuid | nullable FK `workouts.id` (`ON DELETE SET NULL`); the race-day run, set by `race_roles.link_race_workout` / `POST /api/races/{id}/workout` (#2185, migration `7f0bd31f08e0`) |
 | priority | varchar(10) | `A` / `B` / `C`; server default `'A'` (Sprint 98 / #684) |
 | status | varchar(20) | `planned` / `done` / `abandoned`; server default `'planned'` (Sprint 98 / #684) |

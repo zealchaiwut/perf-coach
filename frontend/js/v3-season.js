@@ -566,6 +566,7 @@
           esc(mv.reason || "fitness inputs changed") + "</span>";
       }
     }
+    if (!done && r.pacing_plan_label) tiles += '<p class="rv-subtitle" id="v3-race-pacing"><b>' + esc(r.pacing_plan_label) + "</b></p>";
     var chart = (pri === "A" || pri === "B") && !done ? renderEstimateChart(r) : "";
     var basedOn = !done ? basedOnLine(r) : "";
     var pastView = done ? renderPastDetail(r) : "";
@@ -1893,6 +1894,54 @@
     paintRaceModal(host, existing);
   }
 
+  // W-1: Pacing section. The backend owns suggestions (pacing_plan.suggest); JS only formats.
+  function pacingHtml(d) {
+    var pl = d.pacing || {};
+    var sug = d.pacing_suggestion;
+    var opts = sug && sug.options ? Object.keys(sug.options) : [];
+    var type = pl.cap_type || "hr";
+    var isPow = type === "power";
+    var capVal = pl.cap_value != null ? (type === "pace" ? clock(pl.cap_value).replace(/^0:/, "") : pl.cap_value) : "";
+    var thenVal = pl.then_target != null ? (isPow ? pl.then_target : clock(pl.then_target).replace(/^0:/, "")) : "";
+    var rule = sug && sug.options && sug.options[type] ? sug.options[type].rule : "";
+    return '<div class="v3-f" id="v3-r-pacing"><span>Pacing · start cap</span>' +
+      '<div class="v3-grid-2b">' +
+      '<label class="v3-f">First km<input class="v3-in v3-mono" id="v3-p-km" inputmode="decimal" value="' + esc(String(pl.cap_km != null ? pl.cap_km : (sug && sug.cap_km) || 5)) + '"></label>' +
+      '<label class="v3-f">Cap by<select class="v3-in" id="v3-p-type">' +
+      [["hr", "Heart rate"], ["power", "Power"], ["pace", "Pace"]].map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === type ? " selected" : "") + ">" + o[1] + "</option>";
+      }).join("") + "</select></label></div>" +
+      '<div class="v3-grid-2b">' +
+      '<label class="v3-f">Cap ' + (type === "hr" ? "(bpm, at most)" : type === "power" ? "(W, at most)" : "(m:ss/km, no faster)") +
+      '<input class="v3-in v3-mono" id="v3-p-cap" value="' + esc(String(capVal)) + '"></label>' +
+      '<label class="v3-f">Then ' + (isPow ? "(W)" : "(m:ss/km)") + '<input class="v3-in v3-mono" id="v3-p-then" value="' + esc(String(thenVal)) + '"></label></div>' +
+      '<label class="v3-f">Pacing notes<input class="v3-in" id="v3-p-notes" value="' + esc(pl.notes || "") + '"></label>' +
+      '<span class="rv-subtitle" id="v3-p-rule">' + (rule ? "Suggested: " + esc(rule) : (d.id ? (opts.length ? "" : "Set a goal time and thresholds in Settings for a suggestion.") : "Save the race to get a suggestion.")) + "</span>" +
+      (rule ? '<button type="button" class="v3-link" id="v3-p-use">Use suggestion</button>' : "") +
+      (d.pacing ? '<button type="button" class="v3-link" id="v3-p-clear">Clear pacing plan</button>' : "") +
+      "</div>";
+  }
+
+  function loadPacing(d, host, existing) {
+    if (!d.id || d.pacingLoaded) return;
+    d.pacingLoaded = true;
+    Promise.all([
+      fetch(RACES_API + "/" + encodeURIComponent(d.id), { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : {}; }),
+      fetch("/api/races/" + encodeURIComponent(d.id) + "/pacing-suggestion", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; })
+    ]).then(function (res) {
+      if (state.raceDraft !== d) return;
+      d.pacing = res[0].pacing_plan || null;
+      d.pacing_suggestion = res[1];
+      paintRaceModal(host, existing);
+    }).catch(function () {});
+  }
+
+  function pacingPayload(d) {
+    if (!d.pacing) return null;
+    var p = d.pacing;
+    return { cap_km: p.cap_km, cap_type: p.cap_type, cap_value: p.cap_value, then_target: p.then_target || null, notes: p.notes || null };
+  }
+
   function effectiveRecovery(d) {
     if (d.recovery_days != null) return d.recovery_days;
     return d.recovery_days_default != null ? d.recovery_days_default : 0;
@@ -1966,6 +2015,7 @@
       }).join("") + "</div><span class=\"rv-subtitle\">" + esc(rpeHint) + "</span></div></div>" +
       recoveryRowHtml(d) +
       statusEstBox(d) +
+      pacingHtml(d) +
       '<label class="v3-f">Notes<input class="v3-in" id="v3-r-notes" placeholder="Course, start time, travel, shoes…" value="' + esc(d.notes || "") + '"></label>' +
       (raceDay
         ? '<div class="v3-after"><span class="rv-label">After the race</span><div class="v3-grid-2">' +
@@ -2005,6 +2055,35 @@
       debouncePreview();
     };
     document.getElementById("v3-r-notes").oninput = function (e) { d.notes = e.target.value; };
+    loadPacing(d, host, existing);
+    function pacingRead() {
+      var type = document.getElementById("v3-p-type").value;
+      var cap = document.getElementById("v3-p-cap").value, then = document.getElementById("v3-p-then").value;
+      var num = function (v, isTime) { return isTime ? parseClock(v) : (parseFloat(v) || null); };
+      d.pacing = {
+        cap_km: parseFloat(document.getElementById("v3-p-km").value) || 5,
+        cap_type: type,
+        cap_value: num(cap, type === "pace"),
+        then_target: num(then, type !== "power"),
+        notes: document.getElementById("v3-p-notes").value
+      };
+      if (!d.pacing.cap_value) d.pacing = null;
+    }
+    ["v3-p-km", "v3-p-cap", "v3-p-then", "v3-p-notes"].forEach(function (i) { document.getElementById(i).oninput = pacingRead; });
+    document.getElementById("v3-p-type").onchange = function () {
+      var t = this.value, o = d.pacing_suggestion && d.pacing_suggestion.options && d.pacing_suggestion.options[t];
+      d.pacing = o ? { cap_km: d.pacing_suggestion.cap_km, cap_type: t, cap_value: o.cap_value, then_target: o.then_target, notes: (d.pacing && d.pacing.notes) || "" }
+                   : Object.assign({}, d.pacing || { cap_km: 5 }, { cap_type: t, cap_value: null });
+      paintRaceModal(host, existing);
+    };
+    var useBtn = document.getElementById("v3-p-use");
+    if (useBtn) useBtn.onclick = function () {
+      var t = document.getElementById("v3-p-type").value, o = d.pacing_suggestion.options[t];
+      d.pacing = { cap_km: d.pacing_suggestion.cap_km, cap_type: t, cap_value: o.cap_value, then_target: o.then_target, notes: (d.pacing && d.pacing.notes) || "" };
+      paintRaceModal(host, existing);
+    };
+    var clrBtn = document.getElementById("v3-p-clear");
+    if (clrBtn) clrBtn.onclick = function () { d.pacing = null; d.pacingCleared = true; paintRaceModal(host, existing); };
     host.querySelectorAll("[data-km]").forEach(function (btn) {
       btn.onclick = function () {
         var km = btn.getAttribute("data-km");
@@ -2159,6 +2238,7 @@
       season_start: d.priority === "A" && d.season_start_custom ? (d.season_start || null) : null,
       recovery_days: d.recovery_days
     };
+    if (id && d.pacingLoaded) body.pacing_plan = pacingPayload(d);
     var url = id ? (RACES_API + "/" + encodeURIComponent(id)) : RACES_API;
     state.saving = true;
     var saveBtn = document.getElementById("v3-r-save");
