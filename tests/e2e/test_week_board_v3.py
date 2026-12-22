@@ -49,6 +49,7 @@ def run_item(i, **kw):
     base = {"id": "p%d" % i, "planned_id": "p%d" % i, "planned_date": DATE, "date": DATE, "kind": "run", "status": "planned",
             "state": "planned", "plan_source": "mine", "source": "mine", "sources": [], "duration_min": 55, "distance_km": 9.2,
             "tss": 62, "estimated_tss": 62, "name": "5 × 6 min threshold", "slot": "threshold", "ladder_step": "T3",
+            "kind_label": "Run", "detail_label": "Threshold T3",  # #2314: pills come from the payload
             "pace_line": "Pace 6:40–6:00/km", "power_line": "Power 267–297 W", "rpe_line": "RPE 7",
             "structure_line": "warm-up 15 min · jog 2 min between · cool-down 10 min", "why": "T3 sized to this week's quality budget",
             "strength_rows": []}
@@ -64,6 +65,7 @@ class Seed(HOME.HomeSeed):
         if path == "/api/plan/revamp-week":
             st, d = super().api(method, path, query, body)
             strength = run_item(2, kind="strength", name="Strength A · lower", slot="strength", ladder_step=None, pace_line=None,
+                                kind_label="Strength", detail_label="Lower (A)",
                                 power_line=None, rpe_line="RPE 8", structure_line=None,
                                 strength_rows=[{"name": "Back squat", "text": "3 × 5 @ RPE 8", "last": "last 80 kg × 5"}])
             d["board"]["days"][1]["items"] = [run_item(1), strength]
