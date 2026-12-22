@@ -49,7 +49,7 @@ LOG_DAYS = 21
 GYM_DAYS = 14
 _NOT_IN_ETAG = ("server_time", "as_of")
 _ROW_KEYS = (
-    "id", "date", "type", "run_subtype", "title", "display_name", "race_id", "type_label", "type_state",
+    "id", "date", "type", "run_subtype", "title", "display_name", "race_id", "type_label", "kind_label", "detail_label", "type_state",
     "tss", "distance_km", "duration_seconds", "average_pace_seconds_per_km", "avg_hr", "plan_match",
     "notes", "source", "exercise_count", "sets_summary", "row_kind", "planned_id", "planned_status",
     "skip_label", "start_time",
@@ -266,7 +266,7 @@ def _session_detail(session: Session, uid, log: dict[str, Any]) -> dict[str, Any
         entry: dict[str, Any] = {
             "tiles": {"duration_seconds": w.duration_seconds, "distance_km": e.get("distance_km"),
                       "tss": e.get("tss"), "avg_hr": w.avg_hr, "pace_seconds_per_km": e.get("average_pace_seconds_per_km")},
-            "pills": {"type_label": e.get("type_label"), "type_state": e.get("type_state"), "source": e.get("source")},
+            "pills": {"type_label": e.get("type_label"), "kind_label": e.get("kind_label"), "detail_label": e.get("detail_label"), "type_state": e.get("type_state"), "source": e.get("source")},
             "plan_match": e.get("plan_match"),
             "laps": [{"index": s.split_index, "distance_km": float(s.distance_km), "duration_seconds": s.duration_seconds,
                       "avg_hr": s.avg_hr} for s in sp],

@@ -6010,7 +6010,7 @@
     return kind === 'quality_run' ? 'Tempo' : 'Easy';
   }
   function typeClass(label) {
-    return { Easy: 't-easy', Long: 't-easy', Intervals: 't-q', Tempo: 't-q', Strength: 't-str',
+    return { Easy: 't-easy', Long: 't-easy', Intervals: 't-q', Tempo: 't-q', Strength: 't-str', Run: 't-easy', Rest: 't-easy',
       Plyo: 't-str', Mobility: 't-str', Race: 't-race' }[label] || 't-easy';
   }
   function shortDate(iso) {
@@ -6074,6 +6074,12 @@
     return '<span class="sc-slotrow">' + (c.slot ? '<span class="sc-slot" data-sc-slot="' + esc(c.slot) + '">' + esc(String(c.slot).replace(/_/g, ' ')) + '</span>' : '') +
       (c.ladderStep ? '<span class="sc-step">' + esc(c.ladderStep) + '</span>' : '') + '</span>';
   }
+  /* #2314: the detail pill (slot/variant + ladder step); never repeats the kind word. */
+  function detailHtml(c, kindLabel) {
+    var d = c.detailLabel;
+    if (!d || String(d).toLowerCase() === String(kindLabel || '').toLowerCase()) return '';
+    return '<span class="sc-detail" data-sc-detail>' + esc(d) + '</span>';
+  }
   function linesHtml(c) {
     var out = '';
     if (c.paceLine) out += '<span class="sc-line sc-line--pace">' + esc(c.paceLine) + '</span>';
@@ -6102,10 +6108,11 @@
   /* c: {state, kind, name, date, plannedId, workoutId, raceId, subtype, source, durationMin, distanceKm,
          tss, approx, rpe, percent, planName, movedFrom, plannedNote, skipReason, priority, draggable} */
   function html(c) {
-    var label = c.typeLabel || typeLabel(c.kind, c.subtype, c.name);
+    /* #2314: one kind pill + one detail pill from the payload (kind_label / detail_label); the old type word is only the fallback. */
+    var label = c.kindLabel || c.typeLabel || typeLabel(c.kind, c.subtype, c.name);
     var st = c.state || 'planned';
     var cls = 'sc sc--' + st.replace('_', '-');
-    var ty = '<span class="sc-ty ' + typeClass(label) + '">' + esc(label + (st === 'race' && c.priority ? ' · ' + c.priority : '')) + '</span>';
+    var ty = '<span class="sc-pills"><span class="sc-ty ' + typeClass(label) + '">' + esc(label + (st === 'race' && c.priority ? ' · ' + c.priority : '')) + '</span>' + detailHtml(c, label) + '</span>';
     var top, tail = '';
     if (st === 'draft') {
       top = ty + '<span class="sc-chip sc-chip--draft">Draft</span>';
@@ -6128,7 +6135,6 @@
       top = ty + sourceHtml(c);
     }
     var inner = '<span class="sc-top">' + top + '</span>' +
-      slotHtml(c) +
       '<span class="sc-name">' + esc(c.name) + '</span>' +
       (c.subtitle ? '<span class="sc-sub">' + esc(c.subtitle) + '</span>' : '') +
       linesHtml(c) +
@@ -6252,12 +6258,12 @@
   function titleBlock(d, variant) {
     var chips = '';
     if (variant === 'planned') {
-      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + (d.detailLabel && d.detailLabel !== d.typeLabel ? chip(d.detailLabel) : '') + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
       chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
         : variant === 'run' ? (d.source ? chip(d.source) : '')
-        : chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') + (d.source ? chip(d.source) : '');
+        : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
       ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
@@ -6422,11 +6428,27 @@
   }
 
   /* #2118 planned strength: section cards, exercise names only. */
-  function strengthPlanned(sections) {
+  function tplNotice(on) {
+    if (!on) return '';
+    if (window.fetchCurrentUser) window.fetchCurrentUser().then(function (u) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-sd-tpl-notice]'), function (el) {
+        var adm = !!(u && u.is_admin);
+        el.querySelector('[data-adm]').hidden = !adm; el.querySelector('[data-nonadm]').hidden = adm;
+      });
+    }).catch(function () {});
+    return '<div class="sd-sub" data-sd-tpl-notice>Using the basic template · <span data-adm>' +
+      '<a href="/admin/plan-library?tab=templates&tag=untagged">tag your templates in Plan library</a></span>' +
+      '<span data-nonadm hidden>Ask your admin to tag templates</span></div>';
+  }
+  function strengthPlanned(sections, fallback) {
     if (!sections || !sections.length) return '';
-    return '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
+    return tplNotice(fallback) + '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
       return sectionCard({ badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
-        rows: (s.rows || []).map(function (r) { return { label: r.label, name: r.name }; }) });
+        rows: (s.rows || []).map(function (r) {
+          var sets = [r.rx, r.rest].filter(Boolean).map(function (t) { return { text: t }; });
+          if (r.hint) sets.push({ text: r.hint, cls: 'sd-hint' });
+          return { label: r.label, name: r.name, sets: sets.length ? sets : null };
+        }) });
     }).join('');
   }
 
@@ -6453,7 +6475,7 @@
     }
     h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
     if (variant === 'planned') {
-      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections);
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections, d.templateFallback);
     } else if (variant === 'strength') {
       h += (d.sectionsHtml || '');
     } else {
@@ -6708,9 +6730,9 @@
     var dur = st.duration_minutes || st.duration_min || row.estimated_duration_min || null;
     var tss = st.target_tss != null ? st.target_tss : (row.estimated_tss != null ? row.estimated_tss : row.planned_tss);
     var d = {
-      typeLabel: label, draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
+      typeLabel: row.kind_label || label, detailLabel: row.detail_label || '', draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
-      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], editable: !coach, action: action,
+      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
     var bd = els().backdrop; if (bd) bd.classList.add('sd-pass');
@@ -6851,7 +6873,8 @@
       '<div class="sd-kv"><span>TSS</span><b>' + esc(payload.tss != null ? Math.round(payload.tss) + ' TSS' : '—') + '</b></div></section>' +
       '<section class="rd4-card"><span class="sd-lbl">Planned vs Done</span><p>' +
       esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
-      '</p></section>';
+      '</p></section>' +
+      (w.id ? '<section class="rd4-card" hidden data-pacing-url="/api/workouts/' + encodeURIComponent(w.id) + '/pacing-check"></section>' : '');
     host.appendChild(extra);
     var notes = document.getElementById('sd-run-notes');
     if (notes && w.id) notes.addEventListener('change', function () { json('/api/workouts/' + encodeURIComponent(w.id), 'PATCH', { remarks: notes.value }); });
@@ -7104,6 +7127,55 @@
 
   global.V2SessionDrawer = { currentIds: currentIds, open: open, close: close, clearLookups: clearLookups, _state: S };
 })(window);
+;/* --- /js/pacing-check.js --- */
+/* W-2 Pacing check section. All numbers come from /pacing-check (services/pacing_check.py);
+   this file only formats and draws. Hydrates any [data-pacing-url] placeholder. */
+(function (global) {
+  "use strict";
+  var esc = global.AppCommon ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
+  function pace(s) { if (!s) return "—"; s = Math.round(s); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+  function clock(s) { s = Math.abs(Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? h + ":" + ("0" + m).slice(-2) + ":" + ("0" + (s % 60)).slice(-2) : m + ":" + ("0" + (s % 60)).slice(-2); }
+
+  function chart(c) {
+    if (!c || !c.cap || !c.rest) return "";
+    var max = Math.max(c.cap, c.rest) * 1.1;
+    function bar(label, v, color, y) {
+      return '<text x="0" y="' + (y + 14) + '" font-size="12" fill="currentColor">' + label + '</text>' +
+        '<rect x="90" y="' + y + '" width="' + Math.round(v / max * 220) + '" height="18" rx="3" fill="' + color + '"></rect>' +
+        '<text x="' + (96 + Math.round(v / max * 220)) + '" y="' + (y + 14) + '" font-size="12" fill="currentColor">' + pace(v) + '/km</text>';
+    }
+    return '<svg class="pc-chart" viewBox="0 0 380 56" width="100%" role="img" aria-label="First km versus rest pace">' +
+      bar("First km", c.cap, "#0F4C81", 2) + bar("Rest", c.rest, "#8aa0bd", 30) + "</svg>";
+  }
+
+  function html(d) {
+    var a = d.start_vs_rest, f = d.fade, b = d.cap_breaches, rows = [];
+    rows.push("<li>First " + esc(d.cap_km) + " km: " + pace(a.cap.pace) + "/km" + (a.cap.hr ? ", HR " + a.cap.hr : "") + (a.cap.power ? ", " + a.cap.power + " W" : "") +
+      " · rest: " + pace(a.rest.pace) + "/km" + (a.rest.hr ? ", HR " + a.rest.hr : "") + (a.rest.power ? ", " + a.rest.power + " W" : "") + "</li>");
+    if (f.second_vs_first_pct != null) rows.push("<li>Second half " + (f.second_vs_first_pct >= 0 ? f.second_vs_first_pct + "% slower" : Math.abs(f.second_vs_first_pct) + "% faster") + " than the first" + (f.first_slow_km ? "; first slow km " + f.first_slow_km : "") + "</li>");
+    if (b.km.length) rows.push("<li>Over the cap at km " + b.km.join(", ") + (b.peak_hr ? "; peak HR " + b.peak_hr : "") + "</li>");
+    if (d.walk_breaks.length) rows.push("<li>Likely walk breaks at km " + d.walk_breaks.join(", ") + "</li>");
+    var cmp = d.comparison;
+    if (cmp) rows.push("<li>vs " + esc(cmp.name) + " (" + esc(cmp.date.slice(0, 4)) + "): " + (cmp.finish_delta_seconds >= 0 ? "+" : "−") + clock(cmp.finish_delta_seconds) +
+      "; then " + pace(cmp.cap_pace) + " start, " + pace(cmp.rest_pace) + " rest" + (cmp.fade_pct != null ? ", fade " + cmp.fade_pct + "%" : "") + "</li>");
+    return '<h3 class="rv-subtitle">Pacing check</h3><p id="pc-verdict"><b>' + esc(d.verdict) + "</b></p>" + chart(d.chart) + '<ul class="pc-list">' + rows.join("") + "</ul>";
+  }
+
+  function hydrate(el) {
+    if (el.getAttribute("data-pc-done")) return;
+    el.setAttribute("data-pc-done", "1");
+    fetch(el.getAttribute("data-pacing-url"), { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.available) { el.hidden = true; return; }
+      el.innerHTML = html(d); el.hidden = false;
+    }).catch(function () { el.hidden = true; });
+  }
+  function scan() { Array.prototype.forEach.call(document.querySelectorAll("[data-pacing-url]"), hydrate); }
+  global.PacingCheck = { html: html, scan: scan };
+  if (typeof document !== "undefined") {
+    new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+    scan();
+  }
+})(typeof window !== "undefined" ? window : this);
 ;/* --- /js/v2-session-editor.js --- */
 /* #2106 Strength editor: JSON first, section cards beside it, live sync.
    Board: docs/revamp/mocks/v3/StrengthEditor.dc.html. One JSON (schema_version 2) is the
@@ -8552,10 +8624,9 @@
     fetch("/api/goal-ladder", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       var l = d && d.home_line;
       if (!l || !h || h.querySelector(".h4-goalline")) return;
-      var hh = Math.floor(l.target_sec / 3600), mm = Math.floor((l.target_sec % 3600) / 60);
       var el = document.createElement("div");
       el.className = "h4-sm h4-goalline";
-      el.textContent = "Next step: sub-" + hh + ":" + (mm < 10 ? "0" : "") + mm + (l.race_name ? " at " + l.race_name : "") + " · " + l.met + " of " + l.of + " checkpoints";
+      el.textContent = "Next step: " + l.label + (l.race_name ? " at " + l.race_name : "") + " · " + l.met + " of " + l.of + " checkpoints";
       h.appendChild(el);
     }).catch(function () {});
   }

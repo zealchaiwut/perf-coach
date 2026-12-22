@@ -27,14 +27,15 @@ def test_header_actions_moved_to_more():
     assert "Add session" not in JS and "v2-week-new" not in JS
     assert ">Draft the week<" in JS and "Draft the rest of the week" not in JS
     menu = JS[JS.index("var menu ="):JS.index("function num(")]
-    for s in ("v3-draft-accept-all", "v3-draft-discard", "v2-coach-import-open", "v2-show-skipped", "Show skipped"):
+    for s in ("v3-draft-accept-all", "v3-draft-discard", "v2-coach-import-open", "v2-plan-settings-menu", "Plan settings"):
         assert s in menu
+    assert "Show skipped" not in menu and "v2-show-skipped" not in menu  # #2318: now a legend chip
     assert 'type="checkbox" id="v2-show-skipped"' not in JS
     assert "v3-draft-keep-all" not in JS
 
 
 def test_bar_colours_match_legend():
     assert "#0F4C81" in CSS and "#3A8FB7" in CSS
-    for c in ("wk-bar-done", "wk-sw--done", "wk-kbar-done", "wk-sw--kdone", "wk-kbar-draft", "wk-sw--kdraft"):
+    for c in ("wk-seg--done", "wk-seg--plan", "wk-seg--draft", "wk-bar--km", "wk-bar--tss"):
         assert c in CSS
-    assert "wk-kbar-done" in JS and "wk-sw--kdone" in JS and "data.km" in JS
+    assert "wk-seg--done" in JS and "data.bars" in JS

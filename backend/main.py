@@ -7288,6 +7288,14 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
+    try:  # #2314: one kind pill + one detail pill, from the same payload fields as the cards
+        from backend.services.session_cards import detail_pill as _dp, kind_pill as _kp
+        from backend.services.week_view import _planned_kind as _pk
+        _k = "run" if (p.session_type or "").lower() in ("run", "interval", "tempo", "long_run", "easy") else _pk(p.session_type)
+        d["kind_label"] = _kp(_k)
+        d["detail_label"] = _dp(p.session_v2 if isinstance(p.session_v2, dict) else (p.structure or {}), _k)
+    except Exception:
+        d["kind_label"], d["detail_label"] = None, None
     if (p.session_type or "").lower() in ("run", "interval", "tempo", "long_run", "easy", "race"):
         try:  # #2103: header-only section cards for the session drawer
             from backend.services import plan_vs_done as _pvd
@@ -7296,6 +7304,8 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
             d["run_sections"] = []
     if (p.session_type or "").lower() in ("strength", "plyo", "mobility"):
         d["strength_sections"] = _planned_strength_sections(p)
+        # X-4: the card and drawer show the basic-template notice when no tagged template was used.
+        d["template_fallback"] = bool((p.structure or {}).get("template_fallback"))
     # Exercise-level actual spend (non-skipped) — planned pin stays on structure.
     try:
         from backend.services.session_pins import structure_actual_spend
@@ -16555,8 +16565,10 @@ def get_ladder_state(user: User = Depends(resolve_user)):
     from backend.services import ladder_state as _ls
 
     with Session(engine) as session:
-        return JSONResponse({"ladders": _ls.ladder_overview(session, user.id, _today_bkk()),
-                             "step_ids": {k: _ls.step_ids(k) for k in _ls.LADDER_SLOTS}})
+        today = _today_bkk()
+        return JSONResponse({"ladders": _ls.ladder_overview(session, user.id, today),
+                             "step_ids": {k: _ls.step_ids(k) for k in _ls.LADDER_SLOTS},
+                             "panel": _ls.season_panel(session, user.id, today)})
 
 
 @app.post("/api/plan/ladder-state")

@@ -3,7 +3,7 @@
 Becomes the sprint prompt once the discussion is finished. Mock the new layouts only after the discussion is done.
 
 ## Layers
-- **Layer 1, Python, structure:** targets, which slot on which day, and each slot's TSS / minutes budget. It **depends on the week's TSS, km and hours**: session count and intensity scale with the budget, not only durations.
+- **Layer 1, Python, structure:** targets, which slot on which day, and each slot's minutes budget. **The week's planned km is the primary target** (X-1): drafting fills to `LoadPlanWeek.planned_km` (minutes convert through the athlete's paces; treadmill / time-based runs count by minutes). Run TSS is a soft check band, not a cap. Session count and intensity still scale with the week's TSS and hours.
 - **Layer 2, Python, personal:** pace and power from thresholds, the variant and progression for each slot, strength loads from last numbers and anchors. It reads reviews, notes, RPE and the weekly check-in.
 - **Layer 3, LLM, optional and minimal:** turns free-text notes into flags, picks between valid layer 2 options, and writes the one-line why. One call per week, in the worker queue, cached, with an 8 s timeout and the Python version as fallback. It uses the existing llm.py. Never numbers.
 
@@ -23,15 +23,25 @@ Layer 1 only places the 9 slot types. Layer 2 picks the variant for each slot (b
 | 9 | Rest / blocked | rest role · Travel · recovery no-training | — |
 
 ## Quality per week
+- **Km first, TSS a soft band (X-1, 22 Dec).** With a planned km, no session is shortened, dropped or added because of TSS (no long-run-share cut, no easy run dropped). The week payload's `targets` block (owner: `week_targets.py`) exposes run km (target, done, planned, draft), run TSS (band, done, planned, draft) and strength (target count, done count, gym load).
+- **Minimums instead of caps (X-2, 22 Dec).** The long-run trim to a share of the week's TSS and the `_km_check` shrinking of easy minutes below the floors are removed. Floors are per-user settings with defaults: easy run `easy_min_minutes` 30 (recovery variant `recovery_easy_min_minutes` 20); long run `long_min_minutes` 60 and at least `long_recent_pct` (75%) of the recent longest run from the athlete profile, or `long_reduced_min_minutes` 45 in recovery, taper, race or blocked weeks. When the km target cannot hold every run at its floor, the lowest-priority easy run is dropped (not all runs shrunk) and a note names its day. The long-run share is a warning in the check line, based on km (`long_run_share_max`, default 40% of the week's run km), never a cut. Notes about a moved session are written after placement is final, so the note's day is the session's day. Owner: `week_draft.run_floors`, `_km_check`, `long_run_share_check`.
+- **Run TSS band:** default ±20 %, per-user setting `run_tss_band_pct`. Outside it the check line shows a warning ("Run TSS 190 (band 160–240) · under the band") and nothing else changes.
+- **Strength is tracked separately:** target is sessions per week (`strength_count`) with done / target; its TSS is shown as gym load and is never used to fill or cap run sessions. A logged strength session without detail gets an estimated TSS from effort × time (`strength_tss.from_effort_time`), marked estimated. CTL / ATL still include logged strength.
 - **1 quality** under about 250 TSS, or in deload / taper weeks.
 - **2 quality** from about 250 TSS in build / peak.
 - The quality budget is 20–25% of week TSS, split about 55 / 45 between the main and the second session. At most about 20% of run time at threshold or harder.
 - The phase picks the pair by default. Advanced setting: **Quality types I want** (chips).
-- Hard days at least 48 h apart, and no quality on the day before the long run.
+- Hard days at least `hard_days_apart_hours` (48) apart, and no quality on the day before the long run.
+- **Session order rules (X-3, 22 Dec).** One placement function (`week_draft.draft_week`) applies them:
+  - the first open day after an A or B race, or after the last recovery day, is Easy (or Recovery), never quality;
+  - a week that still contains recovery days has at most 1 quality slot, and only Threshold (tempo variant T1-T3), never Intervals or Race pace;
+  - drafting mid-week (`today`): today and earlier days take no quality; today gets Easy or the gym session when free, quality comes later and the long run last;
+  - when no day keeps the 48 h spacing from every hard session (including a long run forced off a blocked or recovery day, which takes the latest open run day), the **quality is dropped, never the long run**, and a week note says so ("Quality dropped · no day is 48 h from the other hard days").
 
 ## Days and doubles
 - **Default layout:** Mon Strength A · Tue Intervals + Strength B · Wed Easy + strides · Thu Threshold · Fri Rest · Sat Easy · Sun Long.
 - Configurable in Plan settings: Days by role allows Quality on two days.
+- **Mid-week drafts (X-3):** today never takes the hardest session; strength or Easy goes there when free. Regression case: week of 21-27 Dec drafted on Tue 22 with Mon recovery and Sun Travel gives Tue gym, one tempo, long run Sat 26, Sun empty (Travel), hard days ok.
 - **Doubles allowed:** run first, then gym (for example Intervals 50 min + Strength 30 min).
 - **Minimum run days:** a setting, default 4. When the week needs both, strength shares a quality day rather than a run being dropped.
 
@@ -226,3 +236,40 @@ Ladders, one per slot:
 
 ## Open points (to discuss next)
 - Layer 3 scope and limits.
+
+## X-4 (#2312): strength content comes from tagged templates
+
+- `week_draft.py` holds no session literals. Strength and plyo content come through `template_slots` (tagged
+  templates, `strength_a` / `strength_b` / `strength_light` / `plyo_p1..p4`) and `session_builder`.
+- A tagged template keeps its sections (warm-up, main, superset, accessories, core) and prescription as written.
+- `slot_catalog.FALLBACK_STRENGTH` is a last resort. The draft sets `structure.template_fallback`; the card and the
+  drawer then show "Using the basic template · tag your templates in Plan library" (link to the admin plan library
+  filtered to Needs tag). Non-admins see "Ask your admin to tag templates".
+- The planned strength drawer shows each section's type, each exercise as sets × reps @ RPE, rest, and the last
+  logged set as a grey hint.
+- Admin plan library: "Needs tag" filter and a count badge (`untagged_count`).
+
+## Session pills (#2314)
+
+Each session card and drawer shows exactly two pills plus the state badge: a **kind** pill (Run, Strength, Plyo, Race, Rest) and a **detail** pill (slot or variant plus ladder step, e.g. `Intervals I1`, `Tempo T1`, `Long`, `Easy + strides`, `Lower (A)`, `Upper / core (B)`, `Light`, `P2`). The detail pill is omitted when it would repeat the kind word. Both come from the payload (`kind_label`, `detail_label`, built by `session_cards.kind_pill` / `detail_pill`); JS only renders them.
+
+## Week board bars (X-5, #2313)
+
+Replaces the four bars (thin TSS, thin km, stacked, dashed km). Two bars, km first, then TSS, each on one track: done (solid), planned or kept (medium), draft (striped). A target marker sits on the track (km = the week's planned km, TSS = the week target from Season); past it the bar continues in a warning tint. The right-hand line reads `0 done · 4.5 planned · 20.6 draft / 22 km`, with no legend row. Colours: km #3A8FB7, TSS #0F4C81. Targets come from the applied LoadPlanWeek via `week_targets`, never `week_load.prev_week`. All widths and text come from `board.bars` (`week_targets.week_bars`). A small line under the bars shows strength: `Strength 1 of 2 · gym load ~30 (estimated)`. The last-week compare rows are removed.
+
+## Refine one session with AI (X-7, #2315)
+
+- The session drawer has **Refine with AI** for one planned session, draft or kept (not done). Same pipeline as `refine_week_draft`, scoped to that session (`services/refine_session.py`): options from layer 2 for that slot, the allowed exercise swaps, and day moves only when the user ticks **Allow moving it**. One LLM call, validated by `refinement_validation.validate_edit`. It counts toward the weekly limit of 4.
+- The result is a proposal in the drawer in the 20c compare layout (Python vs AI, reason, Accept or Keep). Accept re-validates and writes through `refinement_validation._write`. A kept session stays kept (its `plan_source` and status are not touched). A changed session makes the proposal stale.
+- This changes the earlier rule "sessions that are kept or done are left out": kept sessions are now refinable **one at a time**. Whole-week refinement still skips them.
+- When refinement is unavailable the drawer says why, with a link: user setting off (Plan settings › Advanced), AI off on this server (`LLM_COACH_ENABLED` or keys), switched off by admin (kill switch), or the weekly limit reached. Endpoints: `GET /api/session-refine/availability`, `POST /api/session-refine/{id}`, `POST /api/session-refine/proposal/{pid}/accept|keep`.
+
+- **Season checks chip (X-8, 22 Dec).** Performance › Season shows one chip (`⚠ 2 checks ›`) that expands to a compact list, replacing a banner per capped week. Weeks that have ended produce no check. Text is plain words from `build_load_plan` (`checks[]`: `18 Jan · load held back to stay within 1.3x your recent weeks (CTL 32.7 instead of 34.2).`); the technical cause is the item's tooltip (`detail`). `warnings[]` stays for other callers. The chart and load rules are unchanged.
+
+- **Quality ladders you can read at a glance (X-9, 22 Dec).** Each ladder on Performance › Season shows `Now: I2 · 8 × 2 min at 4:05–4:15/km · 280–300 W · next: I3 · 9 × 2 min`. Pace and power come from `session_builder.build_quality` (the owner of zone targets); the UI does no maths. Tapping a step shows its full session (warm-up, work, recovery, cool-down) and **Set as current step** (`POST /api/plan/ladder-state`, writes `user_ladder_state`, source `confirmed`). The last attempt line shows date, execution %, RPE and the decision (step up / repeat / step back) from `ladder_state.step_rule`. While any ladder is `suggested`, a banner shows the S-5 suggestion with its sources (`We suggest T2 · I2 · R1 from your last 8 weeks · Confirm · Change`); Confirm writes all three as `confirmed`. Until then drafts say `Unconfirmed start` instead of `stored ladder step`. The same component (`ladderSummaryHtml`) renders in Plan settings › Advanced, replacing the +/− stepper. `GET /api/plan/ladder-state` now also returns `panel` (the `season_panel` payload). Progression rules are unchanged.
+
+## Week board menu (#2318, sprint 187)
+
+- **More** holds Keep all drafts, Discard drafts, Refine with AI now, Import coach week, Export and **Plan settings** (the same drawer as Performance › Season). It no longer holds Show skipped.
+- **Show skipped (N)** is a chip in the board legend row, shown only when the week has skipped sessions.
+- A ⚙ next to the WEEK TARGET opens Plan settings.

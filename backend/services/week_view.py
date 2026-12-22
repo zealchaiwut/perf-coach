@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from backend.db import engine
 from backend.models import PlannedSession, Race, Workout
 from backend.services.plan_match_payload import planned_item_status
-from backend.services.session_cards import card_lines
+from backend.services.session_cards import card_lines, detail_pill, kind_pill
 from backend.services.weekly_rollup import normalize_week_start, session_local_date
 from backend.utils.time import today_bangkok
 
@@ -869,6 +869,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
         items.append({
             "id": wid, "date": iso, "planned_date": iso, "kind": kind, "session_type": w.workout_type,
             "run_subtype": sub, "type_label": type_label(kind, sub),
+            "kind_label": kind_pill(kind), "detail_label": detail_pill({}, kind, type_label(kind, sub)),
             "name": (race_card["name"] if is_linked else getattr(w, "name", None) or "Session"), "status": "done",
             "subtitle": (getattr(w, "name", None) if is_linked else None),
             "review": _review_state_for(w, is_linked, race_card),
@@ -905,6 +906,8 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
         items.append({
             "id": str(r.id), "date": iso, "planned_date": iso, "kind": kind, "session_type": r.session_type,
             "run_subtype": sub, "type_label": type_label(kind, sub),
+            "kind_label": kind_pill(kind),
+            "detail_label": detail_pill(getattr(r, "session_v2", None) or struct, kind, type_label(kind, sub)),
             "name": r.name or (r.session_type or "").replace("_", " ").title(), "status": st, "state": st,
             "percent": None, "workout_id": None, "planned_id": str(r.id), "unplanned": False, "replaced": False,
             "plan_name": None, "plan_source": _plan_source(r), "source": _plan_source(r), "sources": [],
@@ -1133,13 +1136,29 @@ def week_payload(
     n_drafted = sum(1 for dr in drafts if str(dr.get("kind") or "").lower() == "strength")
     from backend.services.week_checks import check_line
 
+    from backend.services.v3_load_plan import week_from_applied
+    from backend.services.week_targets import week_bars, week_targets
+
+    try:
+        _settings = merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id)))
+        _applied = week_from_applied(session, user_id, ws) or {}
+    except Exception:
+        _settings, _applied = merge_v3_settings(None), {}
+    _strength_target = int(_settings.get("strength_count") or 2)
+    targets = week_targets(
+        items=[it for dd in days for it in dd["items"]], drafts=drafts,
+        planned_km=_applied.get("planned_km"), planned_run_tss=_applied.get("training_tss"),
+        strength_target=_strength_target, settings=_settings)
     checks = check_line(
+        run_tss=targets["run_tss"]["check"],
         hard_days=hard_days, long_run_share=long_run_share_check(
             [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts),
-        strength_kept=len(live), strength_drafted=n_drafted, strength_target=2, intensity=intensity,
+        strength_kept=len(live), strength_drafted=n_drafted, strength_target=_strength_target, intensity=intensity,
         items=[it for dd in days for it in dd["items"]] + drafts, hours_available=hours_available)
     return {
         "km": km,
+        "targets": targets,
+        "bars": week_bars(targets),
         "checks": checks,
         "intensity": intensity,
         "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,

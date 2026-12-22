@@ -62,12 +62,12 @@
   function titleBlock(d, variant) {
     var chips = '';
     if (variant === 'planned') {
-      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + (d.detailLabel && d.detailLabel !== d.typeLabel ? chip(d.detailLabel) : '') + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
       chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
         : variant === 'run' ? (d.source ? chip(d.source) : '')
-        : chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') + (d.source ? chip(d.source) : '');
+        : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
       ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
@@ -232,11 +232,27 @@
   }
 
   /* #2118 planned strength: section cards, exercise names only. */
-  function strengthPlanned(sections) {
+  function tplNotice(on) {
+    if (!on) return '';
+    if (window.fetchCurrentUser) window.fetchCurrentUser().then(function (u) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-sd-tpl-notice]'), function (el) {
+        var adm = !!(u && u.is_admin);
+        el.querySelector('[data-adm]').hidden = !adm; el.querySelector('[data-nonadm]').hidden = adm;
+      });
+    }).catch(function () {});
+    return '<div class="sd-sub" data-sd-tpl-notice>Using the basic template · <span data-adm>' +
+      '<a href="/admin/plan-library?tab=templates&tag=untagged">tag your templates in Plan library</a></span>' +
+      '<span data-nonadm hidden>Ask your admin to tag templates</span></div>';
+  }
+  function strengthPlanned(sections, fallback) {
     if (!sections || !sections.length) return '';
-    return '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
+    return tplNotice(fallback) + '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
       return sectionCard({ badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
-        rows: (s.rows || []).map(function (r) { return { label: r.label, name: r.name }; }) });
+        rows: (s.rows || []).map(function (r) {
+          var sets = [r.rx, r.rest].filter(Boolean).map(function (t) { return { text: t }; });
+          if (r.hint) sets.push({ text: r.hint, cls: 'sd-hint' });
+          return { label: r.label, name: r.name, sets: sets.length ? sets : null };
+        }) });
     }).join('');
   }
 
@@ -263,7 +279,7 @@
     }
     h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
     if (variant === 'planned') {
-      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections);
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections, d.templateFallback);
     } else if (variant === 'strength') {
       h += (d.sectionsHtml || '');
     } else {
