@@ -775,3 +775,14 @@ body.rv-page .v3-ql-step.current { background: #1f4fd8; color: #fff; font-weight
 /* T-6 pain notice on the Week board */
 .wk-pain-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px;
   padding: 8px 12px; border: 1px solid var(--warn, #b45309); border-radius: 8px; background: color-mix(in srgb, var(--warn, #b45309) 10%, transparent); }
+
+/* #2299 goal ladder */
+body.rv-page .v3-gl { margin-top: 12px; }
+body.rv-page .v3-gl-step { padding: 8px 0; border-bottom: 1px solid #f0f3f9; }
+body.rv-page .v3-gl-step.done { color: #5f6b84; }
+body.rv-page .v3-gl-step.future { opacity: .5; }
+body.rv-page .v3-gl-step.current { border-left: 3px solid #0F4C81; padding-left: 10px; }
+body.rv-page .v3-gl-head { display: flex; justify-content: space-between; }
+body.rv-page .v3-gl-cks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; }
+body.rv-page .v3-gl-ck.met { color: #0F4C81; }
+body.rv-page .v3-gl-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 12px; font-size: 12px; }

@@ -68,6 +68,19 @@
     host.classList.remove("h4-slot");
     var t = window.HomeV4Motion;
     if (t) t.tickerFallback(host);
+    goalLine();
+  }
+  function goalLine() {
+    var h = host;
+    fetch("/api/goal-ladder", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      var l = d && d.home_line;
+      if (!l || !h || h.querySelector(".h4-goalline")) return;
+      var hh = Math.floor(l.target_sec / 3600), mm = Math.floor((l.target_sec % 3600) / 60);
+      var el = document.createElement("div");
+      el.className = "h4-sm h4-goalline";
+      el.textContent = "Next step: sub-" + hh + ":" + (mm < 10 ? "0" : "") + mm + (l.race_name ? " at " + l.race_name : "") + " · " + l.met + " of " + l.of + " checkpoints";
+      h.appendChild(el);
+    }).catch(function () {});
   }
   window.HomeV4Race = {
     init: function (el) {

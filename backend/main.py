@@ -14034,6 +14034,7 @@ def _athlete_identity_dict(db_user: User) -> dict:
     return {
         "birth_date": birth_date.isoformat() if birth_date is not None else None,
         "height_cm": float(height_cm) if height_cm is not None else None,
+        "athlete_category": getattr(db_user, "athlete_category", None),
         "athlete_context": getattr(db_user, "athlete_context", None),
     }
 
@@ -14098,6 +14099,7 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
     birth_date = body.get("birth_date", _PREFS_SENTINEL)
     height_cm = body.get("height_cm", _PREFS_SENTINEL)
     athlete_context = body.get("athlete_context", _PREFS_SENTINEL)
+    athlete_category = body.get("athlete_category", _PREFS_SENTINEL)
     tss_method_default = body.get("tss_method_default", _PREFS_SENTINEL)
 
     errors = []
@@ -14149,6 +14151,8 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
             80 <= float(height_cm) <= 250
         ):
             errors.append({"field": "height_cm", "msg": "height_cm must be between 80 and 250"})
+    if athlete_category is not _PREFS_SENTINEL and athlete_category not in (None, "men", "women", "nonbinary"):
+        errors.append({"field": "athlete_category", "msg": "athlete_category must be men, women or nonbinary"})
     if athlete_context is not _PREFS_SENTINEL and athlete_context is not None:
         if not isinstance(athlete_context, str):
             errors.append({"field": "athlete_context", "msg": "athlete_context must be text"})
@@ -14207,7 +14211,7 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
             prefs.tss_method_default = tss_method_default or "power"
 
         _identity_sent = any(
-            f is not _PREFS_SENTINEL for f in (birth_date, height_cm, athlete_context)
+            f is not _PREFS_SENTINEL for f in (birth_date, height_cm, athlete_context, athlete_category)
         )
         db_user = session.get(User, uid) if _identity_sent else None
         if db_user is not None:
@@ -14215,6 +14219,8 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
                 db_user.birth_date = _parsed_birth_date
             if height_cm is not _PREFS_SENTINEL:
                 db_user.height_cm = height_cm
+            if athlete_category is not _PREFS_SENTINEL:
+                db_user.athlete_category = athlete_category
             if athlete_context is not _PREFS_SENTINEL:
                 # Empty string clears the field rather than storing "" — the
                 # export reports a missing context as null, not as blank text.
@@ -16523,6 +16529,119 @@ async def post_ladder_state(request: Request, user: User = Depends(resolve_user)
         if step not in _ls.step_ids(slot):
             raise HTTPException(status_code=422, detail=f"step must be one of {_ls.step_ids(slot)}")
         return JSONResponse(_ls.set_state(session, user.id, slot, step, "confirmed"))
+
+
+# ── Goal ladder (#2299) ──────────────────────────────────────────────────────
+@app.get("/api/goal-ladder")
+def get_goal_ladder(user: User = Depends(resolve_user)):
+    from backend.services import goal_ladder as _gl
+
+    with Session(engine) as session:
+        db_user = session.get(User, user.id)
+        payload = _gl.ladder_payload(session, db_user, _today_bkk())
+        payload["home_line"] = _gl.home_line(payload)
+        return JSONResponse(payload)
+
+
+@app.put("/api/goal-ladder")
+async def put_goal_ladder(request: Request, user: User = Depends(resolve_user)):
+    """Set the goal: {type: marathon|custom|bq, target_seconds?, distance_km?, target_year?, cutoff_margin_sec?, steps?}."""
+    from backend.models import GoalLadder
+    from backend.services import goal_ladder as _gl
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="body must be a JSON object")
+    gtype = body.get("type")
+    if gtype not in ("marathon", "custom", "bq"):
+        raise HTTPException(status_code=422, detail="type must be marathon, custom or bq")
+
+    def _int(key, lo, hi):
+        v = body.get(key)
+        if v is None:
+            return None
+        if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+            raise HTTPException(status_code=422, detail=f"{key} must be an integer between {lo} and {hi}")
+        return v
+
+    target = _int("target_seconds", 600, 100 * 3600)
+    year = _int("target_year", 2026, 2100)
+    margin = _int("cutoff_margin_sec", 0, 3600)
+    step_s = _int("step_seconds", 60, 3600)
+    dist = body.get("distance_km")
+    if gtype == "custom":
+        if isinstance(dist, bool) or not isinstance(dist, (int, float)) or not 0.4 <= dist <= 1000:
+            raise HTTPException(status_code=422, detail="distance_km must be a number between 0.4 and 1000")
+    if gtype in ("marathon", "custom") and target is None:
+        raise HTTPException(status_code=422, detail="target_seconds is required")
+    steps = body.get("steps")
+    if steps is not None:
+        ok = isinstance(steps, list) and steps and all(isinstance(x, dict) and isinstance(x.get("target_sec"), int) for x in steps)
+        if not ok:
+            raise HTTPException(status_code=422, detail="steps must be a list of {target_sec, date?, race_id?}")
+        steps = [{"target_sec": x["target_sec"], "date": x.get("date"), "race_id": x.get("race_id")} for x in steps]
+    with Session(engine) as session:
+        db_user = session.get(User, user.id)
+        if gtype == "bq":
+            year = year or _gl.today_year(_today_bkk())
+            try:
+                _gl.bq_target(birth_date=db_user.birth_date, category=db_user.athlete_category, year=year,
+                              margin_sec=margin, standards=_gl.load_standards(session))
+            except _gl.BQUnavailable as e:
+                raise HTTPException(status_code=422, detail=str(e))
+        g = _gl.get_goal(session, user.id) or GoalLadder(user_id=user.id)
+        g.goal_type, g.target_seconds, g.target_year = gtype, target, year
+        g.distance_km = dist if gtype == "custom" else None
+        g.cutoff_margin_sec, g.step_seconds, g.steps = margin, step_s, steps
+        session.add(g)
+        session.commit()
+        payload = _gl.ladder_payload(session, db_user, _today_bkk())
+        payload["home_line"] = _gl.home_line(payload)
+        return JSONResponse(payload)
+
+
+@app.delete("/api/goal-ladder")
+def delete_goal_ladder(user: User = Depends(resolve_user)):
+    from backend.services import goal_ladder as _gl
+
+    with Session(engine) as session:
+        g = _gl.get_goal(session, user.id)
+        if g is not None:
+            session.delete(g)
+            session.commit()
+        return JSONResponse({"deleted": g is not None})
+
+
+@app.get("/api/admin/boston-standards")
+def get_boston_standards(_: None = Depends(require_admin)):
+    from backend.services import goal_ladder as _gl
+
+    with Session(engine) as session:
+        return JSONResponse(_gl.load_standards(session))
+
+
+@app.put("/api/admin/boston-standards")
+async def put_boston_standards(request: Request, _: None = Depends(require_admin)):
+    """Replace the standards table (same shape as backend/data/boston_standards.json)."""
+    import json as _json
+    from backend.models import AppConfig
+    from backend.services import goal_ladder as _gl
+
+    body = await request.json()
+    groups = body.get("age_groups") if isinstance(body, dict) else None
+    if not isinstance(groups, list) or not groups or not isinstance(body.get("categories"), dict) \
+            or not all(isinstance(g, dict) and isinstance(g.get("men_sec"), int) and isinstance(g.get("min"), int)
+                       and isinstance(g.get("max"), int) for g in groups):
+        raise HTTPException(status_code=422, detail="body needs categories and age_groups [{min,max,label,men_sec}]")
+    with Session(engine) as session:
+        row = session.get(AppConfig, _gl.OVERRIDE_KEY) or AppConfig(key=_gl.OVERRIDE_KEY, value="")
+        row.value = _json.dumps(body)
+        session.add(row)
+        session.commit()
+    return JSONResponse(body)
 
 
 @app.get("/api/athlete-profile")

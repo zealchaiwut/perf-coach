@@ -96,6 +96,14 @@
         </div>
 
         <div class="profile-form-group">
+          <label class="profile-label" for="profile-athlete-category">Category</label>
+          <select id="profile-athlete-category" class="profile-input">
+            <option value="">Not set</option><option value="men">Men</option><option value="women">Women</option><option value="nonbinary">Non-binary</option>
+          </select>
+          <div class="profile-hint">Optional and private. Only used with your date of birth to pick the Boston qualifying standard for a Boston qualifier goal.</div>
+        </div>
+
+        <div class="profile-form-group">
           <label class="profile-label" for="profile-height-cm">Height (cm)</label>
           <input type="number" id="profile-height-cm" class="profile-input" min="80" max="250" step="0.1" inputmode="decimal">
           <div class="profile-field-error" id="profile-height-cm-error" aria-live="polite"></div>

@@ -238,8 +238,9 @@
       '<div class="v3-v4-split">' +
       renderRaceList() +
       '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderQualityLadders() + "</div>" +
-      "</div></div>";
+      "</div>" + '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-subtitle">Loading goal ladder</span></section></div>';
     bindV4();
+    loadGoalLadder();
     syncRaceCardHeight();
   }
 
@@ -1535,6 +1536,60 @@
     });
     Promise.all(jobs).then(function () { paintLadders(); var m = document.getElementById("v3-lad-msg"); if (m) m.textContent = "Starting steps confirmed."; })
       .catch(function () { if (msg) msg.textContent = "Could not confirm. Nothing was changed."; });
+  }
+
+  function glClock(sec) {
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h + ":" + (m < 10 ? "0" : "") + m + (s ? ":" + (s < 10 ? "0" : "") + s : "");
+  }
+  function glStep(st) {
+    var chk = (st.status || []).map(function (c) {
+      var have = c.have == null ? "no data" : (c.key === "half" ? glClock(Math.round(c.have)) : Math.round(c.have * 10) / 10);
+      var need = c.key === "half" ? glClock(Math.round(c.need)) : c.need;
+      return '<li class="v3-gl-ck ' + (c.met ? "met" : "open") + '"><span aria-hidden="true">' + (c.met ? "✓" : "◦") + "</span> " +
+        esc(c.label) + ": " + esc(have) + " / " + esc(need) + "</li>";
+    }).join("");
+    var tag = st.state === "done" ? "Done" : st.state === "current" ? "Current step" : "Later";
+    return '<div class="v3-gl-step ' + esc(st.state) + '"><div class="v3-gl-head"><b>Sub-' + esc(glClock(st.target_sec)) + "</b><span>" + tag +
+      (st.race_name ? " · " + esc(st.race_name) : "") + "</span></div>" +
+      (st.state === "current" ? '<ul class="v3-gl-cks">' + chk + "</ul>" : "") + "</div>";
+  }
+  function glForm(g) {
+    return '<form class="v3-gl-form" id="v3-gl-form"><label>Goal <select name="type"><option value="marathon">Marathon time</option>' +
+      '<option value="custom">Custom distance</option><option value="bq">Boston qualifier</option></select></label>' +
+      '<label>Distance km <input name="distance_km" type="number" step="0.1" min="0.4"></label>' +
+      '<label>Time (h:mm:ss) <input name="time" placeholder="3:59:00"></label>' +
+      '<label>BQ year <input name="year" type="number" min="2026" max="2100"></label>' +
+      '<button class="rv-btn" type="submit">Save goal</button><span id="v3-gl-msg" class="rv-subtitle" role="status"></span></form>';
+  }
+  function loadGoalLadder() {
+    var host = document.getElementById("v3-goal-ladder");
+    if (!host) return;
+    csrfFetch("/api/goal-ladder").then(function (r) { return r.json(); }).then(function (d) {
+      var g = d.goal, html = '<h3 class="v3-ql-title">Goal ladder</h3>';
+      if (!g) html += '<p class="rv-subtitle">Pick a goal and see the steps between today and then.</p>';
+      else if (d.error) html += '<p class="rv-subtitle">' + esc(d.error) + "</p>";
+      else {
+        html += '<p class="rv-subtitle">Goal ' + esc(glClock(g.marathon_target_sec)) + (g.bq ? " · Boston " + esc(g.target_year) + ", age " + esc(g.bq.age) +
+          " (" + esc(g.bq.age_group) + "), standard " + esc(glClock(g.bq.standard_sec)) + ", margin " + esc(glClock(g.bq.margin_sec)) : "") +
+          (d.estimate_marathon_sec ? " · estimate now " + esc(glClock(d.estimate_marathon_sec)) : "") + "</p>" + (d.steps || []).map(glStep).join("");
+      }
+      host.innerHTML = html + glForm(g);
+      var f = document.getElementById("v3-gl-form");
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var t = f.type.value, body = { type: t }, msg = document.getElementById("v3-gl-msg");
+        if (t !== "bq") {
+          var p = f.time.value.split(":").map(Number), sec = p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 3600 + p[1] * 60 : NaN;
+          body.target_seconds = sec;
+        }
+        if (t === "custom") body.distance_km = parseFloat(f.distance_km.value);
+        if (t === "bq" && f.year.value) body.target_year = parseInt(f.year.value, 10);
+        csrfFetch("/api/goal-ladder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (x) { if (x.ok) loadGoalLadder(); else msg.textContent = typeof x.j.detail === "string" ? x.j.detail : "Check the goal fields."; });
+      };
+    }).catch(function () { host.textContent = "Goal ladder unavailable."; });
   }
 
   function loadLadders() {
