@@ -8666,6 +8666,40 @@
     startRefine: startRefine, chip: chip, close: close,
     setChecked: function (v) { return cf('/api/plan-settings', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ai_refine_checked: !!v }) }); } };
 })();
+;/* --- /js/weekly-targets-card.js --- */
+/* V-3 Weekly targets card (Home + top of the Week board in base weeks).
+   Renders the weekly_targets payload as given (owner: backend/services/weekly_targets.py). No maths here. */
+(function (global) {
+  "use strict";
+  function esc(s) { return global.AppCommon.escapeHtml(s == null || typeof s === "object" ? "" : String(s)); }
+  function fmt(k, v) { return v == null ? "–" : (k === "km" ? Number(v).toFixed(1) : String(v)); }
+  function line(it) {
+    var bar = it.key === "z2_minutes"
+      ? '<div class="wt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + esc(it.pct || 0) + '"><i style="width:' + esc(it.pct || 0) + '%"></i></div>' : "";
+    return '<div class="wt-line' + (it.met ? " wt-met" : "") + '" data-wt="' + esc(it.key) + '">' +
+      '<span class="wt-k">' + (it.met ? "✓ " : "") + esc(it.label) + "</span>" +
+      '<span class="wt-v"><b>' + esc(fmt(it.key, it.done)) + "</b> / " + esc(fmt(it.key, it.target)) + "</span>" + bar + "</div>";
+  }
+  function mix(m) {
+    if (!m || !m.target) return "";
+    var has = (m.z1 + m.z2 + m.z3) > 0;
+    return '<div class="wt-line wt-mix" data-wt="intensity"><span class="wt-k">Intensity mix</span><span class="wt-v"><b>' +
+      (has ? esc(m.z1 + " / " + m.z2 + " / " + m.z3) : "–") + "</b> vs " + esc(m.target.z1 + " / " + m.target.z2 + " / " + m.target.z3) + "</span></div>";
+  }
+  function html(w) {
+    if (!w || !w.items) return "";
+    var head = esc(w.label || "Base") + (w.week_no ? " · week " + esc(w.week_no) + (w.weeks_total ? " of " + esc(w.weeks_total) : "") : "");
+    return '<section class="wt-card" data-weekly-targets aria-label="Weekly targets"><div class="wt-head"><span class="wt-title">Weekly targets</span><span class="wt-sub">' +
+      head + "</span></div>" + w.items.map(line).join("") + mix(w.intensity) + "</section>";
+  }
+  function render(host, w) {
+    if (!host) return;
+    var h = html(w);
+    host.innerHTML = h;
+    host.hidden = !h;
+  }
+  global.WeeklyTargetsCard = { html: html, render: render };
+})(window);
 ;/* --- /js/home-v4-week.js --- */
 /* Home v4 This week strip (#2151): renders payload week_strip as given. No calculation here. */
 (function () {
@@ -8705,6 +8739,11 @@
       '<div class="h4-pbar h4-wkbar h4-bar"><i style="--w:' + esc(w.pct || 0) + '%"></i></div>' +
       '<div class="h4-wk">' + w.days.map(day).join("") + "</div>" +
       '<div class="h4-sm h4-wkkey">' + (w.key || []).map(function (k) { return '<span><i class="h4-lg" style="background:' + (DOT[k.id] || DOT.easy) + '"></i>' + esc(k.label) + "</span>"; }).join("") + "</div>";
+    if (window.WeeklyTargetsCard && w.weekly_targets) {
+      var wt = window.WeeklyTargetsCard.html(w.weekly_targets);
+      var row = host.querySelector(".h4-hrow");
+      if (wt && row) row.insertAdjacentHTML("afterend", wt);
+    }
     host.classList.remove("h4-slot");
     notice(w.week_start);
   }
