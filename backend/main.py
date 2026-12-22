@@ -14068,6 +14068,21 @@ def get_user_preferences(user: User = Depends(resolve_user)):
 _PREFS_SENTINEL = object()
 
 
+def _athlete_category_errors(value, errors: list) -> None:
+    """#2299: validate the optional Boston-qualifier category."""
+    if value is not _PREFS_SENTINEL and value not in (None, "men", "women", "nonbinary"):
+        errors.append({"field": "athlete_category", "msg": "athlete_category must be men, women or nonbinary"})
+
+
+def _apply_athlete_category(db_user, value) -> None:
+    if value is not _PREFS_SENTINEL:
+        db_user.athlete_category = value
+
+
+def _identity_fields_sent(*fields) -> bool:
+    return any(f is not _PREFS_SENTINEL for f in fields)
+
+
 @app.patch("/api/user-preferences")
 async def patch_user_preferences(request: Request, user: User = Depends(resolve_user)):
     import zoneinfo as _zoneinfo
@@ -14151,8 +14166,7 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
             80 <= float(height_cm) <= 250
         ):
             errors.append({"field": "height_cm", "msg": "height_cm must be between 80 and 250"})
-    if athlete_category is not _PREFS_SENTINEL and athlete_category not in (None, "men", "women", "nonbinary"):
-        errors.append({"field": "athlete_category", "msg": "athlete_category must be men, women or nonbinary"})
+    _athlete_category_errors(athlete_category, errors)
     if athlete_context is not _PREFS_SENTINEL and athlete_context is not None:
         if not isinstance(athlete_context, str):
             errors.append({"field": "athlete_context", "msg": "athlete_context must be text"})
@@ -14210,17 +14224,14 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
         if tss_method_default is not _PREFS_SENTINEL:
             prefs.tss_method_default = tss_method_default or "power"
 
-        _identity_sent = any(
-            f is not _PREFS_SENTINEL for f in (birth_date, height_cm, athlete_context, athlete_category)
-        )
+        _identity_sent = _identity_fields_sent(birth_date, height_cm, athlete_context, athlete_category)
         db_user = session.get(User, uid) if _identity_sent else None
         if db_user is not None:
             if birth_date is not _PREFS_SENTINEL:
                 db_user.birth_date = _parsed_birth_date
             if height_cm is not _PREFS_SENTINEL:
                 db_user.height_cm = height_cm
-            if athlete_category is not _PREFS_SENTINEL:
-                db_user.athlete_category = athlete_category
+            _apply_athlete_category(db_user, athlete_category)
             if athlete_context is not _PREFS_SENTINEL:
                 # Empty string clears the field rather than storing "" — the
                 # export reports a missing context as null, not as blank text.

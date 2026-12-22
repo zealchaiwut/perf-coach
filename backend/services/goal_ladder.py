@@ -245,7 +245,11 @@ def home_line(payload: dict) -> Optional[dict]:
     if not payload.get("goal") or i is None:
         return None
     s = payload["steps"][i]
-    return {"target_sec": s["target_sec"], "race_name": s.get("race_name"), "met": s["met"], "of": s["of"]}
+    t = s["target_sec"]
+    # "sub-4:00" label: the next whole minute above the target time.
+    mins = -(-int(t) // 60)
+    label = "sub-%d:%02d" % (mins // 60, mins % 60)
+    return {"target_sec": t, "label": label, "race_name": s.get("race_name"), "met": s["met"], "of": s["of"]}
 
 
 def today_year(today: date) -> int:

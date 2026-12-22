@@ -78,7 +78,7 @@ def test_mp_km_counts_only_splits_near_marathon_pace():
 
 def test_home_line():
     p = {"goal": {"type": "bq"}, "current_index": 1, "steps": [{}, {"target_sec": 14399, "race_name": "Sydney", "met": 3, "of": 5}]}
-    assert gl.home_line(p) == {"target_sec": 14399, "race_name": "Sydney", "met": 3, "of": 5}
+    assert gl.home_line(p) == {"target_sec": 14399, "label": "sub-4:00", "race_name": "Sydney", "met": 3, "of": 5}
     assert gl.home_line({"goal": None}) is None
 
 
