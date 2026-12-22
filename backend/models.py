@@ -1135,6 +1135,9 @@ class UserPreferences(Base):
     date_format = Column(String(20), nullable=False, server_default=text("'YYYY-MM-DD'"))
     strength_rpe_max = Column(Integer, nullable=True)
     aerobic_decoupling_threshold = Column(Float, nullable=True)
+    # V-5: user-editable easy reference (NULL = median of last 8 weeks of easy laps).
+    easy_reference_pace_s_per_km = Column(Integer, nullable=True)
+    easy_reference_power_w = Column(Integer, nullable=True)
     ctl_days = Column(Integer, nullable=True)
     atl_days = Column(Integer, nullable=True)
     scale_constant = Column(Float, nullable=True)

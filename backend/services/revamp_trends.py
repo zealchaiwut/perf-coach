@@ -535,6 +535,15 @@ def fitness_subtitle(series: list[dict[str, Any]]) -> str:
     return f"Fitness and fatigue across the range · {trend}"
 
 
+def _aerobic_efficiency_block(session, user_id, from_d, to_d):
+    from backend.services.aerobic_efficiency import aerobic_efficiency
+
+    try:
+        return aerobic_efficiency(session, user_id, from_d, to_d)
+    except Exception:  # never block Trends on this panel
+        return {"treadmill": [], "outdoor": [], "long_run_drift": [], "reference": {}}
+
+
 def trends_payload(
     session: Session,
     user_id: uuid.UUID,
@@ -567,6 +576,7 @@ def trends_payload(
             "block_average": block_avg,
         },
         "decoupling": build_decoupling_panel(session, user_id, from_d, to_d, today=today),
+        "aerobic_efficiency": _aerobic_efficiency_block(session, user_id, from_d, to_d),
         "form_tiles": build_form_tiles(session, user_id, from_d, to_d, today=today),
         "zone_mix": build_zone_mix(session, user_id, from_d, to_d, today=today),
     }

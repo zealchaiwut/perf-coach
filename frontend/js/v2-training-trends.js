@@ -305,6 +305,30 @@
       '<p class="rv-subtitle">Lower is better · this is what the durability score reads</p></div>' + svg + note + "</section>";
   }
 
+  function renderAerobicEfficiency(ae) {
+    ae = ae || {};
+    var series = [["treadmill", "#1f3b8a"], ["outdoor", "#0F4C81"]];
+    var any = series.some(function (s) { return (ae[s[0]] || []).length; });
+    if (!any) return "";
+    var ref = ae.reference || {};
+    var refTxt = ref.power_w ? Math.round(ref.power_w) + " W" : (ref.pace_s_per_km ? Math.floor(ref.pace_s_per_km / 60) + ":" + ("0" + Math.round(ref.pace_s_per_km % 60)).slice(-2) + "/km" : "");
+    var rows = [];
+    series.forEach(function (s) {
+      (ae[s[0]] || []).forEach(function (p) {
+        rows.push('<li data-ae-point="' + s[0] + '">' + esc(fmtShortDate(p.week_start)) + " · " + esc(s[0]) + " · " +
+          (p.hr_at_reference != null ? esc(p.hr_at_reference) + " bpm" : "no HR at ref") + " · EF " + esc(p.efficiency_factor) + "</li>");
+      });
+    });
+    var drift = (ae.long_run_drift || []).map(function (p) {
+      return '<li data-ae-drift>' + esc(fmtShortDate(p.date)) + " · " + esc(p.decoupling_percent) + "%</li>";
+    }).join("");
+    return '<section class="rv-card rv-stack" data-trends-aerobic-efficiency><div><span class="rv-label">Aerobic efficiency</span>' +
+      '<p class="rv-subtitle">HR at ' + esc(refTxt || "your easy reference") + ' and efficiency factor, weekly median · lower HR is better</p></div>' +
+      '<ul class="rv-subtitle" style="list-style:none;padding:0;margin:0">' + rows.join("") + "</ul>" +
+      (drift ? '<span class="rv-label">Long-run drift</span><ul class="rv-subtitle" style="list-style:none;padding:0;margin:0">' + drift + "</ul>" : "") +
+      "</section>";
+  }
+
   function renderFormTiles(ft) {
     var tiles = (ft && ft.tiles) || [];
     if (!tiles.length) {
@@ -373,6 +397,7 @@
       renderFitnessCard(data.fitness || {}) +
       '<div class="rv-trends-mid' + (((data.decoupling || {}).points || []).length ? '' : ' rv-trends-mid--single') + '">' + renderWeeklyLoad(data.weekly_load || {}, data.decoupling || {}) +
         (((data.decoupling || {}).points || []).length ? renderDecoupling(data.decoupling || {}) : "") + "</div>" +
+      renderAerobicEfficiency(data.aerobic_efficiency) +
       renderFormTiles(data.form_tiles || {}) +
       renderZoneMix(data.zone_mix || {});
   }
