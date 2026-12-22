@@ -273,3 +273,28 @@ Replaces the four bars (thin TSS, thin km, stacked, dashed km). Two bars, km fir
 - **More** holds Keep all drafts, Discard drafts, Refine with AI now, Import coach week, Export and **Plan settings** (the same drawer as Performance › Season). It no longer holds Show skipped.
 - **Show skipped (N)** is a chip in the board legend row, shown only when the week has skipped sessions.
 - A ⚙ next to the WEEK TARGET opens Plan settings.
+
+## Run sections: lean stored shape (#2322)
+
+A run section stores only what the athlete or the plan decides. Everything else is derived when the
+session is read (`backend/services/run_derive.py`, the one owner), from the athlete's current thresholds
+and, for `race_pace`, the goal race pace.
+
+| Stored | Values |
+|---|---|
+| `name` | text |
+| `kind` | `warmup` · `main` · `cooldown` · `reps` (`type` stays beside it: `warmup`, `run_main`, `cooldown`, `interval`) |
+| `zone` | `easy` · `steady` · `tempo` · `threshold` · `race_pace` · `hard` |
+| `params.minutes` **or** `params.distance_km` | one of the two, never both |
+| reps: `params.rounds`, `params.work_s` **or** `params.work_m`, `params.rest_s`, `recovery_kind` | `jog` · `walk` · `stand` |
+
+Never stored on a run section: `params.pace_target`, `params.power_target`, a `target` block, distance
+derived from minutes. A threshold change therefore updates every future session on its next read, with no
+re-draft. Derived values are returned next to the lean fields: `card_lines` (week payload, drafts),
+`derived` on `GET /api/plan/revamp-planned-editor/context` and on `POST /api/sessions/validate`.
+
+Chips (derived): `Warm-up`, `Main · Tempo / Intervals / Long / Easy / …`, `Reps`, `Cool-down`. Strength
+sections keep their own types; `STRAIGHT SETS` never appears on a run. Pace reads fast–slow (`6:00–6:40/km`).
+
+Migration `2a5dac0fac8e_lean_run_sessions` rewrites planned and draft run sessions (`session_v2` and the
+mirrored `structure`). Done workouts are not touched. The downgrade is a no-op (dropped values were derived).

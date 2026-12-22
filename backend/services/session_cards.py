@@ -10,9 +10,13 @@ ZONE_RPE = {"easy": "3–4", "steady": "5", "tempo": "6–7", "threshold": "7", 
 _BOOKENDS = ("warmup", "cooldown")
 
 
+def _zone_of(sec: dict) -> str:
+    return sec.get("zone") or (sec.get("target") or {}).get("zone") or "easy"
+
+
 def _main_section(sections: list[dict]) -> Optional[dict]:
-    mains = [s for s in sections if s.get("type") not in _BOOKENDS and isinstance(s.get("target"), dict)]
-    hard = [s for s in mains if (s["target"].get("zone") or "easy") != "easy"]
+    mains = [s for s in sections if s.get("type") not in _BOOKENDS and (s.get("zone") or isinstance(s.get("target"), dict))]
+    hard = [s for s in mains if _zone_of(s) != "easy"]
     return (hard or mains or [None])[0]
 
 
@@ -87,8 +91,11 @@ def detail_pill(v2: Any, kind: Optional[str], fallback: Optional[str] = None) ->
     return None if not text or text.lower() == kp.lower() else text
 
 
-def card_lines(v2: Any, kind: Optional[str] = None) -> dict[str, Any]:
-    """Empty-valued keys (never missing) so the card and the phone can render without guards."""
+def card_lines(v2: Any, kind: Optional[str] = None, ctx: Optional[dict] = None) -> dict[str, Any]:
+    """Empty-valued keys (never missing) so the card and the phone can render without guards.
+
+    #2322: ``ctx`` (``run_derive.load_ctx``) derives the pace / power of a lean run section on read; a
+    legacy section that still stores a ``target`` block keeps reading it until it is migrated."""
     out: dict[str, Any] = {"slot": None, "ladder_step": None, "why": None, "pace_line": None, "power_line": None,
                            "rpe_line": None, "structure_line": None, "strength_rows": []}
     if not isinstance(v2, dict):
@@ -104,6 +111,9 @@ def card_lines(v2: Any, kind: Optional[str] = None) -> dict[str, Any]:
         return out
     main = _main_section(sections)
     tgt = (main or {}).get("target") or {}
+    if main is not None and main.get("zone") and ctx is not None:
+        from backend.services import run_derive
+        tgt = {**run_derive.derive_section(main, ctx, v2.get("slot")), "zone": _zone_of(main)}
     if tgt.get("pace_text"):
         out["pace_line"] = f"Pace {tgt['pace_text']}"
     if tgt.get("power_text"):

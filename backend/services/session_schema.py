@@ -18,7 +18,7 @@ KINDS = ("run", "strength", "plyo", "mobility")
 SECTION_TYPES = (
     "warmup", "straight", "superset", "interval", "emom", "circuit", "cooldown", "run_main",
 )
-PARAM_KEYS = ("minutes", "rounds", "rest_s", "work_s", "pace_target", "power_target",
+PARAM_KEYS = ("minutes", "rounds", "rest_s", "work_s", "work_m", "pace_target", "power_target",
               "distance_km", "hr_cap")
 SET_NUM_KEYS = ("reps", "time_s", "kg", "rpe", "done_reps", "done_kg", "done_time_s")
 SUMMARY_KEYS = ("elapsed_s", "distance_km", "avg_pace", "avg_hr", "avg_power")
@@ -75,6 +75,18 @@ def _parse_pace(v: Any) -> Optional[float]:
     return None
 
 
+def _validate_run_fields(sec: dict, sp: str, err) -> None:
+    """#2322 lean run section fields: kind, zone, recovery_kind."""
+    from backend.services import run_derive as rd
+
+    if "kind" in sec and sec["kind"] not in rd.RUN_KINDS:
+        err(f"{sp}.kind", f"must be one of {', '.join(rd.RUN_KINDS)}")
+    if "zone" in sec and sec["zone"] not in rd.RUN_ZONES:
+        err(f"{sp}.zone", f"must be one of {', '.join(rd.RUN_ZONES)}")
+    if "recovery_kind" in sec and sec["recovery_kind"] not in rd.RECOVERY_KINDS:
+        err(f"{sp}.recovery_kind", f"must be one of {', '.join(rd.RECOVERY_KINDS)}")
+
+
 def validate_session(session: Any) -> list[dict[str, Any]]:
     """Return a list of {path, message} (no lines yet)."""
     errs: list[dict[str, Any]] = []
@@ -114,6 +126,7 @@ def validate_session(session: Any) -> list[dict[str, Any]]:
             err(f"{sp}.type", f"must be one of {', '.join(SECTION_TYPES)}")
         if "name" in sec and not isinstance(sec["name"], str):
             err(f"{sp}.name", "must be text")
+        _validate_run_fields(sec, sp, err)
         params = sec.get("params", {})
         if not isinstance(params, dict):
             err(f"{sp}.params", "must be an object")
@@ -176,8 +189,11 @@ def validate_session(session: Any) -> list[dict[str, Any]]:
 
 # ── derivation ───────────────────────────────────────────────────────────────
 
-def _section_seconds(sec: dict) -> float:
+def _section_seconds(sec: dict, thr_pace: Optional[float] = None) -> float:
     p = sec.get("params") or {}
+    from backend.services import run_derive as rd
+    if sec.get("kind") in rd.RUN_KINDS and sec.get("type") in rd.RUN_TYPES:
+        return rd.section_seconds(sec, thr_pace)  # #2322 lean run section
     if _is_num(p.get("minutes")):
         return p["minutes"] * 60.0
     if sec.get("type") == "run_main":
@@ -246,11 +262,14 @@ def derive_tss(
         covered = 0.0
         for sec in session.get("sections") or []:
             p = sec.get("params") or {}
-            secs = _section_seconds(sec)
+            secs = _section_seconds(sec, threshold_pace_s_per_km)
             if secs <= 0:
                 continue
             pace = _parse_pace(p.get("pace_target"))
-            if pace and threshold_pace_s_per_km:
+            if sec.get("zone") and threshold_pace_s_per_km and not pace:
+                from backend.services import run_derive as rd
+                total += compute_tss(rd.zone_ratio_mid(sec["zone"]), int(secs))
+            elif pace and threshold_pace_s_per_km:
                 total += compute_tss(threshold_pace_s_per_km / pace, int(secs))
             elif _is_num(p.get("power_target")) and ftp_w:
                 total += compute_tss(p["power_target"] / ftp_w, int(secs))

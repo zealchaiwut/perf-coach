@@ -50,7 +50,7 @@ def run_item(i, **kw):
             "state": "planned", "plan_source": "mine", "source": "mine", "sources": [], "duration_min": 55, "distance_km": 9.2,
             "tss": 62, "estimated_tss": 62, "name": "5 × 6 min threshold", "slot": "threshold", "ladder_step": "T3",
             "kind_label": "Run", "detail_label": "Threshold T3",  # #2314: pills come from the payload
-            "pace_line": "Pace 6:40–6:00/km", "power_line": "Power 267–297 W", "rpe_line": "RPE 7",
+            "pace_line": "Pace 6:00–6:40/km", "power_line": "Power 267–297 W", "rpe_line": "RPE 7",
             "structure_line": "warm-up 15 min · jog 2 min between · cool-down 10 min", "why": "T3 sized to this week's quality budget",
             "strength_rows": []}
     base.update(kw)
@@ -111,7 +111,7 @@ def test_strip_cards_and_check_line_match_board_20b(browser, client, width):
         card = page.locator('.sc[data-planned-id="p1"]')
         card.wait_for(timeout=8000)
         txt = card.inner_text()
-        for want in ("threshold", "T3", "5 × 6 min threshold", "Pace 6:40–6:00/km", "Power 267–297 W", "RPE 7", "warm-up 15 min", "55 min"):
+        for want in ("threshold", "T3", "5 × 6 min threshold", "Pace 6:00–6:40/km", "Power 267–297 W", "RPE 7", "warm-up 15 min", "55 min"):
             assert want.lower() in txt.lower(), want
         assert txt.lower().index("pace") < txt.lower().index("power")                # pace line, then power line
         assert page.locator(".sc-why").first.inner_text().startswith("T3")

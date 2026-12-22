@@ -76,7 +76,7 @@ def zone_target(zone: str, thresholds: dict, profile_zones: Optional[dict] = Non
     if pace:
         out["pace"] = {"slow_s_per_km": round(pace / lo), "fast_s_per_km": round(pace / hi),
                        "mid_s_per_km": round(pace / mid)}
-        out["pace_text"] = f"{fmt_pace(pace / lo)}–{fmt_pace(pace / hi)}/km"
+        out["pace_text"] = f"{fmt_pace(pace / hi)}–{fmt_pace(pace / lo)}/km"  # fast–slow, as the board reads (#2322)
     if cp:
         out["power"] = {"min_w": round(cp * lo), "max_w": round(cp * hi), "mid_w": round(cp * mid)}
         out["power_text"] = f"{round(cp * lo)}–{round(cp * hi)} W"
@@ -141,7 +141,10 @@ def build_quality(step: dict, thresholds: dict, zones: Optional[dict] = None) ->
     rec_s = int(step.get("recovery") or 0)
     sec = _section(work, "interval" if reps > 1 else "run_main", **({"rounds": reps} if reps > 1 else {}))
     if reps > 1:
-        sec["params"]["work_s"] = round(work_min * 60)
+        if step.get("work_unit") in ("m", "km"):  # #2322 store the work as the athlete set it, never as derived seconds
+            sec["params"]["work_m"] = round(float(step["work"]) * (1000 if step["work_unit"] == "km" else 1))
+        else:
+            sec["params"]["work_s"] = round(work_min * 60)
         sec["params"]["rest_s"] = rec_s
         sec["params"]["minutes"] = round(work_min * reps + rec_s * (reps - 1) / 60.0, 1)
         sec["params"].pop("pace_target", None)
@@ -227,6 +230,7 @@ def build_long(variant: str, minutes: int, thresholds: dict, zones: Optional[dic
         blocks.append(_section(_segment("main", "Easy", easy, "easy", thresholds, zones), "run_main"))
         blocks.append(_section(_segment("work", f"{race['reps']} × {race['work']} min race pace", work,
                                         "tempo", thresholds, zones), "run_main"))
+        blocks[-1]["target"]["zone"] = "race_pace"  # #2322 derived from the goal race pace on read
     elif steady:
         blocks.append(_section(_segment("main", "Easy", minutes - steady, "easy", thresholds, zones), "run_main"))
         blocks.append(_section(_segment("main", f"Last {steady} min steady", steady, "steady", thresholds, zones),
@@ -534,6 +538,13 @@ def apply_to_session(spec: dict, ctx: dict[str, Any], phase: str, stage: Optiona
         why = st["base_why"]
     if variant == "recovery" and slot == "easy":
         spec["name"] = spec["name"].replace("Easy", "Recovery", 1)
+    if slot == "race_pace":
+        for sec in built["sections"]:
+            if sec["type"] in ("interval", "run_main"):
+                sec["target"]["zone"] = "race_pace"
+    if st.get("kind", "run") == "run" and slot not in ("strength", "plyo"):
+        from backend.services.run_derive import lean_section
+        built["sections"] = [lean_section(s, slot=slot) for s in built["sections"]]  # #2322 stored lean
     st["sections"] = built["sections"]
     st["duration_minutes"] = built["minutes"]
     if "km" in built:

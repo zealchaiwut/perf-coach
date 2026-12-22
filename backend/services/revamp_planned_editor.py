@@ -195,11 +195,14 @@ def planned_editor_context(
         except ValueError:
             v2 = {"schema_version": _ss.SCHEMA_VERSION, "kind": "strength", "sections": []}
     est = _ss.validate_and_derive(v2)
+    from backend.services import run_derive as _rd
+    run_derived = _rd.derive_session(v2, _rd.load_ctx(session, user_id))  # #2322 pace / power / km, read-time
     if session_type == "strength" and est.get("ok") and (v2 or {}).get("sections"):
         sess_tss = float(est["tss"])  # #2130 one estimator: same total as card and drawer
     return {
         "mode": "planned",
         "session_v2": v2,
+        "derived": run_derived,
         "estimate": {"minutes": est.get("duration_minutes"), "tss": est.get("tss")} if est.get("ok") else None,
         "target_rpe": (v2 or {}).get("target_rpe"),
         "planned_date": planned_date.isoformat(),

@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+from backend.services.run_derive import lean_session
 from backend.services.session_schema import (
     SCHEMA_VERSION,
     SECTION_TYPES,
@@ -228,11 +229,15 @@ def build_session_v2(
     if isinstance(structure, dict) and structure.get("schema_version") == SCHEMA_VERSION \
             and isinstance(structure.get("sections"), list) and structure["sections"]:
         if not validate_session(structure):
-            return structure
+            return lean_session(structure) if kind == "run" else structure
     if kind not in ("run", "strength", "plyo", "mobility"):
         kind = "run" if "run" in kind else "strength"
     if kind == "run":
-        v2 = _run_v2(name, structure, notes)
+        st0 = structure if isinstance(structure, dict) else {}
+        v2 = lean_session(_run_v2(name, structure, notes))  # #2322 stored lean, derived on read
+        if (slot_meta or {}).get("slot") or st0.get("slot"):
+            v2["slot"] = (slot_meta or {}).get("slot") or st0.get("slot")
+            v2["sections"] = lean_session({**v2, "run_subtype": st0.get("run_subtype")})["sections"]
     else:
         v2 = _strength_v2(kind, name, structure, notes)
     st = structure if isinstance(structure, dict) else {}
