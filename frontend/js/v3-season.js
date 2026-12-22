@@ -576,7 +576,8 @@
       '<div class="v3-race-name"><span class="v3-race-title">' + esc(r.name) + '</span><span class="v3-rm v3-race-meta">' + esc(meta) + "</span></div></div>" +
       '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
       ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate" style="min-height:36px">Recalibrate</button>' : "") +
-      "</span></div>" + tiles + chart + goalCheck + "</section>";
+      "</span></div>" + tiles + chart + goalCheck +
+      (done && r.id ? '<section class="v3-pacing-check" hidden data-pacing-url="/api/races/' + encodeURIComponent(r.id) + '/pacing-check"></section>' : "") + "</section>";
   }
 
   function pillName(name) {
