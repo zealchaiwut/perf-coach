@@ -244,8 +244,10 @@
         _tplTags.forEach(function (t) {
           var o = document.createElement('option'); o.value = t; o.textContent = t; f.appendChild(o);
         });
-        f.value = '';
+        f.value = new URLSearchParams(location.search).get('tag') === 'untagged' ? 'untagged' : '';
       }
+      var n = res.data.untagged_count || 0, b = document.getElementById('tpl-needs-badge');
+      if (b) { b.textContent = n + ' need a tag'; b.hidden = !n; }
       renderTemplates(res.data.templates || []);
     });
   }

@@ -68,7 +68,8 @@ def test_skipped_strength_history_gives_same_run_plan():
 def test_strength_tss_does_not_size_runs(monkeypatch):
     from backend.services import week_draft
     base, _ = _draft(300, 40)
-    monkeypatch.setattr(week_draft, "_STRENGTH_A", {**week_draft._STRENGTH_A, "target_tss": 90})
+    _orig = week_draft.template_slots.fallback_strength_spec
+    monkeypatch.setattr(week_draft.template_slots, "fallback_strength_spec", lambda v: {**_orig(v), "target_tss": 90})
     heavy, _ = _draft(300, 40)
     assert _run_key(base) == _run_key(heavy)
 

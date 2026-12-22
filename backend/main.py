@@ -7296,6 +7296,8 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
             d["run_sections"] = []
     if (p.session_type or "").lower() in ("strength", "plyo", "mobility"):
         d["strength_sections"] = _planned_strength_sections(p)
+        # X-4: the card and drawer show the basic-template notice when no tagged template was used.
+        d["template_fallback"] = bool((p.structure or {}).get("template_fallback"))
     # Exercise-level actual spend (non-skipped) — planned pin stays on structure.
     try:
         from backend.services.session_pins import structure_actual_spend

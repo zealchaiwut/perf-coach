@@ -8335,6 +8335,7 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-sets { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
 .sd-set { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; padding: 3px 7px; border-radius: 6px; background: #f3f5fa; color: #33405e; font-weight: 400; }
 .sd-set.ok { background: #e3f6dc; color: #2d5e10; }
+.sd-set.sd-hint { background: transparent; color: #8a93a8; padding-left: 0; }
 .sd-set.low { background: #fde8d2; color: #7a3a10; }
 .sd-acc { background: #fff; border-radius: 12px; font-size: 13.5px; font-weight: 700; }
 .sd-acc summary { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; cursor: pointer; list-style: none; }

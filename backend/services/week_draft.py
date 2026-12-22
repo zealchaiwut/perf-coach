@@ -36,60 +36,6 @@ PHASE_MIX = {
     "blocked": {"quality": 0, "long": 0, "strength": 0, "plyo": 0, "sharpener": 0, "easy": True},
 }
 
-_STRENGTH_A = {
-    "duration_minutes": 45,
-    "target_tss": 30,
-    "sections": [
-        {
-            "type": "superset",
-            "params": {"rounds": 3, "rest": 90},
-            "exercises": [
-                {"name": "Back squat", "sets": [{"kg": 60, "reps": 5}]},
-                {"name": "Romanian deadlift", "sets": [{"kg": 50, "reps": 6}]},
-            ],
-        },
-        {
-            "type": "emom",
-            "params": {"minutes": 8, "minute_rule": "odd"},
-            "exercises": [{"name": "Kettlebell swing", "sets": [{"kg": 16, "reps": 10}]}],
-        },
-        {
-            "type": "hold",
-            "params": {"sets": 3, "rest": 30},
-            "exercises": [{"name": "Plank", "sets": [{"hold": 40}]}],
-        },
-    ],
-}
-_STRENGTH_LIGHT = {
-    "duration_minutes": 30,
-    "target_tss": 18,
-    "sections": [
-        {
-            "type": "superset",
-            "params": {"rounds": 2, "rest": 60},
-            "exercises": [
-                {"name": "Split squat", "sets": [{"kg": 20, "reps": 6}]},
-                {"name": "Calf raise", "sets": [{"kg": 20, "reps": 12}]},
-            ],
-        },
-    ],
-}
-_PLYO = {
-    "duration_minutes": 25,
-    "target_tss": 15,
-    "sections": [
-        {
-            "type": "straight",
-            "params": {},
-            "exercises": [
-                {"name": "Pogo hops", "sets": [{"reps": 20}]},
-                {"name": "Heavy calf raise", "sets": [{"kg": 40, "reps": 8}]},
-            ],
-        }
-    ],
-}
-
-
 def _iso(d: date) -> str:
     return d.isoformat()
 
@@ -991,19 +937,23 @@ def draft_week(
         if st_why:
             qs["why"] = st_why
         q_specs.append(qs)
-    strength_tmpl = _STRENGTH_LIGHT if phase in ("mini_taper", "taper", "race_week") else _STRENGTH_A
+    _light = phase in ("mini_taper", "taper", "race_week")
+    # X-4: strength / plyo content comes from the user's tagged templates; the basic template is a last resort.
+    strength_tmpl = (template_slots.pick_strength(tagged_templates or {}, light=_light, index=0)
+                     or (None, template_slots.fallback_strength_spec("light" if _light else "A_lower")))[1]
+    _plyo_tmpl = (template_slots.pick_plyo(tagged_templates or {}, "P1") or template_slots.fallback_plyo_spec())
     # X-1: with a km target, strength is tracked separately and never sizes the run sessions.
     _km_mode = bool(planned_km and float(planned_km) > 0)
     fixed_tss = (0.0 if _km_mode else mix["strength"] * float(strength_tmpl["target_tss"])) \
-        + mix["plyo"] * float(_PLYO["target_tss"])
+        + mix["plyo"] * float(_plyo_tmpl["target_tss"])
     open_run_days = 7 - len(closed) - len(race_by_day) - len(rest_set)
     n_runs = week_slots.run_count(budget, fixed_tss, int(cfg.get("min_run_days") or 4), max(open_run_days, 0))
     has_long = bool(mix["long"] and long_i is not None)
     n_hard_runs = (1 if has_long else 0) + sum(1 for d in q_days if d is not None)
     n_easy = max(0, n_runs - n_hard_runs)
     q_tss = sum(q["tss"] for q, d in zip(q_specs, q_days) if d is not None)
-    bud = week_slots.split_budget(budget, len(q_specs), has_long, q_tss, fixed_tss - mix["plyo"] * float(_PLYO["target_tss"]),
-                                  mix["plyo"] * float(_PLYO["target_tss"]))
+    bud = week_slots.split_budget(budget, len(q_specs), has_long, q_tss, fixed_tss - mix["plyo"] * float(_plyo_tmpl["target_tss"]),
+                                  mix["plyo"] * float(_plyo_tmpl["target_tss"]))
     # an unplaced second quality turns into an easy + strides run
     lost = sum(1 for d in q_days if d is None)
     n_easy += lost + len(forced_strides) + len(forced_plain)
@@ -1066,9 +1016,9 @@ def draft_week(
     n_strength_added = [0]
 
     def _add_strength(i: int, share: bool = False) -> None:
-        tmpl = dict(strength_tmpl)
         variant = "light" if light else "A_lower"
-        name = "Strength A · lower" if not light else "Light strength"
+        tmpl = template_slots.fallback_strength_spec(variant)
+        name = tmpl.pop("name")
         # #2278: an admin-tagged template wins over the built-in one (light in taper, A/B alternate).
         pick = template_slots.pick_strength(tagged, light=light, index=n_strength_added[0])
         n_strength_added[0] += 1
@@ -1139,12 +1089,9 @@ def draft_week(
         if plyo_i is not None and not (layer2 and _role_for_day(roles, plyo_i) == "run" and plyo_i not in strength_days):
             used_days.add(plyo_i)  # layer 2 (board 20b): plyo on a plain run day goes after that day's easy run
         if plyo_i is not None:
-            tmpl = dict(_PLYO)
-            pname = "Plyo + heavy calf raise"
             pt = template_slots.pick_plyo(tagged, "P1")  # #2278 (ladder step wiring: P1 as before)
-            if pt:
-                tmpl = {k: v for k, v in pt.items() if k != "name"}
-                pname = pt["name"]
+            tmpl = {k: v for k, v in (pt or template_slots.fallback_plyo_spec()).items() if k != "name"}
+            pname = pt["name"] if pt else template_slots.fallback_plyo_spec()["name"]
             specs.append(
                 _spec(
                     ws + timedelta(days=plyo_i), "plyo", pname, float(tmpl["target_tss"]),
