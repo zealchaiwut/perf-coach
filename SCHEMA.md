@@ -1404,3 +1404,17 @@ One typed edit in a proposal. Invalid edits are kept with `valid=false` and `inv
 | invalid_reason | text null | |
 | decision | varchar(12) | pending · accepted · kept_python |
 | decided_at | timestamptz null | |
+
+## base_blocks _(#2291 V-1; migration `66eea9d145b0`)_
+A dated Base or Off-season block. Weeks inside it are phase `base` in the load plan, with weekly habit targets from `base_targets`.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK users | cascade |
+| start_date / end_date | date | inclusive; weeks touching the range are base weeks |
+| label | varchar(20) | `Base` or `Off-season` |
+| targets | jsonb null | block-wide edits of the suggested weekly targets |
+| week_overrides | jsonb null | per-week edits keyed by Monday ISO date |
+| after_race_id | uuid FK races null | the A race this block follows; set null on race delete |
+| created_at | timestamptz | |

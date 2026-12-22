@@ -255,6 +255,8 @@ app.include_router(_performance_axes_router)
 app.include_router(_athlete_shoes_router)
 app.include_router(_mobile_router)
 app.include_router(_v3_season_router)
+from backend.routers.base_blocks import router as _base_blocks_router
+app.include_router(_base_blocks_router)
 # UAT-only test login (#2067): registered only when APP_ENV=uat.
 from backend.routers.test_login import include_if_uat as _include_test_login
 _include_test_login(app)

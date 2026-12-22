@@ -503,6 +503,27 @@ class RevampLoadSettings(Base):
     updated_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
 
 
+class BaseBlock(Base):
+    """V-1: a dated Base / Off-season block. Weeks inside it are phase 'base'."""
+
+    __tablename__ = "base_blocks"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    label = Column(String(20), nullable=False, server_default=text("'Base'"))
+    # Block-wide edits of the suggested weekly targets, e.g. {"run_count": 5}
+    targets = Column(JSONB, nullable=True)
+    # Per-week edits keyed by Monday ISO date: {"2027-03-15": {"z2_minutes": 200}}
+    week_overrides = Column(JSONB, nullable=True)
+    # The A race this block follows (drives the recovery weeks); NULL when manual.
+    after_race_id = Column(UUID(as_uuid=True), ForeignKey("races.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (Index("ix_base_blocks_user_start", "user_id", "start_date"),)
+
+
 class LoadPlanWeekSnapshot(Base):
     """Frozen weekly load target + phase once a block week has started (P3-1)."""
 
