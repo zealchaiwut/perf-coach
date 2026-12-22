@@ -19,6 +19,7 @@ All primary keys are UUID (`gen_random_uuid()`). All timestamps are `timestamptz
 | avatar | bytea | nullable |
 | avatar_mime | text | nullable |
 | created_at | timestamptz | |
+| athlete_category | varchar(12) | nullable; men · women · nonbinary (#2299, migration `c2299a1d7e4b`). Private: only picks the Boston standard with birth_date |
 
 ---
 
@@ -1346,6 +1347,17 @@ One predicted-vs-actual calibration per finished race (`race_id` unique).
 | source | text | `backcast` \| `stored_prediction` |
 | excluded | boolean, default false | athlete left it out of the blend; `calibration_weight` is 0 and `combined_correction` skips it |
 | created_at | timestamptz | |
+
+## goal_ladders _(#2299; migration `c2299a1d7e4b`)_
+One race goal per user (unique `user_id`). Owner `backend/services/goal_ladder.py`; Boston standards in `backend/data/boston_standards.json` (B.A.A. 2027/2028), admin override in `app_config` key `boston_standards_override`.
+
+| Column | Type | Notes |
+|---|---|---|
+| goal_type | varchar(10) | marathon · custom · bq |
+| distance_km / target_seconds | numeric / int | custom distance and time, or marathon time |
+| target_year / cutoff_margin_sec | int | bq only; margin null = published cutoff for that year |
+| step_seconds | int null | step size, default 900 |
+| steps | jsonb null | user-edited `[{target_sec, date, race_id}]`; null = generated from the estimate |
 
 ## user_ladder_state _(#2273; migration `5a81fd1cfea0`)_
 Where a user is on each quality ladder. One row per `(user_id, slot)` (unique).
