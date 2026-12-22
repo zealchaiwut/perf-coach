@@ -411,6 +411,18 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
+    "/api/base-blocks": (
+        "#2291 V-1 backend owner of base blocks. The screens are V-3; no JS caller until then."
+    ),
+    "/api/base-blocks/suggestion": (
+        "#2291 V-1 backend owner of base blocks. The screens are V-3; no JS caller until then."
+    ),
+    "/api/base-blocks/{block_id}": (
+        "#2291 V-1 backend owner of base blocks. The screens are V-3; no JS caller until then."
+    ),
+    "/api/base-blocks/{block_id}/targets": (
+        "#2291 V-1 backend owner of base blocks. The screens are V-3; no JS caller until then."
+    ),
     "/api/plan/ladder-state": (
         "#2273 backend owner of the ladder starting-step suggestion (GET) and confirm/change "
         "(POST). The UI (Plan settings > Advanced) is sprint T; no JS caller until then."

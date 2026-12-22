@@ -22,6 +22,7 @@ ACWR_CEILING_MULT = 1.3
 
 PHASE_LABELS = {
     "build": "Build",
+    "base": "Base",
     "easier": "Deload",
     "mini_taper": "Mini-taper",
     "recovery": "Recovery",
@@ -314,11 +315,15 @@ def build_load_plan(
     ctl: float = 41.0,
     races: Optional[list] = None,
     session: Optional[Session] = None,
+    base_weeks: Optional[dict[date, dict[str, Any]]] = None,
 ) -> dict[str, Any]:
     """One row per week: phase, training_tss, race_tss, target_tss, planned_km, ctl_end.
 
     Solve backwards from race day: peak weeks, then A-taper (including race week
     as the last factor), then ramp from today's CTL at most max_ramp per week.
+    Weeks in ``base_weeks`` ({monday: {"tss", "targets", ...}}, owner:
+    base_targets.base_week_map) are phase base at the target-minutes TSS; race,
+    taper, recovery, blocked and mini-taper weeks still win over base.
     Mini-taper / blocked / recovery / deload are local cuts, not a ramp reset.
     Build weeks rise by build_ramp_pct (5%) from the uncut series; a deload
     week drops from that week's uncut value, and the next build week continues
@@ -377,6 +382,7 @@ def build_load_plan(
         )
     start_training = float(ctl) * 7.8
 
+    base_week_map = base_weeks or {}
     rows: list[dict[str, Any]] = []
     cap_warnings: list[str] = []
     ctl_now = float(ctl)
@@ -415,6 +421,8 @@ def build_load_plan(
             phase = "recovery"
         elif blocked_hit:
             phase = "blocked"
+        elif ws in base_week_map and not mini_days:
+            phase = "base"
         elif mini_days:
             phase = "mini_taper"
         elif i in peak_idxs:
@@ -422,7 +430,9 @@ def build_load_plan(
         else:
             phase = "build"
 
-        if phase in ("build", "peak"):
+        if phase == "base":
+            base = float(base_week_map[ws]["tss"])
+        elif phase in ("build", "peak"):
             if phase == "peak" or i in peak_idxs:
                 phase = "peak"
                 base = float(peak_training)
@@ -564,6 +574,7 @@ def build_load_plan(
                 "race_tss": round(float(race_tss_used), 1),
                 "target_tss": round(float(training), 1),
                 "planned_km": round(max(0.0, training) / 12.0, 1),
+                **({"base_targets": base_week_map[ws]["targets"]} if phase == "base" else {}),
                 "ctl_end": int(round(ctl_end)),
                 "ctl_end_raw": round(ctl_end, 2),
                 "atl_end": round(atl_now, 2),
@@ -654,7 +665,25 @@ def plan_from_user(
     }
     # Attach Status estimates for A/B so RPE ≥ 8 uses all-out time.
     _attach_estimates(session, in_season)
-    return build_load_plan(season_dict, settings, today, ctl=ctl, races=in_season, session=session)
+    base_weeks = _base_weeks(session, user_id, settings)
+    return build_load_plan(season_dict, settings, today, ctl=ctl, races=in_season, session=session, base_weeks=base_weeks)
+
+
+def _base_weeks(session: Session, user_id, settings: dict[str, Any]) -> dict[date, dict[str, Any]]:
+    from backend.services.base_targets import base_week_map, blocks_for_user
+
+    blocks = blocks_for_user(session, user_id)
+    if not blocks:
+        return {}
+    pace = None
+    try:
+        from backend.services.athlete_profile import athlete_profile
+
+        prof = athlete_profile(session, user_id, today_bangkok())
+        pace = ((prof.get("thresholds") or {}).get("threshold_pace") or {}).get("value")
+    except Exception:
+        pace = None
+    return base_week_map(session, user_id, settings=settings, threshold_pace=pace, blocks=blocks)
 
 
 def _attach_estimates(session: Session, races: list) -> None:
