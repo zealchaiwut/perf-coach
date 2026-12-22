@@ -8744,6 +8744,13 @@
       var row = host.querySelector(".h4-hrow");
       if (wt && row) row.insertAdjacentHTML("afterend", wt);
     }
+    var at = w.aerobic_tile;
+    if (at) {
+      var row2 = host.querySelector(".h4-hrow");
+      var arrow = at.weeks > 1 ? esc(at.first_bpm) + " → " + esc(at.last_bpm) + " bpm over " + esc(at.weeks) + " weeks" : esc(at.last_bpm) + " bpm";
+      var tile = '<div class="h4-sm" data-aerobic-tile>Easy HR' + (at.reference ? " at " + esc(at.reference) : "") + ": <b class=\"h4-mono\">" + arrow + "</b></div>";
+      if (row2) row2.insertAdjacentHTML("afterend", tile);
+    }
     host.classList.remove("h4-slot");
     notice(w.week_start);
   }

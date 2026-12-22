@@ -74,3 +74,36 @@ def test_long_run_drift_reuses_stored_decoupling():
     runs = [run(1, date(2027, 3, 6), dur=7200, easy=110, dec=4.2)]
     out = ae.compute_series(runs, {1: EASY}, PREFS, None, 200.0, date(2027, 2, 1), date(2027, 4, 1))
     assert out["long_run_drift"][0]["decoupling_percent"] == 4.2
+
+
+# ---- Home tile + Trends charts (operator follow-up) ----
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_tile_payload_shape_from_series(monkeypatch):
+    series = {
+        "treadmill": [],
+        "outdoor": [
+            {"week_start": "2027-03-01", "hr_at_reference": 142.0, "efficiency_factor": 1.4, "runs": 2},
+            {"week_start": "2027-03-22", "hr_at_reference": 138.0, "efficiency_factor": 1.45, "runs": 2},
+        ],
+        "long_run_drift": [],
+        "reference": {"pace_s_per_km": 450.0, "power_w": None, "source": "settings"},
+    }
+    monkeypatch.setattr(ae, "aerobic_efficiency", lambda *a, **k: series)
+    t = ae.aerobic_tile(None, None, date(2027, 3, 22))
+    assert (t["first_bpm"], t["last_bpm"], t["delta_bpm"], t["reference"], t["surface"]) == (142, 138, -4, "7:30/km", "outdoor")
+
+
+def test_tile_none_without_hr_points(monkeypatch):
+    monkeypatch.setattr(ae, "aerobic_efficiency", lambda *a, **k: {"treadmill": [], "outdoor": [], "reference": {}})
+    assert ae.aerobic_tile(None, None, date(2027, 3, 22)) is None
+
+
+def test_trends_js_has_charts_and_home_js_has_tile():
+    t = (ROOT / "frontend/js/v2-training-trends.js").read_text()
+    for marker in ("data-ae-hr-chart", "data-ae-ef-chart", "data-ae-drift-chart"):
+        assert marker in t
+    assert "data-aerobic-tile" in (ROOT / "frontend/js/home-v4-week.js").read_text()

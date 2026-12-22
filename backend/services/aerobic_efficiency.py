@@ -197,3 +197,46 @@ def aerobic_efficiency(session, user_id: uuid.UUID, from_d: date, to_d: date) ->
         "source": source,
     }
     return res
+
+
+TILE_WEEKS = 4
+
+
+def _fmt_pace(sec: float) -> str:
+    s = int(round(sec))
+    return f"{s // 60}:{s % 60:02d}/km"
+
+
+def aerobic_tile(session, user_id: uuid.UUID, week_start: date) -> Optional[dict[str, Any]]:
+    """Home base-week tile payload: HR at the reference over the last TILE_WEEKS weeks.
+
+    Returns None when there is no HR-at-reference point at all. ``first``/``last`` are the
+    first and last weekly medians of the series with the most points (outdoor wins ties).
+    """
+    to_d = week_start + timedelta(days=6)
+    from_d = week_start - timedelta(weeks=TILE_WEEKS - 1)
+    res = aerobic_efficiency(session, user_id, from_d, to_d)
+    best: list = []
+    kind = None
+    for k in ("outdoor", "treadmill"):
+        pts = [p for p in res.get(k, []) if p.get("hr_at_reference") is not None]
+        if len(pts) > len(best):
+            best, kind = pts, k
+    if not best:
+        return None
+    ref = res.get("reference") or {}
+    if ref.get("power_w"):
+        ref_label = f"{round(ref['power_w'])} W"
+    elif ref.get("pace_s_per_km"):
+        ref_label = _fmt_pace(ref["pace_s_per_km"])
+    else:
+        ref_label = None
+    first, last = best[0]["hr_at_reference"], best[-1]["hr_at_reference"]
+    return {
+        "surface": kind,
+        "reference": ref_label,
+        "first_bpm": round(first),
+        "last_bpm": round(last),
+        "weeks": len(best),
+        "delta_bpm": round(last - first),
+    }
