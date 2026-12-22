@@ -1418,3 +1418,6 @@ A dated Base or Off-season block. Weeks inside it are phase `base` in the load p
 | week_overrides | jsonb null | per-week edits keyed by Monday ISO date |
 | after_race_id | uuid FK races null | the A race this block follows; set null on race delete |
 | created_at | timestamptz | |
+
+### user_preferences — weight guard (#2294)
+`weight_guard_enabled` (bool, default true), `weight_guard_sleep` (bool, default false), `weight_guard_bands` (jsonb, `{"base":[lo,hi],"build":[lo,hi]}` in % body weight / week; NULL = defaults).

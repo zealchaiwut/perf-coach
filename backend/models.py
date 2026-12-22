@@ -1138,6 +1138,10 @@ class UserPreferences(Base):
     # V-5: user-editable easy reference (NULL = median of last 8 weeks of easy laps).
     easy_reference_pace_s_per_km = Column(Integer, nullable=True)
     easy_reference_power_w = Column(Integer, nullable=True)
+    # V-4 weight guard: on/off, per-user bands (% body weight / week), optional check-in sleep input.
+    weight_guard_enabled = Column(Boolean, nullable=False, server_default=text("true"))
+    weight_guard_sleep = Column(Boolean, nullable=False, server_default=text("false"))
+    weight_guard_bands = Column(JSONB, nullable=True)
     ctl_days = Column(Integer, nullable=True)
     atl_days = Column(Integer, nullable=True)
     scale_constant = Column(Float, nullable=True)

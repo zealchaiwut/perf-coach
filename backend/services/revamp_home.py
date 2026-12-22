@@ -1366,6 +1366,9 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
                 from backend.services.aerobic_efficiency import aerobic_tile
 
                 strip["aerobic_tile"] = _safe("aerobic_tile", uid, lambda: aerobic_tile(s, uid, ws), None)
+            from backend.services.weight_guard import weight_guard_card  # V-4: None when off / no weigh-ins
+
+            strip["weight_guard"] = _safe("weight_guard", uid, lambda: weight_guard_card(s, uid, today), None)
             return strip
 
         return {"week_strip": _safe("week_strip", uid, _strip, {"sessions": [], "days": []})}

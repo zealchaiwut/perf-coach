@@ -8751,6 +8751,16 @@
       var tile = '<div class="h4-sm" data-aerobic-tile>Easy HR' + (at.reference ? " at " + esc(at.reference) : "") + ": <b class=\"h4-mono\">" + arrow + "</b></div>";
       if (row2) row2.insertAdjacentHTML("afterend", tile);
     }
+    var wg = w.weight_guard;
+    if (wg) {
+      var wrow = host.querySelector(".h4-hrow");
+      var chg = wg.change_kg == null ? "" : " · " + (wg.change_kg > 0 ? "+" : "") + esc(wg.change_kg) + " kg (" + (wg.change_pct > 0 ? "+" : "") + esc(wg.change_pct) + "%) this week";
+      var band = wg.status ? ' · <b data-wg-status="' + esc(wg.status) + '">' + esc(wg.status.charAt(0).toUpperCase() + wg.status.slice(1)) + "</b>" : "";
+      var warn = wg.warning ? '<div class="h4-sm" data-wg-warning="' + esc(wg.warning.key) + '"><b>' + esc(wg.warning.reason) + ".</b> " + esc(wg.warning.suggest) + "</div>" : "";
+      var eff = wg.race_effect ? '<div class="h4-sm" data-wg-race>−1 kg ≈ ' + esc(wg.race_effect.seconds_saved) + " s on " + esc(wg.race_effect.race_name || "your next A race") + " (rough estimate: 1% body weight ≈ 1% time)</div>" : "";
+      var card = '<div class="h4-sm" data-weight-guard>Weight 7-day avg: <b class="h4-mono">' + esc(wg.avg_7d_kg) + " kg</b>" + chg + band + "</div>" + warn + eff;
+      if (wrow) wrow.insertAdjacentHTML("afterend", card);
+    }
     host.classList.remove("h4-slot");
     notice(w.week_start);
   }

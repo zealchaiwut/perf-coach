@@ -1644,6 +1644,7 @@
       '<div class="v3-rw"><div class="v3-rl"><b>Weekly ceiling</b><span>Never plan above, from your 4-week load</span></div>' +
       '<span class="v3-mono" style="font-weight:700">' + (s.guardrail_mult || 1.3) + " × avg</span></div></div>" +
       '<div class="v3-sec" id="v3-base-blocks"></div>' +
+      '<div class="v3-sec" id="v3-weight-guard"></div>' +
       advancedHtml(s) + "</div>" +
       '<div class="v3-drawer-foot"><div class="v3-drawer-confirm"></div>' +
       '<span class="rv-subtitle" id="v3-settings-preview">Changes stay a draft until you save.</span>' +
@@ -1692,6 +1693,7 @@
     bindAdvanced(host, s);
     bindBlockedDates(host, function (ns) { s.blocked_ranges = ns.blocked_ranges; renderDrawer(); });
     if (global.PlanSettingsBaseBlocks) global.PlanSettingsBaseBlocks.mount(document.getElementById("v3-base-blocks"));
+    if (global.PlanSettingsWeight) global.PlanSettingsWeight.mount(document.getElementById("v3-weight-guard"));
     document.getElementById("v3-settings-apply").onclick = function () { saveSettings(s); };
     debouncePreview();
   }
