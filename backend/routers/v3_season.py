@@ -42,6 +42,7 @@ class _SettingsDraft(BaseModel):
     day_roles: Optional[list[str]] = None
     hours_available: Optional[float] = None
     strength_count: Optional[int] = None
+    run_tss_band_pct: Optional[float] = None
     plyo_count: Optional[int] = None
     blocked_ranges: Optional[list[dict[str, Any]]] = None
     c_train_through: Optional[bool] = None

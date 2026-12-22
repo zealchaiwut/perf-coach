@@ -62,6 +62,7 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "day_roles": ["strength", "strength", "quality", "run", "rest", "run", "long"],
     "hours_available": 8,
     "strength_count": 2,
+    "run_tss_band_pct": 0.20,  # X-1: soft check band around the week's run TSS (warns, never cuts)
     "plyo_count": 1,
     "blocked_ranges": [],
     "hard_days_apart_hours": 48,
