@@ -1,0 +1,21 @@
+{
+  "source": "B.A.A. Boston Marathon qualifying standards, https://www.baa.org/races/boston-marathon/qualify",
+  "edition": "2027/2028",
+  "note": "Standards are marathon times in seconds for men. Women and non-binary athletes get offset_sec added (30 minutes). Admin overrides are stored in app_config key boston_standards_override.",
+  "categories": {"men": 0, "women": 1800, "nonbinary": 1800},
+  "age_groups": [
+    {"min": 18, "max": 34, "label": "18-34", "men_sec": 10500},
+    {"min": 35, "max": 39, "label": "35-39", "men_sec": 10800},
+    {"min": 40, "max": 44, "label": "40-44", "men_sec": 11100},
+    {"min": 45, "max": 49, "label": "45-49", "men_sec": 11700},
+    {"min": 50, "max": 54, "label": "50-54", "men_sec": 12000},
+    {"min": 55, "max": 59, "label": "55-59", "men_sec": 12600},
+    {"min": 60, "max": 64, "label": "60-64", "men_sec": 13800},
+    {"min": 65, "max": 69, "label": "65-69", "men_sec": 14700},
+    {"min": 70, "max": 74, "label": "70-74", "men_sec": 15600},
+    {"min": 75, "max": 79, "label": "75-79", "men_sec": 16500},
+    {"min": 80, "max": 200, "label": "80+", "men_sec": 17400}
+  ],
+  "cutoff_margin_sec": {"2027": 317},
+  "default_cutoff_margin_sec": 317
+}

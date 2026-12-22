@@ -20,6 +20,7 @@
           week_start_day: parseInt(document.getElementById('profile-week-start').value, 10),
           birth_date: document.getElementById('profile-birth-date').value || null,
           height_cm: h === '' ? null : parseFloat(h),
+          athlete_category: document.getElementById('profile-athlete-category').value || null,
           athlete_context: document.getElementById('profile-athlete-context').value.trim(),
           weekly_zone2_target_min: (function () {
             var el = document.getElementById('profile-zone2-target');
@@ -37,6 +38,7 @@
           || cur.birth_date !== (_baseline.birth_date || null)
           || cur.height_cm !== (_baseline.height_cm === undefined ? null : _baseline.height_cm)
           || cur.athlete_context !== (_baseline.athlete_context || '')
+          || cur.athlete_category !== (_baseline.athlete_category || null)
           || cur.weekly_zone2_target_min !== (_baseline.weekly_zone2_target_min == null ? 150 : _baseline.weekly_zone2_target_min);
       }
 
@@ -77,6 +79,7 @@
               birth_date: row.birth_date || null,
               height_cm: row.height_cm === undefined ? null : row.height_cm,
               athlete_context: row.athlete_context || '',
+              athlete_category: row.athlete_category || null,
               weekly_zone2_target_min: row.weekly_zone2_target_min == null ? 150 : row.weekly_zone2_target_min,
             };
 
@@ -85,6 +88,9 @@
 
             var hEl = document.getElementById('profile-height-cm');
             if (hEl) hEl.value = _baseline.height_cm === null ? '' : String(_baseline.height_cm);
+
+            var catEl = document.getElementById('profile-athlete-category');
+            if (catEl) catEl.value = _baseline.athlete_category || '';
 
             var acEl = document.getElementById('profile-athlete-context');
             if (acEl) acEl.value = _baseline.athlete_context;
@@ -154,6 +160,7 @@
         if (cur.birth_date !== (_baseline.birth_date || null)) patch.birth_date = cur.birth_date;
         var baseHeight = _baseline.height_cm === undefined ? null : _baseline.height_cm;
         if (cur.height_cm !== baseHeight) patch.height_cm = cur.height_cm;
+        if (cur.athlete_category !== (_baseline.athlete_category || null)) patch.athlete_category = cur.athlete_category;
         if (cur.athlete_context !== (_baseline.athlete_context || '')) {
           patch.athlete_context = cur.athlete_context;
         }
@@ -182,6 +189,7 @@
               birth_date: saved.birth_date || null,
               height_cm: saved.height_cm === undefined ? null : saved.height_cm,
               athlete_context: saved.athlete_context || '',
+              athlete_category: saved.athlete_category || null,
               weekly_zone2_target_min: saved.weekly_zone2_target_min == null ? 150 : saved.weekly_zone2_target_min,
             };
             var initialsEl = document.getElementById('settings-avatar-initials');
