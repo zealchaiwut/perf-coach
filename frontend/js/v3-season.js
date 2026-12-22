@@ -419,37 +419,54 @@
       '<button type="button" class="v3-rl-consult" data-race-consult="' + esc(r.id) + '" aria-label="Consult" title="Copy 3 months, including race and PB points, for Claude"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button></div>' + extra;
   }
 
-  var LADDER_TITLES = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
-
   function lastLine(l) {
     if (!l) return "No scored session yet";
-    var ex = l.execution_pct != null ? " · " + l.execution_pct + "% executed" : (l.reps_total ? " · " + l.reps_on_target + "/" + l.reps_total + " on target" : "");
-    var rpe = l.rpe != null ? " · RPE " + l.rpe : "";
-    return "Last " + l.step + ": " + l.date_label + ex + rpe + " → " + l.decision;
+    var ex = l.reps_total ? l.reps_on_target + "/" + l.reps_total + " reps on target" : (l.execution_pct != null ? l.execution_pct + "% executed" : "scored");
+    var rpe = l.rpe != null ? " · RPE " + l.rpe + " vs plan " + l.planned_rpe : "";
+    return l.step + " · " + l.date_label + " · " + ex + rpe;
   }
 
-  // One ladder summary, shared by Performance › Season and Plan settings › Advanced. Every figure comes from the API.
+  function nextLine(l) {
+    var n = l.next_planned;
+    if (n) return "Next planned " + n.date_label + " · " + n.state;
+    return l.not_planned_reason || "Not planned yet";
+  }
+
+  // One ladder component, shared by Performance › Season and Plan settings › Advanced (board 21a).
+  // Every figure and every decision comes from the API; nothing is computed here.
+  function ladderBannerHtml(b) {
+    var rows = Object.keys(b.sessions || {}).map(function (k) {
+      return (b.sessions[k] || []).slice(0, 1).map(function (x) {
+        return '<li><b>' + esc(b.steps[k]) + "</b> from " + esc(x.name) + " · " + esc(x.date) + " · " + esc(x.reps) + "</li>";
+      }).join("");
+    }).join("");
+    return '<div class="v3-ql-banner" role="status"><div class="v3-ql-bt"><b>' + esc(b.text) + "</b>" +
+      (rows ? '<ul class="v3-ql-based">' + rows + "</ul>" : '<span class="v3-ql-src">' + esc((b.sources || []).join(" · ")) + "</span>") + "</div>" +
+      '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Adjust</button>' +
+      '<button type="button" class="rv-btn" data-lq-confirm>Confirm all</button></span></div>';
+  }
+
+  function ladderRowHtml(l) {
+    var nodes = l.steps.map(function (s) {
+      return '<button type="button" class="v3-ql-step ' + esc(s.status) + '" data-lq-step="' + esc(s.id) + '" data-slot="' + esc(l.slot) +
+        '" aria-expanded="false" title="' + esc(s.label || "") + '"><i>' + esc(s.id) + "</i><small>" + esc(s.short || "") + "</small></button>";
+    }).join("");
+    var chip = l.decision_chip || {};
+    return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '">' +
+      '<div class="v3-ql-name"><b>' + esc(l.title || l.slot) + "</b><span>" + esc(l.description || "") + "</span></div>" +
+      '<div class="v3-ql-track">' + nodes + '</div>' +
+      '<div class="v3-ql-side"><div class="v3-ql-nowcard"><span class="v3-ql-k">NOW · ' + esc(l.current) + (l.unconfirmed ? " · unconfirmed" : "") + "</span>" +
+      "<div>" + esc((l.steps.filter(function (x) { return x.id === l.current; })[0] || {}).detail ? l.steps.filter(function (x) { return x.id === l.current; })[0].detail.words : l.now_text) + "</div>" +
+      '<div class="v3-ql-next">' + esc(nextLine(l)) + "</div></div>" +
+      '<div class="v3-ql-lastrow"><span class="v3-ql-last">' + esc(lastLine(l.last)) + '</span><span class="v3-ql-dec ' + esc(chip.kind || "wait") + '">' +
+      esc((chip.symbol || "") + " " + (chip.text || "")) + "</span></div></div>" +
+      '<div class="v3-ql-detail" role="dialog" hidden></div></div>';
+  }
+
   function ladderSummaryHtml(q) {
     if (!q || !(q.ladders || []).length) return "";
-    var banner = "";
-    if (q.banner) {
-      banner = '<div class="v3-ql-banner" role="status"><span>' + esc(q.banner.text) + '</span>' +
-        '<span class="v3-ql-src">' + esc((q.banner.sources || []).join(" · ")) + '</span>' +
-        '<span class="v3-ql-acts"><button type="button" class="rv-btn" data-lq-confirm>Confirm</button>' +
-        '<button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Change</button></span></div>';
-    }
-    var rows = q.ladders.map(function (l) {
-      var steps = l.steps.map(function (s) {
-        return '<button type="button" class="v3-ql-step ' + esc(s.status) + '" data-lq-step="' + esc(s.id) + '" data-slot="' + esc(l.slot) +
-          '" aria-expanded="false" title="' + esc(s.label || "") + '">' + esc(s.id) + "</button>";
-      }).join("");
-      return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '"><div class="v3-ql-head"><b>' + esc(LADDER_TITLES[l.slot] || l.slot) + "</b></div>" +
-        '<div class="v3-ql-now">Now: ' + esc(l.now_text) + (l.unconfirmed ? ' <span class="v3-xs">Unconfirmed start</span>' : "") +
-        (l.next_text ? '<br><span class="v3-ql-next">next: ' + esc(l.next_text) + "</span>" : '<br><span class="v3-ql-next">top step</span>') + "</div>" +
-        '<div class="v3-ql-steps">' + steps + '</div><div class="v3-ql-detail" hidden></div>' +
-        '<div class="v3-ql-last">' + esc(lastLine(l.last)) + "</div></div>";
-    }).join("");
-    return banner + rows;
+    return (q.banner ? ladderBannerHtml(q.banner) : "") + q.ladders.map(ladderRowHtml).join("") +
+      '<details class="v3-ql-how"><summary>How steps move ›</summary><p class="v3-ql-rules">' + esc(q.rules || "") + "</p></details>";
   }
 
   function ladderWire(root, q, reload) {
@@ -469,12 +486,15 @@
         var slot = b.getAttribute("data-slot"), id = b.getAttribute("data-lq-step");
         var l = q.ladders.filter(function (x) { return x.slot === slot; })[0];
         var st = l.steps.filter(function (x) { return x.id === id; })[0];
-        var box = b.parentNode.parentNode.querySelector(".v3-ql-detail");
-        if (!box.hidden && box.getAttribute("data-step") === id) { box.hidden = true; return; }
+        var box = b.closest(".v3-ql-row").querySelector(".v3-ql-detail");
+        if (!box.hidden && box.getAttribute("data-step") === id) { box.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
         box.setAttribute("data-step", id);
-        box.innerHTML = "<b>" + esc(id) + " · " + esc(st.detail.title) + "</b><ul>" + st.detail.lines.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
-          (st.status === "current" && !l.unconfirmed ? '<span class="v3-xs">Current step</span>' : '<button type="button" class="rv-btn" data-lq-set>Set as current step</button>');
+        box.innerHTML = '<div class="v3-ql-pophead"><b>' + esc(id) + " · " + esc(st.detail.title) + '</b><span class="v3-ql-popmeta">' +
+          esc(st.detail.minutes) + " min · " + esc(st.detail.km) + ' km</span></div><ul>' +
+          st.detail.lines.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
+          (st.status === "current" && !l.unconfirmed ? '<span class="v3-ql-cur">Current step</span>' : '<button type="button" class="rv-btn" data-lq-set>Set as current step</button>');
         box.hidden = false;
+        b.setAttribute("aria-expanded", "true");
         var set = box.querySelector("[data-lq-set]");
         if (set) set.onclick = function () { post(slot, id).then(reload).catch(fail); };
       };
@@ -486,7 +506,7 @@
     if (!(q.ladders || []).length) return "";
     return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="v3-ql-title">Quality ladders</h3>' +
       '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + ladderSummaryHtml(q) +
-      '<span class="v3-xs v3-ql-msg" role="status"></span><p class="v3-ql-rules">' + esc(q.rules || "") + "</p></section>";
+      '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
 
   function wireQualityLadders() {
