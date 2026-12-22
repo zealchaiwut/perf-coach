@@ -60,10 +60,11 @@ def test_hard_day_moved_to_later_compatible_day():
     assert any("Moved to" in (x["notes"] or "") for x in specs)
 
 
-def test_hard_day_kept_with_note_when_nothing_fits():
+def test_quality_dropped_with_note_when_nothing_fits():  # #2311: the quality goes, the long run stays
     roles = ["rest", "rest", "quality", "long", "rest", "rest", "rest"]  # #2271: only Wed and Thu are open
     notes = []
     specs = draft_week(WS, phase="build", training_tss=300, notes_out=notes,
                        settings={"day_roles": roles, "plyo_count": 0, "hours_available": 40})
-    assert not hard_days_check(specs, 48)["ok"]
-    assert any("no free day fits" in (x["notes"] or "") for x in specs)
+    assert hard_days_check(specs, 48)["ok"]
+    assert any((x["structure"] or {}).get("run_subtype") == "longrun" for x in specs)
+    assert any("Quality dropped" in n for n in notes)
