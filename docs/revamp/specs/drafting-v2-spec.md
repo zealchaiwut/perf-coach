@@ -31,11 +31,17 @@ Layer 1 only places the 9 slot types. Layer 2 picks the variant for each slot (b
 - **2 quality** from about 250 TSS in build / peak.
 - The quality budget is 20–25% of week TSS, split about 55 / 45 between the main and the second session. At most about 20% of run time at threshold or harder.
 - The phase picks the pair by default. Advanced setting: **Quality types I want** (chips).
-- Hard days at least 48 h apart, and no quality on the day before the long run.
+- Hard days at least `hard_days_apart_hours` (48) apart, and no quality on the day before the long run.
+- **Session order rules (X-3, 22 Dec).** One placement function (`week_draft.draft_week`) applies them:
+  - the first open day after an A or B race, or after the last recovery day, is Easy (or Recovery), never quality;
+  - a week that still contains recovery days has at most 1 quality slot, and only Threshold (tempo variant T1-T3), never Intervals or Race pace;
+  - drafting mid-week (`today`): today and earlier days take no quality; today gets Easy or the gym session when free, quality comes later and the long run last;
+  - when no day keeps the 48 h spacing from every hard session (including a long run forced off a blocked or recovery day, which takes the latest open run day), the **quality is dropped, never the long run**, and a week note says so ("Quality dropped · no day is 48 h from the other hard days").
 
 ## Days and doubles
 - **Default layout:** Mon Strength A · Tue Intervals + Strength B · Wed Easy + strides · Thu Threshold · Fri Rest · Sat Easy · Sun Long.
 - Configurable in Plan settings: Days by role allows Quality on two days.
+- **Mid-week drafts (X-3):** today never takes the hardest session; strength or Easy goes there when free. Regression case: week of 21-27 Dec drafted on Tue 22 with Mon recovery and Sun Travel gives Tue gym, one tempo, long run Sat 26, Sun empty (Travel), hard days ok.
 - **Doubles allowed:** run first, then gym (for example Intervals 50 min + Strength 30 min).
 - **Minimum run days:** a setting, default 4. When the week needs both, strength shares a quality day rather than a run being dropped.
 

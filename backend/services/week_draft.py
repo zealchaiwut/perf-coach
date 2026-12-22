@@ -753,8 +753,11 @@ def draft_week(
     layer2: Optional[dict[str, Any]] = None,
     weeks_to_a: Optional[int] = None,
     base_week: Optional[dict[str, Any]] = None,
+    today: Optional[date] = None,
 ) -> list[dict[str, Any]]:
     """Return planned-session specs for week_start (Monday). Pure; no DB writes.
+
+    ``today`` (X-3): drafting mid-week; today and the days before it never take quality.
 
     ``base_week`` (V-2): the week's ``base_targets`` (run_count, z2_minutes, strides_sessions, strength_sessions,
     kind, week_no, weeks_total). A base-phase week is drafted by :func:`_draft_base_week`; without targets the
@@ -867,6 +870,19 @@ def draft_week(
     long_move: Optional[tuple[int, str]] = None  # (role day, why): the note is written once placement is final
     n_q = week_slots.quality_count(phase, budget) if mix["quality"] else 0
     qpair = week_slots.quality_pair(phase, stage, n_q, cfg.get("quality_types")) if n_q else []
+    if rec_idx and qpair:  # X-3: a week that still has recovery days: one tempo at most, never intervals / race pace
+        qpair = [("threshold", ("T1", "T2", "T3"))]
+    # X-3: no quality on the first open day after an A / B race or the last recovery day (Easy there), nor on
+    # today (or earlier) when drafting mid-week.
+    no_quality: set[int] = set()
+    _after = [max(rec_idx)] if rec_idx else []
+    _after += [(rd - ws).days for rd, v in ab_days.items()]
+    for a in _after:
+        nxt = next((j for j in range(a + 1, 7) if j not in closed), None)
+        if nxt is not None:
+            no_quality.add(nxt)
+    if today is not None and 0 <= (today - ws).days <= 6:
+        no_quality |= set(range(0, (today - ws).days + 1))
     if mix["sharpener"] and not qpair:
         qpair = week_slots.quality_pair("taper", None, 1)
     fb = session_builder.feedback_for_week(layer2, ws, layer2["today"]) if layer2 else session_builder.feedback_rules([])
@@ -909,8 +925,10 @@ def draft_week(
     # else a run / strength day >= hard_days_apart_hours from other hard days and not the day before long.
     race_hard = [d for d in race_by_day]
 
-    def _hard_ok(i: int, hard_idx: list[int]) -> bool:
+    def _hard_ok(i: int, hard_idx: list[int], quality: bool = False) -> bool:
         day = ws + timedelta(days=i)
+        if quality and i in no_quality:
+            return False
         if long_i is not None and i == long_i - 1:
             return False
         others = [ws + timedelta(days=h) for h in hard_idx] + race_hard
@@ -926,7 +944,7 @@ def draft_week(
             for i in range(7):
                 if i in used_days or i in closed or i in rest_set or _role_for_day(roles, i) != role:
                     continue
-                if _hard_ok(i, hard_idx):
+                if _hard_ok(i, hard_idx, True):
                     pick = i
                     break
         if pick is None:
@@ -934,23 +952,18 @@ def draft_week(
                 for i in range(7):
                     if i in used_days or i in closed or i in rest_set or _role_for_day(roles, i) not in pass_role:
                         continue
-                    if _hard_ok(i, hard_idx):
+                    if _hard_ok(i, hard_idx, True):
                         pick = i
                         break
                 if pick is not None:
-                    break
-        if pick is None and k == 0:
-            # Main quality cannot meet the spacing: take the first Quality-role / open day anyway (noted).
-            for i in range(7):
-                if i not in used_days and i not in closed and i not in rest_set \
-                        and _role_for_day(roles, i) in ("quality", "run", "strength"):
-                    pick = i
                     break
         q_days.append(pick)
         if pick is not None:
             used_days.add(pick)
             hard_idx.append(pick)
-        elif k > 0:
+        elif k == 0:  # X-3: no day keeps the spacing: the quality goes, never the long run
+            fallback_notes.append(f"Quality dropped · no day is {hard_hours} h from the other hard days")
+        else:
             fallback_notes.append("Second quality became easy + strides · no day is "
                                   f"{hard_hours} h from the other hard days")
 
@@ -963,10 +976,10 @@ def draft_week(
         base_hard = [long_i] if long_i is not None else []
         found = None
         for a in range(7):
-            if not _open(a) or a == long_i or not _hard_ok(a, base_hard):
+            if not _open(a) or a == long_i or not _hard_ok(a, base_hard, True):
                 continue
             b = next((b for b in range(a + 1, 7) if b != a and _open(b) and b != long_i
-                      and _hard_ok(b, base_hard + [a])), None)
+                      and _hard_ok(b, base_hard + [a], True)), None)
             if b is not None:
                 found = (a, b)
                 break
@@ -1182,6 +1195,8 @@ def draft_week(
         cur = (sp["planned_date"] - ws).days
         for j in range(cur + 1, 7):
             if j in used_days or j in closed or j in rest_set or _role_for_day(roles, j) not in compat[kind]:
+                continue
+            if kind == "quality" and j in no_quality:
                 continue
             if _clash(ws + timedelta(days=j), others):
                 continue
@@ -1486,6 +1501,7 @@ def preview_week(
         tagged_templates=tagged,
         layer2=layer2,
         weeks_to_a=weeks_to_a,
+        today=today_bangkok(),
         base_week=(row or {}).get("base_targets") or (_base_owner(db, user_id, ws) if phase == "base" else None),
     )
     draft_notes += cnw.light_notes(checkin)
