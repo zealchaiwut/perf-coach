@@ -179,6 +179,16 @@
       return found;
     }
 
+    /* #2324: notes come from the payload; JS only lays them out (first 2, Show all for the rest). */
+    function notesHtml(notes) {
+      if (!notes.length) return '';
+      var more = notes.length > 2;
+      return '<blockquote class="wk-why" id="v3-draft-notes"><div class="wk-why-t">Why this draft</div><ul>' +
+        notes.map(function (n, i) { return '<li' + (more && i >= 2 ? ' hidden data-why-extra=""' : '') + '>' + esc(n) + '</li>'; }).join('') + '</ul>' +
+        (more ? '<button type="button" class="wk-link wk-link--btn" id="v3-why-toggle" aria-expanded="false">Show all (' + notes.length + ')</button>' : '') +
+        '</blockquote>';
+    }
+
     function headerHtml(data, wl, today) {
       wl = wl || {};
       var done = Math.round(wl.logged_tss || 0);
@@ -198,11 +208,11 @@
       var sub = [phase, rel, raceBit].filter(Boolean).join(' · ');
       var nothing = !done && !planned && !drafts;
       var rules = nothing
-        ? '<span class="wk-rule wk-rule--idle">Rules not checked yet</span>'
+        ? '<li class="wk-rule wk-rule--idle">Rules not checked yet</li>'
         : (data.checks || []).map(function (c) {
             var add = c.key === 'strength' && !c.ok
               ? ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>' : '';
-            return '<span class="wk-rule" data-check="' + esc(c.key) + '"><b class="' + (c.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' + esc(c.text) + add + '</span>';
+            return '<li class="wk-rule" data-check="' + esc(c.key) + '"><b class="' + (c.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b><span>' + esc(c.text) + add + '</span></li>';
           }).join('');
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var rfs = rfState;
@@ -229,12 +239,12 @@
       function barHtml(b, key, code) {
         if (!b) return '';
         function seg(cls, k, w) { return w ? '<span class="' + cls + '" data-bar="' + code + k + '" style="width:' + w + '%"></span>' : ''; }
-        var wrap = '<div class="wk-barwrap"><div class="wk-bar wk-bar--' + key + (b.over ? ' wk-bar--over' : '') + '" role="img" aria-label="' + esc(b.unit + ': ' + b.line) + '">' +
+        var wrap = '<div class="wk-barwrap" title="' + esc(b.tooltip || b.line) + '"><div class="wk-bar wk-bar--' + key + (b.over ? ' wk-bar--over' : '') + '" role="img" aria-label="' + esc(b.unit + ': ' + b.line) + '">' +
           seg('wk-seg wk-seg--done', 'd', b.done_pct) + seg('wk-seg wk-seg--plan', 'p', b.planned_pct) +
           seg('wk-seg wk-seg--draft', 'f', b.draft_pct) + '</div>' +
           (b.target_pct != null ? '<span class="wk-tick" style="left:' + b.target_pct + '%"></span>' : '') + '</div>';
         return '<div class="wk-brow"><span class="wk-bl">' + esc(b.unit) + '</span>' + wrap +
-          '<span class="wk-bn">' + esc(b.line) + '</span></div>';
+          '<span class="wk-bn" title="' + esc(b.tooltip || b.line) + '">' + esc(b.text || b.line) + '</span></div>';
       }
       return '<div class="rv-card wk-head">' +
         '<div class="wk-head-top">' +
@@ -261,10 +271,10 @@
         '<div class="wk-prog">' + barHtml((data.bars || {}).km, 'km', 'k') + barHtml((data.bars || {}).tss, 'tss', 't') +
         ((data.bars || {}).strength_line ? '<div class="wk-sub" id="wk-strength-line">' + esc(data.bars.strength_line) + '</div>' : '') +
         '<div class="wk-legrow">' +
-        '<div class="wk-rules">' + rules + '</div>' +
+        '<ul class="wk-rules">' + rules + '</ul>' +
         (data.skipped_count ? '<button type="button" class="wk-chip-btn" id="v2-show-skipped" aria-pressed="' + (showSk ? 'true' : 'false') + '">' + (showSk ? 'Hide skipped' : 'Show skipped') + ' (' + data.skipped_count + ')</button>' : '') +
         '</div>' +
-        ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
+        notesHtml(wl.draft_notes || []) +
         '</div></div>';
     }
 
@@ -587,6 +597,13 @@
           if (r.status === 429) toast('No AI refinements left this week.');
           loadProposal(data.week_start);
         });
+      };
+      var whyBtn = q('#v3-why-toggle');
+      if (whyBtn) whyBtn.onclick = function () {
+        var open = whyBtn.getAttribute('aria-expanded') !== 'true';
+        document.querySelectorAll('#v3-draft-notes [data-why-extra]').forEach(function (li) { li.hidden = !open; });
+        whyBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        whyBtn.textContent = open ? 'Show fewer' : 'Show all';
       };
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = keepAll;

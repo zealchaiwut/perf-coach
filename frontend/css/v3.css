@@ -612,7 +612,14 @@ body.rv-page .wk-bn { font-family: 'JetBrains Mono', monospace; letter-spacing: 
 @media (max-width: 640px) { body.rv-page .wk-brow { grid-template-columns: 1fr; gap: 4px; } }
 body.rv-page .wk-tick { position: absolute; top: -4px; width: 2px; height: 20px; background: #0b1530; transform: translateX(-2px); }
 body.rv-page .wk-legrow { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-body.rv-page .wk-leg, body.rv-page .wk-rules { display: flex; gap: 14px; flex-wrap: wrap; }
+body.rv-page .wk-leg { display: flex; gap: 14px; flex-wrap: wrap; }
+body.rv-page .wk-rules { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; flex: 1 1 320px; }
+@media (max-width: 640px) { body.rv-page .wk-rules { grid-template-columns: 1fr; } }
+body.rv-page .wk-rule b { flex: none; width: 18px; height: 18px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: #eef1f7; }
+body.rv-page .wk-rule b.wk-ok { background: #e3f4d8; } body.rv-page .wk-rule b.wk-warn { background: #fdecd3; }
+body.rv-page .wk-why { margin: 4px 0 0; padding: 8px 14px; border-left: 3px solid #0F4C81; background: #f7f9fd; border-radius: 0 10px 10px 0; font-size: 13px; color: #0b1530; }
+body.rv-page .wk-why-t { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #5f6b84; margin-bottom: 4px; }
+body.rv-page .wk-why ul { margin: 0; padding-left: 18px; }
 body.rv-page .wk-sw { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
 body.rv-page .wk-sw--done { background: #0F4C81; }
 body.rv-page .wk-sw--plan { background: #4f83b3; }

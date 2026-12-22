@@ -107,7 +107,20 @@ def _bar(done: float, planned: float, draft: float, target: Optional[float], uni
     over = max(0.0, total - tgt) if tgt else 0.0
     line = f"{f(done)} done · {f(planned)} planned · {f(draft)} draft"
     line += f" / {f(tgt)} {unit}" if tgt else f" {unit}"
+    parts = [(v, n) for v, n in ((done, "done"), (planned, "planned"), (draft, "draft")) if round(v, digits) > 0]
+    value = f"{f(total)}" if len(parts) <= 1 else " · ".join(f"{f(v)} {n}" for v, n in parts)
+    text = f"{value} / {f(tgt)} {unit}" if tgt else f"{value} {unit}"
+    if tgt:
+        gap = round(tgt - total, digits)
+        if gap < 0:
+            text += f" · {f(-gap)} over"
+        elif gap > 0:
+            text += f" · {f(gap)} to go"
+        else:
+            text += " · on target"
+    tooltip = (f"{line}. Solid = done, faded = planned, striped = draft (not counted until kept).")
     return {
+        "text": text, "tooltip": tooltip,
         "unit": unit, "done": round(done, digits), "planned": round(planned, digits), "draft": round(draft, digits),
         "target": tgt or None,
         "done_pct": pct(done), "planned_pct": pct(planned), "draft_pct": pct(draft),
