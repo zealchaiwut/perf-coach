@@ -63,6 +63,12 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "hours_available": 8,
     "strength_count": 2,
     "run_tss_band_pct": 0.20,  # X-1: soft check band around the week's run TSS (warns, never cuts)
+    "easy_min_minutes": 30,  # X-2: floor for an easy run (never shortened below it)
+    "recovery_easy_min_minutes": 20,  # X-2: floor for a recovery-variant easy run
+    "long_min_minutes": 60,  # X-2: floor for the long run
+    "long_recent_pct": 0.75,  # X-2: long run is at least this share of the recent longest (athlete profile)
+    "long_reduced_min_minutes": 45,  # X-2: long-run floor in recovery / taper / race / blocked weeks
+    "long_run_share_max": 0.40,  # X-2: warning only: longest long run / the week's run km
     "plyo_count": 1,
     "blocked_ranges": [],
     "hard_days_apart_hours": 48,
