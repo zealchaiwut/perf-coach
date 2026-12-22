@@ -839,3 +839,46 @@ body.rv-page .v3-ql-how summary { cursor: pointer; font-size: 13px; font-weight:
 body.rv-page .v3-ql-side { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 12px; }
 body.rv-page .v3-ql-lastrow { flex-direction: column; align-items: flex-start; }
 body.rv-page .v3-ql-track { overflow-x: auto; }
+
+/* #2327 Goal ladder v2 (board 21b) */
+body.rv-page .v3-gl .v3-sm { font-size: 12.5px; color: #5f6b84; }
+body.rv-page .v3-gl-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+body.rv-page .v3-gl-btns { display: inline-flex; gap: 8px; }
+body.rv-page .v3-gl-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
+body.rv-page button.v3-gl-tile { appearance: none; text-align: left; font: inherit; color: #0b1530; background: #fff; border: 1.5px solid #e3e8f2;
+  border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+body.rv-page .v3-gl-tile b { font-size: 15px; }
+body.rv-page .v3-gl-tile span { font-size: 12.5px; color: #5f6b84; }
+body.rv-page .v3-gl-tile.on { border-color: #0b1530; box-shadow: 0 0 0 3px rgba(11, 21, 48, .08); }
+body.rv-page .v3-gl-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; align-items: end; }
+body.rv-page .v3-gl-fld { display: flex; flex-direction: column; gap: 6px; }
+body.rv-page .v3-gl-fld label { font-size: 11.5px; font-weight: 800; letter-spacing: .07em; color: #5f6b84; text-transform: uppercase; }
+body.rv-page .v3-gl-inp { border: 1px solid #c9d2e3; border-radius: 11px; padding: 9px 12px; font: inherit; font-size: 15px; min-height: 42px; background: #fff; color: #0b1530; }
+body.rv-page .v3-gl-ro { display: flex; align-items: center; gap: 8px; }
+body.rv-page .v3-gl-stp { display: inline-flex; align-items: center; align-self: flex-start; border: 1px solid #c9d2e3; border-radius: 12px; overflow: hidden; background: #fff; }
+body.rv-page .v3-gl-stp b { min-width: 76px; text-align: center; font-size: 15px; padding: 0 8px; }
+body.rv-page .v3-gl-stp button { appearance: none; border: 0; width: 36px; height: 40px; background: #eef2fb; font: inherit; font-weight: 800; color: #0b1530; cursor: pointer; }
+body.rv-page .v3-gl-calc { background: #0b1530; color: #fff; border-radius: 14px; padding: 14px 16px; font-size: 13.5px; line-height: 1.6; }
+body.rv-page .v3-gl-calc b { color: #e4ff52; }
+body.rv-page .v3-gl-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+body.rv-page .v3-gl-go { background: #e4ff52; border-color: #e4ff52; color: #0b1530; }
+body.rv-page .v3-gl-nodes { display: flex; justify-content: space-between; gap: 6px; margin: 18px 0 8px; position: relative; }
+body.rv-page .v3-gl-nodes::before { content: ""; position: absolute; left: 6%; right: 6%; top: 22px; height: 3px; background: #e3e8f2; }
+body.rv-page .v3-gl-node { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; min-width: 0; }
+body.rv-page .v3-gl-node i { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal;
+  font-weight: 800; font-size: 11px; background: #fff; border: 2px solid #c9d2e3; color: #8a94ab; }
+body.rv-page .v3-gl-node.now i, body.rv-page .v3-gl-node.done i { background: #0b1530; border-color: #0b1530; color: #e4ff52; }
+body.rv-page .v3-gl-node.current i { width: 54px; height: 54px; margin: -5px 0; background: #e4ff52; border: 3px solid #0b1530; color: #0b1530; box-shadow: 0 0 0 6px rgba(228, 255, 82, .35); }
+body.rv-page .v3-gl-node b { font-size: 13.5px; }
+body.rv-page .v3-gl-node span { font-size: 11.5px; color: #5f6b84; }
+body.rv-page .v3-gl-cur { background: #f6f8fc; border-radius: 14px; padding: 14px 18px; margin-top: 14px; }
+body.rv-page .v3-gl-curh { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+body.rv-page .v3-gl-curh b { font-size: 17px; margin-left: 6px; }
+body.rv-page .v3-gl-ck { display: grid; grid-template-columns: 200px 1fr 190px 110px; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid #f0f3f9; font-size: 13.5px; }
+body.rv-page .v3-gl-bar { height: 10px; border-radius: 999px; background: #e8edf6; position: relative; overflow: hidden; }
+body.rv-page .v3-gl-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: #0F4C81; }
+body.rv-page .v3-gl-st { font-size: 11.5px; font-weight: 700; border-radius: 7px; padding: 3px 8px; justify-self: start; background: #e1ecfb; color: #16407a; }
+body.rv-page .v3-gl-st.by { background: #eef2fb; color: #5f6b84; }
+body.rv-page .v3-gl-st.idle { background: #fdeedd; color: #8a4a0c; }
+body.rv-page .v3-gl-st.met { background: #e3f6dc; color: #2d5e10; }
+@media (max-width: 760px) { body.rv-page .v3-gl-tiles { grid-template-columns: 1fr; } body.rv-page .v3-gl-ck { grid-template-columns: 1fr; gap: 6px; } body.rv-page .v3-gl-nodes { overflow-x: auto; } body.rv-page .v3-gl-node { min-width: 90px; } }

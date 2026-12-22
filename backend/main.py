@@ -16605,6 +16605,30 @@ def get_goal_ladder(user: User = Depends(resolve_user)):
         return JSONResponse(payload)
 
 
+@app.get("/api/goal-ladder/preview")
+def get_goal_ladder_preview(year: Optional[int] = Query(None), margin: Optional[int] = Query(None),
+                            time: Optional[str] = Query(None), km: float = Query(42.195),
+                            user: User = Depends(resolve_user)):
+    """Setup-card helpers (#2327): BQ aim for a year/margin and the time-stepper neighbours; all maths in goal_ladder."""
+    from backend.services import goal_ladder as _gl
+
+    if year is not None and not 2026 <= year <= 2100:
+        raise HTTPException(status_code=422, detail="year must be between 2026 and 2100")
+    if margin is not None and not 0 <= margin <= 3600:
+        raise HTTPException(status_code=422, detail="margin must be between 0 and 3600")
+    if not 0.4 <= km <= 1000:
+        raise HTTPException(status_code=422, detail="km must be between 0.4 and 1000")
+    with Session(engine) as session:
+        db_user = session.get(User, user.id)
+        today = _today_bkk()
+        out: dict = {}
+        if year is not None:
+            out["bq"] = _gl.bq_preview(session, db_user, year, margin, today)
+        if time is not None:
+            out["time"] = _gl.time_preview(time, km)
+        return JSONResponse(out)
+
+
 @app.put("/api/goal-ladder")
 async def put_goal_ladder(request: Request, user: User = Depends(resolve_user)):
     """Set the goal: {type: marathon|custom|bq, target_seconds?, distance_km?, target_year?, cutoff_margin_sec?, steps?}."""
