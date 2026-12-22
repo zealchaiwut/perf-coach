@@ -279,6 +279,7 @@ def _session_detail(session: Session, uid, log: dict[str, Any]) -> dict[str, Any
 
 
 def _race_day(session: Session, uid, today: date, home: dict[str, Any]) -> Optional[dict[str, Any]]:
+    from backend.services import pacing_plan
     from backend.services.race_finish_estimate import estimate_race_finish
     from backend.services.revamp_home import race_plan_panel
 
@@ -291,6 +292,8 @@ def _race_day(session: Session, uid, today: date, home: dict[str, Any]) -> Optio
     return {
         "race": {k: nr.get(k) for k in ("id", "name", "race_date", "date_long", "priority", "distance_km",
                                          "distance_label", "start_time", "days_to_race", "goal_label")},
+        "pacing_plan": race.pacing_plan,
+        "pacing_plan_label": pacing_plan.label(race.pacing_plan),
         "plan": race_plan_panel(session, uid, race, today),
         "estimate": estimate_race_finish(uid, race, today=today, db=session),
         "checklist": nr.get("checklist") or [],

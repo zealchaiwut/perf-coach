@@ -6,7 +6,7 @@
     var p = location.pathname || "";
     if (p.indexOf("/m/gym") === 0) return "gym";
     if (p.indexOf("/m/more") === 0) return "more";
-    if (p.indexOf("/m/race") === 0) return "week";
+    if (p.indexOf("/m/race") === 0) return "race";
     if (p.indexOf("/m/body") === 0) return "body";
     if (p.indexOf("/m/log") === 0) return "log";
     if (p.indexOf("/m/week") === 0) return "week";
@@ -79,7 +79,7 @@
     var r = route();
     var title = document.getElementById("m-title");
     document.body.classList.toggle("m-app--gym", r === "gym");
-    if (title) title.textContent = r === "gym" ? "Gym" : r === "body" ? "Body" : r === "more" ? "More" : r === "log" ? "Log" : "Week";
+    if (title) title.textContent = r === "gym" ? "Gym" : r === "body" ? "Body" : r === "more" ? "More" : r === "race" ? "Race" : r === "log" ? "Log" : "Week";
     MStatus.bind();
     MStore.getMeta("device-remembered").then(function (done) {
       if (done) return;
@@ -101,7 +101,7 @@
     var bar = document.getElementById("m-tabbar");
     if (bar) {
       bar.querySelectorAll("a").forEach(function (a) {
-        a.classList.toggle("on", a.getAttribute("data-tab") === r);
+        a.classList.toggle("on", a.getAttribute("data-tab") === (r === "race" ? "week" : r));
       });
     }
     if (r === "gym") MGym.mount();
@@ -117,6 +117,7 @@
     if (r === "more" && /\/m\/more\/checkin/.test(location.pathname) && global.MBody) MBody.mount();
     else if (r === "more" && global.MMore) MMore.mount();
     else if (r === "body" && global.MBody) MBody.mount();
+    else if (r === "race" && global.MRace) MRace.mount();
     else if (r === "week" && global.MWeek) MWeek.mount();
     else if (r === "log" && global.MReview) MReview.open(null);
     else if (global.MToday) MToday.mount();

@@ -14322,6 +14322,7 @@ class _RaceUpdateBody(BaseModel):
     planned_rpe: Optional[int] = None
     season_start: Optional[str] = None
     recovery_days: Optional[int] = None
+    pacing_plan: Optional[dict] = None
 
 
 def _race_met_status(race: Race) -> str:
@@ -14400,6 +14401,24 @@ def _maybe_autolink_addon(session: Session, user_id, race: Race) -> None:
         session.commit()
 
 
+def _pacing_plan_label(plan):
+    from backend.services.pacing_plan import label
+
+    return label(plan)
+
+
+def _apply_pacing_plan(race: Race, body, fields_set: set) -> None:
+    if "pacing_plan" not in fields_set:
+        return
+    from backend.services.pacing_plan import validate
+
+    try:
+        race.pacing_plan = validate(body.pacing_plan)
+    except ValueError as e:
+        field, msg = e.args[0]
+        raise HTTPException(status_code=422, detail={"field": field, "error": msg})
+
+
 def _race_dict(
     race: Race,
     *,
@@ -14438,6 +14457,8 @@ def _race_dict(
         "notes": getattr(race, "notes", None),
         "toilet_plan_done": bool(getattr(race, "toilet_plan_done", False)),
         "planned_rpe": getattr(race, "planned_rpe", None),
+        "pacing_plan": getattr(race, "pacing_plan", None),
+        "pacing_plan_label": _pacing_plan_label(getattr(race, "pacing_plan", None)),
         "season_start": race.season_start.isoformat() if getattr(race, "season_start", None) else None,
         **_recovery_fields(race, settings),
         "updated_at": race.updated_at.isoformat() if race.updated_at else None,
@@ -14848,6 +14869,24 @@ def get_race(race_id: str, user: User = Depends(resolve_user)):
         return JSONResponse(_race_dict_enriched(session, user, race))
 
 
+@app.get("/api/races/{race_id}/pacing-suggestion")
+def race_pacing_suggestion(race_id: str, user: User = Depends(resolve_user)):
+    """Suggested start cap (per cap type) from this user's zones and the race goal."""
+    try:
+        rid = _uuid.UUID(race_id)
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="invalid race_id")
+    with Session(engine) as session:
+        race = session.get(Race, rid)
+        if race is None or race.user_id != user.id:
+            raise HTTPException(status_code=404, detail="race not found")
+        from backend.services import athlete_profile as _ap
+        from backend.services.pacing_plan import suggest
+
+        profile = _ap.athlete_profile(session, user.id, _today_bkk())
+        return JSONResponse(suggest(profile, race))
+
+
 @app.put("/api/races/{race_id}")
 def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve_user)):
     try:
@@ -14880,6 +14919,7 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
         if body.race_type is not None and body.race_type in _RACE_TYPE_VALUES:
             race.race_type = body.race_type
         _apply_race_role_fields(race, body, body.model_fields_set)
+        _apply_pacing_plan(race, body, body.model_fields_set)
         _apply_season_start(race, body, body.model_fields_set)
         _rec_old = _recovery_effective(session, user.id, race) if "recovery_days" in body.model_fields_set else 0
         _rec_changed = _apply_recovery_days(race, body, body.model_fields_set)
@@ -14948,6 +14988,7 @@ def patch_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve
         if body.race_type is not None and body.race_type in _RACE_TYPE_VALUES:
             race.race_type = body.race_type
         _apply_race_role_fields(race, body, body.model_fields_set)
+        _apply_pacing_plan(race, body, body.model_fields_set)
         if "notes" in body.model_fields_set:
             race.notes = body.notes
         if "toilet_plan_done" in body.model_fields_set:
