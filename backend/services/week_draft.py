@@ -322,8 +322,12 @@ def _fill_to_band(runs: list[dict], fixed: float, lo: float, hi: float, ctx: dic
                      f"target {int(round(lo / (1 - _BAND)))} TSS (nothing left to add)")
 
 
-def _fit_to_target(specs: list[dict[str, Any]], budget: float, ctx: Optional[dict[str, Any]] = None) -> list[str]:
-    """Scale run drafts into target±10%; drop easy runs if over; add load in order if under."""
+def _fit_to_target(specs: list[dict[str, Any]], budget: float, ctx: Optional[dict[str, Any]] = None,
+                   *, km_first: bool = False) -> list[str]:
+    """Scale run drafts into target±10%; drop easy runs if over; add load in order if under.
+
+    ``km_first`` (X-1): the week's planned km is the target, so TSS never shortens, drops or adds a run;
+    each run just carries its own TSS. Run TSS is a soft check band (week_targets), not a cap."""
     notes: list[str] = []
     runs = [s for s in specs if s["session_type"] == "run" and not _is_race(s)]
     for s in runs:
@@ -331,6 +335,11 @@ def _fit_to_target(specs: list[dict[str, Any]], budget: float, ctx: Optional[dic
         own = _own_tss(s, float((s["structure"] or {}).get("duration_minutes") or 0), ctx)
         s["_own"] = own
         s["estimated_tss"] = own
+    if km_first:
+        for s in runs:
+            s["structure"]["target_tss"] = s["estimated_tss"] = round(s["_own"], 1)
+            s.pop("_own", None)
+        return notes
     fixed = sum(
         s["estimated_tss"] for s in specs
         if s["session_type"] in ("strength", "plyo")
@@ -983,7 +992,10 @@ def draft_week(
             qs["why"] = st_why
         q_specs.append(qs)
     strength_tmpl = _STRENGTH_LIGHT if phase in ("mini_taper", "taper", "race_week") else _STRENGTH_A
-    fixed_tss = mix["strength"] * float(strength_tmpl["target_tss"]) + mix["plyo"] * float(_PLYO["target_tss"])
+    # X-1: with a km target, strength is tracked separately and never sizes the run sessions.
+    _km_mode = bool(planned_km and float(planned_km) > 0)
+    fixed_tss = (0.0 if _km_mode else mix["strength"] * float(strength_tmpl["target_tss"])) \
+        + mix["plyo"] * float(_PLYO["target_tss"])
     open_run_days = 7 - len(closed) - len(race_by_day) - len(rest_set)
     n_runs = week_slots.run_count(budget, fixed_tss, int(cfg.get("min_run_days") or 4), max(open_run_days, 0))
     has_long = bool(mix["long"] and long_i is not None)
@@ -1249,7 +1261,9 @@ def draft_week(
         "phase": phase, "hours_available": cfg.get("hours_available"), "free_dates": free_dates,
         "closed_dates": {ws + timedelta(days=i) for i in closed}, "hard_hours": hard_hours, "pace": pace,
     }
-    notes = day_notes + _cap_long_share(specs, pace) + _fit_to_target(specs, float(budget), ctx)
+    km_first = bool(planned_km and float(planned_km) > 0)  # X-1: km is the target, TSS a soft band
+    notes = day_notes + ([] if km_first else _cap_long_share(specs, pace)) \
+        + _fit_to_target(specs, float(budget), ctx, km_first=km_first)
     notes += _km_check(specs, planned_km, pace)
     if cfg.get("hours_available"):
         notes += _cap_hours(specs, float(cfg["hours_available"]))

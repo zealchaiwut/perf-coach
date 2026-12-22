@@ -3,7 +3,7 @@
 Becomes the sprint prompt once the discussion is finished. Mock the new layouts only after the discussion is done.
 
 ## Layers
-- **Layer 1, Python, structure:** targets, which slot on which day, and each slot's TSS / minutes budget. It **depends on the week's TSS, km and hours**: session count and intensity scale with the budget, not only durations.
+- **Layer 1, Python, structure:** targets, which slot on which day, and each slot's minutes budget. **The week's planned km is the primary target** (X-1): drafting fills to `LoadPlanWeek.planned_km` (minutes convert through the athlete's paces; treadmill / time-based runs count by minutes). Run TSS is a soft check band, not a cap. Session count and intensity still scale with the week's TSS and hours.
 - **Layer 2, Python, personal:** pace and power from thresholds, the variant and progression for each slot, strength loads from last numbers and anchors. It reads reviews, notes, RPE and the weekly check-in.
 - **Layer 3, LLM, optional and minimal:** turns free-text notes into flags, picks between valid layer 2 options, and writes the one-line why. One call per week, in the worker queue, cached, with an 8 s timeout and the Python version as fallback. It uses the existing llm.py. Never numbers.
 
@@ -23,6 +23,9 @@ Layer 1 only places the 9 slot types. Layer 2 picks the variant for each slot (b
 | 9 | Rest / blocked | rest role · Travel · recovery no-training | — |
 
 ## Quality per week
+- **Km first, TSS a soft band (X-1, 22 Dec).** With a planned km, no session is shortened, dropped or added because of TSS (no long-run-share cut, no easy run dropped). The week payload's `targets` block (owner: `week_targets.py`) exposes run km (target, done, planned, draft), run TSS (band, done, planned, draft) and strength (target count, done count, gym load).
+- **Run TSS band:** default ±20 %, per-user setting `run_tss_band_pct`. Outside it the check line shows a warning ("Run TSS 190 (band 160–240) · under the band") and nothing else changes.
+- **Strength is tracked separately:** target is sessions per week (`strength_count`) with done / target; its TSS is shown as gym load and is never used to fill or cap run sessions. A logged strength session without detail gets an estimated TSS from effort × time (`strength_tss.from_effort_time`), marked estimated. CTL / ATL still include logged strength.
 - **1 quality** under about 250 TSS, or in deload / taper weeks.
 - **2 quality** from about 250 TSS in build / peak.
 - The quality budget is 20–25% of week TSS, split about 55 / 45 between the main and the second session. At most about 20% of run time at threshold or harder.

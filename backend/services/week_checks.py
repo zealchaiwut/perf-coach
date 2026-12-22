@@ -18,7 +18,7 @@ def _hours_check(items: list[dict], hours_available: Optional[float]) -> Optiona
 
 def check_line(*, hard_days: dict, long_run_share: dict, strength_kept: Optional[int], strength_drafted: int,
                strength_target: int, intensity: Optional[dict], items: list[dict],
-               hours_available: Optional[float]) -> list[dict[str, Any]]:
+               hours_available: Optional[float], run_tss: Optional[dict] = None) -> list[dict[str, Any]]:
     checks: list[dict[str, Any]] = []
     hd = hard_days or {"ok": True, "hours_apart": 48}
     checks.append({"key": "hard_days", "ok": bool(hd.get("ok", True)),
@@ -35,6 +35,8 @@ def check_line(*, hard_days: dict, long_run_share: dict, strength_kept: Optional
         checks.append({"key": "intensity", "ok": intensity.get("ok") is not False,
                        "text": f"Intensity z1 {intensity['z1']} / z2 {intensity['z2']} / z3 {intensity['z3']}"
                                f" vs {t['z1']} / {t['z2']} / {t['z3']}"})
+    if run_tss:  # X-1: soft band, a warning only
+        checks.append(run_tss)
     h = _hours_check(items, hours_available)
     if h:
         checks.append(h)

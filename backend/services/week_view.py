@@ -1133,13 +1133,28 @@ def week_payload(
     n_drafted = sum(1 for dr in drafts if str(dr.get("kind") or "").lower() == "strength")
     from backend.services.week_checks import check_line
 
+    from backend.services.v3_load_plan import week_from_applied
+    from backend.services.week_targets import week_targets
+
+    try:
+        _settings = merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id)))
+        _applied = week_from_applied(session, user_id, ws) or {}
+    except Exception:
+        _settings, _applied = merge_v3_settings(None), {}
+    _strength_target = int(_settings.get("strength_count") or 2)
+    targets = week_targets(
+        items=[it for dd in days for it in dd["items"]], drafts=drafts,
+        planned_km=_applied.get("planned_km"), planned_run_tss=_applied.get("training_tss"),
+        strength_target=_strength_target, settings=_settings)
     checks = check_line(
+        run_tss=targets["run_tss"]["check"],
         hard_days=hard_days, long_run_share=long_run_share_check(
             [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts),
-        strength_kept=len(live), strength_drafted=n_drafted, strength_target=2, intensity=intensity,
+        strength_kept=len(live), strength_drafted=n_drafted, strength_target=_strength_target, intensity=intensity,
         items=[it for dd in days for it in dd["items"]] + drafts, hours_available=hours_available)
     return {
         "km": km,
+        "targets": targets,
         "checks": checks,
         "intensity": intensity,
         "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,
