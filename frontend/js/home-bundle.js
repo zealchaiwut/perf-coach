@@ -6543,6 +6543,72 @@
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);
+;/* --- /js/session-refine.js --- */
+/* #2315 Refine this session with AI, inside the session drawer. Renders what /api/session-refine/* returns;
+   no numbers are computed here. When refinement is unavailable it says why and links to the place to fix it. */
+(function (global) {
+  'use strict';
+  var esc = global.AppCommon ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
+  function cf(url, opts) {
+    var f = global.AppCommon && global.AppCommon.fetchWithCsrf ? global.AppCommon.fetchWithCsrf : fetch;
+    return f(url, Object.assign({ credentials: 'same-origin' }, opts || {}));
+  }
+  function post(url, body) {
+    return cf(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  }
+  function weekOf(row) { return row.planned_date; }
+
+  function unavailableHtml(a) {
+    return '<p class="sr-why" data-sr-reason="' + esc(a.reason) + '">AI refinement is unavailable: ' + esc(a.message) +
+      (a.href ? ' <a href="' + esc(a.href) + '">Open</a>' : '') + '</p>';
+  }
+  function changeHtml(c) {
+    return '<div class="rf-chg" data-sr-change="' + esc(c.id) + '"><div class="rf-chg-t"><b>' + esc(c.kind_line) + '</b></div>' +
+      '<div class="rf-cmp"><div class="rf-side rf-py"><div class="rf-h">PYTHON</div>' + esc(c.python) + '</div><span class="rf-arrow">→</span>' +
+      '<div class="rf-side rf-ai"><div class="rf-h">AI</div>' + esc(c.ai) + '</div></div>' +
+      (c.reason ? '<div class="rf-why">✨ ' + esc(c.reason) + '</div>' : '') + '</div>';
+  }
+  function proposalHtml(p) {
+    if (!p.changes || !p.changes.length) return '<p class="sd-sub">' + esc(p.message || 'No change proposed.') + '</p>';
+    return p.changes.map(changeHtml).join('') +
+      '<div class="rf-row"><button type="button" class="rf-btn" data-sr-keep>Keep</button>' +
+      '<button type="button" class="rf-btn rf-btn--pri" data-sr-accept>Accept</button></div>';
+  }
+
+  function mount(host, row, onChange) {
+    if (!host || !row || row.matched_workout_id || /^(done|missed|skipped|partial)/.test(row.status || '')) return;
+    host.innerHTML = '<p class="sd-sub">Checking AI refinement…</p>';
+    cf('/api/session-refine/availability?week=' + encodeURIComponent(weekOf(row)))
+      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (a) {
+        if (!a) { host.innerHTML = ''; return; }
+        if (!a.available) { host.innerHTML = unavailableHtml(a); return; }
+        host.innerHTML = '<div class="sr-row"><button type="button" class="sd-btn" data-sr-go>Refine with AI</button>' +
+          '<label class="sd-sub"><input type="checkbox" data-sr-move> Allow moving it</label>' +
+          '<span class="sd-sub">' + esc(a.used) + ' of ' + esc(a.max) + ' used this week</span></div><div data-sr-out></div>';
+        var out = host.querySelector('[data-sr-out]'), pid = null;
+        host.querySelector('[data-sr-go]').onclick = function () {
+          out.innerHTML = '<p class="sd-sub" role="status">Refining with AI…</p>';
+          post('/api/session-refine/' + encodeURIComponent(row.id), { allow_move: host.querySelector('[data-sr-move]').checked })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (x) {
+              if (!x.ok) { out.innerHTML = '<p class="sd-sub" role="alert">' + esc((x.j && x.j.detail) || 'Could not refine.') + '</p>'; return; }
+              pid = x.j.proposal_id; out.innerHTML = proposalHtml(x.j);
+            }).catch(function () { out.innerHTML = '<p class="sd-sub" role="alert">Could not refine.</p>'; });
+        };
+        out.onclick = function (e) {
+          var acc = e.target.closest('[data-sr-accept]'), keep = e.target.closest('[data-sr-keep]');
+          if (!pid || !(acc || keep)) return;
+          post('/api/session-refine/proposal/' + pid + (acc ? '/accept' : '/keep')).then(function (r) {
+            if (!r.ok) { out.innerHTML = '<p class="sd-sub" role="alert">Could not apply: the session changed. Refine again.</p>'; return; }
+            out.innerHTML = '<p class="sd-sub">' + (acc ? 'Applied.' : 'Kept as it was.') + '</p>';
+            if (acc && onChange) onChange();
+          });
+        };
+      });
+  }
+  global.SessionRefine = { mount: mount };
+})(window);
 ;/* --- /js/v2-session-drawer.js --- */
 /* #2102 One session drawer for Week and Log. Replaces v2-run-drawer.js, the strength view drawer and the Week quick drawer.
    open({workoutId, plannedId, kind, date, runIds, weekStart, onSaved, card}). Markup comes from lib/session-drawer-view.js. */
@@ -6739,6 +6805,7 @@
     frame('planned', V.body('planned', d));
     bindActionFields();
     var b = document.getElementById('sd-body');
+    if (global.SessionRefine && b) { var rh = document.createElement('div'); rh.className = 'sr-host'; rh.setAttribute('data-sr-host', ''); b.appendChild(rh); global.SessionRefine.mount(rh, row, function () { if (opts.onSaved) opts.onSaved(); }); }
     b.querySelectorAll('[data-sd-field]').forEach(function (el) {
       el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
     });
@@ -6836,7 +6903,7 @@
     var pm = payload.plan_match || {};
     var sub = (w.run_subtype || '').toLowerCase();
     var d = {
-      workoutId: w.id, typeLabel: sub === 'race' ? 'RACE' : 'RUN', subLabel: sub && sub !== 'race' ? sub.replace('longrun', 'long run').toUpperCase() : '',
+      workoutId: w.id, typeLabel: sub === 'race' ? 'Race' : 'Run',
       source: payload.sources.strava ? 'Strava' : payload.sources.stryd ? 'Stryd' : (w.source || ''),
       name: w.name || 'Run', date: w.workout_date, startTime: clock(w.start_time), distanceKm: w.distance_km, durationSec: w.duration_seconds,
       paceSec: w.duration_seconds && w.distance_km ? w.duration_seconds / w.distance_km : null,
@@ -7207,6 +7274,30 @@
   var TYPES = ['warmup', 'straight', 'superset', 'interval', 'emom', 'circuit', 'cooldown'];
   var LEGACY_TYPE = { hold: 'straight' };
 
+  // ── run sections (#2322): lean stored shape, chips and numbers come from the backend ──
+  var RUN_KIND_TYPE = { warmup: 'warmup', main: 'run_main', cooldown: 'cooldown', reps: 'interval' };
+  var RUN_KIND_LABEL = { warmup: 'Warm-up', main: 'Main', reps: 'Reps', cooldown: 'Cool-down' };
+  var RUN_ZONES = [['easy', 'Easy'], ['steady', 'Steady'], ['tempo', 'Tempo'], ['threshold', 'Threshold'], ['race_pace', 'Race pace'], ['hard', 'Hard']];
+  var RECOVERY_KINDS = [['jog', 'Jog'], ['walk', 'Walk'], ['stand', 'Stand']];
+  var RUN_BADGE = {
+    warmup: 'background:#e3f6dc;color:#2d5e10', main: 'background:#0b1530;color:#e4ff52',
+    reps: 'background:#fde4e4;color:#8a1c1c', cooldown: 'background:#dff0ff;color:#0f4c81',
+  };
+  function isRun(sec) { return !!sec && (sec.type === 'run_main' || (sec.kind && RUN_KIND_TYPE[sec.kind])); }
+  function runKind(sec) {
+    if (sec.kind && RUN_KIND_TYPE[sec.kind]) return sec.kind;
+    return { warmup: 'warmup', cooldown: 'cooldown', interval: 'reps' }[sec.type] || 'main';
+  }
+  /** The derived row of section si (chip, pace, power, km) from the last validate / drawer payload. */
+  function derivedRow(st, si) {
+    var d = (st.derived && st.derived.sections) || (st.ctx && st.ctx.derived && st.ctx.derived.sections) || [];
+    return d[si] || null;
+  }
+  function runChip(st, sec, si) {
+    var row = derivedRow(st, si);
+    return (row && row.chip) || RUN_KIND_LABEL[runKind(sec)];
+  }
+
   var SNIPPETS = [
     { key: 'warmup', label: 'Warm-up', sec: { type: 'warmup', name: 'Warm-up', params: { minutes: 6 }, exercises: [{ name: 'Arm circles + band pull-apart', sets: [{ reps: 15 }, { reps: 15 }] }] } },
     { key: 'straight', label: 'Straight sets', sec: { type: 'straight', name: 'Straight sets', params: { rest_s: 120 }, exercises: [{ name: 'Back squat', sets: [{ reps: 5, kg: 60 }, { reps: 5, kg: 60 }, { reps: 5, kg: 60 }] }] } },
@@ -7229,6 +7320,7 @@
     }
     out.sections = out.sections.map(function (s) {
       var t = LEGACY_TYPE[s.type] || s.type || 'straight';
+      if (isRun(s)) return Object.assign({}, s, { type: t, params: s.params || {} }); // #2322 run sections have no exercises
       return Object.assign({}, s, { type: t, params: s.params || {}, exercises: s.exercises || [] });
     });
     if (!out.schema_version) out.schema_version = 2;
@@ -7343,6 +7435,15 @@
     return '';
   }
 
+  function runSub(st, sec, si) {
+    var row = derivedRow(st, si) || {}, p = sec.params || {}, out = [];
+    if (p.rounds) out.push(p.rounds + ' ×');
+    if (row.pace_text) out.push(row.pace_text);
+    if (row.power_text) out.push(row.power_text);
+    if (!out.length && p.minutes) out.push(p.minutes + ' min');
+    return out.join(' · ');
+  }
+
   function doneChip(set) {
     var reps = set.done_reps, kg = set.done_kg, t = set.done_time_s;
     if (reps == null && kg == null && t == null) return null;
@@ -7372,11 +7473,11 @@
     var V = global.SessionDrawerView;
     var letter = 0;
     return obj.sections.map(function (sec, si) {
-      var b = BADGE[sec.type] || BADGE.straight;
+      var b = isRun(sec) ? [runChip(st, sec, si).toUpperCase(), RUN_BADGE[runKind(sec)]] : (BADGE[sec.type] || BADGE.straight);
       var ch = LETTERED[sec.type] ? String.fromCharCode(65 + (letter++ % 26)) : '';
       var card = {
         badge: b[0], badgeStyle: b[1], name: sec.name || b[0].charAt(0) + b[0].slice(1).toLowerCase(),
-        sub: metaText(sec), rows: cardRows(sec, ch),
+        sub: isRun(sec) ? runSub(st, sec, si) : metaText(sec), rows: cardRows(sec, ch),
       };
       var inner = V && V.sectionCard ? V.sectionCard(card) : '<div class="sd-sec"><b>' + esc(card.name) + '</b></div>';
       var err = errorFor(st, si);
@@ -7553,10 +7654,38 @@
       '<select id="v2-se-rpe" aria-label="RPE">' + opts + '</select></span>';
   }
 
+  function runSelect(attr, si, opts, cur) {
+    return '<select class="se-in" ' + attr + '="' + si + '">' + opts.map(function (o) {
+      return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>';
+    }).join('') + '</select>';
+  }
+
+  /** Run section form (#2322): only what the athlete decides; pace / power / km show read-only below. */
+  function runFormHtml(st, sec, si) {
+    var p = sec.params || {}, kind = runKind(sec), reps = kind === 'reps';
+    function num(key, label) {
+      return '<label class="se-f">' + label + '<input class="se-in" type="number" min="0" step="any" data-f-param="' + si + ':' + key + '" value="' + (p[key] != null ? esc(p[key]) : '') + '"></label>';
+    }
+    var kindSel = runSelect('data-f-kind', si, Object.keys(RUN_KIND_LABEL).map(function (k) { return [k, RUN_KIND_LABEL[k]]; }), kind);
+    var row = derivedRow(st, si) || {};
+    var facts = [row.pace_text, row.power_text, row.km != null ? row.km + ' km' : null].filter(Boolean);
+    var fields = '<label class="se-f">Name<input class="se-in" data-f-name="' + si + '" value="' + esc(sec.name || '') + '"></label>' +
+      '<label class="se-f">Kind' + kindSel + '</label>' +
+      '<label class="se-f">Zone' + runSelect('data-f-zone', si, RUN_ZONES, sec.zone || 'easy') + '</label>' +
+      (reps
+        ? num('rounds', 'Reps') + num('work_s', 'Work (s)') + num('work_m', 'Work (m)') + num('rest_s', 'Recovery (s)') +
+          '<label class="se-f">Recovery' + runSelect('data-f-recovery', si, RECOVERY_KINDS, sec.recovery_kind || 'jog') + '</label>'
+        : num('minutes', 'Minutes') + num('distance_km', 'Km'));
+    return '<div class="se-formsec se-runsec" data-fsi="' + si + '"><div class="se-formhead">' + fields + '</div>' +
+      '<div class="se-derived" data-derived="' + si + '"><span class="se-chip">' + esc(runChip(st, sec, si)) + '</span>' +
+      (facts.length ? esc(facts.join(' · ')) : '<span class="se-note">Pace and power show once your thresholds are set.</span>') + '</div></div>';
+  }
+
   function formHtml(st) {
     var obj = st.lastValid ? ensureBlocks(st.lastValid) : null;
     if (!obj) return '<p class="se-note">Fix the JSON to use the form.</p>';
     return obj.sections.map(function (sec, si) {
+      if (isRun(sec)) return runFormHtml(st, sec, si);
       var p = sec.params || {};
       function num(key, label, attr) {
         return '<label class="se-f">' + label + '<input class="se-in" type="number" min="0" ' + (attr || '') + ' data-f-param="' + si + ':' + key + '" value="' + (p[key] != null ? esc(p[key]) : '') + '"></label>';
@@ -7650,6 +7779,7 @@
         .then(function (res) {
           if (!S || seq !== vSeq || S.text !== text) return;
           setSchemaErrors(S, res.ok ? null : res.errors);
+          if (res.ok) S.derived = res.derived || null;
           S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss, sections: res.sections || [], method: res.method } : S.est;
           refresh();
           if (res.ok && !S.addedOnly) scheduleRules(S);
@@ -8102,22 +8232,35 @@
     wireForm();
   }
 
+  /** One Form field change as an edit of the parsed JSON. Pure: tests drive every Form field through it. */
+  function formEdit(t) {
+    var v, a = function (n) { return t.getAttribute(n); };
+    if ((v = a('data-f-name')) != null) return function (o) { o.sections[+v].name = t.value; };
+    if ((v = a('data-f-type')) != null) return function (o) { o.sections[+v].type = t.value; };
+    if ((v = a('data-f-kind')) != null) return function (o) { var sec = o.sections[+v]; sec.kind = t.value; sec.type = RUN_KIND_TYPE[t.value]; if (t.value === 'reps' && !sec.recovery_kind) sec.recovery_kind = 'jog'; };
+    if ((v = a('data-f-zone')) != null) return function (o) { o.sections[+v].zone = t.value; };
+    if ((v = a('data-f-recovery')) != null) return function (o) { o.sections[+v].recovery_kind = t.value; };
+    if ((v = a('data-f-param')) != null) {
+      var p = v.split(':');
+      return function (o) {
+        var params = o.sections[+p[0]].params = o.sections[+p[0]].params || {};
+        if (t.value === '') delete params[p[1]]; else params[p[1]] = Number(t.value);
+        // one owner per number: minutes or km, work in seconds or metres (the other is not stored)
+        var pair = { minutes: 'distance_km', distance_km: 'minutes', work_s: 'work_m', work_m: 'work_s' }[p[1]];
+        if (pair && t.value !== '') delete params[pair];
+      };
+    }
+    return null;
+  }
+
   function wireForm() {
     var form = $('#se-form');
     if (!form) return;
     form.onchange = function (ev) {
-      var t = ev.target;
-      var v;
-      if ((v = t.getAttribute('data-f-name')) != null) return mutate(function (o) { o.sections[+v].name = t.value; });
-      if ((v = t.getAttribute('data-f-type')) != null) return mutate(function (o) { o.sections[+v].type = t.value; });
-      if ((v = t.getAttribute('data-f-param')) != null) {
-        var p = v.split(':');
-        return mutate(function (o) {
-          var params = o.sections[+p[0]].params = o.sections[+p[0]].params || {};
-          if (t.value === '') delete params[p[1]]; else params[p[1]] = Number(t.value);
-        });
-      }
+      var t = ev.target, v;
       if ((v = t.getAttribute('data-f-ex')) != null) { var q = v.split(':'); return mutate(function (o) { o.sections[+q[0]].exercises[+q[1]].name = t.value; }); }
+      var edit = formEdit(t);
+      if (edit) mutate(edit);
     };
     form.onclick = function (ev) {
       var b = ev.target.closest('button'); if (!b) return;
@@ -8143,7 +8286,7 @@
     var st = {
       mode: mode, ctx: ctx, onSaved: opts.onSaved || null, sessionId: opts.sessionId || null,
       name: ctx.name || '', day: ctx.planned_date || '', tab: 'json', text: text, lastValid: obj, syntax: null, schema: null,
-      est: ctx.estimate && ctx.estimate.minutes != null ? ctx.estimate : null, hlIdx: null,
+      est: ctx.estimate && ctx.estimate.minutes != null ? ctx.estimate : null, derived: ctx.derived || null, hlIdx: null,
       orig: { text: text, name: ctx.name || '', day: ctx.planned_date || '' },
     };
     S = st;
@@ -8192,6 +8335,7 @@
           mine.ctx.rules = c.rules; mine.ctx.tiles = c.tiles; mine.ctx.race_week = c.race_week;
           if (!(mine.ctx.library && mine.ctx.library.length)) mine.ctx.library = c.library || [];
           if (mine.est == null && c.estimate) mine.est = c.estimate;
+          if (c.derived) mine.derived = c.derived;
           var w = warnings(mine), lbl = document.getElementById('se-day-lbl');
           if (w.length && lbl && lbl.parentNode && !lbl.parentNode.querySelector('.se-dot')) {
             var dot = document.createElement('span'); dot.className = 'se-dot';
@@ -8246,7 +8390,7 @@
     // pure helpers, used by tests
     _core: {
       ensureBlocks: ensureBlocks, sectionLines: sectionLines, applyText: applyText, setSchemaErrors: setSchemaErrors,
-      renderBlocks: renderBlocks, canSave: canSave, errorFor: errorFor, snippets: SNIPPETS, format: fmt, metaText: metaText,
+      renderBlocks: renderBlocks, formEdit: formEdit, formHtml: formHtml, canSave: canSave, errorFor: errorFor, snippets: SNIPPETS, format: fmt, metaText: metaText,
     },
   };
 })(typeof window !== 'undefined' ? window : this);
