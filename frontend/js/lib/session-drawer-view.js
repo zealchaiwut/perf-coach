@@ -62,12 +62,12 @@
   function titleBlock(d, variant) {
     var chips = '';
     if (variant === 'planned') {
-      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + (d.detailLabel && d.detailLabel !== d.typeLabel ? chip(d.detailLabel) : '') + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
       chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
         : variant === 'run' ? (d.source ? chip(d.source) : '')
-        : chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') + (d.source ? chip(d.source) : '');
+        : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
       ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';

@@ -7288,6 +7288,14 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
+    try:  # #2314: one kind pill + one detail pill, from the same payload fields as the cards
+        from backend.services.session_cards import detail_pill as _dp, kind_pill as _kp
+        from backend.services.week_view import _planned_kind as _pk
+        _k = "run" if (p.session_type or "").lower() in ("run", "interval", "tempo", "long_run", "easy") else _pk(p.session_type)
+        d["kind_label"] = _kp(_k)
+        d["detail_label"] = _dp(p.session_v2 if isinstance(p.session_v2, dict) else (p.structure or {}), _k)
+    except Exception:
+        d["kind_label"], d["detail_label"] = None, None
     if (p.session_type or "").lower() in ("run", "interval", "tempo", "long_run", "easy", "race"):
         try:  # #2103: header-only section cards for the session drawer
             from backend.services import plan_vs_done as _pvd

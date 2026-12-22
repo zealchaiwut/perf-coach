@@ -6010,7 +6010,7 @@
     return kind === 'quality_run' ? 'Tempo' : 'Easy';
   }
   function typeClass(label) {
-    return { Easy: 't-easy', Long: 't-easy', Intervals: 't-q', Tempo: 't-q', Strength: 't-str',
+    return { Easy: 't-easy', Long: 't-easy', Intervals: 't-q', Tempo: 't-q', Strength: 't-str', Run: 't-easy', Rest: 't-easy',
       Plyo: 't-str', Mobility: 't-str', Race: 't-race' }[label] || 't-easy';
   }
   function shortDate(iso) {
@@ -6074,6 +6074,12 @@
     return '<span class="sc-slotrow">' + (c.slot ? '<span class="sc-slot" data-sc-slot="' + esc(c.slot) + '">' + esc(String(c.slot).replace(/_/g, ' ')) + '</span>' : '') +
       (c.ladderStep ? '<span class="sc-step">' + esc(c.ladderStep) + '</span>' : '') + '</span>';
   }
+  /* #2314: the detail pill (slot/variant + ladder step); never repeats the kind word. */
+  function detailHtml(c, kindLabel) {
+    var d = c.detailLabel;
+    if (!d || String(d).toLowerCase() === String(kindLabel || '').toLowerCase()) return '';
+    return '<span class="sc-detail" data-sc-detail>' + esc(d) + '</span>';
+  }
   function linesHtml(c) {
     var out = '';
     if (c.paceLine) out += '<span class="sc-line sc-line--pace">' + esc(c.paceLine) + '</span>';
@@ -6102,10 +6108,11 @@
   /* c: {state, kind, name, date, plannedId, workoutId, raceId, subtype, source, durationMin, distanceKm,
          tss, approx, rpe, percent, planName, movedFrom, plannedNote, skipReason, priority, draggable} */
   function html(c) {
-    var label = c.typeLabel || typeLabel(c.kind, c.subtype, c.name);
+    /* #2314: one kind pill + one detail pill from the payload (kind_label / detail_label); the old type word is only the fallback. */
+    var label = c.kindLabel || c.typeLabel || typeLabel(c.kind, c.subtype, c.name);
     var st = c.state || 'planned';
     var cls = 'sc sc--' + st.replace('_', '-');
-    var ty = '<span class="sc-ty ' + typeClass(label) + '">' + esc(label + (st === 'race' && c.priority ? ' · ' + c.priority : '')) + '</span>';
+    var ty = '<span class="sc-pills"><span class="sc-ty ' + typeClass(label) + '">' + esc(label + (st === 'race' && c.priority ? ' · ' + c.priority : '')) + '</span>' + detailHtml(c, label) + '</span>';
     var top, tail = '';
     if (st === 'draft') {
       top = ty + '<span class="sc-chip sc-chip--draft">Draft</span>';
@@ -6128,7 +6135,6 @@
       top = ty + sourceHtml(c);
     }
     var inner = '<span class="sc-top">' + top + '</span>' +
-      slotHtml(c) +
       '<span class="sc-name">' + esc(c.name) + '</span>' +
       (c.subtitle ? '<span class="sc-sub">' + esc(c.subtitle) + '</span>' : '') +
       linesHtml(c) +
@@ -6252,12 +6258,12 @@
   function titleBlock(d, variant) {
     var chips = '';
     if (variant === 'planned') {
-      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
+      chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + (d.detailLabel && d.detailLabel !== d.typeLabel ? chip(d.detailLabel) : '') + chip(d.sourceLabel || 'Planned') + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
       chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
         : variant === 'run' ? (d.source ? chip(d.source) : '')
-        : chip(d.typeLabel || 'RUN', CHIP[d.typeLabel] || 'background:#e3f6dc;color:#2d5e10') + (d.source ? chip(d.source) : '');
+        : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
       ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
@@ -6724,7 +6730,7 @@
     var dur = st.duration_minutes || st.duration_min || row.estimated_duration_min || null;
     var tss = st.target_tss != null ? st.target_tss : (row.estimated_tss != null ? row.estimated_tss : row.planned_tss);
     var d = {
-      typeLabel: label, draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
+      typeLabel: row.kind_label || label, detailLabel: row.detail_label || '', draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
       durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
     };

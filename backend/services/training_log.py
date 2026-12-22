@@ -453,6 +453,7 @@ def _annotate_names_and_types(session: Session, uid, workouts, entries) -> None:
     from backend.services.race_roles import review_state
     from backend.services.revamp_home import workout_display_name
     from backend.services.week_view import infer_run_subtype, type_label, _workout_kind
+    from backend.services.session_cards import detail_pill, kind_pill
 
     if not workouts:
         return
@@ -471,4 +472,6 @@ def _annotate_names_and_types(session: Session, uid, workouts, entries) -> None:
         e["display_name"] = workout_display_name(w, race)["name"]
         e["race_id"] = str(race.id) if race is not None else None
         e["type_label"] = type_label(kind, "race" if kind == "race" else sub)
+        e["kind_label"] = kind_pill(kind)
+        e["detail_label"] = detail_pill({}, kind, type_label(kind, "race" if kind == "race" else sub))
         e["type_state"] = "reviewed" if review_state(w, race)["reviewed"] else "suggested"

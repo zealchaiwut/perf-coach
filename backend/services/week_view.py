@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from backend.db import engine
 from backend.models import PlannedSession, Race, Workout
 from backend.services.plan_match_payload import planned_item_status
-from backend.services.session_cards import card_lines
+from backend.services.session_cards import card_lines, detail_pill, kind_pill
 from backend.services.weekly_rollup import normalize_week_start, session_local_date
 from backend.utils.time import today_bangkok
 
@@ -869,6 +869,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
         items.append({
             "id": wid, "date": iso, "planned_date": iso, "kind": kind, "session_type": w.workout_type,
             "run_subtype": sub, "type_label": type_label(kind, sub),
+            "kind_label": kind_pill(kind), "detail_label": detail_pill({}, kind, type_label(kind, sub)),
             "name": (race_card["name"] if is_linked else getattr(w, "name", None) or "Session"), "status": "done",
             "subtitle": (getattr(w, "name", None) if is_linked else None),
             "review": _review_state_for(w, is_linked, race_card),
@@ -905,6 +906,8 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
         items.append({
             "id": str(r.id), "date": iso, "planned_date": iso, "kind": kind, "session_type": r.session_type,
             "run_subtype": sub, "type_label": type_label(kind, sub),
+            "kind_label": kind_pill(kind),
+            "detail_label": detail_pill(getattr(r, "session_v2", None) or struct, kind, type_label(kind, sub)),
             "name": r.name or (r.session_type or "").replace("_", " ").title(), "status": st, "state": st,
             "percent": None, "workout_id": None, "planned_id": str(r.id), "unplanned": False, "replaced": False,
             "plan_name": None, "plan_source": _plan_source(r), "source": _plan_source(r), "sources": [],

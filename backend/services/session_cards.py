@@ -56,6 +56,37 @@ def strength_rows(sections: list[dict]) -> list[dict[str, Any]]:
     return rows
 
 
+_KIND_PILL = {"run": "Run", "quality_run": "Run", "strength": "Strength", "support": "Strength", "mobility": "Strength",
+              "plyo": "Plyo", "race": "Race", "rest": "Rest"}
+_RUN_SLOT = {"intervals": "Intervals", "race_pace": "Race pace", "long": "Long", "easy": "Easy", "threshold": "Threshold"}
+_VARIANT = {"tempo": "Tempo", "threshold_reps": "Threshold", "easy_strides": "Easy + strides", "recovery": "Recovery",
+            "A_lower": "Lower (A)", "B_upper_core": "Upper / core (B)", "light": "Light"}
+
+
+def kind_pill(kind: Optional[str]) -> str:
+    """The one kind pill: Run, Strength, Plyo, Race or Rest (#2314)."""
+    return _KIND_PILL.get((kind or "").lower(), "Run")
+
+
+def detail_pill(v2: Any, kind: Optional[str], fallback: Optional[str] = None) -> Optional[str]:
+    """The one detail pill: slot/variant plus ladder step. Never repeats the kind word (#2314)."""
+    kp = kind_pill(kind)
+    v2 = v2 if isinstance(v2, dict) else {}
+    slot, variant, step = v2.get("slot"), v2.get("variant"), v2.get("ladder_step")
+    if kp == "Plyo":
+        text = step or variant
+    elif kp == "Strength":
+        text = _VARIANT.get(variant or "") or (None if (slot or "") == "strength" else fallback)
+    elif kp == "Run":
+        base = _VARIANT.get(variant or "") if variant in ("tempo", "threshold_reps", "easy_strides", "recovery") else None
+        base = base or _RUN_SLOT.get(slot or "") or fallback
+        text = " ".join(x for x in (base, step if slot in ("threshold", "intervals", "race_pace") else None) if x)
+    else:
+        text = None
+    text = (text or "").strip()
+    return None if not text or text.lower() == kp.lower() else text
+
+
 def card_lines(v2: Any, kind: Optional[str] = None) -> dict[str, Any]:
     """Empty-valued keys (never missing) so the card and the phone can render without guards."""
     out: dict[str, Any] = {"slot": None, "ladder_step": None, "why": None, "pace_line": None, "power_line": None,

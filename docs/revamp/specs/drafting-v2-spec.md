@@ -241,3 +241,7 @@ Ladders, one per slot:
 - The planned strength drawer shows each section's type, each exercise as sets × reps @ RPE, rest, and the last
   logged set as a grey hint.
 - Admin plan library: "Needs tag" filter and a count badge (`untagged_count`).
+
+## Session pills (#2314)
+
+Each session card and drawer shows exactly two pills plus the state badge: a **kind** pill (Run, Strength, Plyo, Race, Rest) and a **detail** pill (slot or variant plus ladder step, e.g. `Intervals I1`, `Tempo T1`, `Long`, `Easy + strides`, `Lower (A)`, `Upper / core (B)`, `Light`, `P2`). The detail pill is omitted when it would repeat the kind word. Both come from the payload (`kind_label`, `detail_label`, built by `session_cards.kind_pill` / `detail_pill`); JS only renders them.
