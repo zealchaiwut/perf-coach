@@ -14887,6 +14887,43 @@ def race_pacing_suggestion(race_id: str, user: User = Depends(resolve_user)):
         return JSONResponse(suggest(profile, race))
 
 
+@app.get("/api/races/{race_id}/pacing-check")
+def race_pacing_check(race_id: str, user: User = Depends(resolve_user)):
+    """After-race pacing check from the race-day run's splits (W-2)."""
+    try:
+        rid = _uuid.UUID(race_id)
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="invalid race_id")
+    with Session(engine) as session:
+        race = session.get(Race, rid)
+        if race is None or race.user_id != user.id:
+            raise HTTPException(status_code=404, detail="race not found")
+        if race.workout_id is None:
+            return JSONResponse({"available": False, "reason": "no linked race-day run"})
+        from backend.services.pacing_check import pacing_check
+
+        return JSONResponse(pacing_check(session, race.workout_id, race))
+
+
+@app.get("/api/workouts/{workout_id}/pacing-check")
+def workout_pacing_check(workout_id: str, user: User = Depends(resolve_user)):
+    """Pacing check for a race workout (session drawer); 404 when it is not a linked race run."""
+    try:
+        wid = _uuid.UUID(workout_id)
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="invalid workout_id")
+    with Session(engine) as session:
+        w = session.get(Workout, wid)
+        if w is None or w.user_id != user.id:
+            raise HTTPException(status_code=404, detail="workout not found")
+        race = session.query(Race).filter(Race.user_id == user.id, Race.workout_id == wid).first()
+        if race is None:
+            return JSONResponse({"available": False, "reason": "not a race workout"})
+        from backend.services.pacing_check import pacing_check
+
+        return JSONResponse(pacing_check(session, wid, race))
+
+
 @app.put("/api/races/{race_id}")
 def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolve_user)):
     try:
