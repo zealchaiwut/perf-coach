@@ -24,7 +24,7 @@ TYPE_TO_KIND = {v: k for k, v in KIND_TO_TYPE.items()}
 RUN_TYPES = tuple(KIND_TO_TYPE.values())
 # Derived or duplicated numbers that are never stored on a run section.
 DROP_PARAMS = ("pace_target", "power_target")
-RACE_PACE_BAND = 0.02  # race pace range = goal pace ±2%
+RACE_PACE_BAND_S = 5  # race pace range = goal pace ± 5 s/km (#2326)
 
 _ZONE_ALIAS = {"vo2": "hard"}
 _SLOT_CHIP = {"long": "Long", "intervals": "Intervals", "threshold": "Tempo", "race_pace": "Race pace",
@@ -159,7 +159,7 @@ def zone_view(zone: str, ctx: dict) -> dict[str, Any]:
     out: dict[str, Any] = {"pace": None, "power": None, "pace_text": None, "power_text": None}
     if not goal:
         return out
-    slow, fast = goal * (1 + RACE_PACE_BAND), goal * (1 - RACE_PACE_BAND)
+    slow, fast = goal + RACE_PACE_BAND_S, goal - RACE_PACE_BAND_S
     out["pace"] = {"slow_s_per_km": round(slow), "fast_s_per_km": round(fast), "mid_s_per_km": round(goal)}
     out["pace_text"] = f"{_fmt(fast)}–{_fmt(slow)}/km"
     if cp and thr:
