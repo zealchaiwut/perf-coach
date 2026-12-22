@@ -305,6 +305,70 @@
       '<p class="rv-subtitle">Lower is better · this is what the durability score reads</p></div>' + svg + note + "</section>";
   }
 
+  /* SVG line chart: series = [{name,color,pts:[{x:iso,y:number}]}]. Layout only; values come from the API. */
+  function aeChart(series, attr, aria, fmtY) {
+    var W = 640, H = 150, padL = 40, padR = 10, padT = 10, padB = 22;
+    var all = [];
+    series.forEach(function (s) { s.pts.forEach(function (p) { all.push(p); }); });
+    if (!all.length) return "";
+    var xs = all.map(function (p) { return new Date(p.x).getTime(); });
+    var ys = all.map(function (p) { return p.y; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    if (y1 === y0) { y0 -= 1; y1 += 1; }
+    function X(t) { return padL + (x1 === x0 ? (W - padL - padR) / 2 : (t - x0) / (x1 - x0) * (W - padL - padR)); }
+    function Y(v) { return padT + (y1 - v) / (y1 - y0) * (H - padT - padB); }
+    var parts = [
+      '<text x="4" y="' + (padT + 8) + '" font-size="11" fill="#5b6785">' + esc(fmtY(y1)) + "</text>",
+      '<text x="4" y="' + (H - padB) + '" font-size="11" fill="#5b6785">' + esc(fmtY(y0)) + "</text>",
+      '<text x="' + padL + '" y="' + (H - 6) + '" font-size="11" fill="#5b6785">' + esc(fmtShortDate(new Date(x0).toISOString().slice(0, 10))) + "</text>",
+      '<text x="' + (W - padR) + '" y="' + (H - 6) + '" font-size="11" text-anchor="end" fill="#5b6785">' + esc(fmtShortDate(new Date(x1).toISOString().slice(0, 10))) + "</text>"
+    ];
+    series.forEach(function (s) {
+      if (!s.pts.length) return;
+      var pts = s.pts.map(function (p) { return X(new Date(p.x).getTime()).toFixed(1) + "," + Y(p.y).toFixed(1); });
+      parts.push('<polyline data-ae-line="' + esc(s.name) + '" points="' + pts.join(" ") + '" fill="none" stroke="' + s.color + '" stroke-width="2.5" stroke-linejoin="round"/>');
+      s.pts.forEach(function (p) {
+        parts.push('<circle cx="' + X(new Date(p.x).getTime()).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="3" fill="' + s.color + '"><title>' +
+          esc(s.name + " · " + fmtShortDate(p.x) + " · " + fmtY(p.y)) + "</title></circle>");
+      });
+    });
+    return '<svg viewBox="0 0 ' + W + " " + H + '" class="rv-trends-svg" role="img" aria-label="' + esc(aria) + '" ' + attr + ">" + parts.join("") + "</svg>";
+  }
+
+  function aeKeys(series) {
+    return '<div class="rv-subtitle" style="display:flex;gap:14px">' + series.filter(function (s) { return s.pts.length; }).map(function (s) {
+      return '<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + s.color + ';margin-right:4px"></i>' + esc(s.name) + "</span>";
+    }).join("") + "</div>";
+  }
+
+  function renderAerobicEfficiency(ae) {
+    ae = ae || {};
+    var env = [["treadmill", "#0b1530"], ["outdoor", "#0F4C81"]];
+    var any = env.some(function (s) { return (ae[s[0]] || []).length; });
+    if (!any) return "";
+    var ref = ae.reference || {};
+    var refTxt = ref.power_w ? Math.round(ref.power_w) + " W" : (ref.pace_s_per_km ? Math.floor(ref.pace_s_per_km / 60) + ":" + ("0" + Math.round(ref.pace_s_per_km % 60)).slice(-2) + "/km" : "");
+    function mk(field) {
+      return env.map(function (s) {
+        return { name: s[0], color: s[1], pts: (ae[s[0]] || []).filter(function (p) { return p[field] != null; }).map(function (p) { return { x: p.week_start, y: p[field] }; }) };
+      });
+    }
+    var hr = mk("hr_at_reference"), ef = mk("efficiency_factor");
+    var drift = (ae.long_run_drift || []).map(function (p) { return { x: p.date, y: p.decoupling_percent }; });
+    var driftSeries = [{ name: "long runs", color: "#0F4C81", pts: drift }];
+    var hrChart = aeChart(hr, "data-ae-hr-chart", "Heart rate at reference by week", function (v) { return Math.round(v) + " bpm"; });
+    var efChart = aeChart(ef, "data-ae-ef-chart", "Efficiency factor by week", function (v) { return (Math.round(v * 100) / 100) + ""; });
+    var driftChart = aeChart(driftSeries, "data-ae-drift-chart", "Long-run drift", function (v) { return (Math.round(v * 10) / 10) + "%"; });
+    return '<section class="rv-card rv-stack" data-trends-aerobic-efficiency><div><span class="rv-label">Aerobic efficiency</span>' +
+      '<p class="rv-subtitle">HR at ' + esc(refTxt || "your easy reference") + ' and efficiency factor, weekly median · lower HR is better</p></div>' +
+      (hrChart ? '<span class="rv-label">HR at reference</span>' + hrChart : "") +
+      (efChart ? '<span class="rv-label">Efficiency factor</span>' + efChart : "") +
+      aeKeys(hr) +
+      (driftChart ? '<span class="rv-label">Long-run drift</span>' + driftChart + '<p class="rv-subtitle">Second half vs first half · lower is better</p>' : "") +
+      "</section>";
+  }
+
   function renderFormTiles(ft) {
     var tiles = (ft && ft.tiles) || [];
     if (!tiles.length) {
@@ -373,6 +437,7 @@
       renderFitnessCard(data.fitness || {}) +
       '<div class="rv-trends-mid' + (((data.decoupling || {}).points || []).length ? '' : ' rv-trends-mid--single') + '">' + renderWeeklyLoad(data.weekly_load || {}, data.decoupling || {}) +
         (((data.decoupling || {}).points || []).length ? renderDecoupling(data.decoupling || {}) : "") + "</div>" +
+      renderAerobicEfficiency(data.aerobic_efficiency) +
       renderFormTiles(data.form_tiles || {}) +
       renderZoneMix(data.zone_mix || {});
   }
