@@ -34,6 +34,12 @@ _MARATHON_KM = 42.195
 _UI_KEY = "_ui"
 
 
+def _pacing_label(plan):
+    from backend.services.pacing_plan import label
+
+    return label(plan)
+
+
 def _iso(d: Optional[date]) -> Optional[str]:
     return d.isoformat() if d else None
 
@@ -769,6 +775,7 @@ def build_overview(
                 "role": ROLE_LABELS.get(race_role(race), "Race"),
                 "run_as": _run_as(race),
                 "planned_rpe": fields["planned_rpe"],
+                "pacing_plan_label": _pacing_label(getattr(race, "pacing_plan", None)),
                 "if": if_from_planned_rpe(fields["planned_rpe"], km),
                 "goal_time": _clock(fields.get("target_sec")),
                 "goal_sec": fields.get("target_sec"),

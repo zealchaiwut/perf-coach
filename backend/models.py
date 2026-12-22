@@ -55,6 +55,8 @@ class User(Base):
     avatar_mime = Column(Text, nullable=True)
     height_cm = Column(Numeric(5, 1), nullable=True)
     birth_date = Column(Date, nullable=True)
+    # #2299: Boston-qualifier category (men|women|nonbinary). Optional, private; used only to pick a standard.
+    athlete_category = Column(String(12), nullable=True)
     # Free-text athlete identity for the coach export payload — training history,
     # constraints, what the athlete is actually trying to do. Kept separate from
     # plan-prefs `notes` (scheduling instructions), and capped in the API layer.
@@ -1430,6 +1432,10 @@ class Race(Base):
     """Days of recovery after this race (0-28). Null uses the priority default (season.recovery_days_for)."""
     notes = Column(Text, nullable=True)
     toilet_plan_done = Column(Boolean, nullable=False, server_default=text("false"))
+    marathon_equiv_seconds = Column(Integer, nullable=True)
+    """#2300: finished time as a marathon equivalent; set from actual_time_seconds via riegel.riegel_project (see _race_stamp_equivalent)."""
+    pacing_plan = Column(JSONB, nullable=True)
+    """W-1 start cap: {cap_km, cap_type hr|power|pace, cap_value, then_target, notes}; owner: pacing_plan."""
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
     """Timestamp when this record was first created."""
     updated_at = Column(DateTime(timezone=True), server_default=text("now()"), onupdate=text("now()"))
@@ -2790,6 +2796,25 @@ class SessionTemplateOverride(Base):
     )
 
 
+class GoalLadder(Base):
+    """#2299: one race goal per user (marathon time, custom distance and time, or Boston qualifier) with its steps."""
+
+    __tablename__ = "goal_ladders"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    goal_type = Column(String(10), nullable=False)
+    distance_km = Column(Numeric(8, 3), nullable=True)
+    target_seconds = Column(Integer, nullable=True)
+    target_year = Column(Integer, nullable=True)
+    cutoff_margin_sec = Column(Integer, nullable=True)
+    step_seconds = Column(Integer, nullable=True)
+    steps = Column(JSONB, nullable=True)  # user-edited [{target_sec, date, race_id}]; null = generated
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (CheckConstraint("goal_type IN ('marathon', 'custom', 'bq')", name="ck_goal_ladders_type"),)
+
+
 class UserLadderState(Base):
     """#2273: where each user is on each quality ladder (one row per user and slot)."""
 
@@ -2854,3 +2879,17 @@ class DraftProposalItem(Base):
     invalid_reason = Column(Text, nullable=True)
     decision = Column(String(12), nullable=False, server_default=text("'pending'"))  # pending | accepted | kept_python
     decided_at = Column(DateTime(timezone=True), nullable=True)
+
+
+def _race_stamp_equivalent(mapper, connection, race):
+    """#2300: keep ``marathon_equiv_seconds`` in step with the finish time, whichever code path wrote it."""
+    from backend.services.riegel import riegel_project
+
+    km = float(race.distance_km) if race.distance_km else None
+    race.marathon_equiv_seconds = riegel_project(race.actual_time_seconds, km, 42.195)
+
+
+from sqlalchemy import event as _sa_event  # noqa: E402
+
+_sa_event.listen(Race, "before_insert", _race_stamp_equivalent)
+_sa_event.listen(Race, "before_update", _race_stamp_equivalent)

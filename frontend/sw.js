@@ -1,5 +1,5 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0-r5";
+var CACHE = "pc-shell-v0.2.0-r6";
 var PRECACHE = [
   "/m/week",
   "/m/today",
@@ -26,6 +26,7 @@ var PRECACHE = [
   "/js/m/week.js",
   "/js/m/review.js",
   "/js/m/more.js",
+  "/js/m/race.js",
   "/js/m/shell.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",

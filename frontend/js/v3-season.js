@@ -240,6 +240,7 @@
       '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderQualityLadders() + "</div>" +
       "</div></div>";
     bindV4();
+    loadGoalLadder();
     syncRaceCardHeight();
   }
 
@@ -566,6 +567,7 @@
           esc(mv.reason || "fitness inputs changed") + "</span>";
       }
     }
+    if (!done && r.pacing_plan_label) tiles += '<p class="rv-subtitle" id="v3-race-pacing"><b>' + esc(r.pacing_plan_label) + "</b></p>";
     var chart = (pri === "A" || pri === "B") && !done ? renderEstimateChart(r) : "";
     var basedOn = !done ? basedOnLine(r) : "";
     var pastView = done ? renderPastDetail(r) : "";
@@ -575,7 +577,8 @@
       '<div class="v3-race-name"><span class="v3-race-title">' + esc(r.name) + '</span><span class="v3-rm v3-race-meta">' + esc(meta) + "</span></div></div>" +
       '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
       ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate" style="min-height:36px">Recalibrate</button>' : "") +
-      "</span></div>" + tiles + chart + goalCheck + "</section>";
+      "</span></div>" + tiles + chart + goalCheck +
+      (done && r.id ? '<section class="v3-pacing-check" hidden data-pacing-url="/api/races/' + encodeURIComponent(r.id) + '/pacing-check"></section>' : "") + "</section>";
   }
 
   function pillName(name) {
@@ -1536,6 +1539,73 @@
       .catch(function () { if (msg) msg.textContent = "Could not confirm. Nothing was changed."; });
   }
 
+  function glClock(sec) {
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h + ":" + (m < 10 ? "0" : "") + m + (s ? ":" + (s < 10 ? "0" : "") + s : "");
+  }
+  function glStep(st) {
+    var chk = (st.status || []).map(function (c) {
+      var have = c.have == null ? "no data" : (c.key === "half" ? glClock(Math.round(c.have)) : Math.round(c.have * 10) / 10);
+      var need = c.key === "half" ? glClock(Math.round(c.need)) : c.need;
+      return '<li class="v3-gl-ck ' + (c.met ? "met" : "open") + '"><span aria-hidden="true">' + (c.met ? "✓" : "◦") + "</span> " +
+        esc(c.label) + ": " + esc(have) + " / " + esc(need) + (c.met && c.met_on ? " · met " + esc(c.met_on) : "") + "</li>";
+    }).join("");
+    var tag = st.state === "done" ? "Done" : st.state === "current" ? "Current step" : "Later";
+    return '<div class="v3-gl-step ' + esc(st.state) + '"><div class="v3-gl-head"><b>Sub-' + esc(glClock(st.target_sec)) + "</b><span>" + tag +
+      (st.race_name ? " · " + esc(st.race_name) : "") + "</span></div>" +
+      (st.state === "current" ? '<ul class="v3-gl-cks">' + chk + "</ul>" : "") + "</div>";
+  }
+  function glHalfHistory(h) {
+    if (!h || !h.length) return "";
+    return '<p class="rv-subtitle v3-gl-hist">Half-marathon equivalent: ' +
+      h.map(function (x) { return esc(glClock(x.half_equiv_sec)) + " (" + esc(x.name) + ")"; }).join(" → ") + "</p>";
+  }
+  function glForm(g) {
+    return '<form class="v3-gl-form" id="v3-gl-form"><label>Goal <select name="type"><option value="marathon">Marathon time</option>' +
+      '<option value="custom">Custom distance</option><option value="bq">Boston qualifier</option></select></label>' +
+      '<label>Distance km <input name="distance_km" type="number" step="0.1" min="0.4"></label>' +
+      '<label>Time (h:mm:ss) <input name="time" placeholder="3:59:00"></label>' +
+      '<label>BQ year <input name="year" type="number" min="2026" max="2100"></label>' +
+      '<button class="rv-btn" type="submit">Save goal</button><span id="v3-gl-msg" class="rv-subtitle" role="status"></span></form>';
+  }
+  function loadGoalLadder() {
+    csrfFetch("/api/goal-ladder").then(function (r) { return r.json(); }).then(function (d) {
+      var root = document.querySelector("#v3-season-root .v3-v4"), host = document.getElementById("v3-goal-ladder");
+      if (d.bq_available === undefined) return;  // not a goal-ladder payload
+      if (!host) {
+        if (!root) return;
+        host = document.createElement("section");
+        host.className = "rv-card v3-card v3-gl";
+        host.id = "v3-goal-ladder";
+        root.appendChild(host);
+      }
+      var g = d.goal, html = '<h3 class="v3-ql-title">Goal ladder</h3>';
+      if (!g) html += '<p class="rv-subtitle">Pick a goal and see the steps between today and then.</p>';
+      else if (d.error) html += '<p class="rv-subtitle">' + esc(d.error) + "</p>";
+      else {
+        html += '<p class="rv-subtitle">Goal ' + esc(glClock(g.marathon_target_sec)) + (g.bq ? " · Boston " + esc(g.target_year) + ", age " + esc(g.bq.age) +
+          " (" + esc(g.bq.age_group) + "), standard " + esc(glClock(g.bq.standard_sec)) + ", margin " + esc(glClock(g.bq.margin_sec)) : "") +
+          (d.estimate_marathon_sec ? " · estimate now " + esc(glClock(d.estimate_marathon_sec)) : "") + "</p>" + glHalfHistory(d.race_history) + (d.steps || []).map(glStep).join("");
+      }
+      host.innerHTML = g ? html + "<details><summary>Change goal</summary>" + glForm(g) + "</details>" :
+        "<details><summary>Set a goal ladder</summary>" + html + glForm(g) + "</details>";
+      var f = document.getElementById("v3-gl-form");
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var t = f.type.value, body = { type: t }, msg = document.getElementById("v3-gl-msg");
+        if (t !== "bq") {
+          var p = f.time.value.split(":").map(Number), sec = p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 3600 + p[1] * 60 : NaN;
+          body.target_seconds = sec;
+        }
+        if (t === "custom") body.distance_km = parseFloat(f.distance_km.value);
+        if (t === "bq" && f.year.value) body.target_year = parseInt(f.year.value, 10);
+        csrfFetch("/api/goal-ladder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (x) { if (x.ok) loadGoalLadder(); else msg.textContent = typeof x.j.detail === "string" ? x.j.detail : "Check the goal fields."; });
+      };
+    }).catch(function () {});
+  }
+
   function loadLadders() {
     csrfFetch("/api/plan/ladder-state").then(function (r) { return r.json(); }).then(function (d) {
       state.ladders = d.ladders || {};
@@ -1893,6 +1963,54 @@
     paintRaceModal(host, existing);
   }
 
+  // W-1: Pacing section. The backend owns suggestions (pacing_plan.suggest); JS only formats.
+  function pacingHtml(d) {
+    var pl = d.pacing || {};
+    var sug = d.pacing_suggestion;
+    var opts = sug && sug.options ? Object.keys(sug.options) : [];
+    var type = pl.cap_type || "hr";
+    var isPow = type === "power";
+    var capVal = pl.cap_value != null ? (type === "pace" ? clock(pl.cap_value).replace(/^0:/, "") : pl.cap_value) : "";
+    var thenVal = pl.then_target != null ? (isPow ? pl.then_target : clock(pl.then_target).replace(/^0:/, "")) : "";
+    var rule = sug && sug.options && sug.options[type] ? sug.options[type].rule : "";
+    return '<div class="v3-f" id="v3-r-pacing"><span>Pacing · start cap</span>' +
+      '<div class="v3-grid-2b">' +
+      '<label class="v3-f">First km<input class="v3-in v3-mono" id="v3-p-km" inputmode="decimal" value="' + esc(String(pl.cap_km != null ? pl.cap_km : (sug && sug.cap_km) || 5)) + '"></label>' +
+      '<label class="v3-f">Cap by<select class="v3-in" id="v3-p-type">' +
+      [["hr", "Heart rate"], ["power", "Power"], ["pace", "Pace"]].map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === type ? " selected" : "") + ">" + o[1] + "</option>";
+      }).join("") + "</select></label></div>" +
+      '<div class="v3-grid-2b">' +
+      '<label class="v3-f">Cap ' + (type === "hr" ? "(bpm, at most)" : type === "power" ? "(W, at most)" : "(m:ss/km, no faster)") +
+      '<input class="v3-in v3-mono" id="v3-p-cap" value="' + esc(String(capVal)) + '"></label>' +
+      '<label class="v3-f">Then ' + (isPow ? "(W)" : "(m:ss/km)") + '<input class="v3-in v3-mono" id="v3-p-then" value="' + esc(String(thenVal)) + '"></label></div>' +
+      '<label class="v3-f">Pacing notes<input class="v3-in" id="v3-p-notes" value="' + esc(pl.notes || "") + '"></label>' +
+      '<span class="rv-subtitle" id="v3-p-rule">' + (rule ? "Suggested: " + esc(rule) : (d.id ? (opts.length ? "" : "Set a goal time and thresholds in Settings for a suggestion.") : "Save the race to get a suggestion.")) + "</span>" +
+      (rule ? '<button type="button" class="v3-link" id="v3-p-use">Use suggestion</button>' : "") +
+      (d.pacing ? '<button type="button" class="v3-link" id="v3-p-clear">Clear pacing plan</button>' : "") +
+      "</div>";
+  }
+
+  function loadPacing(d, host, existing) {
+    if (!d.id || d.pacingLoaded) return;
+    d.pacingLoaded = true;
+    Promise.all([
+      fetch(RACES_API + "/" + encodeURIComponent(d.id), { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : {}; }),
+      fetch("/api/races/" + encodeURIComponent(d.id) + "/pacing-suggestion", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; })
+    ]).then(function (res) {
+      if (state.raceDraft !== d) return;
+      d.pacing = res[0].pacing_plan || null;
+      d.pacing_suggestion = res[1];
+      paintRaceModal(host, existing);
+    }).catch(function () {});
+  }
+
+  function pacingPayload(d) {
+    if (!d.pacing) return null;
+    var p = d.pacing;
+    return { cap_km: p.cap_km, cap_type: p.cap_type, cap_value: p.cap_value, then_target: p.then_target || null, notes: p.notes || null };
+  }
+
   function effectiveRecovery(d) {
     if (d.recovery_days != null) return d.recovery_days;
     return d.recovery_days_default != null ? d.recovery_days_default : 0;
@@ -1966,6 +2084,7 @@
       }).join("") + "</div><span class=\"rv-subtitle\">" + esc(rpeHint) + "</span></div></div>" +
       recoveryRowHtml(d) +
       statusEstBox(d) +
+      pacingHtml(d) +
       '<label class="v3-f">Notes<input class="v3-in" id="v3-r-notes" placeholder="Course, start time, travel, shoes…" value="' + esc(d.notes || "") + '"></label>' +
       (raceDay
         ? '<div class="v3-after"><span class="rv-label">After the race</span><div class="v3-grid-2">' +
@@ -2005,6 +2124,35 @@
       debouncePreview();
     };
     document.getElementById("v3-r-notes").oninput = function (e) { d.notes = e.target.value; };
+    loadPacing(d, host, existing);
+    function pacingRead() {
+      var type = document.getElementById("v3-p-type").value;
+      var cap = document.getElementById("v3-p-cap").value, then = document.getElementById("v3-p-then").value;
+      var num = function (v, isTime) { return isTime ? parseClock(v) : (parseFloat(v) || null); };
+      d.pacing = {
+        cap_km: parseFloat(document.getElementById("v3-p-km").value) || 5,
+        cap_type: type,
+        cap_value: num(cap, type === "pace"),
+        then_target: num(then, type !== "power"),
+        notes: document.getElementById("v3-p-notes").value
+      };
+      if (!d.pacing.cap_value) d.pacing = null;
+    }
+    ["v3-p-km", "v3-p-cap", "v3-p-then", "v3-p-notes"].forEach(function (i) { document.getElementById(i).oninput = pacingRead; });
+    document.getElementById("v3-p-type").onchange = function () {
+      var t = this.value, o = d.pacing_suggestion && d.pacing_suggestion.options && d.pacing_suggestion.options[t];
+      d.pacing = o ? { cap_km: d.pacing_suggestion.cap_km, cap_type: t, cap_value: o.cap_value, then_target: o.then_target, notes: (d.pacing && d.pacing.notes) || "" }
+                   : Object.assign({}, d.pacing || { cap_km: 5 }, { cap_type: t, cap_value: null });
+      paintRaceModal(host, existing);
+    };
+    var useBtn = document.getElementById("v3-p-use");
+    if (useBtn) useBtn.onclick = function () {
+      var t = document.getElementById("v3-p-type").value, o = d.pacing_suggestion.options[t];
+      d.pacing = { cap_km: d.pacing_suggestion.cap_km, cap_type: t, cap_value: o.cap_value, then_target: o.then_target, notes: (d.pacing && d.pacing.notes) || "" };
+      paintRaceModal(host, existing);
+    };
+    var clrBtn = document.getElementById("v3-p-clear");
+    if (clrBtn) clrBtn.onclick = function () { d.pacing = null; d.pacingCleared = true; paintRaceModal(host, existing); };
     host.querySelectorAll("[data-km]").forEach(function (btn) {
       btn.onclick = function () {
         var km = btn.getAttribute("data-km");
@@ -2159,6 +2307,7 @@
       season_start: d.priority === "A" && d.season_start_custom ? (d.season_start || null) : null,
       recovery_days: d.recovery_days
     };
+    if (id && d.pacingLoaded) body.pacing_plan = pacingPayload(d);
     var url = id ? (RACES_API + "/" + encodeURIComponent(id)) : RACES_API;
     state.saving = true;
     var saveBtn = document.getElementById("v3-r-save");

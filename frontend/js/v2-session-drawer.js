@@ -327,7 +327,8 @@
       '<div class="sd-kv"><span>TSS</span><b>' + esc(payload.tss != null ? Math.round(payload.tss) + ' TSS' : '—') + '</b></div></section>' +
       '<section class="rd4-card"><span class="sd-lbl">Planned vs Done</span><p>' +
       esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
-      '</p></section>';
+      '</p></section>' +
+      (w.id ? '<section class="rd4-card" hidden data-pacing-url="/api/workouts/' + encodeURIComponent(w.id) + '/pacing-check"></section>' : '');
     host.appendChild(extra);
     var notes = document.getElementById('sd-run-notes');
     if (notes && w.id) notes.addEventListener('change', function () { json('/api/workouts/' + encodeURIComponent(w.id), 'PATCH', { remarks: notes.value }); });

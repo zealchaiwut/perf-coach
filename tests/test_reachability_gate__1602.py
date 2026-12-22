@@ -411,6 +411,9 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
+    "/api/admin/boston-standards": (
+        "#2299 admin-only API to replace the Boston standards table; used by curl or an admin tool, no page caller."
+    ),
     "/api/base-blocks": (
         "#2291 V-1 backend owner of base blocks. The screens are V-3; no JS caller until then."
     ),
