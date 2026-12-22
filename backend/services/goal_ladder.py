@@ -130,43 +130,121 @@ def checkpoint_status(cp: dict, live: dict) -> list[dict]:
     return rows
 
 
-def _live_numbers(session, user_id, today: date, est_marathon_sec, mp_pace) -> dict:
-    from sqlalchemy import func
+def _series(session, user_id, since: date, today: date) -> dict:
+    """Dated data from the owners, one query each (no query in a loop), for windowing per step."""
+    from backend.models import Race, TrainingLoadSnapshot, WeightEntry, Workout, WorkoutSplit
 
-    from backend.models import TrainingLoadSnapshot, WeightEntry, Workout, WorkoutSplit
-
-    since = today - timedelta(days=LOOKBACK_DAYS)
-    snap = (session.query(TrainingLoadSnapshot.ctl)
-            .filter(TrainingLoadSnapshot.user_id == user_id, TrainingLoadSnapshot.snapshot_date <= today)
-            .order_by(TrainingLoadSnapshot.snapshot_date.desc()).first())
-    longest = (session.query(func.max(Workout.distance_km))
-               .filter(Workout.user_id == user_id, Workout.workout_date >= since, Workout.workout_date <= today,
-                       Workout.workout_type.ilike("%run%")).scalar())
-    w = (session.query(WeightEntry.weight_kg).filter(WeightEntry.user_id == user_id, WeightEntry.entry_date <= today)
-         .order_by(WeightEntry.entry_date.desc()).first())
-    return {
-        "ctl": float(snap[0]) if snap else None,
-        "longest_run_km": float(longest) if longest else None,
-        "weight_kg": float(w[0]) if w else None,
-        "half_equiv_sec": riegel_half_equivalent(est_marathon_sec, MARATHON_KM) if est_marathon_sec else None,
-        "mp_rows": _mp_rows(session, user_id, since, today),
-    }
-
-
-def _mp_rows(session, user_id, since: date, today: date) -> list[tuple[float, float]]:
-    """(km, sec/km) of run splits in the window; one query, filtered per step in Python."""
-    from backend.models import Workout, WorkoutSplit
-
-    rows = (session.query(WorkoutSplit.distance_km, WorkoutSplit.duration_seconds)
-            .join(Workout, Workout.id == WorkoutSplit.workout_id)
+    ctl = [(d, float(v)) for d, v in session.query(TrainingLoadSnapshot.snapshot_date, TrainingLoadSnapshot.ctl)
+           .filter(TrainingLoadSnapshot.user_id == user_id, TrainingLoadSnapshot.snapshot_date >= since,
+                   TrainingLoadSnapshot.snapshot_date <= today, TrainingLoadSnapshot.ctl.isnot(None))
+           .order_by(TrainingLoadSnapshot.snapshot_date).all()]
+    runs = [(d, float(k)) for d, k in session.query(Workout.workout_date, Workout.distance_km)
             .filter(Workout.user_id == user_id, Workout.workout_date >= since, Workout.workout_date <= today,
-                    Workout.workout_type.ilike("%run%"), WorkoutSplit.distance_km > 0).all())
-    return [(float(d), float(s) / float(d)) for d, s in rows]
+                    Workout.workout_type.ilike("%run%"), Workout.distance_km.isnot(None))
+            .order_by(Workout.workout_date).all()]
+    weights = [(d, float(w)) for d, w in session.query(WeightEntry.entry_date, WeightEntry.weight_kg)
+               .filter(WeightEntry.user_id == user_id, WeightEntry.entry_date >= since, WeightEntry.entry_date <= today)
+               .order_by(WeightEntry.entry_date).all()]
+    splits = [(d, float(km), float(sec) / float(km)) for d, km, sec in
+              session.query(Workout.workout_date, WorkoutSplit.distance_km, WorkoutSplit.duration_seconds)
+              .join(Workout, Workout.id == WorkoutSplit.workout_id)
+              .filter(Workout.user_id == user_id, Workout.workout_date >= since, Workout.workout_date <= today,
+                      Workout.workout_type.ilike("%run%"), WorkoutSplit.distance_km > 0,
+                      WorkoutSplit.duration_seconds.isnot(None))
+              .order_by(Workout.workout_date).all()]
+    return {"ctl": ctl, "runs": runs, "weights": weights, "splits": splits}
+
+
+def race_history(session, user_id) -> list[dict]:
+    """Every finished race as stored: marathon equivalent (race.marathon_equiv_seconds) and its half equivalent."""
+    from backend.models import Race
+
+    out = []
+    for r in (session.query(Race).filter(Race.user_id == user_id, Race.actual_time_seconds.isnot(None),
+                                         Race.marathon_equiv_seconds.isnot(None)).order_by(Race.race_date).all()):
+        m = int(r.marathon_equiv_seconds)
+        out.append({"race_id": str(r.id), "name": r.name, "date": r.race_date.isoformat(),
+                    "distance_km": float(r.distance_km), "actual_sec": int(r.actual_time_seconds),
+                    "marathon_equiv_sec": m, "half_equiv_sec": riegel_half_equivalent(m, MARATHON_KM)})
+    return out
+
+
+def step_window(steps: list[dict], i: int, today: date) -> tuple[date, date]:
+    """A step's date window: after the previous dated step, up to its own date (or today when undated)."""
+    def _d(x):
+        try:
+            return date.fromisoformat(str(x)[:10]) if x else None
+        except ValueError:
+            return None
+
+    end = _d(steps[i].get("date")) or today
+    start = None
+    for j in range(i - 1, -1, -1):
+        pd = _d(steps[j].get("date"))
+        if pd:
+            start = pd + timedelta(days=1)
+            break
+    if start is None or start > end:
+        start = min(end, today) - timedelta(days=LOOKBACK_DAYS)
+    return start, end
+
+
+def windowed_status(cp: dict, series: dict, history: list[dict], start: date, end: date,
+                    est_half: Optional[int], pace: float, today: date) -> list[dict]:
+    """checkpoint_status from data inside [start, end] only, each row with the date it was met."""
+    def inwin(d):
+        return start <= d <= end
+
+    def first(pairs, ok):
+        for d, v in pairs:
+            if inwin(d) and ok(v):
+                return d.isoformat()
+        return None
+
+    halves = [(date.fromisoformat(h["date"]), h["half_equiv_sec"]) for h in history]
+    in_halves = [v for d, v in halves if inwin(d)]
+    ctl = [v for d, v in series["ctl"] if inwin(d)]
+    runs = [v for d, v in series["runs"] if inwin(d)]
+    wts = [v for d, v in series["weights"] if inwin(d)]
+    lo, hi = pace * (1 - MP_PACE_TOLERANCE), pace * (1 + MP_PACE_TOLERANCE)
+    mp_rows = [(d, k) for d, k, p in series["splits"] if inwin(d) and lo <= p <= hi]
+    half_have = min(in_halves) if in_halves else None
+    if est_half is not None and inwin(today) and (half_have is None or est_half < half_have):
+        half_have = est_half
+    live = {"half_equiv_sec": half_have, "ctl": max(ctl) if ctl else None, "longest_run_km": max(runs) if runs else None,
+            "mp_km": round(sum(k for _, k in mp_rows), 1) if mp_rows else None, "weight_kg": min(wts) if wts else None}
+    rows = checkpoint_status(cp, live)
+    acc, mp_met = 0.0, None
+    for d, k in mp_rows:
+        acc += k
+        if acc >= cp["mp_work_km"]:
+            mp_met = d.isoformat()
+            break
+    half_met = first(halves, lambda v: v <= cp["half_equiv_sec"])
+    if half_met is None and rows[0]["met"]:
+        half_met = today.isoformat()  # met by today's estimate
+    dates = {"half": half_met, "ctl": first(series["ctl"], lambda v: cp["ctl_min"] is not None and v >= cp["ctl_min"]),
+             "longest": first(series["runs"], lambda v: v >= cp["longest_run_km"]), "mp": mp_met,
+             "weight": first(series["weights"], lambda v: cp.get("goal_weight_kg") is not None and v <= cp["goal_weight_kg"])}
+    for r in rows:
+        r["met_on"] = dates.get(r["key"]) if r["met"] else None
+    return rows
+
+
+def checkpoint_history(history: list[dict], series: dict) -> dict:
+    """Latest reading per training checkpoint, plus every race's half equivalent (oldest first)."""
+    def last(pairs):
+        return [{"date": pairs[-1][0].isoformat(), "value": round(pairs[-1][1], 1)}] if pairs else []
+
+    longest = max(series["runs"], key=lambda x: x[1], default=None)
+    return {"half": [{"date": h["date"], "value": h["half_equiv_sec"], "race_name": h["name"]} for h in history],
+            "ctl": last(series["ctl"]), "weight_kg": last(series["weights"]),
+            "longest_run_km": [{"date": longest[0].isoformat(), "value": longest[1]}] if longest else []}
 
 
 def mp_km(rows: list[tuple[float, float]], pace: float) -> float:
     lo, hi = pace * (1 - MP_PACE_TOLERANCE), pace * (1 + MP_PACE_TOLERANCE)
-    return round(sum(d for d, p in rows if lo <= p <= hi), 1)
+    return round(sum(r[0] for r in rows if lo <= r[1] <= hi), 1)
 
 
 def get_goal(session, user_id):
@@ -217,26 +295,32 @@ def ladder_payload(session, user, today: date) -> dict:
     races = {str(r.id): r for r in session.query(Race).filter(Race.id.in_(race_ids)).all()} if race_ids else {}
     wt = (session.query(WeightTarget).filter(WeightTarget.user_id == user.id, WeightTarget.status == "active").first())
     weight_goal = float(wt.target_weight_kg) if wt is not None else None
-    live = _live_numbers(session, user.id, today, est, None)
-    rows = live.pop("mp_rows")
+    history = race_history(session, user.id)
+    windows = [step_window(steps, i, today) for i in range(len(steps))]
+    series = _series(session, user.id, min(w[0] for w in windows), today)
+    est_half = riegel_half_equivalent(est, MARATHON_KM) if est else None
+    ref_ctl = series["ctl"][-1][1] if series["ctl"] else None
     out_steps, current_idx = [], None
     for i, s in enumerate(steps):
         t = int(s["target_sec"])
-        cp = step_checkpoints(t, est_sec=est or goal_marathon, ref_ctl=live["ctl"] if est else None, index=i, count=len(steps),
+        cp = step_checkpoints(t, est_sec=est or goal_marathon, ref_ctl=ref_ctl if est else None, index=i, count=len(steps),
                               distance_km=dist, weight_goal_kg=weight_goal if i == len(steps) - 1 else None)
-        status = checkpoint_status(cp, {**live, "mp_km": mp_km(rows, t / MARATHON_KM)})
+        start, end = windows[i]
+        status = windowed_status(cp, series, history, start, end, est_half, t / MARATHON_KM, today)
         done = bool(est) and est <= t
         if not done and current_idx is None:
             current_idx = i
         r = races.get(str(s.get("race_id")))
         out_steps.append({"target_sec": t, "date": s.get("date"), "race_id": s.get("race_id"),
                           "race_name": r.name if r else None, "checkpoints": cp, "status": status,
+                          "window": {"start": start.isoformat(), "end": end.isoformat()},
                           "met": sum(1 for x in status if x["met"]), "of": len(status), "state": "done" if done else "future"})
     if current_idx is not None:
         out_steps[current_idx]["state"] = "current"
     return {"goal": {"type": g.goal_type, "distance_km": dist, "target_sec": target, "target_year": g.target_year,
                      "marathon_target_sec": goal_marathon, "bq": res["bq"], "step_seconds": g.step_seconds or STEP_SEC},
-            "estimate_marathon_sec": est, "steps": out_steps, "current_index": current_idx, "bq_available": True}
+            "estimate_marathon_sec": est, "steps": out_steps, "race_history": history,
+            "history": checkpoint_history(history, series), "current_index": current_idx, "bq_available": True}
 
 
 def home_line(payload: dict) -> Optional[dict]:
