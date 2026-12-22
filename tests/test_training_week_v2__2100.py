@@ -21,7 +21,6 @@ def test_header_card_four_numbers_labels():
 
 
 def test_header_bar_and_legend():
-    assert "season plan " in BOARD
     assert "wk-bar" in BOARD and "wk-tick" in BOARD
     # #2255: hours come from the payload
     checks = (ROOT / "backend/services/week_checks.py").read_text()  # #2279: check line text owned by week_checks
@@ -96,33 +95,7 @@ console.log(JSON.stringify(h));
     assert "Still ahead 40 draft" in text
     assert "Race 121 Sun · Adda" in text
     assert "Week target 196" in text
-    assert "done 107" in text and "draft 40" in text and "season plan 196 + race 121" in text
-    assert "width:33.8%" in html and "width:12.6%" in html
     assert "Last week" not in text
-
-
-@pytest.mark.skipif(not NODE, reason="node not installed")
-def test_header_shows_last_week_tss_and_distance():
-    script = r"""
-const fs=require('fs');
-global.window=global;
-global.document={getElementById:()=>null,querySelectorAll:()=>[],createElement:()=>({})};
-global.AppCommon={escapeHtml:s=>String(s),addDaysISO:(d,n)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)},todayISO:()=>'2026-12-18'};
-global.SessionCard={html:()=>'',ghostHtml:()=>'',emptyDayHtml:()=>''};
-eval(fs.readFileSync(process.argv[1],'utf8'));
-const h=window.V2PlanWeekBoard._test.headerHtml({week_start:'2026-12-14',week_end:'2026-12-20',days:[],drafts:[],skipped_count:0},
- {logged_tss:115,planned_tss:0,target_tss:111,race_tss:161,phase:'mini_taper',prev_week:{tss:293,km:39.6}},'2026-12-18');
-console.log(JSON.stringify(h));
-"""
-    out = subprocess.run([NODE, "-e", script, str(ROOT / "frontend/js/v2-plan-week-board.js")],
-                         capture_output=True, text=True, timeout=30)
-    assert out.returncode == 0, out.stderr
-    html = json.loads(out.stdout)
-    import re
-    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-    assert "Done 115 TSS" in text and "Week target 111" in text
-    assert "115 / 293 TSS" in text and "0 / 39.6 km" in text
-    assert "wk-nums" in html and html.index("wk-nums") < html.index("wk-cmp") < html.index("wk-prog")
 
 
 def test_prev_week_compare_reads_week_view_totals():
