@@ -20,7 +20,7 @@ def upgrade() -> None:
     insp = sa.inspect(op.get_bind())
     if "athlete_category" not in {c["name"] for c in insp.get_columns("users")}:
         op.add_column("users", sa.Column("athlete_category", sa.String(12), nullable=True))
-    if "goal_ladders" not in insp.get_table_names():
+    if not insp.has_table("goal_ladders"):
         op.create_table(
             "goal_ladders",
             sa.Column("id", UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
@@ -39,7 +39,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     insp = sa.inspect(op.get_bind())
-    if "goal_ladders" in insp.get_table_names():
+    if insp.has_table("goal_ladders"):
         op.drop_table("goal_ladders")
     if "athlete_category" in {c["name"] for c in insp.get_columns("users")}:
         op.drop_column("users", "athlete_category")

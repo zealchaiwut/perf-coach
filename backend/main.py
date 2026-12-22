@@ -14034,7 +14034,6 @@ def _athlete_identity_dict(db_user: User) -> dict:
     return {
         "birth_date": birth_date.isoformat() if birth_date is not None else None,
         "height_cm": float(height_cm) if height_cm is not None else None,
-        "athlete_category": getattr(db_user, "athlete_category", None),
         "athlete_context": getattr(db_user, "athlete_context", None),
     }
 
@@ -14059,6 +14058,7 @@ def get_user_preferences(user: User = Depends(resolve_user)):
         # Athlete identity lives on `users`, not `user_preferences` — the coach
         # export reads these three for athlete.age / height_cm / context.
         row.update(_athlete_identity_dict(db_user))
+        row["athlete_category"] = getattr(db_user, "athlete_category", None)  # #2299, not in the coach export
         return JSONResponse({
             "row": row,
             "defaults": _PREFS_DEFAULTS,
@@ -14274,6 +14274,7 @@ async def patch_user_preferences(request: Request, user: User = Depends(resolve_
         identity_user = db_user if db_user is not None else session.get(User, uid)
         if identity_user is not None:
             saved.update(_athlete_identity_dict(identity_user))
+            saved["athlete_category"] = getattr(identity_user, "athlete_category", None)
         return JSONResponse(saved)
 
 

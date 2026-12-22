@@ -238,7 +238,7 @@
       '<div class="v3-v4-split">' +
       renderRaceList() +
       '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderQualityLadders() + "</div>" +
-      "</div>" + '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-subtitle">Loading goal ladder</span></section></div>';
+      "</div></div>";
     bindV4();
     loadGoalLadder();
     syncRaceCardHeight();
@@ -1563,9 +1563,16 @@
       '<button class="rv-btn" type="submit">Save goal</button><span id="v3-gl-msg" class="rv-subtitle" role="status"></span></form>';
   }
   function loadGoalLadder() {
-    var host = document.getElementById("v3-goal-ladder");
-    if (!host) return;
     csrfFetch("/api/goal-ladder").then(function (r) { return r.json(); }).then(function (d) {
+      var root = document.querySelector("#v3-season-root .v3-v4"), host = document.getElementById("v3-goal-ladder");
+      if (d.bq_available === undefined) return;  // not a goal-ladder payload
+      if (!host) {
+        if (!root) return;
+        host = document.createElement("section");
+        host.className = "rv-card v3-card v3-gl";
+        host.id = "v3-goal-ladder";
+        root.appendChild(host);
+      }
       var g = d.goal, html = '<h3 class="v3-ql-title">Goal ladder</h3>';
       if (!g) html += '<p class="rv-subtitle">Pick a goal and see the steps between today and then.</p>';
       else if (d.error) html += '<p class="rv-subtitle">' + esc(d.error) + "</p>";
@@ -1574,7 +1581,8 @@
           " (" + esc(g.bq.age_group) + "), standard " + esc(glClock(g.bq.standard_sec)) + ", margin " + esc(glClock(g.bq.margin_sec)) : "") +
           (d.estimate_marathon_sec ? " · estimate now " + esc(glClock(d.estimate_marathon_sec)) : "") + "</p>" + (d.steps || []).map(glStep).join("");
       }
-      host.innerHTML = html + glForm(g);
+      host.innerHTML = g ? html + "<details><summary>Change goal</summary>" + glForm(g) + "</details>" :
+        "<details><summary>Set a goal ladder</summary>" + html + glForm(g) + "</details>";
       var f = document.getElementById("v3-gl-form");
       f.onsubmit = function (e) {
         e.preventDefault();
@@ -1589,7 +1597,7 @@
           .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
           .then(function (x) { if (x.ok) loadGoalLadder(); else msg.textContent = typeof x.j.detail === "string" ? x.j.detail : "Check the goal fields."; });
       };
-    }).catch(function () { host.textContent = "Goal ladder unavailable."; });
+    }).catch(function () {});
   }
 
   function loadLadders() {
