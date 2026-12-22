@@ -420,7 +420,7 @@ def feedback_rules(history: list[dict], *, checkin: Optional[dict] = None, pain_
 
 
 def resolve_ladder_step(slot: str, allowed: tuple[str, ...], state_step: Optional[str],
-                        fb: Optional[dict] = None) -> tuple[Optional[str], Optional[str]]:
+                        fb: Optional[dict] = None, source: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
     """(step id, why) from the stored ladder state; None = keep the budget-sized pick.
 
     Step moves already happened at review (ladder_state.on_session_reviewed); here a repeat
@@ -429,7 +429,7 @@ def resolve_ladder_step(slot: str, allowed: tuple[str, ...], state_step: Optiona
     ids = [s["id"] for s in slot_catalog.ladder(slot)]
     if not state_step or state_step not in ids:
         return None, None
-    why = f"{state_step} · stored ladder step"
+    why = f"{state_step} · " + ("Unconfirmed start" if source == "suggested" else "stored ladder step")
     if fb and (fb.get("quality_repeat") or slot in fb.get("repeat_slots", [])):
         why = f"Repeat {state_step} · last session missed or ran hard"
     return state_step, why
@@ -442,7 +442,9 @@ def load_context(db, user_id: uuid.UUID, ws: date, today: date, profile: dict) -
     from backend.models import PlannedSession, Workout
     from backend.services import ladder_state
 
-    state = {s: v["step"] for s, v in ladder_state.get_state(db, user_id).items()}
+    stored = ladder_state.get_state(db, user_id)
+    state = {s: v["step"] for s, v in stored.items()}
+    source = {s: v["source"] for s, v in stored.items()}
     since = ws - timedelta(days=28)
     rows = (db.query(PlannedSession)
             .filter(PlannedSession.user_id == user_id, PlannedSession.planned_date >= since,
@@ -476,7 +478,7 @@ def load_context(db, user_id: uuid.UUID, ws: date, today: date, profile: dict) -
         from backend.services import home_cache
         got = home_cache.get_or_compute(user_id, f"tsb:{today.isoformat()}", lambda: {"tsb": _tsb()})
         tsb = (got or {}).get("tsb")
-    return {"profile": profile, "ladder_state": state, "history": history, "tsb": tsb,
+    return {"profile": profile, "ladder_state": state, "ladder_source": source, "history": history, "tsb": tsb,
             "current_week": ws <= today - timedelta(days=today.weekday())}
 
 

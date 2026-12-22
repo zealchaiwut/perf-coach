@@ -998,7 +998,8 @@ def draft_week(
             fallback_notes_by_day[d] = f"Moved to {(ws + timedelta(days=d)).strftime('%a')} · {hard_hours} h between hard days"
     q_specs = []
     for slot, steps in qpair:
-        st_id, st_why = (session_builder.resolve_ladder_step(slot, steps, layer2["ladder_state"].get(slot), fb)
+        st_id, st_why = (session_builder.resolve_ladder_step(slot, steps, layer2["ladder_state"].get(slot), fb,
+                                                         (layer2.get("ladder_source") or {}).get(slot))
                          if layer2 else (None, None))
         qs = week_slots.quality_spec(slot, (st_id,) if st_id else steps, budget, pace)
         if st_why:
@@ -1544,7 +1545,8 @@ def _signals(layer2: Optional[dict[str, Any]], ws: date) -> dict[str, Any]:
     for slot in ("threshold", "intervals"):
         step = (layer2.get("ladder_state") or {}).get(slot)
         if step:
-            _, why = session_builder.resolve_ladder_step(slot, tuple(x["id"] for x in slot_catalog.ladder(slot)), step, fb)
+            _, why = session_builder.resolve_ladder_step(slot, tuple(x["id"] for x in slot_catalog.ladder(slot)), step, fb,
+                                                  (layer2.get("ladder_source") or {}).get(slot))
             rows.append({"key": slot, "label": f"{slot.capitalize()} {step}", "detail": why or f"draft {step}"})
     recent = ((layer2["profile"].get("history") or {}).get("longest_run_4w") or {}).get("minutes")
     if recent:

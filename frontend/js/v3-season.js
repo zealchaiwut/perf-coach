@@ -241,6 +241,7 @@
       "</div></div>";
     bindV4();
     loadGoalLadder();
+    wireQualityLadders();
     syncRaceCardHeight();
   }
 
@@ -418,28 +419,80 @@
       '<button type="button" class="v3-rl-consult" data-race-consult="' + esc(r.id) + '" aria-label="Consult" title="Copy 3 months, including race and PB points, for Claude"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button></div>' + extra;
   }
 
+  var LADDER_TITLES = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
+
   function lastLine(l) {
     if (!l) return "No scored session yet";
-    var reps = l.reps_total ? " · " + l.reps_on_target + "/" + l.reps_total + " on target" : "";
-    var rpe = l.rpe != null ? " · RPE " + l.rpe + " " + (l.rpe_vs_plan === "=" ? "= plan" : l.rpe_vs_plan + " plan") : "";
-    return "Last " + l.step + ": " + l.date_label + (l.name ? " · " + l.name : "") + reps + rpe + " → " + l.outcome;
+    var ex = l.execution_pct != null ? " · " + l.execution_pct + "% executed" : (l.reps_total ? " · " + l.reps_on_target + "/" + l.reps_total + " on target" : "");
+    var rpe = l.rpe != null ? " · RPE " + l.rpe : "";
+    return "Last " + l.step + ": " + l.date_label + ex + rpe + " → " + l.decision;
+  }
+
+  // One ladder summary, shared by Performance › Season and Plan settings › Advanced. Every figure comes from the API.
+  function ladderSummaryHtml(q) {
+    if (!q || !(q.ladders || []).length) return "";
+    var banner = "";
+    if (q.banner) {
+      banner = '<div class="v3-ql-banner" role="status"><span>' + esc(q.banner.text) + '</span>' +
+        '<span class="v3-ql-src">' + esc((q.banner.sources || []).join(" · ")) + '</span>' +
+        '<span class="v3-ql-acts"><button type="button" class="rv-btn" data-lq-confirm>Confirm</button>' +
+        '<button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Change</button></span></div>';
+    }
+    var rows = q.ladders.map(function (l) {
+      var steps = l.steps.map(function (s) {
+        return '<button type="button" class="v3-ql-step ' + esc(s.status) + '" data-lq-step="' + esc(s.id) + '" data-slot="' + esc(l.slot) +
+          '" aria-expanded="false" title="' + esc(s.label || "") + '">' + esc(s.id) + "</button>";
+      }).join("");
+      return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '"><div class="v3-ql-head"><b>' + esc(LADDER_TITLES[l.slot] || l.slot) + "</b></div>" +
+        '<div class="v3-ql-now">Now: ' + esc(l.now_text) + (l.unconfirmed ? ' <span class="v3-xs">Unconfirmed start</span>' : "") +
+        (l.next_text ? '<br><span class="v3-ql-next">next: ' + esc(l.next_text) + "</span>" : '<br><span class="v3-ql-next">top step</span>') + "</div>" +
+        '<div class="v3-ql-steps">' + steps + '</div><div class="v3-ql-detail" hidden></div>' +
+        '<div class="v3-ql-last">' + esc(lastLine(l.last)) + "</div></div>";
+    }).join("");
+    return banner + rows;
+  }
+
+  function ladderWire(root, q, reload) {
+    function post(slot, step) {
+      return csrfFetch("/api/plan/ladder-state", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(step ? { slot: slot, step: step } : { slot: slot }) }).then(function (r) { if (!r.ok) throw new Error("ladder"); });
+    }
+    function fail() { var m = root.querySelector(".v3-ql-msg"); if (m) m.textContent = "Could not save. Nothing was changed."; }
+    var c = root.querySelector("[data-lq-confirm]");
+    if (c) c.onclick = function () {
+      Promise.all(Object.keys(q.banner.steps).map(function (k) { return post(k, q.banner.steps[k]); })).then(reload).catch(fail);
+    };
+    var ch = root.querySelector("[data-lq-change]");
+    if (ch) ch.onclick = function () { var f = root.querySelector("[data-lq-step]"); if (f) f.focus(); };
+    root.querySelectorAll("[data-lq-step]").forEach(function (b) {
+      b.onclick = function () {
+        var slot = b.getAttribute("data-slot"), id = b.getAttribute("data-lq-step");
+        var l = q.ladders.filter(function (x) { return x.slot === slot; })[0];
+        var st = l.steps.filter(function (x) { return x.id === id; })[0];
+        var box = b.parentNode.parentNode.querySelector(".v3-ql-detail");
+        if (!box.hidden && box.getAttribute("data-step") === id) { box.hidden = true; return; }
+        box.setAttribute("data-step", id);
+        box.innerHTML = "<b>" + esc(id) + " · " + esc(st.detail.title) + "</b><ul>" + st.detail.lines.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
+          (st.status === "current" && !l.unconfirmed ? '<span class="v3-xs">Current step</span>' : '<button type="button" class="rv-btn" data-lq-set>Set as current step</button>');
+        box.hidden = false;
+        var set = box.querySelector("[data-lq-set]");
+        if (set) set.onclick = function () { post(slot, id).then(reload).catch(fail); };
+      };
+    });
   }
 
   function renderQualityLadders() {
     var q = ov().quality_ladders || {};
-    var names = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
     if (!(q.ladders || []).length) return "";
-    var rows = q.ladders.map(function (l) {
-      var steps = l.steps.map(function (s) {
-        return '<span class="v3-ql-step ' + esc(s.status) + '" title="' + esc(s.label || "") + '">' + esc(s.id) + "</span>";
-      }).join("");
-      return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '"><div class="v3-ql-head"><b>' + esc(names[l.slot] || l.slot) +
-        '</b><span class="v3-ql-next">' + (l.next ? "next: " + esc(l.next) : "top step") + "</span></div>" +
-        '<div class="v3-ql-steps">' + steps + '</div><div class="v3-ql-last">' + esc(lastLine(l.last)) + "</div></div>";
-    }).join("");
     return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="v3-ql-title">Quality ladders</h3>' +
-      '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + rows +
-      '<p class="v3-ql-rules">' + esc(q.rules || "") + "</p></section>";
+      '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + ladderSummaryHtml(q) +
+      '<span class="v3-xs v3-ql-msg" role="status"></span><p class="v3-ql-rules">' + esc(q.rules || "") + "</p></section>";
+  }
+
+  function wireQualityLadders() {
+    var root = document.getElementById("v3-quality-ladders");
+    if (!root) return;
+    ladderWire(root, ov().quality_ladders, function () { return load(); });
   }
 
   function renderRaceList() {
@@ -1518,41 +1571,12 @@
       '" aria-label="' + esc(title) + '"></button></div>';
   }
 
-  var LADDER_NAMES = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
-
   function paintLadders() {
     var box = document.getElementById("v3-ladders");
     if (!box) return;
-    var L = state.ladders || {};
-    box.innerHTML = Object.keys(LADDER_NAMES).filter(function (k) { return L[k]; }).map(function (k) {
-      var l = L[k], src = l.basis || (l.source === "confirmed" ? "confirmed by you" : l.source === "auto" ? "moved up after your last session" : "");
-      return '<div class="v3-lad"><span>' + LADDER_NAMES[k] + '</span><span class="v3-lad-mid"><b class="v3-pill" id="v3-lad-' + k + '">' + esc(l.step) +
-        '</b><span class="v3-xs">' + esc(src) + '</span></span><span class="v3-stp-btns">' +
-        '<button type="button" class="v3-sb" data-lad="' + k + '" data-dir="-1" aria-label="Earlier ' + LADDER_NAMES[k] + ' step">−</button>' +
-        '<button type="button" class="v3-sb" data-lad="' + k + '" data-dir="1" aria-label="Later ' + LADDER_NAMES[k] + ' step">+</button></span></div>';
-    }).join("") + '<div class="v3-lad-foot"><button type="button" class="rv-btn" id="v3-lad-confirm">Confirm</button>' +
-      '<span class="v3-xs" id="v3-lad-msg" role="status"></span></div>';
-    box.querySelectorAll("[data-lad]").forEach(function (b) {
-      b.onclick = function () {
-        var k = b.getAttribute("data-lad"), ids = (state.ladderIds || {})[k] || [], dir = parseInt(b.getAttribute("data-dir"), 10);
-        var i = Math.max(0, Math.min(ids.length - 1, ids.indexOf(L[k].step) + dir));
-        if (ids[i]) { L[k].step = ids[i]; L[k].changed = true; document.getElementById("v3-lad-" + k).textContent = ids[i]; }
-      };
-    });
-    document.getElementById("v3-lad-confirm").onclick = confirmLadders;
-  }
-
-  function confirmLadders() {
-    var L = state.ladders || {}, msg = document.getElementById("v3-lad-msg");
-    var jobs = Object.keys(L).map(function (k) {
-      return csrfFetch("/api/plan/ladder-state", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slot: k, step: L[k].step }) }).then(function (r) {
-        if (!r.ok) throw new Error("ladder");
-        return r.json();
-      }).then(function (d) { L[k].source = d.source; L[k].basis = null; L[k].changed = false; });
-    });
-    Promise.all(jobs).then(function () { paintLadders(); var m = document.getElementById("v3-lad-msg"); if (m) m.textContent = "Starting steps confirmed."; })
-      .catch(function () { if (msg) msg.textContent = "Could not confirm. Nothing was changed."; });
+    var q = state.ladderPanel;
+    box.innerHTML = ladderSummaryHtml(q) + '<span class="v3-xs v3-ql-msg" role="status"></span>';
+    ladderWire(box, q, loadLadders);
   }
 
   function glClock(sec) {
@@ -1624,8 +1648,7 @@
 
   function loadLadders() {
     csrfFetch("/api/plan/ladder-state").then(function (r) { return r.json(); }).then(function (d) {
-      state.ladders = d.ladders || {};
-      state.ladderIds = d.step_ids || state.ladderIds || {};
+      state.ladderPanel = d.panel || {};
       paintLadders();
     }).catch(function () { var b = document.getElementById("v3-ladders"); if (b) b.textContent = "Ladders unavailable."; });
   }
