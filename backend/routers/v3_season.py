@@ -50,6 +50,8 @@ class _SettingsDraft(BaseModel):
     min_run_days: Optional[int] = None
     quality_types: Optional[list[str]] = None  # [] = let the phase decide
     gym_after_run_days: Optional[list[int]] = None
+    base_allow_quality: Optional[bool] = None
+    base_quality_type: Optional[str] = None
     ai_refine_enabled: Optional[bool] = None
     ai_refine_checked: Optional[bool] = None
     ai_read_notes: Optional[bool] = None
@@ -75,6 +77,9 @@ def _check_advanced(draft: dict[str, Any]) -> None:
         bad = [q for q in qt if q not in LADDER_SLOTS]
         if bad:
             raise HTTPException(status_code=422, detail={"field": "quality_types", "error": "one of %s" % list(LADDER_SLOTS)})
+    bq = draft.get("base_quality_type")
+    if bq is not None and bq not in ("hills", "threshold"):
+        raise HTTPException(status_code=422, detail={"field": "base_quality_type", "error": "hills or threshold"})
     g = draft.get("gym_after_run_days")
     if g is not None and any(not 0 <= int(d) <= 6 for d in g):
         raise HTTPException(status_code=422, detail={"field": "gym_after_run_days", "error": "0 to 6"})

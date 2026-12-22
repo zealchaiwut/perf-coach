@@ -203,8 +203,8 @@ def compute_block_targets(
     )
     block_edit = {k: v for k, v in (block.targets or {}).items() if k in TARGET_KEYS}
     out: dict[date, dict[str, Any]] = {}
-    for ws, t in zip(weeks, series):
-        t = {**t, "suggested": {k: t[k] for k in TARGET_KEYS}}
+    for n, (ws, t) in enumerate(zip(weeks, series), start=1):
+        t = {**t, "week_no": n, "weeks_total": len(weeks), "suggested": {k: t[k] for k in TARGET_KEYS}}
         t.update(block_edit)
         wk = (block.week_overrides or {}).get(ws.isoformat()) or {}
         t.update({k: v for k, v in wk.items() if k in TARGET_KEYS})
