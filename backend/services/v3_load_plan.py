@@ -394,6 +394,7 @@ def build_load_plan(
     base_week_map = base_weeks or {}
     rows: list[dict[str, Any]] = []
     cap_warnings: list[str] = []
+    cap_details: list[str] = []
     ctl_now = float(ctl)
     atl_now = float(ctl)
     trailing: list[float] = [ctl_now * 7.0] * 4
@@ -526,16 +527,24 @@ def build_load_plan(
             for name, cap in (("ramp", ramp_cap), ("build_ramp", pct_cap), ("guardrail", guard_cap), ("hours", hours_cap)):
                 if load > cap + 1e-9:
                     load, binding = cap, [name]
-            if binding and wanted - _ctl_step_week(ctl_now, load) > 0.05 and binding[0] not in ("ramp",):
-                msg = {
+            if binding and wanted - _ctl_step_week(ctl_now, load) > 0.05 and binding[0] not in ("ramp",) and we >= today:
+                # X-8: only weeks that have not ended are checks; plain words, technical cause in detail.
+                plain = {
+                    "guardrail": "stay within %gx your recent weeks" % guard,
+                    "build_ramp": "stay within a %g%% rise on last week" % (ramp_pct * 100),
+                    "hours": "fit the %g h/wk you have available" % float(cfg["hours_available"]),
+                }[binding[0]]
+                tech = {
                     "guardrail": "guardrail (%gx trailing load)" % guard,
                     "build_ramp": "build ramp (%g%% week on week)" % (ramp_pct * 100),
                     "hours": "%g h/wk available" % float(cfg["hours_available"]),
                 }[binding[0]]
+                got = _ctl_step_week(ctl_now, load)
                 cap_warnings.append(
-                    f"Week of {ws.isoformat()}: load capped by {msg}; "
-                    f"CTL reaches {_ctl_step_week(ctl_now, load):.1f} instead of {wanted:.1f}."
+                    f"{ws.day} {ws.strftime('%b')} \u00b7 load held back to {plain} "
+                    f"(CTL {got:.1f} instead of {wanted:.1f})."
                 )
+                cap_details.append(f"Load capped by {tech}; week of {ws.isoformat()}.")
             training = max(0.0, load - c_tss) if (c_tss and cfg.get("c_train_through")) else load
             target = training + race_tss_used
         load_for_ctl = float(training)
@@ -614,6 +623,10 @@ def build_load_plan(
         },
     }
     out["warnings"] = ([warning] if warning else []) + cap_warnings
+    out["checks"] = (
+        ([{"text": warning, "detail": "Peak CTL needs a steeper ramp than your max weekly rise."}] if warning else [])
+        + [{"text": t, "detail": d} for t, d in zip(cap_warnings, cap_details)]
+    )
     if not reachable:
         out["reachable_peak"] = round(min(peak_ctl, peak_seen, reachable_peak), 1)
         out["warning"] = warning

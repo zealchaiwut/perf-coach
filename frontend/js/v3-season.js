@@ -244,12 +244,20 @@
     syncRaceCardHeight();
   }
 
+  // X-8: one collapsed chip ("⚠ 2 checks ›") instead of a banner per week. Text comes from the backend.
   function renderPlanWarnings() {
-    var ws = (state.plan && state.plan.warnings) || [];
-    if (!ws.length) return "";
-    return ws.map(function (m) {
-      return '<div class="v3-warn"><span class="v3-chip-check">check</span>' + esc(m) + "</div>";
-    }).join("");
+    var plan = state.plan || {};
+    var items = plan.checks || (plan.warnings || []).map(function (m) { return { text: m }; });
+    if (!items.length) return "";
+    var n = items.length;
+    var open = !!state.checksOpen;
+    return '<div class="v3-checks" data-plan-checks>' +
+      '<button type="button" class="v3-checks-chip" data-checks-toggle aria-expanded="' + (open ? "true" : "false") + '">' +
+      "\u26A0 " + n + (n === 1 ? " check" : " checks") + " \u203A</button>" +
+      '<ul class="v3-checks-list"' + (open ? "" : " hidden") + ">" +
+      items.map(function (c) {
+        return '<li title="' + esc(c.detail || "") + '">' + esc(c.text) + "</li>";
+      }).join("") + "</ul></div>";
   }
 
   function renderPlanCard(weeks, range, applied) {
@@ -996,6 +1004,14 @@
         } else {
           hoverWeek(ws);
         }
+      });
+    });
+    document.querySelectorAll("[data-checks-toggle]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        state.checksOpen = !state.checksOpen;
+        b.setAttribute("aria-expanded", state.checksOpen ? "true" : "false");
+        var l = b.parentNode.querySelector(".v3-checks-list");
+        if (l) l.hidden = !state.checksOpen;
       });
     });
     if (!state._v4Bound) {
