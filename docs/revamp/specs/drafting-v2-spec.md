@@ -249,6 +249,10 @@ Ladders, one per slot:
   logged set as a grey hint.
 - Admin plan library: "Needs tag" filter and a count badge (`untagged_count`).
 
+## Session pills (#2314)
+
+Each session card and drawer shows exactly two pills plus the state badge: a **kind** pill (Run, Strength, Plyo, Race, Rest) and a **detail** pill (slot or variant plus ladder step, e.g. `Intervals I1`, `Tempo T1`, `Long`, `Easy + strides`, `Lower (A)`, `Upper / core (B)`, `Light`, `P2`). The detail pill is omitted when it would repeat the kind word. Both come from the payload (`kind_label`, `detail_label`, built by `session_cards.kind_pill` / `detail_pill`); JS only renders them.
+
 ## Week board bars (X-5, #2313)
 
 Replaces the four bars (thin TSS, thin km, stacked, dashed km). Two bars, km first, then TSS, each on one track: done (solid), planned or kept (medium), draft (striped). A target marker sits on the track (km = the week's planned km, TSS = the week target from Season); past it the bar continues in a warning tint. The right-hand line reads `0 done · 4.5 planned · 20.6 draft / 22 km`, with no legend row. Colours: km #3A8FB7, TSS #0F4C81. Targets come from the applied LoadPlanWeek via `week_targets`, never `week_load.prev_week`. All widths and text come from `board.bars` (`week_targets.week_bars`). A small line under the bars shows strength: `Strength 1 of 2 · gym load ~30 (estimated)`. The last-week compare rows are removed.
