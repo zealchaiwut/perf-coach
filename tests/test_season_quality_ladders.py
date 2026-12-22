@@ -34,7 +34,10 @@ STATE = {"threshold": {"slot": "threshold", "step": "T3", "source": "suggested"}
 
 
 def _panel(rows):
-    with patch.object(ls, "ladder_overview", return_value=STATE):
+    prof = {"thresholds": {"threshold_pace": {"value": 300}, "cp": {"value": 300}}, "zones": None}
+    with patch.object(ls, "ladder_overview", return_value=STATE), \
+         patch("backend.services.athlete_profile.athlete_profile", return_value=prof), \
+         patch.object(ls, "starting_step_suggestion", return_value={k: {"step": "x", "basis": "b"} for k in ls.LADDER_SLOTS}):
         return ls.season_panel(_S(rows), "u", date(2026, 12, 21))
 
 

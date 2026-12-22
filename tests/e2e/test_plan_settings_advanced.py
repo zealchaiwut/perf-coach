@@ -10,10 +10,20 @@ from test_plan_settings_drawer_screenshots import *  # noqa: E402,F401,F403
 
 H = base.H
 OUT = Path(__file__).resolve().parents[2] / "docs/revamp/qa/2026-12-21/sprint-t-2280"
-LADDERS = {"ladders": {"threshold": {"slot": "threshold", "step": "T2", "source": "suggested", "basis": "3 quality sessions, best 2026-12-10"},
-                       "intervals": {"slot": "intervals", "step": "I2", "source": "suggested", "basis": "Wed 16 Dec · 8 × 2 min incline 3%"},
-                       "race_pace": {"slot": "race_pace", "step": "R1", "source": "suggested", "basis": "no race-pace sessions yet"}},
-           "step_ids": {"threshold": ["T1", "T2", "T3"], "intervals": ["I1", "I2", "I3"], "race_pace": ["R1", "R2"]}}
+def _steps(ids, cur):
+    return [{"id": i, "label": i, "status": "current" if i == cur else "next",
+             "detail": {"id": i, "title": "Step " + i, "words": "Step " + i, "lines": ["Warm-up · 5:30/km"]}} for i in ids]
+
+
+LADDERS = {"ladders": {}, "step_ids": {},
+           "panel": {"rules": "", "banner": {"text": "We suggest T2 · I2 · R1 from your last 8 weeks", "sources": ["Threshold: 3 quality sessions"],
+                                              "steps": {"threshold": "T2", "intervals": "I2", "race_pace": "R1"}},
+                     "ladders": [{"slot": "threshold", "now_text": "T2 · Step T2", "next_text": "T3 · Step T3", "unconfirmed": True, "last": None,
+                                  "steps": _steps(["T1", "T2", "T3"], "T2")},
+                                 {"slot": "intervals", "now_text": "I2 · Step I2", "next_text": "I3 · Step I3", "unconfirmed": True, "last": None,
+                                  "steps": _steps(["I1", "I2", "I3"], "I2")},
+                                 {"slot": "race_pace", "now_text": "R1 · Step R1", "next_text": "R2 · Step R2", "unconfirmed": True, "last": None,
+                                  "steps": _steps(["R1", "R2"], "R1")}]}}
 
 
 class A(base.S):
@@ -38,7 +48,7 @@ def open_adv(browser, client, width):
     H.watch(page, st)
     page.goto(H.ORIGIN + "/v2/performance?tab=season&settings=1")
     page.wait_for_selector("#v3-advanced", timeout=10000)
-    page.wait_for_selector(".v3-lad", timeout=10000)
+    page.wait_for_selector("#v3-ladders .v3-ql-row", timeout=10000)
     return ctx, page, seed, st
 
 
@@ -65,11 +75,13 @@ def test_controls_round_trip(browser, client):
         page.locator('input[value="choose"]').check()
         page.locator('[data-qt="race_pace"]').click()
         page.locator('[data-switch="ai_refine_enabled"]').click()
-        page.locator('[data-lad="threshold"][data-dir="1"]').click()
-        assert page.inner_text("#v3-lad-threshold") == "T3"
-        page.locator("#v3-lad-confirm").click()
+        page.locator('#v3-ladders [data-slot="threshold"][data-lq-step="T3"]').click()
+        page.locator("#v3-ladders [data-lq-set]").click()
         page.wait_for_timeout(300)
         assert {"slot": "threshold", "step": "T3"} in seed.ladder_posts
+        page.locator("#v3-ladders [data-lq-confirm]").click()
+        page.wait_for_timeout(300)
+        assert {"slot": "intervals", "step": "I2"} in seed.ladder_posts
         page.locator("#v3-settings-apply").click()
         page.wait_for_timeout(600)
         p = seed.puts[0]
