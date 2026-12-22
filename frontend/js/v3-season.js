@@ -1548,12 +1548,17 @@
       var have = c.have == null ? "no data" : (c.key === "half" ? glClock(Math.round(c.have)) : Math.round(c.have * 10) / 10);
       var need = c.key === "half" ? glClock(Math.round(c.need)) : c.need;
       return '<li class="v3-gl-ck ' + (c.met ? "met" : "open") + '"><span aria-hidden="true">' + (c.met ? "✓" : "◦") + "</span> " +
-        esc(c.label) + ": " + esc(have) + " / " + esc(need) + "</li>";
+        esc(c.label) + ": " + esc(have) + " / " + esc(need) + (c.met && c.met_on ? " · met " + esc(c.met_on) : "") + "</li>";
     }).join("");
     var tag = st.state === "done" ? "Done" : st.state === "current" ? "Current step" : "Later";
     return '<div class="v3-gl-step ' + esc(st.state) + '"><div class="v3-gl-head"><b>Sub-' + esc(glClock(st.target_sec)) + "</b><span>" + tag +
       (st.race_name ? " · " + esc(st.race_name) : "") + "</span></div>" +
       (st.state === "current" ? '<ul class="v3-gl-cks">' + chk + "</ul>" : "") + "</div>";
+  }
+  function glHalfHistory(h) {
+    if (!h || !h.length) return "";
+    return '<p class="rv-subtitle v3-gl-hist">Half-marathon equivalent: ' +
+      h.map(function (x) { return esc(glClock(x.half_equiv_sec)) + " (" + esc(x.name) + ")"; }).join(" → ") + "</p>";
   }
   function glForm(g) {
     return '<form class="v3-gl-form" id="v3-gl-form"><label>Goal <select name="type"><option value="marathon">Marathon time</option>' +
@@ -1580,7 +1585,7 @@
       else {
         html += '<p class="rv-subtitle">Goal ' + esc(glClock(g.marathon_target_sec)) + (g.bq ? " · Boston " + esc(g.target_year) + ", age " + esc(g.bq.age) +
           " (" + esc(g.bq.age_group) + "), standard " + esc(glClock(g.bq.standard_sec)) + ", margin " + esc(glClock(g.bq.margin_sec)) : "") +
-          (d.estimate_marathon_sec ? " · estimate now " + esc(glClock(d.estimate_marathon_sec)) : "") + "</p>" + (d.steps || []).map(glStep).join("");
+          (d.estimate_marathon_sec ? " · estimate now " + esc(glClock(d.estimate_marathon_sec)) : "") + "</p>" + glHalfHistory(d.race_history) + (d.steps || []).map(glStep).join("");
       }
       host.innerHTML = g ? html + "<details><summary>Change goal</summary>" + glForm(g) + "</details>" :
         "<details><summary>Set a goal ladder</summary>" + html + glForm(g) + "</details>";

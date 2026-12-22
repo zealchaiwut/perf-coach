@@ -14456,6 +14456,7 @@ def _race_dict(
         "half_marathon_equivalent_seconds": _riegel_half_equivalent(
             race.actual_time_seconds, float(race.distance_km)
         ),
+        "marathon_equiv_seconds": race.marathon_equiv_seconds,
         "priority": race.priority,
         "status": race.status,
         "race_type": race.race_type if race.race_type else "race",
