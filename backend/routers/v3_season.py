@@ -43,6 +43,12 @@ class _SettingsDraft(BaseModel):
     hours_available: Optional[float] = None
     strength_count: Optional[int] = None
     run_tss_band_pct: Optional[float] = None
+    easy_min_minutes: Optional[int] = None
+    recovery_easy_min_minutes: Optional[int] = None
+    long_min_minutes: Optional[int] = None
+    long_recent_pct: Optional[float] = None
+    long_reduced_min_minutes: Optional[int] = None
+    long_run_share_max: Optional[float] = None
     plyo_count: Optional[int] = None
     blocked_ranges: Optional[list[dict[str, Any]]] = None
     c_train_through: Optional[bool] = None

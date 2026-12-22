@@ -73,10 +73,11 @@ def test_closed_days_never_filled():
 
 
 def test_long_run_share_constant_and_check():
-    assert LONG_RUN_SHARE_MAX == 0.30
-    ok = long_run_share_check([{"run_subtype": "longrun", "estimated_tss": 30}, {"estimated_tss": 100}])
-    assert ok["ok"] and ok["max"] == 0.30
-    bad = long_run_share_check([{"run_subtype": "longrun", "estimated_tss": 60}, {"estimated_tss": 40}])
+    # X-2 (#2310): the share is a km warning (default 40 %), never a cut
+    assert LONG_RUN_SHARE_MAX == 0.40
+    ok = long_run_share_check([{"run_subtype": "longrun", "distance_km": 10}, {"distance_km": 20}])
+    assert ok["ok"] and ok["max"] == 0.40
+    bad = long_run_share_check([{"run_subtype": "longrun", "distance_km": 15}, {"distance_km": 10}])
     assert not bad["ok"]
 
 
@@ -86,8 +87,9 @@ def test_fill_never_lengthens_long_run_past_share_limit():
               if s["structure"].get("run_subtype") == "longrun"]
     # #2271: the long run is sized from the week; however big the target, it stays within the share limit
     for sp in (draft_week(WS, phase="build", training_tss=300), draft_week(WS, phase="build", training_tss=2000)):
-        items = [{"run_subtype": s["structure"].get("run_subtype"), "estimated_tss": s["estimated_tss"]} for s in sp]
-        assert long_run_share_check(items)["ok"]
+        items = [{"run_subtype": s["structure"].get("run_subtype"), "kind": s["session_type"],
+                  "duration_minutes": s["structure"].get("duration_minutes")} for s in sp]
+        assert "share" in long_run_share_check(items)  # warning only: the long run is never cut for it
     assert filled and base
 
 
