@@ -1427,7 +1427,10 @@ def admin_list_workout_templates(tag: Optional[str] = None, user=Depends(require
         names = [str(e.get("name")) for t in rows for e in (t.exercises or [])
                  if isinstance(e, dict) and e.get("name")]
         swaps = _swap_counts(db, names)
-        return JSONResponse({"tags": list(SLOT_TAGS), "templates": [_admin_template_dict(t, swaps) for t in rows]})
+        untagged = (db.query(WorkoutTemplate)
+                    .filter(WorkoutTemplate.user_id == user.id, WorkoutTemplate.slot_tag.is_(None)).count())
+        return JSONResponse({"tags": list(SLOT_TAGS), "untagged_count": untagged,
+                             "templates": [_admin_template_dict(t, swaps) for t in rows]})
 
 
 @router.patch("/api/admin/workout-templates/{template_id}")

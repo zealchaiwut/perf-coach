@@ -254,26 +254,57 @@ def build_board(db, workout, logged: Optional[dict], plan: Optional[dict], plan_
     }
 
 
+def _rx(ex: dict) -> str:
+    """Prescription text for a planned exercise: ``3 × 5 @ RPE 7.5`` (sets × reps/hold @ RPE), plus kg when set."""
+    sets = [x for x in (ex.get("sets") or []) if isinstance(x, dict)]
+    if not sets:
+        return ""
+    first = sets[0]
+    reps, secs, kg, rpe = _n(first.get("reps")), _n(first.get("time_s")), _n(set_kg(first)), _n(first.get("rpe"))
+    if reps is not None:
+        body = "%d × %s" % (len(sets), _g(reps))
+    elif secs is not None:
+        body = "%d × %s" % (len(sets), (_g(secs) + " s"))
+    else:
+        body = "%d sets" % len(sets)
+    if kg:
+        body += " · " + _g(kg) + " kg"
+    if rpe:
+        body += " @ RPE " + _g(rpe)
+    return body
+
+
 def planned_strength_sections(p) -> list:
-    """#2118: section cards (names only, no sets) for a planned strength drawer.
-    Uses session_v2 when present, else converts the legacy structure; never raises."""
+    """Planned strength drawer (#2118, X-4): every section with its type, each exercise with sets × reps @ RPE,
+    rest, and the last logged set as a hint. Uses session_v2 when present, else converts the legacy structure;
+    never raises."""
     try:
         import copy as _c
         from backend.services import session_schema as _ss
-        
+
         v2 = p.session_v2 if isinstance(p.session_v2, dict) and p.session_v2.get("sections") else None
         if v2 is None and p.structure:
             v2 = _ss.convert_legacy(p.structure, kind="strength")
         if not v2 or not v2.get("sections"):
             return []
         v2 = _c.deepcopy(v2)
+        hints: dict[str, str] = {}
+        for sec in (p.structure or {}).get("sections") or []:
+            for ex in (sec or {}).get("exercises") or []:
+                if isinstance(ex, dict) and ex.get("hint") and ex.get("name"):
+                    hints[str(ex["name"])] = str(ex["hint"])
+        planned = _c.deepcopy(v2)
         for sec in v2.get("sections") or []:
             for ex in (sec or {}).get("exercises") or []:
                 ex["sets"] = []
         out = build_sections(v2, None)
-        for sec in out:
-            for r in sec["rows"]:
+        for sec, psec in zip(out, planned.get("sections") or []):
+            rest = _n(((psec or {}).get("params") or {}).get("rest_s"))
+            for r, ex in zip(sec["rows"], (psec or {}).get("exercises") or []):
                 r["chips"] = []
+                r["rx"] = _rx(ex)
+                r["rest"] = ("rest %d:%02d" % (int(rest) // 60, int(rest) % 60)) if rest else ""
+                r["hint"] = hints.get(ex.get("name")) or ex.get("hint") or ""
         return out
     except Exception:
         return []

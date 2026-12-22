@@ -283,8 +283,12 @@ def templates_from_tagged(tagged: Optional[dict]) -> Optional[dict]:
         if exs:
             out[variant] = {"duration_minutes": spec.get("duration_minutes") or 40,
                             "target_tss": spec.get("target_tss") or 25, "exercises": exs,
-                            "title": spec.get("name")}
+                            "title": spec.get("name"), "sections": spec.get("sections")}
     return out or None
+
+
+_STRENGTH_TITLES = {"A_lower": "Strength A · lower", "B_upper_core": "Strength B · upper/core",
+                    "light": "Light strength"}
 
 
 def build_strength(variant: str, phase: str, last_sets: Optional[dict] = None,
@@ -295,6 +299,25 @@ def build_strength(variant: str, phase: str, last_sets: Optional[dict] = None,
     tmpl = (templates or {}).get(variant) or slot_catalog.FALLBACK_STRENGTH[variant]
     rpe, reps, factor = PHASE_STRENGTH.get(phase, PHASE_STRENGTH["build"])
     exs, hints = [], {}
+    if tmpl.get("sections"):  # X-4: a tagged template keeps its sections and prescription as written
+        secs = []
+        for sec in tmpl["sections"]:
+            sx = []
+            for e in sec.get("exercises") or []:
+                if not e.get("name") or not _equipment_ok(e["name"]):
+                    continue
+                item = {k: v for k, v in e.items() if k != "hint"}
+                last = (last_sets or {}).get(_norm(e["name"]))
+                if last and last.get("kg") is not None:
+                    hint = f"last {last['kg']:g} kg × {last['reps']}" + (f" @ {last['rpe']:g}" if last.get("rpe") else "")
+                    item["hint"] = hint
+                    hints[e["name"]] = hint
+                sx.append(item)
+            if sx:
+                secs.append({**{k: v for k, v in sec.items() if k != "exercises"}, "exercises": sx})
+        if secs:
+            return {"title": tmpl.get("title") or _STRENGTH_TITLES[variant], "sections": secs,
+                    "minutes": int(tmpl["duration_minutes"]), "hints": hints, "template_fallback": False}
     for e in tmpl["exercises"]:
         if not _equipment_ok(e["name"]):
             continue
@@ -312,10 +335,9 @@ def build_strength(variant: str, phase: str, last_sets: Optional[dict] = None,
             item["hint"] = hint
             hints[e["name"]] = hint
         exs.append(item)
-    return {"title": {"A_lower": "Strength A · lower", "B_upper_core": "Strength B · upper/core",
-                      "light": "Light strength"}[variant],
+    return {"title": _STRENGTH_TITLES[variant],
             "sections": [{"type": "straight", "name": "Main", "params": {}, "exercises": exs}],
-            "minutes": int(tmpl["duration_minutes"]), "hints": hints}
+            "minutes": int(tmpl["duration_minutes"]), "hints": hints, "template_fallback": True}
 
 
 # ── plyo ────────────────────────────────────────────────────────────────────
@@ -497,6 +519,7 @@ def apply_to_session(spec: dict, ctx: dict[str, Any], phase: str, stage: Optiona
         built = build_strength(v, phase, prof.get("strength"), templates)
         spec["name"] = built["title"]
         st["variant"] = v
+        st["template_fallback"] = bool(built.get("template_fallback"))
         why = (f"Strength {'Light' if v == 'light' else v[0]} · {phase.replace('_', ' ')} week, "
                f"RPE {PHASE_STRENGTH.get(phase, PHASE_STRENGTH['build'])[0]:g}")
     elif slot == "plyo" and step_id:

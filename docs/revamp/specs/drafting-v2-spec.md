@@ -229,3 +229,15 @@ Ladders, one per slot:
 
 ## Open points (to discuss next)
 - Layer 3 scope and limits.
+
+## X-4 (#2312): strength content comes from tagged templates
+
+- `week_draft.py` holds no session literals. Strength and plyo content come through `template_slots` (tagged
+  templates, `strength_a` / `strength_b` / `strength_light` / `plyo_p1..p4`) and `session_builder`.
+- A tagged template keeps its sections (warm-up, main, superset, accessories, core) and prescription as written.
+- `slot_catalog.FALLBACK_STRENGTH` is a last resort. The draft sets `structure.template_fallback`; the card and the
+  drawer then show "Using the basic template · tag your templates in Plan library" (link to the admin plan library
+  filtered to Needs tag). Non-admins see "Ask your admin to tag templates".
+- The planned strength drawer shows each section's type, each exercise as sets × reps @ RPE, rest, and the last
+  logged set as a grey hint.
+- Admin plan library: "Needs tag" filter and a count badge (`untagged_count`).
