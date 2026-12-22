@@ -193,6 +193,7 @@
     frame('planned', V.body('planned', d));
     bindActionFields();
     var b = document.getElementById('sd-body');
+    if (global.SessionRefine && b) { var rh = document.createElement('div'); rh.className = 'sr-host'; rh.setAttribute('data-sr-host', ''); b.appendChild(rh); global.SessionRefine.mount(rh, row, function () { if (opts.onSaved) opts.onSaved(); }); }
     b.querySelectorAll('[data-sd-field]').forEach(function (el) {
       el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
     });

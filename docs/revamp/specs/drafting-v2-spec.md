@@ -252,3 +252,10 @@ Ladders, one per slot:
 ## Week board bars (X-5, #2313)
 
 Replaces the four bars (thin TSS, thin km, stacked, dashed km). Two bars, km first, then TSS, each on one track: done (solid), planned or kept (medium), draft (striped). A target marker sits on the track (km = the week's planned km, TSS = the week target from Season); past it the bar continues in a warning tint. The right-hand line reads `0 done · 4.5 planned · 20.6 draft / 22 km`, with no legend row. Colours: km #3A8FB7, TSS #0F4C81. Targets come from the applied LoadPlanWeek via `week_targets`, never `week_load.prev_week`. All widths and text come from `board.bars` (`week_targets.week_bars`). A small line under the bars shows strength: `Strength 1 of 2 · gym load ~30 (estimated)`. The last-week compare rows are removed.
+
+## Refine one session with AI (X-7, #2315)
+
+- The session drawer has **Refine with AI** for one planned session, draft or kept (not done). Same pipeline as `refine_week_draft`, scoped to that session (`services/refine_session.py`): options from layer 2 for that slot, the allowed exercise swaps, and day moves only when the user ticks **Allow moving it**. One LLM call, validated by `refinement_validation.validate_edit`. It counts toward the weekly limit of 4.
+- The result is a proposal in the drawer in the 20c compare layout (Python vs AI, reason, Accept or Keep). Accept re-validates and writes through `refinement_validation._write`. A kept session stays kept (its `plan_source` and status are not touched). A changed session makes the proposal stale.
+- This changes the earlier rule "sessions that are kept or done are left out": kept sessions are now refinable **one at a time**. Whole-week refinement still skips them.
+- When refinement is unavailable the drawer says why, with a link: user setting off (Plan settings › Advanced), AI off on this server (`LLM_COACH_ENABLED` or keys), switched off by admin (kill switch), or the weekly limit reached. Endpoints: `GET /api/session-refine/availability`, `POST /api/session-refine/{id}`, `POST /api/session-refine/proposal/{pid}/accept|keep`.
