@@ -148,7 +148,7 @@ def test_r2_peak_taper_race_week_and_tsb():
         assert abs(w["ctl_end_raw"] - step) <= 0.05
         ctl_prev = w["ctl_end_raw"]
     assert peak_ctl < 56
-    assert any("capped by" in m or "not reachable" in m for m in plan["warnings"])
+    assert any("held back" in m or "not reachable" in m for m in plan["warnings"])
     taper = [w for w in plan["weeks"] if w["phase"] in ("taper", "race_week")]
     assert len(taper) == 3
     peak_train = max(w["training_tss"] for w in plan["weeks"] if w["phase"] == "peak")

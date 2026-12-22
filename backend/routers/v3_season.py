@@ -43,6 +43,12 @@ class _SettingsDraft(BaseModel):
     hours_available: Optional[float] = None
     strength_count: Optional[int] = None
     run_tss_band_pct: Optional[float] = None
+    easy_min_minutes: Optional[int] = None
+    recovery_easy_min_minutes: Optional[int] = None
+    long_min_minutes: Optional[int] = None
+    long_recent_pct: Optional[float] = None
+    long_reduced_min_minutes: Optional[int] = None
+    long_run_share_max: Optional[float] = None
     plyo_count: Optional[int] = None
     blocked_ranges: Optional[list[dict[str, Any]]] = None
     c_train_through: Optional[bool] = None
@@ -309,6 +315,61 @@ def refine_week_draft_endpoint(body: _WeekDraftIn, user: User = Depends(resolve_
         except RefineLimit as exc:
             return JSONResponse({"detail": str(exc), "count": exc.count, "max": MAX_PER_WEEK}, status_code=429)
         return JSONResponse(out, status_code=200 if out.get("cached") else 202)
+
+
+# ---- #2315 refine one session with AI --------------------------------------------------
+
+class _SessionRefineIn(BaseModel):
+    allow_move: bool = False
+
+
+@router.get("/api/session-refine/availability")
+def session_refine_availability(week: Optional[str] = None, user: User = Depends(resolve_user)):
+    from backend.services.refine_session import availability
+
+    with Session(engine) as db:
+        return JSONResponse(availability(db, user.id, _today_q(week)))
+
+
+@router.post("/api/session-refine/{ps_id}")
+def refine_one_session(ps_id: str, body: _SessionRefineIn, user: User = Depends(resolve_user)):
+    from backend.services import refine_session as rs
+    from backend.services.refine_week_draft import MAX_PER_WEEK, RefineDisabled, RefineLimit
+
+    with Session(engine) as db:
+        try:
+            return JSONResponse(rs.refine_session(db, user.id, ps_id, allow_move=body.allow_move))
+        except LookupError:
+            raise HTTPException(status_code=404, detail="session not found")
+        except (RefineDisabled, rs.SessionNotRefinable) as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except RefineLimit as exc:
+            return JSONResponse({"detail": str(exc), "count": exc.count, "max": MAX_PER_WEEK}, status_code=429)
+
+
+@router.post("/api/session-refine/proposal/{pid}/accept")
+def accept_session_refine(pid: str, user: User = Depends(resolve_user)):
+    from backend.services import refine_session as rs
+    from backend.services.refinement_validation import ProposalStale
+
+    with Session(engine) as db:
+        try:
+            return JSONResponse(rs.accept_proposal(db, user.id, _proposal_uuid(pid)))
+        except LookupError:
+            raise HTTPException(status_code=404, detail="proposal not found")
+        except ProposalStale as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.post("/api/session-refine/proposal/{pid}/keep")
+def keep_session_refine(pid: str, user: User = Depends(resolve_user)):
+    from backend.services import refine_session as rs
+
+    with Session(engine) as db:
+        try:
+            return JSONResponse(rs.keep_proposal(db, user.id, _proposal_uuid(pid)))
+        except LookupError:
+            raise HTTPException(status_code=404, detail="proposal not found")
 
 
 @router.get("/api/week-draft/proposal")

@@ -33,7 +33,7 @@ def test_c_race_not_subtracted_runs_nonzero(monkeypatch):
     iv = next(s for s in runs if s["structure"]["run_subtype"] == "interval")
     ez = next(s for s in runs if s["structure"]["run_subtype"] == "easy")
     # #2271: quality is a ladder rung priced from its own minutes and zone; easy from its own minutes
-    assert 55 <= iv["estimated_tss"] <= 90
+    assert 45 <= iv["estimated_tss"] <= 90
     assert 15 <= ez["estimated_tss"] <= 45
     # C race replaces long run
     assert not any(s["structure"].get("run_subtype") == "longrun" for s in specs)

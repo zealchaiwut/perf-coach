@@ -282,6 +282,7 @@ def threshold_suggestion_raised(session, user_id, today: date) -> bool:
 RULES_NOTE = ("Step up: ≥ 80% reps on target and RPE ≤ plan · Repeat: 60–80% or RPE +1–2 · "
               "Step back: < 60%, RPE +3 or a pain note · break > 10 days: 2 steps back.")
 _OUTCOME = {"up": "stepped up", "repeat": "repeat", "back": "stepped back"}
+_DECISION = {"up": "step up", "repeat": "repeat", "back": "step back"}
 _DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -298,9 +299,48 @@ def _last_line(w, ex: dict) -> Optional[dict]:
     rule = step_rule(slot, step_id, execution_pct=ex.get("execution_pct"), work_done_pct=ex.get("work_done_pct"),
                      rpe=rpe, planned_rpe=p_rpe)
     rel = "=" if rpe is None or rpe == p_rpe else ("above" if rpe > p_rpe else "below")
+    ep = ex.get("execution_pct")
     return {"step": step_id, "date": d.isoformat(), "date_label": f"{_DAYS[d.weekday()]} {d.day} {_MONTHS[d.month - 1]}",
             "name": w.name, "reps_on_target": ex.get("reps_on_target"), "reps_total": ex.get("reps_total"),
-            "rpe": rpe, "planned_rpe": p_rpe, "rpe_vs_plan": rel, "outcome": _OUTCOME[rule["action"]]}
+            "rpe": rpe, "planned_rpe": p_rpe, "rpe_vs_plan": rel, "outcome": _OUTCOME[rule["action"]],
+            "execution_pct": round(ep) if ep is not None else None, "decision": _DECISION[rule["action"]]}
+
+
+def _step_words(step_id: str, thresholds: dict, zones: Optional[dict]) -> dict[str, Any]:
+    """One step as words: the session title, pace / power from the profile, and its full session lines.
+
+    Built by session_builder.build_quality (the owner of pace, power and distance); nothing is computed here.
+    """
+    from backend.services import session_builder
+
+    step = slot_catalog.get_step(step_id)
+    built = session_builder.build_quality(step, thresholds, zones)
+    work = next((s for s in built["sections"] if s["type"] in ("interval", "run_main")), None)
+    tgt = (work or {}).get("target") or {}
+    at = " · ".join(t for t in (tgt.get("pace_text"), tgt.get("power_text")) if t)
+    lines = []
+    for sec in built["sections"]:
+        t = sec.get("target") or {}
+        bits = [sec.get("name") or sec["type"]] + [x for x in (t.get("pace_text"), t.get("power_text")) if x]
+        lines.append(" · ".join(bits))
+    return {"id": step_id, "title": built["title"], "at": at,
+            "words": f"{built['title']} at {at}" if at else built["title"],
+            "minutes": built["minutes"], "km": built["km"], "lines": lines}
+
+
+def _banner(session, user_id, today: date, state: dict) -> Optional[dict]:
+    """S-5 suggestion banner while any ladder is still unconfirmed (source suggested)."""
+    if not any(state[s].get("source") == "suggested" for s in LADDER_SLOTS):
+        return None
+    try:
+        sugg = starting_step_suggestion(session, user_id, today)
+        sources = [f"{s.replace('_', ' ').capitalize()}: {sugg[s]['basis']}" for s in LADDER_SLOTS]
+    except Exception:  # noqa: BLE001
+        session.rollback()
+        sources = []
+    steps = " · ".join(state[s]["step"] for s in LADDER_SLOTS)
+    return {"steps": {s: state[s]["step"] for s in LADDER_SLOTS}, "sources": sources,
+            "text": f"We suggest {steps} from your last 8 weeks"}
 
 
 def season_panel(session, user_id, today: date) -> dict[str, Any]:
@@ -320,16 +360,27 @@ def season_panel(session, user_id, today: date) -> dict[str, Any]:
         s = (w.execution or {}).get("slot")
         if s in LADDER_SLOTS and s not in last:
             last[s] = w
+    thresholds, zones = {}, None
+    try:
+        from backend.services.athlete_profile import athlete_profile
+        prof = athlete_profile(session, user_id, today)
+        thresholds, zones = prof["thresholds"], prof.get("zones")
+    except Exception:  # noqa: BLE001
+        session.rollback()
     out = []
     for slot in LADDER_SLOTS:
         ids = step_ids(slot)
         cur = state[slot]["step"]
         ci = ids.index(cur) if cur in ids else 0
         steps = [{"id": sid, "label": (slot_catalog.get_step(sid) or {}).get("label"),
+                  "detail": _step_words(sid, thresholds, zones),
                   "status": "done" if i < ci else ("current" if i == ci else "next")}
                  for i, sid in enumerate(ids)]
         w = last.get(slot)
         out.append({"slot": slot, "current": ids[ci], "next": ids[ci + 1] if ci + 1 < len(ids) else None,
                     "source": state[slot].get("source"), "steps": steps,
+                    "unconfirmed": state[slot].get("source") == "suggested",
+                    "now_text": f"{ids[ci]} · {steps[ci]['detail']['words']}",
+                    "next_text": (f"{ids[ci + 1]} · {steps[ci + 1]['detail']['title']}" if ci + 1 < len(ids) else None),
                     "last": _last_line(w, w.execution) if w is not None else None})
-    return {"ladders": out, "rules": RULES_NOTE}
+    return {"ladders": out, "rules": RULES_NOTE, "banner": _banner(session, user_id, today, state)}
