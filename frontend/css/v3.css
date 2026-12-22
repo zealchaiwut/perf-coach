@@ -882,3 +882,21 @@ body.rv-page .v3-gl-st.by { background: #eef2fb; color: #5f6b84; }
 body.rv-page .v3-gl-st.idle { background: #fdeedd; color: #8a4a0c; }
 body.rv-page .v3-gl-st.met { background: #e3f6dc; color: #2d5e10; }
 @media (max-width: 760px) { body.rv-page .v3-gl-tiles { grid-template-columns: 1fr; } body.rv-page .v3-gl-ck { grid-template-columns: 1fr; gap: 6px; } body.rv-page .v3-gl-nodes { overflow-x: auto; } body.rv-page .v3-gl-node { min-width: 90px; } }
+
+/* #2328 Season polish */
+/* Checks chip: design-system amber warning, below the 12px card label on the type scale */
+body.rv-page .v3-checks-chip { appearance: none; -webkit-appearance: none; font: inherit; font-size: 11px; font-weight: 700; line-height: 1.3; letter-spacing: 0.02em; background: var(--rv-warn-bg, #fff4d8); color: var(--rv-warn-ink, #6b4408); border: 1px solid #f0d9b5; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+body.rv-page .v3-checks-list { list-style: none; margin: 0; padding: 8px 12px; background: var(--rv-warn-bg, #fff4d8); color: var(--rv-warn-ink, #6b4408); border-radius: 11px; font-size: 11px; line-height: 1.45; display: flex; flex-direction: column; gap: 4px; }
+body.rv-page .v3-checks-list[hidden] { display: none; }
+body.rv-page .v3-checks-list li { padding-left: 14px; position: relative; }
+body.rv-page .v3-checks-list li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: #d97706; }
+/* Races card: names wrap to 2 lines, meta wraps, toggle label never clipped */
+body.rv-page .v3-rl-name-line b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: clip; overflow-wrap: anywhere; }
+body.rv-page .v3-rl-meta { flex-wrap: wrap; white-space: normal; overflow: visible; row-gap: 2px; }
+body.rv-page .v3-rl-meta .v3-rpe { white-space: nowrap; flex: 0 0 auto; }
+body.rv-page .v3-rl-toggles { overflow: visible; flex-wrap: wrap; }
+body.rv-page .v3-tgl { white-space: nowrap; flex: 0 0 auto; overflow: visible; }
+body.rv-page .v3-tk { flex: 0 0 30px; }
+@media (max-width: 1280px) {
+  body.rv-page .v3-rl-head, body.rv-page .v3-rl-row { grid-template-columns: minmax(0,1fr) 64px 64px 48px 32px; column-gap: 6px; }
+}

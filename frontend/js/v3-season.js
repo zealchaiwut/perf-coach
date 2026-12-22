@@ -822,13 +822,16 @@
       return { x: x(res.date), res: res };
     }).sort(function (a, b) { return a.x - b.x; });
     var rowGap = 58, labelBase = plotBot + 26, maxRow = 0;
-    var rowEnd = [-1e9, -1e9];
+    var rowEnd = [-1e9, -1e9, -1e9];
     placedLabs.forEach(function (p) {
       var res = p.res;
-      p.line1 = fmtDay(res.date) + " · " + kmLabel(res.distance_km);
+      p.line1 = fmtDay(res.date); // date only; distance lives in the tooltip
       p.line2 = res.real_time || clock(res.actual_sec);
       p.w = Math.max(p.line1.length, p.line2.length) * 9.6 + 22;
-      p.row = rowEnd[0] <= p.x - p.w / 2 ? 0 : (rowEnd[1] <= p.x - p.w / 2 ? 1 : (rowEnd[0] <= rowEnd[1] ? 0 : 1));
+      var fit = -1;
+      for (var ri = 0; ri < rowEnd.length && fit < 0; ri++) { if (rowEnd[ri] <= p.x - p.w / 2) fit = ri; }
+      if (fit < 0) { fit = 0; for (var rj = 1; rj < rowEnd.length; rj++) { if (rowEnd[rj] < rowEnd[fit]) fit = rj; } }
+      p.row = fit;
       rowEnd[p.row] = p.x + p.w / 2;
       if (p.row > maxRow) maxRow = p.row;
     });
@@ -841,7 +844,7 @@
       var deltaMin = (dayEst != null && eq != null) ? Math.round((eq - dayEst) / 60) : null;
       var asMarathon = Number(r.distance_km) >= 40;
       var vs = deltaMin == null ? "" : ((deltaMin >= 0 ? "+" : "−") + Math.abs(deltaMin) + " min vs estimate");
-      var tip = (asMarathon ? ("as marathon " + clock(res.marathon_sec || eq)) : ("as " + kmLabel(r.distance_km) + " " + clock(eq))) +
+      var tip = kmLabel(res.distance_km) + " · " + (asMarathon ? ("as marathon " + clock(res.marathon_sec || eq)) : ("as " + kmLabel(r.distance_km) + " " + clock(eq))) +
         (vs ? " · " + vs : "");
       var base = labelBase + p.row * rowGap;
       svg += '<g text-anchor="middle"><title>' + esc(tip) + "</title>";
