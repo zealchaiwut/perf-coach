@@ -479,6 +479,24 @@ def _done_race_tss_by_week(session, user_id, weeks, today) -> dict[str, int]:
     return _sum_tss_by_week(rows, starts)
 
 
+def _base_targets_by_week(session, user_id) -> dict[str, dict]:
+    """{monday ISO: habit targets} for every base week (owner: base_targets), for the Season chart hover."""
+    from backend.models import RevampLoadSettings
+    from backend.services import base_targets as bt
+    from backend.services.v3_load_plan import settings_from_row
+
+    blocks = bt.blocks_for_user(session, user_id)
+    if not blocks:
+        return {}
+    settings = settings_from_row(session.get(RevampLoadSettings, user_id))
+    keep = (*bt.TARGET_KEYS, "kind", "week_no", "weeks_total", "label")
+    out: dict[str, dict] = {}
+    for b in blocks:
+        for ws, t in bt.compute_block_targets(session, user_id, b, settings=settings).items():
+            out[ws.isoformat()] = {k: t.get(k) for k in keep}
+    return out
+
+
 def _phase_label(raw) -> str:
     if not raw:
         return ""
@@ -789,6 +807,7 @@ def build_overview(
     plan_weeks = plan.get("weeks") or []
     done_by_week = _done_tss_by_week(session, user_id, plan_weeks, today)
     race_done_by_week = _done_race_tss_by_week(session, user_id, plan_weeks, today)
+    base_by_week = _base_targets_by_week(session, user_id)  # V-3: one query per block, none per week
     weeks_out = []
     for w in plan.get("weeks") or []:
         ws = w["week_start"] if isinstance(w["week_start"], date) else date.fromisoformat(str(w["week_start"])[:10])
@@ -824,6 +843,7 @@ def build_overview(
                 "blocked_reason": blocked,
                 "races": w.get("races") or [],
                 "planned_km": w.get("planned_km"),
+                **({"base_targets": base_by_week[ws.isoformat()]} if phase_key == "base" and ws.isoformat() in base_by_week else {}),
                 "done_tss": done_by_week.get(
                     ws.isoformat() if isinstance(ws, date) else str(ws)[:10]
                 ),

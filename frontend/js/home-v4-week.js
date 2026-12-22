@@ -36,6 +36,11 @@
       '<div class="h4-pbar h4-wkbar h4-bar"><i style="--w:' + esc(w.pct || 0) + '%"></i></div>' +
       '<div class="h4-wk">' + w.days.map(day).join("") + "</div>" +
       '<div class="h4-sm h4-wkkey">' + (w.key || []).map(function (k) { return '<span><i class="h4-lg" style="background:' + (DOT[k.id] || DOT.easy) + '"></i>' + esc(k.label) + "</span>"; }).join("") + "</div>";
+    if (window.WeeklyTargetsCard && w.weekly_targets) {
+      var wt = window.WeeklyTargetsCard.html(w.weekly_targets);
+      var row = host.querySelector(".h4-hrow");
+      if (wt && row) row.insertAdjacentHTML("afterend", wt);
+    }
     host.classList.remove("h4-slot");
     notice(w.week_start);
   }
