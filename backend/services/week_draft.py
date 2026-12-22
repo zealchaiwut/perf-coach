@@ -535,6 +535,197 @@ def _cap_hours(specs: list[dict[str, Any]], hours: float) -> list[str]:
     return notes
 
 
+def _race_spec(rd: date, info: dict[str, Any]) -> dict[str, Any]:
+    pri, name = info["priority"], info["name"]
+    notes = "C race replaces the long run" if pri == "C" else f"RPE {info['rpe'] or '—'} · estimated TSS {int(round(info['tss']))}"
+    return _spec(rd, "race" if pri in ("A", "B") else "run", name, info["tss"], minutes=info["minutes"] or 0,
+                 subtype="race", notes=notes, race={"priority": pri, "rpe": info["rpe"], "name": name})
+
+
+LONG_SHARE = 0.275  # V-2: one longer run is about 25-30 % of the week's Z2 minutes
+LONG_MIN_OVER_EVEN = 1.15  # ... and always visibly longer than an even run
+
+
+def split_base_minutes(total: int, n_runs: int, recent_longest: Optional[float] = None) -> list[int]:
+    """Z2 minutes over ``n_runs`` runs, summing exactly to ``total``: [long, even, even, ...].
+
+    The long run is ~27.5 % of the week (at least 115 % of an even run), capped at the user's recent longest
+    + 10 % (``slot_catalog.max_long_minutes``) and 150 min; the rest is even.
+    """
+    total, n_runs = int(total), int(n_runs)
+    if n_runs <= 0 or total <= 0:
+        return []
+    if n_runs == 1:
+        return [total]
+    long_m = max(LONG_SHARE * total, LONG_MIN_OVER_EVEN * total / n_runs)
+    cap = float(week_slots.LONG_MAX_MIN)
+    if recent_longest:
+        cap = min(cap, slot_catalog.max_long_minutes(float(recent_longest)))
+    long_m = min(long_m, cap)
+    long_m = max(long_m, total / n_runs)  # a cap below an even run: all runs even
+    long_i = int(round(long_m))
+    rest = total - long_i
+    base, extra = divmod(rest, n_runs - 1)
+    return [long_i] + [base + (1 if k < extra else 0) for k in range(n_runs - 1)]
+
+
+def _draft_base_week(ws: date, cfg: dict[str, Any], targets: Optional[dict[str, Any]], *, race_by_day: dict,
+                     rec_idx: set, blk_idx: set, rest_set: set, roles: list[str], pace: Optional[float],
+                     tagged: dict, layer2: Optional[dict[str, Any]], stage: Optional[str],
+                     goal_km: Optional[float], planned_km: Optional[float],
+                     notes_out: Optional[list[str]]) -> list[dict[str, Any]]:
+    """V-2: a base week. ``run_count`` runs over the open run days carrying the Z2 target (one longer run,
+    the rest even), strides on ``strides_sessions`` of them, ``strength_sessions`` A / B sessions at the base
+    prescription, no quality unless ``base_allow_quality``. Hours, rest days, closed days and spacing still apply."""
+    from backend.services import base_targets as bt
+
+    t = {**bt.DEFAULTS, **(targets or {})}
+    hard_hours = int(cfg.get("hard_days_apart_hours") or 48)
+    recovery_week = t.get("kind") == "recovery"
+    notes: list[str] = []
+    specs: list[dict[str, Any]] = [_race_spec(rd, info) for rd, info in sorted(race_by_day.items())]
+    race_days = {(rd - ws).days for rd in race_by_day}
+    closed = rec_idx | blk_idx
+    open_days = [i for i in range(7) if i not in closed and i not in rest_set and i not in race_days
+                 and _role_for_day(roles, i) != "rest"]
+    n_runs = max(0, min(int(t["run_count"]), len(open_days)))
+    if n_runs < int(t["run_count"]):
+        notes.append(f"{n_runs} of {int(t['run_count'])} base runs fit the open days")
+
+    # run days: evenly spread over the open days, the long-role day always among them
+    if n_runs and n_runs < len(open_days):
+        idx = sorted({round(k * (len(open_days) - 1) / (n_runs - 1)) for k in range(n_runs)}) if n_runs > 1 else [len(open_days) // 2]
+        run_days = [open_days[k] for k in idx]
+        long_role = next((i for i in open_days if _role_for_day(roles, i) == "long"), None)
+        if long_role is not None and long_role not in run_days:
+            run_days[min(range(len(run_days)), key=lambda k: abs(run_days[k] - long_role))] = long_role
+        for i in open_days:  # indexes rounded onto the same day: top up
+            if len(run_days) >= n_runs:
+                break
+            if i not in run_days:
+                run_days.append(i)
+        run_days = sorted(run_days)
+    else:
+        run_days = list(open_days[:n_runs])
+
+    def _clash_race(i: int) -> bool:
+        return any(0 < abs(i - r) * 24 < hard_hours or i + 1 == r for r in race_days)
+
+    long_i: Optional[int] = None
+    if run_days and n_runs > 1:
+        long_role = next((i for i in run_days if _role_for_day(roles, i) == "long"), None)
+        ok = [i for i in run_days if not _clash_race(i)]
+        long_i = long_role if long_role is not None and long_role in ok else (ok[-1] if ok else run_days[-1])
+    z2 = int(t["z2_minutes"])
+    recent = (((layer2 or {}).get("profile") or {}).get("history") or {}).get("longest_run_4w") or {}
+    mins = split_base_minutes(z2, len(run_days), recent.get("minutes"))
+    minutes_by_day: dict[int, int] = {}
+    if run_days:
+        if long_i is None:
+            for d, m in zip(run_days, mins):
+                minutes_by_day[d] = m
+        else:
+            others = [d for d in run_days if d != long_i]
+            minutes_by_day[long_i] = mins[0]
+            for d, m in zip(others, mins[1:]):
+                minutes_by_day[d] = m
+
+    # quality: none unless the user opts in (Advanced); never in a recovery week
+    q_day: Optional[int] = None
+    q_spec = None
+    if cfg.get("base_allow_quality") and not recovery_week and run_days:
+        hills = str(cfg.get("base_quality_type") or "hills") != "threshold"
+        slot, steps = ("intervals", ("I1",)) if hills else ("threshold", ("T1", "T2"))
+        q_spec = week_slots.quality_spec(slot, steps, 0.0, pace)
+        cands = [d for d in run_days if d != long_i and (long_i is None or abs(d - long_i) > 1) and not _clash_race(d)]
+        if cands and len(run_days) > 1:
+            q_day = cands[0]
+            freed = minutes_by_day[q_day] - q_spec["minutes"]
+            minutes_by_day[q_day] = q_spec["minutes"]
+            rest_days_ = [d for d in run_days if d not in (q_day, long_i)]
+            for k, d in enumerate(rest_days_):  # the freed (or missing) minutes spread over the even runs
+                minutes_by_day[d] += freed // len(rest_days_) + (1 if k < freed % len(rest_days_) else 0)
+        else:
+            notes.append("Base quality skipped · no run day keeps the hard-day spacing")
+            q_spec = None
+
+    # strides: on the non-long, non-quality runs furthest from the long run
+    strides_n = 0 if recovery_week else min(int(t["strides_sessions"]), max(0, len(run_days) - (1 if long_i is not None else 0) - (1 if q_day is not None else 0)))
+    stride_pool = sorted((d for d in run_days if d not in (long_i, q_day)),
+                         key=lambda d: (-abs(d - long_i) if long_i is not None else 0, d))
+    stride_days = set(stride_pool[:strides_n])
+
+    wk_no, wk_tot = t.get("week_no"), t.get("weeks_total")
+    head = f"Base week {wk_no} of {wk_tot}" if wk_no and wk_tot else "Base week"
+    if recovery_week:
+        head += " · recovery"
+    why = f"{head} · Z2 target {z2} min"
+
+    for d in run_days:
+        day, m = ws + timedelta(days=d), minutes_by_day[d]
+        if d == q_day:
+            q = q_spec
+            specs.append(_spec(day, "run", q["name"], q["tss"], minutes=q["minutes"], subtype=q["subtype"], notes="quality (opted in)",
+                               structure={"intensity_mix": [list(x) for x in q["mix"]], "reps": q["reps"], "work": q["work_label"],
+                                          **q["meta"], "why": f"{head} · quality allowed in Advanced settings"}))
+        elif d == long_i:
+            specs.append(_spec(day, "run", f"Long {m} min", run_tss(m, "longrun", pace=pace), minutes=m, subtype="longrun",
+                               structure={**slot_catalog.session_meta("long", "long_easy", None, why), "base_why": why}))
+        else:
+            variant = "recovery" if recovery_week else ("easy_strides" if d in stride_days else "easy")
+            name = (f"Recovery {m} min" if recovery_week else f"Easy {m} min" + (" + strides" if d in stride_days else ""))
+            specs.append(_spec(day, "run", name, run_tss(m, "easy", pace=pace), minutes=m, subtype="easy",
+                               structure={**slot_catalog.session_meta("easy", variant, None, why), "base_why": why}))
+
+    # strength: strength-role / gym days first, then a run day; never the long day or the day before it
+    n_str = max(0, int(t["strength_sessions"]))
+    gym = {int(x) for x in (cfg.get("gym_after_run_days") or []) if str(x).isdigit() and 0 <= int(x) <= 6}
+    free = [i for i in open_days if i not in run_days]
+    blocked_for_str = ({long_i, long_i - 1} if long_i is not None else set()) | {r - 1 for r in race_days}
+    ok_str = lambda i: i not in blocked_for_str and i != q_day and i not in closed and i not in rest_set  # noqa: E731
+    pri = [i for i in range(7) if ok_str(i) and i not in race_days and (_role_for_day(roles, i) == "strength" or i in gym)]
+    sec = [i for i in free if ok_str(i) and i not in pri]
+    ter = [i for i in run_days if ok_str(i) and i not in pri]
+    str_days = sorted((pri + sec + ter)[:n_str])
+    if len(str_days) < n_str:
+        notes.append(f"{len(str_days)} of {n_str} strength fit the open days")
+    templates = session_builder.templates_from_tagged(tagged)
+    for k, d in enumerate(str_days):
+        variant = session_builder.strength_variant("base", k)
+        built = session_builder.build_strength(variant, "base", None, templates)
+        tss = week_slots_strength_tss(built["minutes"])
+        specs.append(_spec(ws + timedelta(days=d), "strength", built["title"], tss, minutes=built["minutes"],
+                           structure={"sections": built["sections"], **slot_catalog.session_meta("strength", variant, None, why),
+                                      "base_why": why},
+                           notes="After the run" if d in run_days else None))
+
+    used = {d for d in run_days} | set(str_days) | race_days
+    for i in range(7):
+        if i in used or i in blk_idx:
+            continue
+        specs.append(_spec(ws + timedelta(days=i), "rest", "Rest day", 0, minutes=0))
+
+    ctx = {"phase": "base", "hours_available": cfg.get("hours_available"), "free_dates": set(), "closed_dates": set(),
+           "hard_hours": hard_hours, "pace": pace}
+    if cfg.get("hours_available"):
+        notes += _cap_hours(specs, float(cfg["hours_available"]))
+    notes += _km_check(specs, planned_km, pace)
+    notes += intensity_mix.adjust_week(specs, intensity_mix.target_for("base", stage, goal_km), pace)
+    if layer2:
+        l2 = {**layer2, "strength_role_days": []}
+        session_builder.enrich_specs(specs, l2, "base", stage)
+    notes.append(f"{head} · {len(run_days)} runs · Z2 target {z2} min · {len(stride_days)} with strides · {len(str_days)} strength")
+    if notes_out is not None:
+        notes_out.extend(notes)
+    return sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
+
+
+def week_slots_strength_tss(minutes: float) -> float:
+    from backend.services.training_load import intensity_tss
+
+    return float(intensity_tss("strength", None, minutes) or 0.0)
+
+
 def draft_week(
     week_start: date,
     *,
@@ -554,8 +745,13 @@ def draft_week(
     tagged_templates: Optional[dict[str, dict[str, Any]]] = None,
     layer2: Optional[dict[str, Any]] = None,
     weeks_to_a: Optional[int] = None,
+    base_week: Optional[dict[str, Any]] = None,
 ) -> list[dict[str, Any]]:
     """Return planned-session specs for week_start (Monday). Pure; no DB writes.
+
+    ``base_week`` (V-2): the week's ``base_targets`` (run_count, z2_minutes, strides_sessions, strength_sessions,
+    kind, week_no, weeks_total). A base-phase week is drafted by :func:`_draft_base_week`; without targets the
+    owner's defaults apply.
 
     ``days`` (from build_load_plan): 7 entries with date/phase. Recovery days get easy
     runs or rest only, blocked days nothing, open days the underlying phase mix capped by
@@ -607,6 +803,15 @@ def draft_week(
     # #2134: preferred rest days get no draft unless a hard session cannot fit elsewhere.
     rest_set = {int(x) for x in (rest_days or []) if 0 <= int(x) <= 6}
     rest_reason = "On your rest day: no other day fits this session"
+    pace_v = float(threshold_pace) if threshold_pace else None
+
+    if phase == "base":
+        out_base = _draft_base_week(
+            ws, cfg, base_week, race_by_day=race_by_day, rec_idx=rec_idx, blk_idx=blk_idx, rest_set=rest_set,
+            roles=roles, pace=pace_v, tagged=tagged_templates or {}, layer2=layer2, stage=stage, goal_km=goal_km,
+            planned_km=planned_km, notes_out=notes_out,
+        )
+        return out_base
 
     def _rest_note(i: int, notes: Optional[str]) -> Optional[str]:
         if i not in rest_set:
@@ -1159,6 +1364,12 @@ def build_stage(weeks: list[dict[str, Any]], ws: date) -> Optional[str]:
     return "early" if pos < 1 / 3 else ("mid" if pos < 2 / 3 else "late")
 
 
+def _base_owner(db: Session, user_id: uuid.UUID, ws: date) -> Optional[dict[str, Any]]:
+    from backend.services.base_targets import base_targets
+
+    return base_targets(db, user_id, ws)
+
+
 def preview_week(
     db: Session,
     user_id: uuid.UUID,
@@ -1255,6 +1466,7 @@ def preview_week(
         tagged_templates=tagged,
         layer2=layer2,
         weeks_to_a=weeks_to_a,
+        base_week=(row or {}).get("base_targets") or (_base_owner(db, user_id, ws) if phase == "base" else None),
     )
     draft_notes += cnw.light_notes(checkin)
     existing = (
