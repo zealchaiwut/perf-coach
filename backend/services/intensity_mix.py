@@ -26,6 +26,7 @@ TARGETS: dict[str, dict[str, int]] = {
     "peak": {"z1": 78, "z2": 17, "z3": 5},
     "taper": {"z1": 80, "z2": 12, "z3": 8},
     "deload": {"z1": 92, "z2": 6, "z3": 2},
+    "base": {"z1": 92, "z2": 6, "z3": 2},  # V-2: base_targets.INTENSITY_TARGET
 }
 POLARIZED_PEAK = {"z1": 78, "z2": 7, "z3": 15}
 _Z1_BANDS = {BAND_EASY, BAND_STEADY}
@@ -37,6 +38,8 @@ def phase_key(phase: Optional[str], stage: Optional[str] = None) -> str:
         return "peak"
     if phase in ("taper", "mini_taper", "race_week"):
         return "taper"
+    if phase == "base":
+        return "base"
     if phase in ("easier", "recovery", "blocked"):
         return "deload"
     return stage if stage in ("early", "mid", "late") else "mid"

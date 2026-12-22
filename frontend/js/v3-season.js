@@ -194,6 +194,15 @@
       "<span>Four halves in seven weeks. Keep C races at RPE 5–7 so they stay long runs.</span></div>";
   }
 
+  // V-3: habit targets of a base week, as given by the overview (owner: base_targets).
+  function baseTipHtml(w) {
+    var t = w && w.base_targets;
+    if (!t) return "";
+    var bits = [t.run_count + " runs", t.z2_minutes + " Z2 min", t.strides_sessions + " strides", t.strength_sessions + " strength"];
+    if (t.km) bits.push(t.km + " km");
+    return '<div class="v3-mono" data-base-tip style="color:#e4ff52">Base targets · ' + esc(bits.join(" · ")) + "</div>";
+  }
+
   function ov() { return state.overview || {}; }
 
   function listedRaces() {
@@ -1044,7 +1053,7 @@
       '<div class="v3-mono" style="color:#e4ff52">' + Math.round(w.training_tss || 0) + " training + " +
       Math.round(w.race_tss || 0) + " race = " + Math.round(tot) + " TSS</div>" +
       sess.map(function (s) { return "<div>" + esc(s) + "</div>"; }).join("") +
-      (raceLine ? '<div style="color:#e4ff52;font-weight:700">' + esc(raceLine) + "</div>" : "");
+      (raceLine ? '<div style="color:#e4ff52;font-weight:700">' + esc(raceLine) + "</div>" : "") + baseTipHtml(w);
     var tipW = 260;
     var ws = String(w.week_start || "").slice(0, 10);
     var g = host.querySelector('[data-week="' + ws + '"]');
@@ -1634,6 +1643,8 @@
       '<div class="v3-rw"><div class="v3-rl"><b>Long run share</b><span>Of the week\'s TSS</span></div><span class="v3-mono" style="font-weight:700">≤ 30%</span></div>' +
       '<div class="v3-rw"><div class="v3-rl"><b>Weekly ceiling</b><span>Never plan above, from your 4-week load</span></div>' +
       '<span class="v3-mono" style="font-weight:700">' + (s.guardrail_mult || 1.3) + " × avg</span></div></div>" +
+      '<div class="v3-sec" id="v3-base-blocks"></div>' +
+      '<div class="v3-sec" id="v3-weight-guard"></div>' +
       advancedHtml(s) + "</div>" +
       '<div class="v3-drawer-foot"><div class="v3-drawer-confirm"></div>' +
       '<span class="rv-subtitle" id="v3-settings-preview">Changes stay a draft until you save.</span>' +
@@ -1681,6 +1692,8 @@
     bindTaperChips(host, s);
     bindAdvanced(host, s);
     bindBlockedDates(host, function (ns) { s.blocked_ranges = ns.blocked_ranges; renderDrawer(); });
+    if (global.PlanSettingsBaseBlocks) global.PlanSettingsBaseBlocks.mount(document.getElementById("v3-base-blocks"));
+    if (global.PlanSettingsWeight) global.PlanSettingsWeight.mount(document.getElementById("v3-weight-guard"));
     document.getElementById("v3-settings-apply").onclick = function () { saveSettings(s); };
     debouncePreview();
   }

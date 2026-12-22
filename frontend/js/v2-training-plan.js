@@ -128,6 +128,20 @@
     host.setAttribute('data-kind', l ? l.kind : '');
   }
 
+  // V-3: weekly targets card in base weeks (payload built in Python; null outside base weeks).
+  function renderWeeklyTargets(data) {
+    if (!data || data.weekly_targets === undefined || !window.WeeklyTargetsCard) return;
+    window.WeeklyTargetsCard.render(document.getElementById('v3-weekly-targets'), data.weekly_targets);
+  }
+
+  // V-4: "Maintenance week" on peak / taper / race weeks when the weight guard is on (flag built in Python).
+  function renderMaintenance(data) {
+    var host = document.getElementById('v3-maintenance-week');
+    if (!host || !data || data.maintenance_week === undefined) return;
+    host.hidden = !data.maintenance_week;
+    host.textContent = data.maintenance_week ? 'Maintenance week · no deficit' : '';
+  }
+
   function applyMutation(payload) {
     if (!payload) return;
     var road = document.getElementById('v2-plan-road');
@@ -483,7 +497,7 @@
 
     function cachePut(ws, data) {
       if (!ws || !data) return;
-      weekCache[ws] = { board: data.board, week_load: data.week_load, checkin_line: data.checkin_line };
+      weekCache[ws] = { board: data.board, week_load: data.week_load, checkin_line: data.checkin_line, weekly_targets: data.weekly_targets, maintenance_week: data.maintenance_week };
     }
     function cacheGet(ws) {
       return weekCache[ws] || null;
@@ -519,6 +533,7 @@
       if (data.upcoming_races !== undefined) renderUpcomingSubtitle(data.upcoming_races);
       if (board && board._applyWeek) board._applyWeek(data);
       renderCheckinLine(data);
+      renderWeeklyTargets(data); renderMaintenance(data);
     }
 
     function navFetch(ws, sections) {
@@ -527,7 +542,7 @@
         if (data && data._notModified) return cached || data;
         cachePut(ws, data);
         if (cached && board && board._applyWeek && state.ws === ws) board._applyWeek(data);
-        if (state.ws === ws) renderCheckinLine(data);
+        if (state.ws === ws) { renderCheckinLine(data); renderWeeklyTargets(data); renderMaintenance(data); }
         return data;
       });
       if (cached) {

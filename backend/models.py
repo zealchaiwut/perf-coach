@@ -503,6 +503,27 @@ class RevampLoadSettings(Base):
     updated_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
 
 
+class BaseBlock(Base):
+    """V-1: a dated Base / Off-season block. Weeks inside it are phase 'base'."""
+
+    __tablename__ = "base_blocks"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    label = Column(String(20), nullable=False, server_default=text("'Base'"))
+    # Block-wide edits of the suggested weekly targets, e.g. {"run_count": 5}
+    targets = Column(JSONB, nullable=True)
+    # Per-week edits keyed by Monday ISO date: {"2027-03-15": {"z2_minutes": 200}}
+    week_overrides = Column(JSONB, nullable=True)
+    # The A race this block follows (drives the recovery weeks); NULL when manual.
+    after_race_id = Column(UUID(as_uuid=True), ForeignKey("races.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (Index("ix_base_blocks_user_start", "user_id", "start_date"),)
+
+
 class LoadPlanWeekSnapshot(Base):
     """Frozen weekly load target + phase once a block week has started (P3-1)."""
 
@@ -1114,6 +1135,13 @@ class UserPreferences(Base):
     date_format = Column(String(20), nullable=False, server_default=text("'YYYY-MM-DD'"))
     strength_rpe_max = Column(Integer, nullable=True)
     aerobic_decoupling_threshold = Column(Float, nullable=True)
+    # V-5: user-editable easy reference (NULL = median of last 8 weeks of easy laps).
+    easy_reference_pace_s_per_km = Column(Integer, nullable=True)
+    easy_reference_power_w = Column(Integer, nullable=True)
+    # V-4 weight guard: on/off, per-user bands (% body weight / week), optional check-in sleep input.
+    weight_guard_enabled = Column(Boolean, nullable=False, server_default=text("true"))
+    weight_guard_sleep = Column(Boolean, nullable=False, server_default=text("false"))
+    weight_guard_bands = Column(JSONB, nullable=True)
     ctl_days = Column(Integer, nullable=True)
     atl_days = Column(Integer, nullable=True)
     scale_constant = Column(Float, nullable=True)

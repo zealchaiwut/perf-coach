@@ -36,6 +36,28 @@
       '<div class="h4-pbar h4-wkbar h4-bar"><i style="--w:' + esc(w.pct || 0) + '%"></i></div>' +
       '<div class="h4-wk">' + w.days.map(day).join("") + "</div>" +
       '<div class="h4-sm h4-wkkey">' + (w.key || []).map(function (k) { return '<span><i class="h4-lg" style="background:' + (DOT[k.id] || DOT.easy) + '"></i>' + esc(k.label) + "</span>"; }).join("") + "</div>";
+    if (window.WeeklyTargetsCard && w.weekly_targets) {
+      var wt = window.WeeklyTargetsCard.html(w.weekly_targets);
+      var row = host.querySelector(".h4-hrow");
+      if (wt && row) row.insertAdjacentHTML("afterend", wt);
+    }
+    var at = w.aerobic_tile;
+    if (at) {
+      var row2 = host.querySelector(".h4-hrow");
+      var arrow = at.weeks > 1 ? esc(at.first_bpm) + " → " + esc(at.last_bpm) + " bpm over " + esc(at.weeks) + " weeks" : esc(at.last_bpm) + " bpm";
+      var tile = '<div class="h4-sm" data-aerobic-tile>Easy HR' + (at.reference ? " at " + esc(at.reference) : "") + ": <b class=\"h4-mono\">" + arrow + "</b></div>";
+      if (row2) row2.insertAdjacentHTML("afterend", tile);
+    }
+    var wg = w.weight_guard;
+    if (wg) {
+      var wrow = host.querySelector(".h4-hrow");
+      var chg = wg.change_kg == null ? "" : " · " + (wg.change_kg > 0 ? "+" : "") + esc(wg.change_kg) + " kg (" + (wg.change_pct > 0 ? "+" : "") + esc(wg.change_pct) + "%) this week";
+      var band = wg.status ? ' · <b data-wg-status="' + esc(wg.status) + '">' + esc(wg.status.charAt(0).toUpperCase() + wg.status.slice(1)) + "</b>" : "";
+      var warn = wg.warning ? '<div class="h4-sm" data-wg-warning="' + esc(wg.warning.key) + '"><b>' + esc(wg.warning.reason) + ".</b> " + esc(wg.warning.suggest) + "</div>" : "";
+      var eff = wg.race_effect ? '<div class="h4-sm" data-wg-race>−1 kg ≈ ' + esc(wg.race_effect.seconds_saved) + " s on " + esc(wg.race_effect.race_name || "your next A race") + " (rough estimate: 1% body weight ≈ 1% time)</div>" : "";
+      var card = '<div class="h4-sm" data-weight-guard>Weight 7-day avg: <b class="h4-mono">' + esc(wg.avg_7d_kg) + " kg</b>" + chg + band + "</div>" + warn + eff;
+      if (wrow) wrow.insertAdjacentHTML("afterend", card);
+    }
     host.classList.remove("h4-slot");
     notice(w.week_start);
   }

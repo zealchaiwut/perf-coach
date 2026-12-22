@@ -72,6 +72,8 @@
       var done = w.done_tss == null ? 0 : Math.round(n(w.done_tss));
       var bits = done + " TSS done of " + planned + " planned";
       if (w.phase) bits += " · " + w.phase;
+      var bt = w.base_targets;
+      if (bt) bits += " · Base targets: " + bt.run_count + " runs, " + bt.z2_minutes + " Z2 min, " + bt.strides_sessions + " strides, " + bt.strength_sessions + " strength" + (bt.km ? ", " + bt.km + " km" : "");
       if (n(w.done_race_tss) > 0) bits += " · race done " + Math.round(n(w.done_race_tss));
       return bits;
     }

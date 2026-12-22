@@ -189,6 +189,13 @@ def build_revamp_week(
         from backend.services.feedback_signals import pain_notice
 
         out["pain_notice"] = pain_notice(session, uid, today)  # T-6: notice only, this week never changes
+
+        from backend.services.weekly_targets import weekly_targets_status
+
+        out["weekly_targets"] = weekly_targets_status(session, uid, ws)  # V-3: None outside base weeks
+        from backend.services.weight_guard import maintenance_week
+
+        out["maintenance_week"] = maintenance_week(session, uid, ws)  # V-4: peak / taper / race weeks, feature on
     if "week_load" in wanted:
         load = revamp_week_load(uid, ws, session=session, today=today, ctx=ctx)
         if load is None:
