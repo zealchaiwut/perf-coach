@@ -1094,7 +1094,7 @@ def week_payload(
             d = ws + timedelta(days=k)
             for lo, hi, lab, mode in _blocked_ranges(rec_settings):
                 if lo <= d <= hi:
-                    blk_tags[d.isoformat()] = {"label": lab, "mode": mode, "text": lab + (" \u00b7 easy only" if mode == "easy" else " \u00b7 no training")}
+                    blk_tags[d.isoformat()] = {"label": lab, "mode": mode, "start": lo.isoformat(), "end": hi.isoformat(), "text": lab + (" \u00b7 easy only" if mode == "easy" else " \u00b7 no training")}
                     break
     except Exception:
         blk_tags = {}
