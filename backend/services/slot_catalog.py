@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 ZONES = ("easy", "steady", "tempo", "threshold", "vo2")
-PHASES = ("build", "peak", "easier", "mini_taper", "taper", "race_week", "recovery", "blocked")
+PHASES = ("build", "peak", "easier", "mini_taper", "taper", "race_week", "recovery", "blocked", "base")
 _ALL = PHASES
 _TRAIN = ("build", "peak")
 
@@ -37,7 +37,7 @@ SLOTS: dict[str, dict[str, Any]] = {
                   "phases": ("build", "peak", "mini_taper", "taper"),
                   "can_share_day": False, "never_before": ("long",)},
     "strength": {"variants": ("A_lower", "B_upper_core", "light"), "hard_day": False,
-                 "zone": None, "duration_range": (20, 60), "phases": _ALL[:6],
+                 "zone": None, "duration_range": (20, 60), "phases": _ALL[:6] + ("base",),
                  "can_share_day": True, "never_before": ("long", "intervals")},
     "plyo": {"variants": ("P1", "P2", "P3", "P4"), "hard_day": False, "zone": None,
              "duration_range": (15, 30), "phases": _TRAIN, "can_share_day": True,

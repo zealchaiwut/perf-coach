@@ -30,6 +30,7 @@ TSB_VERY_LOW = -25.0
 EQUIPMENT_EXCLUDE = ("machine", "cable", "smith", "leg press", "lat pulldown", "band", "kettlebell",
                      "bosu", "trx")
 PHASE_STRENGTH = {  # RPE, reps, set factor
+    "base": (7.5, 6, 1.25),  # V-2: RPE 7-8, more sets than in season
     "build": (7.5, 5, 1.0), "peak": (8.0, 4, 1.0), "easier": (7.0, 6, 0.8),
     "deload": (6.5, 6, 0.8), "taper": (6.0, 6, 1.0), "mini_taper": (6.0, 6, 1.0), "race_week": (6.0, 6, 1.0),
 }
@@ -504,6 +505,10 @@ def apply_to_session(spec: dict, ctx: dict[str, Any], phase: str, stage: Optiona
         why = why or f"{step_id} · plyo step for this block week"
     else:
         return
+    if st.get("base_why"):  # V-2: a base card's why is "Base week N of M · Z2 target X min"
+        why = st["base_why"]
+    if variant == "recovery" and slot == "easy":
+        spec["name"] = spec["name"].replace("Easy", "Recovery", 1)
     st["sections"] = built["sections"]
     st["duration_minutes"] = built["minutes"]
     if "km" in built:
