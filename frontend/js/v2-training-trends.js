@@ -319,10 +319,10 @@
     function X(t) { return padL + (x1 === x0 ? (W - padL - padR) / 2 : (t - x0) / (x1 - x0) * (W - padL - padR)); }
     function Y(v) { return padT + (y1 - v) / (y1 - y0) * (H - padT - padB); }
     var parts = [
-      '<text x="4" y="' + (padT + 8) + '" font-size="10" fill="#5b6785">' + esc(fmtY(y1)) + "</text>",
-      '<text x="4" y="' + (H - padB) + '" font-size="10" fill="#5b6785">' + esc(fmtY(y0)) + "</text>",
-      '<text x="' + padL + '" y="' + (H - 6) + '" font-size="10" fill="#5b6785">' + esc(fmtShortDate(new Date(x0).toISOString().slice(0, 10))) + "</text>",
-      '<text x="' + (W - padR) + '" y="' + (H - 6) + '" font-size="10" text-anchor="end" fill="#5b6785">' + esc(fmtShortDate(new Date(x1).toISOString().slice(0, 10))) + "</text>"
+      '<text x="4" y="' + (padT + 8) + '" font-size="11" fill="#5b6785">' + esc(fmtY(y1)) + "</text>",
+      '<text x="4" y="' + (H - padB) + '" font-size="11" fill="#5b6785">' + esc(fmtY(y0)) + "</text>",
+      '<text x="' + padL + '" y="' + (H - 6) + '" font-size="11" fill="#5b6785">' + esc(fmtShortDate(new Date(x0).toISOString().slice(0, 10))) + "</text>",
+      '<text x="' + (W - padR) + '" y="' + (H - 6) + '" font-size="11" text-anchor="end" fill="#5b6785">' + esc(fmtShortDate(new Date(x1).toISOString().slice(0, 10))) + "</text>"
     ];
     series.forEach(function (s) {
       if (!s.pts.length) return;
