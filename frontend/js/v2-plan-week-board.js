@@ -191,12 +191,6 @@
       var plan = target; /* #2252: one field — applied LoadPlanWeek.target_tss; race is its own segment */
       var race = raceOfWeek(data);
       var raceSub = race ? (String(race.day.label || '').slice(0, 3) + ' · ' + String(race.item.name || '').split(' ')[0]) : 'none this week';
-      var scale = Math.max(plan + raceTss, done + ahead, 1);
-      var km = data.km || { done: 0, planned: 0, draft: 0 };
-      var kmScale = Math.max(km.done + km.planned + km.draft, 1);
-      function kpct(n) { return Math.round((n / kmScale) * 1000) / 10; }
-      function pct(n) { return Math.round((n / scale) * 1000) / 10; }
-      var tick = plan > 0 ? Math.min(100, (plan / scale) * 100) : null;
       var phase = wl.phase_label || phaseLabel(wl.phase);
       var rel = weekRel(data.week_start, today);
       var raceBit = race ? (race.item.name || 'Race').replace(/\s+(half\s+)?marathon$/i, function (m, h) { return h ? ' Half' : ''; }) +
@@ -232,21 +226,16 @@
         if (!isFinite(x)) x = 0;
         return Math.abs(x - Math.round(x)) < 0.05 ? String(Math.round(x)) : x.toFixed(1);
       }
-      function cmpRow(label, now, last, unit) {
-        var scaleN = Math.max(Number(now) || 0, Number(last) || 0, 1);
-        var w = Math.round(((Number(now) || 0) / scaleN) * 1000) / 10;
-        return '<div class="wk-cmp-row"><span class="wk-cmp-k">' + label + '</span>' +
-          '<span class="wk-cmp-track" role="presentation"><i class="wk-cmp-now" style="width:' + w + '%"></i></span>' +
-          '<span class="wk-cmp-n"><b>' + now + '</b> / ' + last + ' ' + unit + '</span></div>';
-      }
-      function prevWeekHtml(prev) {
-        if (!prev) return '';
-        var lastTss = Math.round(Number(prev.tss) || 0);
-        var thisKm = oneDp(wl.distance_km);
-        var lastKm = oneDp(prev.km);
-        return '<div class="wk-cmp" aria-label="This week compared with last week">' +
-          cmpRow('TSS', done, lastTss, 'TSS') +
-          cmpRow('km', thisKm, lastKm, 'km') + '</div>';
+      /* X-5: every width, number and the line text come from data.bars (backend owner); JS only paints. */
+      function barHtml(b, key, code) {
+        if (!b) return '';
+        function seg(cls, k, w) { return w ? '<span class="' + cls + '" data-bar="' + code + k + '" style="width:' + w + '%"></span>' : ''; }
+        var wrap = '<div class="wk-barwrap"><div class="wk-bar wk-bar--' + key + (b.over ? ' wk-bar--over' : '') + '" role="img" aria-label="' + esc(b.unit + ': ' + b.line) + '">' +
+          seg('wk-seg wk-seg--done', 'd', b.done_pct) + seg('wk-seg wk-seg--plan', 'p', b.planned_pct) +
+          seg('wk-seg wk-seg--draft', 'f', b.draft_pct) + '</div>' +
+          (b.target_pct != null ? '<span class="wk-tick" style="left:' + b.target_pct + '%"></span>' : '') + '</div>';
+        return '<div class="wk-brow"><span class="wk-bl">' + esc(b.unit) + '</span>' + wrap +
+          '<span class="wk-bn">' + esc(b.line) + '</span></div>';
       }
       return '<div class="rv-card wk-head">' +
         '<div class="wk-head-top">' +
@@ -269,25 +258,9 @@
         '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big"><span' + (plan ? ' data-count="Week target" data-val="' + plan + '"' : '') + '>' + (plan || '—') + '</span>' +
         ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a>' +
         (raceTss ? '<div class="wk-sub">+ race ' + raceTss + '</div>' : '') + '</div></div></div>' +
-        prevWeekHtml(wl.prev_week) +
-        '<div class="wk-prog"><div class="wk-barwrap"><div class="wk-bar" role="presentation">' +
-        '<span class="wk-bar-done" data-bar="bd" style="width:' + pct(done) + '%"></span>' +
-        (planned ? '<span class="wk-bar-plan" data-bar="bp" style="width:' + pct(planned) + '%"></span>' : '') +
-        '<span class="wk-bar-draft" data-bar="bf" style="width:' + pct(drafts) + '%"></span></div>' +
-        (tick != null ? '<span class="wk-tick" style="left:' + tick + '%"></span>' : '') + '</div>' +
-        '<div class="wk-bar wk-bar--km" role="presentation">' +
-        '<span class="wk-kbar-done" data-bar="kd" style="width:' + kpct(km.done) + '%"></span>' +
-        (km.planned ? '<span class="wk-kbar-plan" data-bar="kp" style="width:' + kpct(km.planned) + '%"></span>' : '') +
-        '<span class="wk-kbar-draft" data-bar="kf" style="width:' + kpct(km.draft) + '%"></span></div>' +
-        '<div class="wk-legrow"><div class="wk-leg">' +
-        '<span class="wk-k"><span class="wk-sw wk-sw--done"></span>done ' + done + '</span>' +
-        (planned ? '<span class="wk-k"><span class="wk-sw wk-sw--plan"></span>planned ' + planned + '</span>' : '') +
-        '<span class="wk-k"><span class="wk-sw wk-sw--draft"></span>draft ' + drafts + '</span>' +
-        '<span class="wk-k"><span class="wk-sw wk-sw--tick"></span>season plan ' + plan + '</span>' +
-        (raceTss ? '<span class="wk-k"><span class="wk-sw wk-sw--l-race"></span>+ race ' + raceTss + '</span>' : '') +
-        '<span class="wk-k"><span class="wk-sw wk-sw--kdone"></span>km done ' + oneDp(km.done) + '</span>' +
-        (km.planned ? '<span class="wk-k"><span class="wk-sw wk-sw--kplan"></span>km planned ' + oneDp(km.planned) + '</span>' : '') +
-        '<span class="wk-k"><span class="wk-sw wk-sw--kdraft"></span>km draft ' + oneDp(km.draft) + '</span>' + '</div>' +
+        '<div class="wk-prog">' + barHtml((data.bars || {}).km, 'km', 'k') + barHtml((data.bars || {}).tss, 'tss', 't') +
+        ((data.bars || {}).strength_line ? '<div class="wk-sub" id="wk-strength-line">' + esc(data.bars.strength_line) + '</div>' : '') +
+        '<div class="wk-legrow">' +
         '<div class="wk-rules">' + rules + '</div></div>' +
         ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
         '</div></div>';

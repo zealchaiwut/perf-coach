@@ -89,3 +89,43 @@ def week_targets(*, items: list[dict], drafts: list[dict], planned_km: Optional[
         "strength": {"target_count": strength_target, "done_count": len(s_done),
                      "gym_load": round(gym), "gym_load_estimated": estimated},
     }
+
+
+def _bar(done: float, planned: float, draft: float, target: Optional[float], unit: str, digits: int) -> dict[str, Any]:
+    """One track: done | planned | draft against a target marker; all widths are % of the track (X-5)."""
+    def f(n: float) -> str:
+        r = round(float(n), digits)
+        return str(int(r)) if r == int(r) else f"{r:.{digits}f}"
+
+    total = done + planned + draft
+    tgt = float(target) if target else 0.0
+    scale = max(total, tgt, 1e-9)
+
+    def pct(n: float) -> float:
+        return round(n / scale * 100, 1)
+
+    over = max(0.0, total - tgt) if tgt else 0.0
+    line = f"{f(done)} done · {f(planned)} planned · {f(draft)} draft"
+    line += f" / {f(tgt)} {unit}" if tgt else f" {unit}"
+    return {
+        "unit": unit, "done": round(done, digits), "planned": round(planned, digits), "draft": round(draft, digits),
+        "target": tgt or None,
+        "done_pct": pct(done), "planned_pct": pct(planned), "draft_pct": pct(draft),
+        "target_pct": pct(tgt) if tgt else None,
+        "over_pct": pct(over), "over": bool(over),
+        "line": line,
+    }
+
+
+def week_bars(targets: dict[str, Any]) -> dict[str, Any]:
+    """Two bars (km first, then TSS) read from `week_targets` — the target owner, never last week's totals."""
+    k, t, s = targets["run_km"], targets["run_tss"], targets["strength"]
+    est = "~" if s.get("gym_load_estimated") else ""
+    strength = f"Strength {s['done_count']} of {s['target_count']} · gym load {est}{s['gym_load']}"
+    if s.get("gym_load_estimated"):
+        strength += " (estimated)"
+    return {
+        "km": _bar(k["done"], k["planned"], k["draft"], k["target"], "km", 1),
+        "tss": _bar(t["done"], t["planned"], t["draft"], t["target"], "TSS", 0),
+        "strength_line": strength,
+    }

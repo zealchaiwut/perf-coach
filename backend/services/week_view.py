@@ -1134,7 +1134,7 @@ def week_payload(
     from backend.services.week_checks import check_line
 
     from backend.services.v3_load_plan import week_from_applied
-    from backend.services.week_targets import week_targets
+    from backend.services.week_targets import week_bars, week_targets
 
     try:
         _settings = merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id)))
@@ -1155,6 +1155,7 @@ def week_payload(
     return {
         "km": km,
         "targets": targets,
+        "bars": week_bars(targets),
         "checks": checks,
         "intensity": intensity,
         "week_start": ws.isoformat(), "week_end": we.isoformat(), "preferred_rest_days": rest_days,

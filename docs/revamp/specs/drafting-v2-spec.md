@@ -242,3 +242,7 @@ Ladders, one per slot:
 - The planned strength drawer shows each section's type, each exercise as sets × reps @ RPE, rest, and the last
   logged set as a grey hint.
 - Admin plan library: "Needs tag" filter and a count badge (`untagged_count`).
+
+## Week board bars (X-5, #2313)
+
+Replaces the four bars (thin TSS, thin km, stacked, dashed km). Two bars, km first, then TSS, each on one track: done (solid), planned or kept (medium), draft (striped). A target marker sits on the track (km = the week's planned km, TSS = the week target from Season); past it the bar continues in a warning tint. The right-hand line reads `0 done · 4.5 planned · 20.6 draft / 22 km`, with no legend row. Colours: km #3A8FB7, TSS #0F4C81. Targets come from the applied LoadPlanWeek via `week_targets`, never `week_load.prev_week`. All widths and text come from `board.bars` (`week_targets.week_bars`). A small line under the bars shows strength: `Strength 1 of 2 · gym load ~30 (estimated)`. The last-week compare rows are removed.
