@@ -82,6 +82,12 @@ def derived_minutes(v2: Any) -> Optional[int]:
     if not isinstance(v2, dict):
         return None
     secs = [s for s in v2.get("sections") or [] if isinstance(s, dict)]
+    if v2.get("kind") == "strength":  # #2346 one owner: session_schema.strength_minutes
+        from backend.services.session_schema import strength_minutes
+
+        sm = strength_minutes(v2)
+        if sm:
+            return sm
     if v2.get("kind") == "run":
         total = sum(section_seconds(s) for s in secs if s.get("type") in RUN_TYPES) / 60.0
     else:

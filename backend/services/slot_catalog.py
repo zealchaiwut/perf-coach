@@ -111,20 +111,30 @@ LONG_RULES = {
                        "longest_min": (150, 165), "longest_weeks_out": 3},
 }
 
-# Single fallback strength template, until sprint T / T-2 templates are wired (S-3).
-# Prescribed sets × reps @ RPE, no weights.
+# Basic strength templates for a user with no tagged template (#2346). Prescribed sets × reps @ RPE, no weights.
+# No fixed duration or TSS: minutes come from session_schema.strength_minutes, TSS from the RPE method.
+# "side": "each" = one-sided, both sides count. Names must exist in the exercise library and pass
+# session_builder.EQUIPMENT_EXCLUDE.
+# Session RPE of the basic templates for the TSS estimate (the old fixed 30 / 25 / 18 TSS implied about 6).
+BASIC_TEMPLATE_RPE = 6
 FALLBACK_STRENGTH = {
-    "A_lower": {"duration_minutes": 45, "target_tss": 30, "exercises": [
+    "A_lower": {"exercises": [
         {"name": "Back squat", "sets": 3, "reps": 5, "rpe": 8},
         {"name": "Romanian deadlift", "sets": 3, "reps": 6, "rpe": 7},
+        {"name": "Split squat", "sets": 3, "reps": 8, "rpe": 7, "side": "each"},
+        {"name": "Calf raise", "sets": 3, "reps": 12, "rpe": 7},
         {"name": "Plank", "sets": 3, "hold_s": 40}]},
-    "B_upper_core": {"duration_minutes": 40, "target_tss": 25, "exercises": [
+    "B_upper_core": {"exercises": [
         {"name": "Dumbbell bench press", "sets": 3, "reps": 6, "rpe": 7},
-        {"name": "One-arm dumbbell row", "sets": 3, "reps": 8, "rpe": 7},
-        {"name": "Dead bug", "sets": 3, "reps": 10}]},
-    "light": {"duration_minutes": 30, "target_tss": 18, "exercises": [
-        {"name": "Split squat", "sets": 2, "reps": 6, "rpe": 6},
-        {"name": "Calf raise", "sets": 2, "reps": 12, "rpe": 6}]},
+        {"name": "One-arm dumbbell row", "sets": 3, "reps": 8, "rpe": 7, "side": "each"},
+        {"name": "Dumbbell overhead press", "sets": 3, "reps": 8, "rpe": 7},
+        {"name": "Dead bug", "sets": 3, "reps": 10},
+        {"name": "Side plank", "sets": 2, "hold_s": 30, "side": "each"}]},
+    "light": {"exercises": [
+        {"name": "Split squat", "sets": 2, "reps": 6, "rpe": 6, "side": "each"},
+        {"name": "Calf raise", "sets": 2, "reps": 12, "rpe": 6},
+        {"name": "Glute bridge", "sets": 2, "reps": 10, "rpe": 6},
+        {"name": "Plank", "sets": 2, "hold_s": 30}]},
 }
 
 

@@ -54,7 +54,7 @@ def test_light_strength_has_warmup_main_cooldown_with_named_exercises():
     persist_draft(db, uuid4(), specs)
     v2 = db.added[0].session_v2
     assert _types(v2)[0] == "warmup" and _types(v2)[-1] == "cooldown"
-    assert v2["sections"][0]["params"]["minutes"] == 6
+    assert v2["sections"][0]["params"]["minutes"] == 5  # #2346: 5 min warm-up with no heavy lift
     main = v2["sections"][1:-1]
     assert main and all(e["name"] for s in main for e in s["exercises"])
     assert validate_session(v2) == []

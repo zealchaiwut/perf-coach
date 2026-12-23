@@ -4,8 +4,9 @@ from backend.services.tss import compute_tss
 
 
 def _strength(minutes, rpe=None):
+    # #2346: stored minutes apply only to a session with no sets; the TSS rule (RPE method) is unchanged
     s = {"kind": "strength", "duration_minutes": minutes,
-         "sections": [{"type": "straight", "exercises": [{"name": "x", "sets": [{"reps": 5}]}]}]}
+         "sections": [{"type": "straight", "exercises": [{"name": "x"}]}]}
     if rpe is not None:
         s["target_rpe"] = rpe
     return s

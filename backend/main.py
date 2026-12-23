@@ -697,6 +697,8 @@ def _user_dict(user: User) -> dict:
         "id": str(user.id),
         "name": user.name,
         "is_admin": bool(user.is_admin),
+        # #2346: who may tag their own workout templates (the tag endpoint is gated by require_user_admin)
+        "can_tag_templates": bool(user.is_admin),
         "has_active_weight_target": has_active,
     }
 

@@ -138,6 +138,16 @@ Ladders, one per slot:
   - **Rep reading (#2337):** races never count (linked to a race, typed race, or a completed race of the same date and distance). Reps are read from the planned structure when the run is matched to a planned session, else from the laps (auto-laps that split one rep merge; warm-up, cool-down and recovery laps are left out), with the reps in the workout name only confirming the laps or breaking a tie. Effort is power against CP, else pace, else heart rate (heart rate on incline or treadmill sessions without power). Tempo-intensity reps of 5 min or longer are Threshold, not Intervals. The banner lists every session used with date, name and reps; with none it says so and suggests the first step. Unconfirmed suggestions are recalculated; confirmed or set steps never change.
   - A manual override per ladder lives in Plan settings › Advanced.
 
+## Strength time (#2346)
+
+One owner: `session_schema.strength_minutes`. Drafts, the drawer, the editor, week totals and TSS all use it.
+
+- Time = warm-up + for each exercise: sets × (work + rest) + 1 min to change exercise. Work is `time_s`, else reps × 3 s; both sides count for one-sided (`side: each`) exercises.
+- Rest, unless the section has its own `rest_s`: 150 s for heavy main lifts (6 reps or fewer, RPE 7 or higher); 75 s for other exercises; 45 s for core and holds.
+- Warm-up: 8 min when the session has a heavy lift, else 5. A warm-up section in the session replaces it.
+- A stored duration is used only when the session has no sets. Minutes typed in a section win. Done sessions keep their real duration.
+- TSS follows the minutes by the existing RPE method. The basic templates (`slot_catalog.FALLBACK_STRENGTH`) store no duration or TSS: A about 45 min, B about 40, Light 20-25.
+
 ## Strength (agreed)
 - **Use the existing strength templates.** No new hard-coded templates in week_draft.
   - The templates are managed in the admin plan library.
