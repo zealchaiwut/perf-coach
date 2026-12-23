@@ -5105,6 +5105,10 @@ body.rv-page .rv-session-row--today {
   background: #f3f7ff;
 }
 
+body.rv-page .rv-session-row--flash { animation: rv-row-flash 1.2s ease; }
+@keyframes rv-row-flash { from { background: #e4ff52; } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { body.rv-page .rv-session-row--flash { animation: none; background: #fbffe6; } }
+
 body.rv-page .rv-session-row--race {
   background: #fbffe0;
 }

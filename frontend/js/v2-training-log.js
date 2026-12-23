@@ -1154,23 +1154,7 @@
       return;
     }
     el.innerHTML = html.join('');
-    var tagsApi = window.V2SessionTags || window.V2FeelButtons;
-    if (tagsApi) {
-      el.querySelectorAll('[data-feel-id]').forEach(function (host) {
-        tagsApi.mount(host, {
-          workoutId: host.getAttribute('data-feel-id'),
-          isRun: host.getAttribute('data-is-run') === '1',
-          runSubtype: host.getAttribute('data-run-subtype') || null,
-          rpe: host.getAttribute('data-rpe'),
-          onChange: function (next) {
-            var id = host.getAttribute('data-feel-id');
-            if (!next) return;
-            if (next.field === 'run_subtype') applySubtypeInPlace(id, next.runSubtype);
-            if (next.field === 'session_effort') applyRpeInPlace(id, next.rpe, { tss: next.tss });
-          },
-        });
-      });
-    }
+    el.querySelectorAll('[data-feel-id]').forEach(mountFeelHost);
     el.querySelectorAll('[data-plan-skip]').forEach(function (btn) {
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
@@ -1357,6 +1341,58 @@
       weekObserver.observe(node);
     });
   }
+
+  // #2350: one mount for the row's type/RPE tags; a change also tells the review card, Home and Week board.
+  function mountFeelHost(host) {
+    var tagsApi = window.V2SessionTags || window.V2FeelButtons;
+    if (!tagsApi) return;
+    tagsApi.mount(host, {
+      workoutId: host.getAttribute('data-feel-id'),
+      isRun: host.getAttribute('data-is-run') === '1',
+      runSubtype: host.getAttribute('data-run-subtype') || null,
+      rpe: host.getAttribute('data-rpe'),
+      onChange: function (next) {
+        var id = host.getAttribute('data-feel-id');
+        if (!next) return;
+        if (next.field === 'run_subtype') applySubtypeInPlace(id, next.runSubtype);
+        if (next.field === 'session_effort') applyRpeInPlace(id, next.rpe, { tss: next.tss });
+        try {
+          window.dispatchEvent(new CustomEvent('review:changed', { detail: {
+            id: id, source: 'row', field: next.field, run_subtype: next.runSubtype, session_effort: next.rpe, tss: next.tss,
+          } }));
+        } catch (e) { /* ignore */ }
+      },
+    });
+  }
+
+  // #2350: the review card saved a field; update just that row and its week header, no month reload.
+  window.addEventListener('review:changed', function (ev) {
+    var d = ev && ev.detail;
+    if (!d || d.source !== 'card' || !d.id) return;
+    var hitWs = null;
+    Object.keys(state.weekCache).forEach(function (ws) {
+      (state.weekCache[ws].entries || []).forEach(function (e) {
+        if (String(e.id) !== String(d.id)) return;
+        hitWs = ws;
+        if (d.field === 'run_subtype') e.run_subtype = d.run_subtype;
+        if (d.field === 'session_effort') { e.session_effort = d.session_effort; if (d.tss != null) e.tss = d.tss; }
+      });
+    });
+    var row = document.querySelector('.rv-session-row[data-run-id="' + d.id + '"]');
+    var host = row && row.querySelector('.rv-list-feel');
+    if (host) {
+      if (d.field === 'run_subtype') host.setAttribute('data-run-subtype', d.run_subtype || '');
+      if (d.field === 'session_effort') host.setAttribute('data-rpe', d.session_effort == null ? '' : String(d.session_effort));
+      if (d.field === 'run_subtype' || d.field === 'session_effort') mountFeelHost(host);
+    }
+    if (d.tss != null) updateRowTssAndShare(d.id, d.tss, hitWs);
+    if (row) {
+      row.classList.add('rv-session-row--flash');
+      setTimeout(function () { row.classList.remove('rv-session-row--flash'); }, 1200);
+    }
+    if (d.field === 'plan' && hitWs) fetchWeek(hitWs, { force: true }); // one week, not the month; plan label comes from the server
+    if (hitWs && d.tss != null) refreshWeekRollup(hitWs);
+  });
 
   function applyFeelInPlace(workoutId, feeling) {
     Object.keys(state.weekCache).forEach(function (ws) {

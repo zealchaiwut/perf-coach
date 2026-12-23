@@ -434,3 +434,9 @@ The editor for run, strength and plyo sessions has one header, footer, dialog an
 - **Discard dialog:** a centred dialog above the sheet; the sheet behind is dimmed and inert (clicks, scroll, focus). Discard in red
   outline, Keep editing in navy with the focus. Escape means Keep editing. ✕, Cancel, Escape and a click outside use the same dialog,
   and so do Delete this session? and the template name.
+
+## Log review card and the row below (#2350, board 23b)
+
+- Type and plan chips are 36 px high with one radius and text size. RPE squares are 32 px; the chosen one is navy with lime text. The right column is 160 px: Save full width (36 px), Skip and Note two equal 32 px buttons below.
+- Saving a type, RPE, note or plan link fires one `review:changed` window event with `{id, source, field, ...server values}`. `source` is `card` or `row`. The Log list updates that row and its week header in place with a short highlight (no month reload); Home and the Week board reload on the same event; the card follows a row change for the same session.
+- A failed save puts the old value back and shows a red message with Retry. The entrance class is `lr-entering` (the Enter key label is `lr-key`).
