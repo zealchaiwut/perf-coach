@@ -22,8 +22,9 @@ const apply = (obj, t) => { const o = JSON.parse(JSON.stringify(obj)); core.form
 
 test("run section form has run fields and no exercise rows or strength type select", () => {
   const html = core.formHtml({ lastValid: tempo() });
-  for (const f of ["data-f-name", "data-f-kind", "data-f-zone", "data-f-param"]) assert.ok(html.includes(f), f);
+  for (const f of ["data-f-kind", "data-f-zone", "data-f-param"]) assert.ok(html.includes(f), f);
   assert.ok(html.includes("data-f-recovery") && html.includes("Recovery (s)"));
+  assert.ok(!html.includes("data-f-name"), "#2349: a run row has no Name field");
   assert.ok(!html.includes("data-f-add") && !html.includes("data-f-type") && !/STRAIGHT SETS/i.test(html));
 });
 

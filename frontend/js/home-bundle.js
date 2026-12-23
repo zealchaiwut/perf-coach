@@ -7282,6 +7282,46 @@
     { key: 'cooldown', label: 'Cool-down', sec: { type: 'cooldown', name: 'Cool-down', params: { minutes: 5 }, exercises: [{ name: 'Calf stretch', sets: [{ time_s: 30, side: 'each' }] }] } },
   ];
 
+  // + Section on a run (#2349): lean run sections only. Warm-up goes first, Cool-down last, the rest after the selected one.
+  var RUN_SNIPPETS = [
+    { key: 'r-warmup', label: 'Warm-up', hint: '10 min easy, goes first', sec: { type: 'warmup', kind: 'warmup', zone: 'easy', params: { minutes: 10 } } },
+    { key: 'r-main', label: 'Main', hint: '20 min easy', sec: { type: 'run_main', kind: 'main', zone: 'easy', params: { minutes: 20 } } },
+    { key: 'r-reps', label: 'Reps', hint: '6 × 2 min hard, 2 min jog', sec: { type: 'interval', kind: 'reps', zone: 'hard', recovery_kind: 'jog', params: { rounds: 6, work_s: 120, rest_s: 120 } } },
+    { key: 'r-strides', label: 'Strides', hint: '6 × 20 s, 60 s easy', sec: { type: 'interval', kind: 'reps', name: 'Strides', zone: 'steady', recovery_kind: 'jog', params: { rounds: 6, work_s: 20, rest_s: 60 } } },
+    { key: 'r-cooldown', label: 'Cool-down', hint: '10 min easy, goes last', sec: { type: 'cooldown', kind: 'cooldown', zone: 'easy', params: { minutes: 10 } } },
+  ];
+  /** Where a new section goes: Warm-up first, Cool-down last, the others after the selected section or before the cool-down. */
+  function snippetIndex(sections, key, selected) {
+    var n = sections.length;
+    if (key === 'r-warmup') return 0;
+    if (key === 'r-cooldown') return n;
+    var at = selected == null || selected < 0 ? n : Math.min(selected + 1, n);
+    var last = sections[n - 1];
+    if (last && isRun(last) && runKind(last) === 'cooldown' && at > n - 1) at = n - 1;
+    if (sections[0] && isRun(sections[0]) && runKind(sections[0]) === 'warmup' && at < 1) at = 1;
+    return Math.max(at, 0);
+  }
+  function snippetsFor(st) {
+    return st && st.lastValid && st.lastValid.kind === 'run' ? RUN_SNIPPETS : SNIPPETS;
+  }
+  function isRunSession(st) { return !!(st && st.lastValid && st.lastValid.kind === 'run'); }
+  /** The name a run section gets from its kind and zone (an earlier or JSON-set name is kept). */
+  var ZONE_LABEL = { easy: 'Easy', steady: 'Steady', tempo: 'Tempo', threshold: 'Threshold', race_pace: 'Race pace', hard: 'Hard' };
+  function autoRunName(kind, zone) { return kind === 'main' ? (ZONE_LABEL[zone] || 'Main') : RUN_KIND_LABEL[kind]; }
+  function isAutoRunName(name) {
+    if (!name) return true;
+    return Object.keys(RUN_KIND_LABEL).some(function (k) { return RUN_KIND_LABEL[k] === name; }) ||
+      Object.keys(ZONE_LABEL).some(function (z) { return ZONE_LABEL[z] === name; });
+  }
+  /** Move section ``from`` so it ends at index ``to`` (pure; tests drive it). */
+  function moveSection(sections, from, to) {
+    if (from < 0 || from >= sections.length) return sections;
+    to = Math.max(0, Math.min(sections.length - 1, to));
+    var it = sections.splice(from, 1)[0];
+    sections.splice(to, 0, it);
+    return sections;
+  }
+
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function fmt(obj) { return JSON.stringify(obj, null, 2); }
 
@@ -7454,7 +7494,8 @@
   }
   function totalHtml(st) {
     var t = st.preview && st.preview.total;
-    return t ? '<div class="se-total"><b>Total</b><span>' + esc(t) + '</span></div>' : '';
+    var m = st.est && st.est.method ? st.est.method : 'Time × RPE factor, plus per-exercise weight where set in admin.';
+    return t ? '<div class="se-total" title="' + esc(m) + '"><b>Total</b><span>' + esc(t) + '</span></div>' : '';
   }
 
   /** Right column: one card per section, exercise names only. The last valid cards stay while the text is broken. */
@@ -7507,16 +7548,56 @@
     if (e.backdrop) e.backdrop.onclick = requestClose;
   }
 
-  /** #2135: unsaved edits => inline "Discard changes?" bar in the footer; no edits => close at once. */
+  /** #2135 / #2349: unsaved edits => one centred dialog above the sheet; no edits => close at once. */
   function isDirty() {
     return !!(S && S.orig && (S.text !== S.orig.text || (S.name || '') !== S.orig.name || (S.day || '') !== S.orig.day));
   }
+  var DLG = null; // { el, prev, done }
+  /** Centred dialog over a dimmed scrim. The sheet behind is inert (no clicks, focus or scroll). Escape = the safe choice. */
+  function dialog(opts, onYes) {
+    if (DLG) return;
+    var e = els(), host = document.body;
+    var el = document.createElement('div');
+    el.className = 'se-dlg-scrim';
+    el.innerHTML = '<div class="se-dlg" role="alertdialog" aria-modal="true" aria-labelledby="se-dlg-t" aria-describedby="se-dlg-d">' +
+      '<h3 id="se-dlg-t">' + esc(opts.title) + '</h3><p id="se-dlg-d">' + esc(opts.body || '') + '</p>' +
+      (opts.input != null ? '<input class="se-in se-dlg-in" id="se-dlg-in" aria-label="' + esc(opts.title) + '" value="' + esc(opts.input) + '">' : '') +
+      '<div class="se-dlg-act"><button type="button" class="sd-btn ' + (opts.danger === false ? '' : 'sd-btn-red') + '" data-dlg="yes">' + esc(opts.yes) + '</button>' +
+      '<button type="button" class="sd-btn sd-btnp" data-dlg="no">' + esc(opts.no) + '</button></div></div>';
+    DLG = { el: el, prev: document.activeElement };
+    host.appendChild(el);
+    document.body.classList.add('se-dlg-open');
+    if (e.drawer) { e.drawer.setAttribute('inert', ''); e.drawer.classList.add('se-dim'); }
+    var yes = el.querySelector('[data-dlg="yes"]'), no = el.querySelector('[data-dlg="no"]'), inp = el.querySelector('#se-dlg-in');
+    function shut(ok) {
+      var d = DLG; if (!d) return;
+      var val = inp ? inp.value.trim() : null;
+      DLG = null;
+      el.remove();
+      document.body.classList.remove('se-dlg-open');
+      if (e.drawer) { e.drawer.removeAttribute('inert'); e.drawer.classList.remove('se-dim'); }
+      if (ok) { if (onYes) onYes(val); }
+      else if (d.prev && d.prev.focus && document.contains(d.prev)) { try { d.prev.focus(); } catch (err) { /* ignore */ } }
+    }
+    yes.onclick = function () { shut(true); };
+    no.onclick = function () { shut(false); };
+    el.onclick = function (ev) { if (ev.target === el) shut(false); };
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); shut(false); }
+      else if (ev.key === 'Tab') { // keyboard focus stays in the dialog
+        var f = [].slice.call(el.querySelectorAll('input,button')).filter(function (x) { return !x.disabled; });
+        var i = f.indexOf(document.activeElement);
+        ev.preventDefault();
+        f[(i + (ev.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      } else if (ev.key === 'Enter' && inp && document.activeElement === inp) { ev.preventDefault(); shut(true); }
+    });
+    (inp || no).focus();
+  }
   function requestClose() {
+    if (DLG) return;
     if (!isDirty()) { close(); return; }
-    var foot = document.querySelector('#v2-session-editor .se-foot');
-    if (!foot || !global.V2InlineConfirm) { close(); return; }
-    if (foot.querySelector('.v2-inline-confirm')) return;
-    global.V2InlineConfirm.ask(foot, { message: 'Discard changes?', yes: 'Discard', no: 'Keep editing' }, function () { close(); });
+    var nm = (S && (S.name || (S.ctx && S.ctx.name))) || 'this session';
+    dialog({ title: 'Discard your changes?', body: 'Your edits to ' + nm + ' are not saved yet.', yes: 'Discard', no: 'Keep editing' }, function () { close(); });
   }
 
   function close() {
@@ -7524,6 +7605,9 @@
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
     document.removeEventListener('keydown', onKey);
+    if (DLG) { DLG.el.remove(); DLG = null; }
+    document.body.classList.remove('se-dlg-open');
+    if (e.drawer) { e.drawer.removeAttribute('inert'); e.drawer.classList.remove('se-dim'); }
     var prev = prevFocus;
     S = null;
     prevFocus = null;
@@ -7531,6 +7615,7 @@
   }
 
   function onKey(ev) {
+    if (DLG) return; // the dialog owns the keyboard while it is open
     if (ev.key === 'Escape') { ev.preventDefault(); var m = $('.se-menu'); if (m && !m.hidden) { m.hidden = true; return; } requestClose(); }
   }
 
@@ -7586,10 +7671,6 @@
     var est = st.est;
     if (!est || !est.sections) return '';
     var stale = !!(st.syntax || st.schema);
-    var rows = (est.sections || []).map(function (x) {
-      var mid = x.rounds ? x.rounds + ' rounds · ' : '';
-      return '<div class="se-estrow"><span>' + esc(x.name) + '</span><span class="se-estv">' + mid + Math.round(x.minutes || 0) + ' min · ' + Math.round(x.tss || 0) + ' TSS</span></div>';
-    }).join('');
     var week = '';
     var t = st.ctx && st.ctx.tiles;
     if (t && t.week_planned != null) {
@@ -7602,9 +7683,7 @@
       week = '<div class="se-estweek' + (over ? ' is-over' : '') + '">Week ' + esc(fmtRange(st.ctx.week_start)) + ' · ' +
         (lo === hi ? lo : lo + ' to ' + hi) + ' TSS' + (tgt != null ? ' of ' + tgt + ' target' : '') + '</div>';
     }
-    return '<span class="sd-lbl">Estimate</span>' + rows +
-      '<div class="se-estrow se-esttot"><span>Total</span><span class="se-estv">~' + Math.round(est.minutes || 0) + ' min · ~' + Math.round(est.tss || 0) + ' TSS</span></div>' +
-      '<div class="se-estmeth">' + esc(est.method || 'Time × RPE factor, plus per-exercise weight where set in admin.') + '</div>' + week;
+    return week; // the total is shown once, in the preview; its method text is that line's tooltip (#2349)
   }
 
   function warnings(st) {
@@ -7625,7 +7704,7 @@
       var e0 = st.schema[0];
       return '<span class="se-bad">✕ Line ' + (e0.line || 1) + ' · ' + esc(e0.message) + ' · Save is off until this is fixed</span>';
     }
-    return '<span class="se-ok">✓ Valid · saves to the phone too</span>';
+    return ''; // a valid session shows nothing (#2349)
   }
 
   /** #2343 a failed save stays until the next edit or save (refresh() no longer wipes it). */
@@ -7701,17 +7780,26 @@
     }
     var kindSel = runSelect('data-f-kind', si, Object.keys(RUN_KIND_LABEL).map(function (k) { return [k, RUN_KIND_LABEL[k]]; }), kind);
     var facts = [row.pace_text, row.power_text, row.km != null ? row.km + ' km' : null].filter(Boolean);
-    var fields = '<label class="se-f">Name<input class="se-in" data-f-name="' + si + '" value="' + esc(sec.name || '') + '"></label>' +
-      '<label class="se-f">Kind' + kindSel + '</label>' +
+    // no Name field: the name follows kind and zone; a name set earlier or in JSON is kept and shown
+    var kept = sec.name && !isAutoRunName(sec.name) ? '<span class="se-nm" data-kept-name="' + si + '">' + esc(sec.name) + '</span>' : '';
+    var fields = '<label class="se-f">Section' + kindSel + '</label>' +
       '<label class="se-f">Zone' + runSelect('data-f-zone', si, RUN_ZONES, sec.zone || 'easy') + '</label>' +
       (reps
         ? num('rounds', 'Reps') + num('work_s', 'Work (s)') + num('work_m', 'Work (m)') + num('rest_s', 'Recovery (s)') +
-          '<label class="se-f">Recovery' + runSelect('data-f-recovery', si, RECOVERY_KINDS, sec.recovery_kind || 'jog') + '</label>'
+          '<label class="se-f">Recovery kind' + runSelect('data-f-recovery', si, RECOVERY_KINDS, sec.recovery_kind || 'jog') + '</label>'
         : num('minutes', 'Minutes') + num('distance_km', 'Km'));
-    return '<div class="se-formsec se-runsec" data-fsi="' + si + '"><div class="se-formhead">' + fields + '</div>' +
-      '<div class="se-derived" data-derived="' + si + '"><span class="se-chip">' + esc(runChip(st, sec, si)) + '</span>' +
+    return '<div class="se-formsec se-runsec" data-fsi="' + si + '">' +
+      '<div class="se-rowline">' + handleHtml(si, RUN_KIND_LABEL[kind]) + '<div class="se-formhead">' + fields + '</div>' + removeHtml(si, RUN_KIND_LABEL[kind]) + '</div>' +
+      '<div class="se-derived" data-derived="' + si + '"><span class="se-chip">' + esc(runChip(st, sec, si)) + '</span>' + kept +
       (facts.length ? esc(facts.join(' · ')) : '<span class="se-note">Pace and power show once your thresholds are set.</span>') +
       (row.pace_note ? '<span class="se-note se-pacenote" data-pace-note="' + si + '">' + esc(row.pace_note) + '</span>' : '') + '</div></div>';
+  }
+
+  function handleHtml(si, label) {
+    return '<button type="button" class="se-grip" data-drag="' + si + '" aria-label="Move ' + esc(label || 'section') + '. Press up or down arrow to reorder." title="Drag to reorder">⠿</button>';
+  }
+  function removeHtml(si, label) {
+    return '<button type="button" class="sd-btn se-rm" data-f-rmsec="' + si + '" aria-label="Remove ' + esc(label || 'section') + '">✕</button>';
   }
 
   function formHtml(st) {
@@ -7731,56 +7819,72 @@
           (s0.time_s != null ? '' : '<label class="se-f se-f-n">Reps<input class="se-in" type="number" min="0" data-f-reps="' + si + ':' + xi + '" value="' + (s0.reps != null ? esc(s0.reps) : '') + '"></label>') +
           '<button type="button" class="sd-btn" data-f-rm="' + si + ':' + xi + '">Remove</button></div>';
       }).join('');
-      return '<div class="se-formsec" data-fsi="' + si + '"><div class="se-formhead">' +
+      var lbl = sec.name || (BADGE[sec.type] || BADGE.straight)[0];
+      return '<div class="se-formsec" data-fsi="' + si + '"><div class="se-rowline">' + handleHtml(si, lbl) + '<div class="se-formhead">' +
         '<label class="se-f">Name<input class="se-in" data-f-name="' + si + '" value="' + esc(sec.name || '') + '"></label>' +
         '<label class="se-f">Type' + typeSel + '</label>' +
-        num('rounds', 'Rounds', 'data-int-reps="' + si + '"') + num('minutes', 'Minutes') + num('work_s', 'Work s') + num('rest_s', 'Rest s') + '</div>' +
-        exs + '<button type="button" class="sd-btn" data-f-add="' + si + '">+ Exercise</button></div>';
+        num('rounds', 'Rounds', 'data-int-reps="' + si + '"') + num('minutes', 'Minutes') + num('work_s', 'Work s') + num('rest_s', 'Rest s') + '</div>' + removeHtml(si, lbl) + '</div>' +
+        exs + (isRunSession(st) ? '' : '<button type="button" class="sd-btn" data-f-add="' + si + '">+ Exercise</button>') + '</div>';
     }).join('');
   }
 
   function moreMenu(st) {
-    return '<div class="se-menu" role="menu" hidden>' +
+    var phone = st.sessionId && st.mode === SESSION_EDITOR_MODE_PLANNED;
+    return '<div class="se-menu" id="se-more-menu" role="menu" hidden>' +
       '<button type="button" role="menuitem" data-more="duplicate">Duplicate</button>' +
       '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
-      '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button>' +
+      '<button type="button" role="menuitem" data-more="phone"' + (phone ? '' : ' disabled aria-disabled="true" title="Save the session first"') + '>Preview as the phone runs it</button>' +
       '<button type="button" role="menuitem" data-more="schema">JSON schema</button>' +
-      '<button type="button" role="menuitem" data-more="format">Format</button></div>';
+      '<button type="button" role="menuitem" data-more="format">Format</button>' +
+      '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button></div>';
+  }
+
+  function sectionMenuHtml(st) {
+    var run = isRunSession(st);
+    return snippetsFor(st).map(function (x) {
+      return '<button type="button" role="menuitem" data-snip="' + x.key + '">' + esc(x.label) + (run ? '<small>' + esc(x.hint) + '</small>' : '') + '</button>';
+    }).join('');
   }
 
   function render() {
     var e = els();
     if (!e.body || !S) return;
     var st = S;
-    var phoneHref = st.sessionId && st.mode === SESSION_EDITOR_MODE_PLANNED ? '/m/gym/' + encodeURIComponent(st.sessionId) : '';
     e.body.innerHTML =
       '<div class="se" data-mode="' + st.mode + '">' +
       '<header class="se-head"><input class="se-name" id="v2-se-name" aria-label="Session name" value="' + esc(st.name || '') + '" placeholder="Name this session">' +
-      '<span class="se-chips">' + daySelect(st) + typeSelect(st) + rpeSelect(st) +
-      '<span class="se-est" id="se-est">' + esc(estimateText(st)) + '</span>' +
+      '<span class="se-head-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-more" aria-haspopup="menu" aria-expanded="false">⋯ More</button>' + moreMenu(st) + '</span>' +
       '<button type="button" class="sd-btn se-x" id="v2-se-close" aria-label="Close">✕</button></span></header>' +
       '<div class="se-cols">' +
+      '<span class="se-chips">' + daySelect(st) + typeSelect(st) + rpeSelect(st) + '<span class="se-est" id="se-est">' + esc(estimateText(st)) + '</span></span>' +
       '<div class="se-left"><div class="se-bar"><span class="se-seg" role="tablist">' +
       '<button type="button" role="tab" data-tab="json" class="' + (st.tab === 'json' ? 'on' : '') + '" aria-selected="' + (st.tab === 'json') + '">JSON</button>' +
       '<button type="button" role="tab" data-tab="form" class="' + (st.tab === 'form' ? 'on' : '') + '" aria-selected="' + (st.tab === 'form') + '">Form</button></span>' +
       '<span class="se-bar-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-add-sec" aria-haspopup="menu">+ Section ▾</button>' +
-      '<div class="se-menu" id="se-sec-menu" role="menu" hidden>' + SNIPPETS.map(function (s) { return '<button type="button" role="menuitem" data-snip="' + s.key + '">' + esc(s.label) + '</button>'; }).join('') + '</div></span>' +
-      '<span class="se-pop"><button type="button" class="sd-btn" id="se-add-ex">+ Exercise</button>' +
+      '<div class="se-menu" id="se-sec-menu" role="menu" hidden>' + sectionMenuHtml(st) + '</div></span>' +
+      '<span class="se-pop"><button type="button" class="sd-btn" id="se-add-ex"' + (isRunSession(st) ? ' hidden' : '') + '>+ Exercise</button>' +
       '</span></span></div>' +
       '<div class="se-menu se-lib se-picker" id="se-picker" role="dialog" aria-label="Exercise picker" hidden><input class="se-in" id="se-pk-q" placeholder="Search exercises" aria-label="Search exercises" role="combobox" aria-expanded="true" aria-controls="se-pk-list" autocomplete="off"><div id="se-pk-list" role="listbox"></div></div>' +
       '<div class="se-json" id="se-json-wrap"' + (st.tab === 'json' ? '' : ' hidden') + '><div class="se-hl" id="se-hl" hidden></div><pre class="se-gutter" id="se-gutter" aria-hidden="true">' + gutterHtml(st.text) + '</pre>' +
       '<textarea id="v2-se-json" class="se-ta" spellcheck="false" aria-label="Session JSON">' + esc(st.text) + '</textarea></div>' +
-      '<div class="se-form" id="se-form"' + (st.tab === 'form' ? '' : ' hidden') + '>' + (st.tab === 'form' ? formHtml(st) : '') + '</div></div>' +
+      '<div class="se-form" id="se-form"' + (st.tab === 'form' ? '' : ' hidden') + '>' + (st.tab === 'form' ? formHtml(st) : '') + '</div>' +
+      '<div class="se-live" id="se-live" role="status" aria-live="polite"></div></div>' +
       '<div class="se-right"><div id="se-notice">' + noticeHtml(st) + '</div><span class="sd-lbl">Preview · tap a row to edit it</span><div id="se-cards" class="se-cards">' + renderBlocks(st) + '</div>' +
       '<div class="se-estblock' + ((st.syntax || st.schema) ? ' is-stale' : '') + '" id="se-estblock">' + estimateBlockHtml(st) + '</div>' +
-      '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + '</div>' +
-      (phoneHref ? '<a class="se-prev" href="' + esc(phoneHref) + '" target="_blank" rel="noopener">Preview as the phone runs it ›</a>'
-        : '<span class="se-prev is-off" title="Save the session first">Preview as the phone runs it ›</span>') +
+      '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + saveErrorHtml(st) + '</div>' +
       '</div></div>' +
-      '<footer class="se-foot"><span class="se-pop"><button type="button" class="sd-btn" id="se-more" aria-haspopup="menu">⋯ More</button>' + moreMenu(st) + '</span>' +
-      '<span class="se-foot-r"><button type="button" class="sd-btn" id="v2-se-cancel">Cancel</button>' +
+      '<footer class="se-foot"><span class="se-foot-r"><button type="button" class="sd-btn" id="v2-se-cancel">Cancel</button>' +
       '<button type="button" class="sd-btn sd-btnp" id="v2-se-save"' + (canSave(st) ? '' : ' disabled') + '>Save</button></span></footer></div>';
     wire();
+  }
+
+  /** Selector that finds the same Form control again after the form is redrawn. */
+  function formKey(el) {
+    for (var i = 0; i < el.attributes.length; i++) {
+      var a = el.attributes[i];
+      if (/^data-(f-|drag)/.test(a.name)) return '[' + a.name + '="' + a.value + '"]';
+    }
+    return null;
   }
 
   /** Redraw only what depends on the JSON (keeps the cursor in the textarea). */
@@ -7796,6 +7900,8 @@
     }
     var stat = $('#se-status'); if (stat) stat.innerHTML = statusHtml(st) + saveErrorHtml(st);
     var save = $('#v2-se-save'); if (save) save.disabled = !!st.saving || !canSave(st);
+    var sm = $('#se-sec-menu'); if (sm) { var key = isRunSession(st) ? 'run' : 'strength'; if (sm.getAttribute('data-for') !== key) { sm.innerHTML = sectionMenuHtml(st); sm.setAttribute('data-for', key); } }
+    var ax = $('#se-add-ex'); if (ax) ax.hidden = isRunSession(st);
     var est = $('#se-est'); if (est) est.textContent = estimateText(st);
     var eb = $('#se-estblock');
     if (eb) { eb.innerHTML = estimateBlockHtml(st); eb.classList.toggle('is-stale', !!(st.syntax || st.schema)); }
@@ -7807,8 +7913,14 @@
     }
     if (st.tab === 'form') {
       var f = $('#se-form');
-      // never rebuild the form under the field being typed in; the preview beside it already updated
-      if (f && !(f.contains(document.activeElement) && document.activeElement !== f)) f.innerHTML = formHtml(st);
+      // never rebuild the form under a text field being typed in; the preview beside it already updated
+      var ae = document.activeElement, typing = f && ae && f.contains(ae) && ae !== f && ae.tagName === 'INPUT';
+      if (f && (st.rebuild || !typing)) {
+        var keep = f.contains(ae) && ae.attributes ? formKey(ae) : null;
+        f.innerHTML = formHtml(st);
+        st.rebuild = false;
+        if (keep) { var again = f.querySelector(keep); if (again) again.focus(); }
+      }
     }
   }
 
@@ -7878,8 +7990,9 @@
     if (!st.syntax) scheduleValidate(opts && opts.immediate);
   }
 
-  function mutate(fn) {
+  function mutate(fn, opts) {
     var st = S;
+    if (st && opts && opts.rebuild) st.rebuild = true;
     if (!st || st.syntax || !st.lastValid) { toast('Fix the JSON first'); return false; }
     var obj = ensureBlocks(clone(st.lastValid));
     var secsBefore = JSON.stringify(obj.sections);
@@ -7903,7 +8016,7 @@
   function sectionAtCursor() {
     var line = cursorLine();
     var ranges = sectionLines(S.text);
-    if (line == null) return ranges.length - 1;
+    if (line == null) return S.tab === 'form' && S.selSi != null && S.selSi < ranges.length ? S.selSi : ranges.length - 1;
     var i = ranges.findIndex(function (r) { return line >= r.start && line <= r.end; });
     return i >= 0 ? i : sectionAtLine(ranges, line);
   }
@@ -7913,8 +8026,17 @@
     var ranges = sectionLines(st.text);
     var r = ranges[si];
     if (!r || !ta) return;
-    if (st.tab !== 'json') switchTab('json');
-    ta = $('#v2-se-json');
+    st.selSi = si;
+    if (st.tab === 'form') { // #2349 never changes the tab: scroll to the section in the Form and focus its first field
+      var fs = $('#se-form [data-fsi="' + si + '"]');
+      if (fs) {
+        if (fs.scrollIntoView) fs.scrollIntoView({ block: 'nearest' });
+        var f1 = fs.querySelector('select, input'); if (f1) f1.focus();
+      }
+      st.hlIdx = si;
+      var cs = $('#se-cards'); if (cs) cs.innerHTML = renderBlocks(st);
+      return;
+    }
     var lines = ta.value.split('\n'), off = 0;
     for (var i = 0; i < r.start - 1; i++) off += lines[i].length + 1;
     var lh = parseFloat(global.getComputedStyle(ta).lineHeight) || 20;
@@ -7931,8 +8053,18 @@
     var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st);
   }
 
-  function switchTab(tab) {
+  var TAB_KEY = 'perf-coach:editor-tab:';
+  var meId = null;
+  function savedTab() {
+    try { return meId ? global.localStorage.getItem(TAB_KEY + meId) : null; } catch (err) { return null; }
+  }
+  function rememberTab(tab) {
+    try { if (meId) global.localStorage.setItem(TAB_KEY + meId, tab); } catch (err) { /* private mode */ }
+  }
+  function switchTab(tab, remember) {
     S.tab = tab;
+    if (remember) S.tabTouched = true;
+    if (remember) rememberTab(tab);
     var json = $('#se-json-wrap'), form = $('#se-form');
     if (json) json.hidden = tab !== 'json';
     if (form) { form.hidden = tab !== 'form'; if (tab === 'form') form.innerHTML = formHtml(S); }
@@ -8111,19 +8243,89 @@
     mutate(function (obj) {
       if (si < 0 || si >= obj.sections.length) si = obj.sections.length - 1;
       obj.sections[si].exercises.push(ex);
-    });
+    }, { rebuild: true });
   }
 
   function insertSnippet(key) {
-    var snip = SNIPPETS.filter(function (s) { return s.key === key; })[0];
+    var snip = snippetsFor(S).filter(function (x) { return x.key === key; })[0];
     if (!snip) return;
     var at = sectionAtCursor();
     var newIdx = -1;
-    mutate(function (obj) {
-      newIdx = at < 0 ? obj.sections.length : at + 1;
-      obj.sections.splice(newIdx, 0, clone(snip.sec));
-    });
-    if (newIdx >= 0) jumpTo(newIdx);
+    var ok = mutate(function (obj) {
+      var sec = clone(snip.sec);
+      if (isRunSession(S)) {
+        if (!sec.name) sec.name = autoRunName(sec.kind, sec.zone);
+        newIdx = snippetIndex(obj.sections, key, at);
+      } else {
+        newIdx = at < 0 ? obj.sections.length : at + 1;
+      }
+      obj.sections.splice(newIdx, 0, sec);
+    }, { rebuild: true });
+    if (ok && newIdx >= 0) { announce('Added ' + snip.label + ', section ' + (newIdx + 1)); jumpTo(newIdx); } // the tab stays as it is (#2349)
+  }
+
+  function announce(msg) { var l = $('#se-live'); if (l) l.textContent = msg; }
+
+  /** Move section ``from`` to ``to``; the JSON, preview and Form follow. */
+  function moveTo(from, to, focusHandle) {
+    var n = ((S.lastValid && S.lastValid.sections) || []).length;
+    if (to < 0 || to >= n || from === to) return;
+    var label = '';
+    if (!mutate(function (o) { label = sectionLabel(o.sections[from]); moveSection(o.sections, from, to); }, { rebuild: true })) return;
+    S.selSi = to;
+    announce(label + ' moved to position ' + (to + 1) + ' of ' + n);
+    if (focusHandle) { var h = $('#se-form [data-drag="' + to + '"]'); if (h) h.focus(); }
+  }
+  function sectionLabel(sec) {
+    if (!sec) return 'Section';
+    if (isRun(sec)) return RUN_KIND_LABEL[runKind(sec)];
+    return sec.name || (BADGE[sec.type] || BADGE.straight)[0];
+  }
+
+  /** Remove acts at once; Undo in the notice brings it back. */
+  function removeSection(si) {
+    var st = S, before = { text: st.text, name: st.name || '' }, label = '';
+    if (!mutate(function (o) { label = sectionLabel(o.sections[si]); o.sections.splice(si, 1); }, { rebuild: true })) return;
+    st.undo = before; st.notice = 'Removed ' + label + '.';
+    var nt = $('#se-notice'); if (nt) { nt.innerHTML = noticeHtml(st); var ub = $('#se-undo-type'); if (ub) ub.onclick = undoType; }
+    announce(st.notice);
+  }
+
+  // pointer drag (mouse, pen and touch) on the grip with a drop line
+  function startDrag(ev, grip) {
+    var form = $('#se-form'), from = +grip.getAttribute('data-drag');
+    var secs = [].slice.call(form.querySelectorAll('.se-formsec'));
+    var line = document.createElement('div'); line.className = 'se-dropline'; line.hidden = true;
+    form.appendChild(line);
+    var to = from, fr = form.getBoundingClientRect();
+    // final index of the dragged section = how many of the others have their middle above the pointer
+    function target(y) {
+      var n = 0;
+      for (var i = 0; i < secs.length; i++) {
+        if (i === from) continue;
+        var r = secs[i].getBoundingClientRect();
+        if (r.top + r.height / 2 < y) n++;
+      }
+      return n;
+    }
+    function place(t) {
+      // the line sits at the edge the section will land against
+      var others = secs.filter(function (x, i) { return i !== from; });
+      var r = t >= others.length ? others[others.length - 1].getBoundingClientRect() : others[t].getBoundingClientRect();
+      var y = (t >= others.length ? r.bottom : r.top) - fr.top + form.scrollTop - 3;
+      line.style.top = y + 'px'; line.hidden = false;
+    }
+    secs[from].classList.add('is-drag');
+    try { grip.setPointerCapture(ev.pointerId); } catch (err) { /* not capturable */ }
+    function move(e) { to = target(e.clientY); place(to); }
+    function end() {
+      grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', end); grip.removeEventListener('pointercancel', cancel);
+      line.remove(); secs[from].classList.remove('is-drag');
+      if (to !== from) moveTo(from, to, false);
+    }
+    function cancel() { to = from; end(); }
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', cancel);
+    place(from);
   }
 
   function doFormat() {
@@ -8152,13 +8354,16 @@
     if (action === 'template') {
       if (!flatExercises().length) { toast('Add an exercise first'); return; }
       if (!canSave(st)) { toast('Fix the JSON first'); return; }
-      if (!global.V2InlineConfirm) return;
       var nm0 = (($('#v2-se-name') || {}).value || st.name || '').trim() || 'My template';
-      global.V2InlineConfirm.ask(document.querySelector('.se-foot'), { message: 'Template name', input: nm0, yes: 'Save', no: 'Cancel', danger: false }, function (nm) {
+      dialog({ title: 'Save as template', body: 'Name the template.', input: nm0, yes: 'Save', no: 'Cancel', danger: false }, function (nm) {
         if (!nm) { toast('Name the template first'); return; }
         return fetchJson('/api/workout-templates', { method: 'POST', body: { name: nm, exercises: flatExercises(), session_type: 'strength' } })
           .then(function (r) { toast(r.ok ? 'Saved as template' : 'Could not save template'); });
       });
+      return;
+    }
+    if (action === 'phone') {
+      if (st.sessionId && st.mode === SESSION_EDITOR_MODE_PLANNED) global.open('/m/gym/' + encodeURIComponent(st.sessionId), '_blank', 'noopener');
       return;
     }
     if (action === 'duplicate') {
@@ -8178,8 +8383,7 @@
           var cb = st.onSaved; close(); if (cb) cb();
         }).catch(function () { toast('Could not delete'); });
       };
-      if (!global.V2InlineConfirm) return;
-      global.V2InlineConfirm.ask(document.querySelector('.se-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, doDel);
+      dialog({ title: 'Delete this session?', body: 'This cannot be undone.', yes: 'Delete', no: 'Keep' }, doDel);
       return;
     }
   }
@@ -8282,14 +8486,14 @@
     Array.prototype.forEach.call(ms, function (m) { if (m !== except) m.hidden = true; });
   }
 
-  /** Tapping a preview row opens the Form and focuses that exercise's fields. */
+  /** Tapping a preview row never changes the tab: in Form it focuses the row's fields, in JSON it jumps to the lines. */
   function focusRow(si, ei) {
     var st = S;
     st.hlRow = { si: si, ei: ei };
-    if (st.tab !== 'form') { switchTab('form'); var f = $('#se-form'); if (f) f.innerHTML = formHtml(st); }
+    if (st.tab !== 'form') { jumpTo(si); return; }
     var inp = $('#se-form [data-f-ex="' + si + ':' + ei + '"]');
-    if (inp) inp.focus();
-    var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st);
+    if (inp) { st.selSi = si; if (inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest' }); inp.focus(); var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st); }
+    else jumpTo(si);
   }
 
   function wireType() {
@@ -8319,9 +8523,9 @@
       mutate(function (obj) { if (rpe.value) obj.target_rpe = Number(rpe.value); else delete obj.target_rpe; });
     };
     Array.prototype.forEach.call(e.body.querySelectorAll('[data-tab]'), function (b) {
-      b.onclick = function () { switchTab(b.getAttribute('data-tab')); if (b.getAttribute('data-tab') === 'form') { var f = $('#se-form'); f.innerHTML = formHtml(S); } };
+      b.onclick = function () { switchTab(b.getAttribute('data-tab'), true); };
     });
-    $('#se-add-sec').onclick = function () { var m = $('#se-sec-menu'); closeMenus(m); m.hidden = !m.hidden; };
+    $('#se-add-sec').onclick = function () { var m = $('#se-sec-menu'); closeMenus(m); m.hidden = !m.hidden; if (!m.hidden && m.firstChild) m.firstChild.focus(); };
     $('#se-sec-menu').onclick = function (ev) {
       var b = ev.target.closest('[data-snip]'); if (!b) return;
       $('#se-sec-menu').hidden = true; insertSnippet(b.getAttribute('data-snip'));
@@ -8337,9 +8541,9 @@
     $('#se-pk-list').onclick = function (ev) {
       var b = ev.target.closest('[data-pk]'); if (b) pickerChoose(+b.getAttribute('data-pk'));
     };
-    $('#se-more').onclick = function () { var m = e.body.querySelector('.se-foot .se-menu'); closeMenus(m); m.hidden = !m.hidden; };
-    e.body.querySelector('.se-foot .se-menu').onclick = function (ev) {
-      var b = ev.target.closest('[data-more]'); if (!b) return;
+    $('#se-more').onclick = function () { var m = $('#se-more-menu'); closeMenus(m); m.hidden = !m.hidden; this.setAttribute('aria-expanded', String(!m.hidden)); };
+    $('#se-more-menu').onclick = function (ev) {
+      var b = ev.target.closest('[data-more]'); if (!b || b.disabled) return;
       this.hidden = true; more(b.getAttribute('data-more'));
     };
     var cards = $('#se-cards');
@@ -8361,8 +8565,17 @@
     var v, a = function (n) { return t.getAttribute(n); };
     if ((v = a('data-f-name')) != null) return function (o) { o.sections[+v].name = t.value; };
     if ((v = a('data-f-type')) != null) return function (o) { o.sections[+v].type = t.value; };
-    if ((v = a('data-f-kind')) != null) return function (o) { var sec = o.sections[+v]; sec.kind = t.value; sec.type = RUN_KIND_TYPE[t.value]; if (t.value === 'reps' && !sec.recovery_kind) sec.recovery_kind = 'jog'; };
-    if ((v = a('data-f-zone')) != null) return function (o) { o.sections[+v].zone = t.value; };
+    if ((v = a('data-f-kind')) != null) return function (o) {
+      var sec = o.sections[+v], auto = isAutoRunName(sec.name);
+      sec.kind = t.value; sec.type = RUN_KIND_TYPE[t.value];
+      if (t.value === 'reps' && !sec.recovery_kind) sec.recovery_kind = 'jog';
+      if (auto) sec.name = autoRunName(sec.kind, sec.zone);
+    };
+    if ((v = a('data-f-zone')) != null) return function (o) {
+      var sec = o.sections[+v], auto = isAutoRunName(sec.name);
+      sec.zone = t.value;
+      if (auto) sec.name = autoRunName(runKind(sec), sec.zone);
+    };
     if ((v = a('data-f-recovery')) != null) return function (o) { o.sections[+v].recovery_kind = t.value; };
     if ((v = a('data-f-param')) != null) {
       var p = v.split(':');
@@ -8413,11 +8626,20 @@
     };
     form.onclick = function (ev) {
       var b = ev.target.closest('button'); if (!b) return;
-      var rm = b.getAttribute('data-f-rm'), add = b.getAttribute('data-f-add');
-      if (rm) { var q = rm.split(':'); mutate(function (o) { o.sections[+q[0]].exercises.splice(+q[1], 1); }); }
+      var rm = b.getAttribute('data-f-rm'), add = b.getAttribute('data-f-add'), rs = b.getAttribute('data-f-rmsec');
+      if (rs != null) { removeSection(+rs); return; }
+      if (rm) { var q = rm.split(':'); mutate(function (o) { o.sections[+q[0]].exercises.splice(+q[1], 1); }, { rebuild: true }); }
       if (add != null) pickerOpen(+add, b);
     };
+    form.addEventListener('pointerdown', function (ev) {
+      var g = ev.target.closest && ev.target.closest('[data-drag]');
+      if (!g || ev.button > 0) return;
+      ev.preventDefault();
+      startDrag(ev, g);
+    });
     form.addEventListener('focusin', function (ev) {
+      var fs = ev.target.closest && ev.target.closest('[data-fsi]');
+      if (fs && S) S.selSi = +fs.getAttribute('data-fsi');
       var t = ev.target, v = t.getAttribute && (t.getAttribute('data-f-ex') || t.getAttribute('data-f-sets') || t.getAttribute('data-f-reps'));
       if (!v || !S) return;
       var q = v.split(':'), hl = { si: +q[0], ei: +q[1] };
@@ -8432,6 +8654,12 @@
       pickerOpen(+v.split(':')[0], t, { q: t.value, auto: true, input: t });
     };
     form.onkeydown = function (ev) {
+      var g = ev.target.getAttribute && ev.target.getAttribute('data-drag');
+      if (g != null && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+        ev.preventDefault();
+        moveTo(+g, +g + (ev.key === 'ArrowUp' ? -1 : 1), true);
+        return;
+      }
       if (P && P.auto && ev.target.getAttribute && ev.target.getAttribute('data-f-ex') != null) pickerKey(ev);
     };
   }
@@ -8442,7 +8670,7 @@
     var text = fmt(obj);
     var st = {
       mode: mode, ctx: ctx, onSaved: opts.onSaved || null, sessionId: opts.sessionId || null,
-      name: ctx.name || '', day: ctx.planned_date || '', tab: 'json', text: text, lastValid: obj, syntax: null, schema: null,
+      name: ctx.name || '', day: ctx.planned_date || '', tab: savedTab() === 'json' ? 'json' : 'form', text: text, lastValid: obj, syntax: null, schema: null,
       est: ctx.estimate && ctx.estimate.minutes != null ? ctx.estimate : null, derived: ctx.derived || null, hlIdx: null,
       orig: { text: text, name: ctx.name || '', day: ctx.planned_date || '' },
     };
@@ -8452,6 +8680,14 @@
     fetchJson('/api/sessions/types').then(function (r) { return r.ok ? r.json() : null; })
       .then(function (b) { if (b && S === st) { st.types = b.groups; var sel = $('#v2-se-type'); if (sel) { var pill = sel.parentNode; pill.outerHTML = typeSelect(st); wireType(); } } })
       .catch(function () { /* the pill stays inert without the list */ });
+    // the last tab this user chose on this device; Form the first time (#2349)
+    if (!meId && global.fetchCurrentUser) {
+      global.fetchCurrentUser().then(function (u) {
+        if (!u || !u.id) return;
+        meId = String(u.id);
+        if (S === st && !st.tabTouched && savedTab() && savedTab() !== st.tab) switchTab(savedTab());
+      }).catch(function () { /* the default tab stays */ });
+    }
     // real values on the session line stay until the first edit; then derived values take over
     scheduleValidate(true);
     if (opts.focusSection != null) jumpTo(opts.focusSection);
@@ -8551,6 +8787,7 @@
     _core: {
       ensureBlocks: ensureBlocks, sectionLines: sectionLines, applyText: applyText, setSchemaErrors: setSchemaErrors,
       renderBlocks: renderBlocks, formEdit: formEdit, formHtml: formHtml, canSave: canSave, errorFor: errorFor, snippets: SNIPPETS, format: fmt, metaText: metaText,
+      runSnippets: RUN_SNIPPETS, snippetIndex: snippetIndex, moveSection: moveSection, autoRunName: autoRunName, isAutoRunName: isAutoRunName,
     },
   };
 })(typeof window !== 'undefined' ? window : this);

@@ -107,7 +107,7 @@ def test_undo_and_cancel_change_nothing(browser, client):
         page.select_option("#v2-se-type", "long")
         page.wait_for_selector(".se-notice")
         page.click("#v2-se-cancel")
-        assert page.locator(".v2-inline-confirm").count() == 1  # asks first
+        assert page.locator(".se-dlg").count() == 1  # asks first (#2349 centred dialog)
         assert seed.saved == []
     finally:
         ctx.close()

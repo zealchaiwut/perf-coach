@@ -87,6 +87,27 @@ def _validate_run_fields(sec: dict, sp: str, err) -> None:
         err(f"{sp}.recovery_kind", f"must be one of {', '.join(rd.RECOVERY_KINDS)}")
 
 
+RUN_NO_STRENGTH_MSG = "A run can't hold strength exercises. Move them to a strength session."
+
+
+def run_content_errors(session: Any) -> list[dict[str, Any]]:
+    """#2349 Strength content never enters a run: no strength section type and no exercises on a run session.
+    Checked on save and validate only (reads keep working on older rows; the migration cleans those)."""
+    from backend.services import run_derive as rd
+
+    if not isinstance(session, dict) or session.get("kind") != "run" or not isinstance(session.get("sections"), list):
+        return []
+    errs: list[dict[str, Any]] = []
+    for i, sec in enumerate(session["sections"]):
+        if not isinstance(sec, dict):
+            continue
+        if sec.get("exercises"):
+            errs.append({"path": f"sections[{i}].exercises", "message": RUN_NO_STRENGTH_MSG})
+        elif sec.get("type") not in rd.RUN_TYPES:
+            errs.append({"path": f"sections[{i}].type", "message": RUN_NO_STRENGTH_MSG})
+    return errs[:MAX_ERRORS]
+
+
 def validate_session(session: Any) -> list[dict[str, Any]]:
     """Return a list of {path, message} (no lines yet)."""
     errs: list[dict[str, Any]] = []
@@ -406,6 +427,18 @@ def derive_tss(
     return max(result, 1) if dur > 0 else 0
 
 
+def with_lines(session: Any, errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attach the 1-based line (in the pretty-printed session) to each error."""
+    lines = _path_lines(session) if isinstance(session, (dict, list)) else {}
+    for e in errors:
+        p = e["path"]
+        while p and p not in lines:
+            q = re.sub(r"(\.[^.\[]+|\[\d+\])$", "", p)
+            p = q if q != p else ""
+        e["line"] = lines.get(p, 1)
+    return errors
+
+
 def validate_and_derive(
     session: Any,
     *,
@@ -415,14 +448,7 @@ def validate_and_derive(
 ) -> dict[str, Any]:
     errors = validate_session(session)
     if errors:
-        lines = _path_lines(session) if isinstance(session, (dict, list)) else {}
-        for e in errors:
-            p = e["path"]
-            while p and p not in lines:
-                q = re.sub(r"(\.[^.\[]+|\[\d+\])$", "", p)
-                p = q if q != p else ""
-            e["line"] = lines.get(p, 1)
-        return {"ok": False, "errors": errors}
+        return {"ok": False, "errors": with_lines(session, errors)}
     dur = derive_duration_minutes(session, ctx)
     tss = derive_tss(session, duration_minutes=dur,
                      threshold_pace_s_per_km=threshold_pace_s_per_km, ftp_w=ftp_w, ctx=ctx)
