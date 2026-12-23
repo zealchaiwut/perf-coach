@@ -1225,6 +1225,7 @@
         }, 80);
       };
       window.addEventListener("v2:log-refresh", host._onLogRefresh);
+      window.addEventListener("review:changed", host._onLogRefresh); // #2350
     }
   }
 
