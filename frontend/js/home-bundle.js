@@ -6432,10 +6432,12 @@
   /* #2118 planned strength: section cards, exercise names only. */
   function tplNotice(on) {
     if (!on) return '';
+    // #2346: the link shows for every user who can tag their own templates (backend `can_tag_templates`);
+    // "Ask your admin" only when the backend says the user cannot. Until we know, the link shows.
     if (window.fetchCurrentUser) window.fetchCurrentUser().then(function (u) {
+      var can = !u || u.can_tag_templates !== false;
       Array.prototype.forEach.call(document.querySelectorAll('[data-sd-tpl-notice]'), function (el) {
-        var adm = !!(u && u.is_admin);
-        el.querySelector('[data-adm]').hidden = !adm; el.querySelector('[data-nonadm]').hidden = adm;
+        el.querySelector('[data-adm]').hidden = !can; el.querySelector('[data-nonadm]').hidden = can;
       });
     }).catch(function () {});
     return alertBox('amber', 'Using the basic template · <span data-adm>' +

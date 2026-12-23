@@ -295,6 +295,14 @@ _STRENGTH_TITLES = {"A_lower": "Strength A · lower", "B_upper_core": "Strength 
                     "light": "Light strength"}
 
 
+def _strength_minutes(sections: list, stored: Any = None) -> int:
+    """#2346: minutes from the sets (session_schema owner); a stored duration only when there are no sets."""
+    from backend.services.session_schema import strength_minutes
+
+    m = strength_minutes({"kind": "strength", "sections": sections})
+    return m if m is not None else int(stored or 0)
+
+
 def build_strength(variant: str, phase: str, last_sets: Optional[dict] = None,
                    templates: Optional[dict] = None) -> dict:
     """Sets × reps @ RPE by phase, no weights; ``last_sets`` gives a hint only (never a suggested kg)."""
@@ -321,27 +329,31 @@ def build_strength(variant: str, phase: str, last_sets: Optional[dict] = None,
                 secs.append({**{k: v for k, v in sec.items() if k != "exercises"}, "exercises": sx})
         if secs:
             return {"title": tmpl.get("title") or _STRENGTH_TITLES[variant], "sections": secs,
-                    "minutes": int(tmpl["duration_minutes"]), "hints": hints, "template_fallback": False}
+                    "minutes": _strength_minutes(secs, tmpl.get("duration_minutes")), "hints": hints,
+                    "template_fallback": False}
     for e in tmpl["exercises"]:
         if not _equipment_ok(e["name"]):
             continue
         item: dict[str, Any] = {"name": e["name"]}
         if "hold_s" in e:
-            item["sets"] = [{"time_s": e["hold_s"]} for _ in range(max(1, round(e["sets"] * factor)))]
+            item["sets"] = [{"time_s": e["hold_s"], **({"side": e["side"]} if e.get("side") else {})}
+                            for _ in range(max(1, round(e["sets"] * factor)))]
         else:
             main = e.get("rpe", 0) >= 8 or e is tmpl["exercises"][0]
             r = reps if main and variant != "light" else e["reps"]
             n = max(1, round(e["sets"] * factor))
-            item["sets"] = [{"reps": r, "rpe": e["rpe"] if variant == "light" else rpe} for _ in range(n)]
+            item["sets"] = [{"reps": r, "rpe": e["rpe"] if variant == "light" else rpe,
+                             **({"side": e["side"]} if e.get("side") else {})} for _ in range(n)]
         last = (last_sets or {}).get(_norm(e["name"]))
         if last and last.get("kg") is not None:
             hint = f"last {last['kg']:g} kg × {last['reps']}" + (f" @ {last['rpe']:g}" if last.get("rpe") else "")
             item["hint"] = hint
             hints[e["name"]] = hint
         exs.append(item)
-    return {"title": _STRENGTH_TITLES[variant],
-            "sections": [{"type": "straight", "name": "Main", "params": {}, "exercises": exs}],
-            "minutes": int(tmpl["duration_minutes"]), "hints": hints, "template_fallback": True}
+    secs = [{"type": "straight", "name": "Main", "params": {}, "exercises": exs}]
+    return {"title": _STRENGTH_TITLES[variant], "sections": secs,
+            "minutes": _strength_minutes(secs, tmpl.get("duration_minutes")), "hints": hints,
+            "template_fallback": True}
 
 
 # ── plyo ────────────────────────────────────────────────────────────────────
@@ -526,6 +538,11 @@ def apply_to_session(spec: dict, ctx: dict[str, Any], phase: str, stage: Optiona
         spec["name"] = built["title"]
         st["variant"] = v
         st["template_fallback"] = bool(built.get("template_fallback"))
+        from backend.services.session_schema import strength_estimate  # #2346 TSS follows the minutes
+        _m, _t = strength_estimate(built["sections"], slot_catalog.BASIC_TEMPLATE_RPE)
+        if _t:
+            st["target_tss"] = float(_t)
+            spec["estimated_tss"] = float(_t)
         why = (f"Strength {'Light' if v == 'light' else v[0]} · {phase.replace('_', ' ')} week, "
                f"RPE {PHASE_STRENGTH.get(phase, PHASE_STRENGTH['build'])[0]:g}")
     elif slot == "plyo" and step_id:
