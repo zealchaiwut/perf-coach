@@ -142,7 +142,9 @@ def match_step(slot: str, observed_seconds: float, thr_pace: Optional[float], ex
     return steps[covered]["id"]
 
 
-_NAME_REPS = re.compile(r"(\d+)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(min|mins|minutes|m|s|sec)\b", re.I)
+_NAME_REPS = re.compile(
+    r"(?:(?P<n1>\d+)\s*[x×]\s*(?P<a1>\d+(?:\.\d+)?)\s*(?P<u1>min|mins|minutes|m|s|sec)\b"
+    r"|(?P<a2>\d+(?:\.\d+)?)\s*(?P<u2>min|mins|minutes|m|s|sec)\s*[x×]\s*(?P<n2>\d+)\b)", re.I)
 _INCLINE_WORDS = ("incline", "hill", "treadmill")
 
 
@@ -151,8 +153,13 @@ def _name_reps(name: Optional[str]) -> Optional[tuple[int, float]]:
     m = _NAME_REPS.search(name or "")
     if not m:
         return None
-    unit = m.group(3).lower()
-    return int(m.group(1)), float(m.group(2)) * (1 if unit in ("s", "sec") else 60)
+    reps, amount, unit = m.group("n1") or m.group("n2"), m.group("a1") or m.group("a2"), (m.group("u1") or m.group("u2")).lower()
+    if unit in ("s", "sec"):
+        return int(reps), float(amount)
+    whole, _, frac = amount.partition(".")
+    if len(frac) == 2:  # "1.30 mins" is 1 min 30 s
+        return int(reps), int(whole) * 60 + int(frac)
+    return int(reps), float(amount) * 60
 
 
 def _planned_reps(planned: Optional[dict]) -> Optional[dict]:
@@ -163,6 +170,12 @@ def _planned_reps(planned: Optional[dict]) -> Optional[dict]:
     sec = float(step["work"]) * (60 if step["work_unit"] == "min" else 1)
     return {"reps": int(step["reps"]), "rep_seconds": sec, "rep_meters": None,
             "work_seconds": sec * step["reps"], "ratio": None, "slot": step["slot"], "source": "plan"}
+
+
+def _auto_laps(laps) -> bool:
+    """True when the laps are uniform distance auto-laps (every km), which cannot show reps."""
+    ds = [float(sp.distance_km) for sp in laps[:-1] if getattr(sp, "distance_km", None)]
+    return len(laps) >= 5 and len(ds) >= len(laps) - 1 and all(abs(d - ds[0]) <= 0.02 * ds[0] for d in ds)
 
 
 def detect_work_reps(splits, prefs: dict, *, name: Optional[str] = None,
@@ -188,6 +201,16 @@ def detect_work_reps(splits, prefs: dict, *, name: Optional[str] = None,
             and not any(getattr(sp, "avg_power", None) for sp in laps)):
         use["threshold_pace_seconds_per_km"] = None  # flat pace misreads incline
     cls = classify_laps(laps, use)
+    nm0 = _name_reps(name)
+    if _auto_laps(laps) and nm0 and nm0[0] > 1 and not _planned_reps(planned):
+        # Uniform km auto-laps carry no rep structure: read the reps from the workout name,
+        # and the slot from the rep length (tempo-length reps are Threshold, shorter are Intervals).
+        sec = nm0[1]
+        rs = sorted((c["ratio"] for c in cls if c["ratio"] is not None), reverse=True)
+        k = max(1, round(nm0[0] * sec / (sum(sp.duration_seconds or 0 for sp in laps) / len(laps))))
+        ratio = float(statistics.mean(rs[:k])) if rs else 1.0
+        return {"reps": nm0[0], "rep_seconds": sec, "rep_meters": None, "work_seconds": nm0[0] * sec,
+                "ratio": ratio, "slot": "threshold" if sec >= 300 else "intervals", "source": "name"}
     groups: list[list[tuple[Any, float]]] = []
     prev_work = False
     for sp, c in zip(laps, cls):

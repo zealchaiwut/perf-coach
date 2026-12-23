@@ -111,3 +111,27 @@ def test_no_usable_session_says_so_and_starts_first_step():
     out = _suggest([], {}, [])
     assert out["threshold"]["sessions"] == [] and "no usable" in out["threshold"]["basis"]
     assert out["threshold"]["step"] == ls.step_ids("threshold")[0]
+
+
+def _km_laps(secs_power):
+    return [_lap(s, p, km=1.0) for s, p in secs_power] + [_lap(30, 130, km=0.04)]
+
+
+def test_uat_29_nov_km_autolaps_read_from_name_as_5x6_threshold():
+    laps = _km_laps([(432, 229), (436, 224), (626, 152), (411, 235), (300, 319), (397, 245), (387, 249),
+                     (307, 313), (393, 246), (457, 211), (401, 239), (448, 217)])
+    rep = ls.detect_work_reps(laps, {"ftp_w": 297, "threshold_hr": 150, "threshold_pace_seconds_per_km": 360},
+                              name="Tempo 5 x 6 mins")
+    assert rep["reps"] == 5 and rep["rep_seconds"] == 360 and ls.structure_slot(rep) == "threshold"
+
+
+def test_uat_16_dec_km_autolaps_read_from_name_as_8x2_intervals():
+    laps = _km_laps([(449, 216), (470, 205), (471, 216), (467, 230), (467, 230), (470, 228), (467, 231), (527, 192)])
+    rep = ls.detect_work_reps(laps, {"ftp_w": 297, "threshold_hr": 150, "threshold_pace_seconds_per_km": 360},
+                              name="Intervals 8 x 2 mins x Incline 3%")
+    assert rep["reps"] == 8 and rep["rep_seconds"] == 120 and ls.structure_slot(rep) == "intervals"
+
+
+def test_name_forms_other_orders_and_decimals():
+    assert ls._name_reps("Tempo 6 mins x 3") == (3, 360.0)
+    assert ls._name_reps("Intervals 8 x 1.30 mins Incline 4%") == (8, 90)
