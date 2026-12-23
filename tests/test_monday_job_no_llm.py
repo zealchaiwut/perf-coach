@@ -22,6 +22,7 @@ def test_monday_auto_draft_makes_no_llm_call_or_refinement(monkeypatch):
     import backend.services.checkin_next_week as cnw
     monkeypatch.setattr(cnw, "mark_defaults_drafted", lambda *a, **k: None)
     db = MagicMock()
+    db.get.return_value = None  # no discard marker (#2331)
     db.query.return_value.filter.return_value.count.return_value = 0
     uid = uuid.uuid4()
     assert wd.auto_draft_empty_weeks(db, uid, today=date(2026, 12, 21)) == [date(2026, 12, 21)]

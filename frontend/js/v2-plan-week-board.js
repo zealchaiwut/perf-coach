@@ -698,8 +698,26 @@
       if (disc) disc.onclick = function () {
         var cards = Array.prototype.slice.call(document.querySelectorAll('.wk-board .sc[data-sc-state="draft"]'));
         cards.forEach(function (c) { c.classList.add('opt-fadeout'); });
-        draftCall('/api/plan/weeks/' + data.week_start + '/drafts', 'DELETE', null, disc, function () {
-          cards.forEach(function (c) { c.classList.remove('opt-fadeout'); });
+        var ws = data.week_start;
+        window.OptimisticUI.act(disc, {
+          failMsg: 'Draft action failed. Try again.',
+          request: function () {
+            return csrfFetch('/api/plan/weeks/' + ws + '/drafts', { method: 'DELETE', credentials: 'same-origin' })
+              .then(function (r) { if (!r.ok) throw new Error('Draft action failed (' + r.status + ')'); return r.json(); });
+          },
+          onRevert: function () { cards.forEach(function (c) { c.classList.remove('opt-fadeout'); }); },
+          onSuccess: function (res) {
+            afterSave();
+            var n = (res && res.discarded) || 0;
+            undoToast(n + ' draft' + (n === 1 ? '' : 's') + ' discarded.', function () {
+              csrfFetch('/api/plan/weeks/' + ws + '/restore-drafts', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ drafts: (res && res.drafts) || [] })
+              }).then(function (r) { if (!r.ok) throw new Error('restore ' + r.status); afterSave(); })
+                .catch(function () { toast('Could not restore the drafts.'); });
+            });
+          }
         });
       };
       var draftBtn = q('#v3-draft-week');
@@ -1011,10 +1029,16 @@
       return load().then(function (data) {
         clearRefreshing();
         if (!data) return;
-        if (data.board) {
+        /* #2331: a 304 ({_notModified}) or any payload without a board must never reach render() (no days).
+           Fall back to the last painted board, else force a fresh fetch once. */
+        if (data.board && data.board.days) {
           applyPayload(data);
-        } else {
+        } else if (data.days) {
           render(data);
+        } else if (data._notModified && state.data && state.data.days && state.data.week_start === state.weekStart) {
+          render(state.data);
+        } else {
+          showBoardError(friendlyBoardError());
         }
       }).catch(function (e) {
         clearRefreshing();

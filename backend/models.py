@@ -1974,6 +1974,17 @@ class PlannedSession(Base):
     )
 
 
+class WeekDraftDiscard(Base):
+    """#2331: the athlete discarded this week's drafts. Auto-draft (Monday job, ensure_week_drafted)
+    must not silently refill it; an explicit Draft the week or an Undo clears the row."""
+
+    __tablename__ = "week_draft_discards"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    week_start = Column(Date, primary_key=True)
+    discarded_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+
 class ExerciseCatalog(Base):
     """Global catalog of exercises with body-part ratios, LLM- or manually classified.
 
