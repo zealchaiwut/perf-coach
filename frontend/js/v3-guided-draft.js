@@ -73,7 +73,7 @@
     function changed() {
       var d = S.d, a = S.a, o = {};
       if (!same(a.days, d.days)) o.days = a.days;
-      if (a.run_count !== d.run_count) o.run_count = a.run_count;
+      if (a.run_count !== d.run_count && a.run_count >= 3) o.run_count = a.run_count; /* below 3 (blocked days) the marked days decide */
       if (a.strength_sessions !== d.strength_sessions) o.strength_sessions = a.strength_sessions;
       if (d.hours != null && a.hours !== d.hours) o.hours = a.hours;
       if (!same(a.quality, d.quality)) o.quality = a.quality;
@@ -100,23 +100,24 @@
 
     /* days <-> count */
     function runDays() { return S.a.days.filter(function (v) { return v === 'run' || v === 'long'; }).length; }
+    function blockedDay(i) { var b = S.d && S.d.blocked_days; return (b && b[i]) || null; }
     function keptDay(i) { return !!(S.prev && (S.prev.kept_sessions || []).some(function (k) { return k.planned_date === dayIso(i); })); }
     function dayIso(i) { var p = week.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + i)); return d.toISOString().slice(0, 10); }
     function setCount(n) {
       var a = S.a; a.run_count = n;
       var guard = 14;
-      while (runDays() < n && guard--) { var i = firstIdx(function (v, k) { return v === 'rest' && !keptDay(k); }); if (i < 0) break; a.days[i] = 'run'; }
+      while (runDays() < n && guard--) { var i = firstIdx(function (v, k) { return v === 'rest' && !keptDay(k) && !blockedDay(k); }); if (i < 0) break; a.days[i] = 'run'; }
       while (runDays() > n && guard--) { var j = lastIdx(function (v, k) { return v === 'run' && !keptDay(k); }); if (j < 0) break; a.days[j] = 'rest'; }
-      a.run_count = Math.max(3, Math.min(6, runDays() || n));
+      a.run_count = Math.min(6, runDays());
     }
     function firstIdx(fn) { for (var i = 0; i < 7; i++) if (fn(S.a.days[i], i)) return i; return -1; }
     function lastIdx(fn) { for (var i = 6; i >= 0; i--) if (fn(S.a.days[i], i)) return i; return -1; }
     function cycleDay(i) {
-      if (keptDay(i)) return;
+      if (keptDay(i) || blockedDay(i)) return;
       var a = S.a, cur = a.days[i], nxt = CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length];
       if (nxt === 'long') { for (var k = 0; k < 7; k++) if (a.days[k] === 'long' && k !== i) a.days[k] = 'run'; }
       a.days[i] = nxt;
-      a.run_count = Math.max(3, Math.min(6, runDays()));
+      a.run_count = Math.min(6, runDays());
     }
 
     /* ---------- painting ---------- */
@@ -155,8 +156,8 @@
       var a = S.a, d = S.d;
       return '<div class="gd-q"><div><div class="gd-ql">How many days do you want to run?</div>' + seg('count', [3, 4, 5, 6].map(function (n) { return [n, String(n)]; }), a.run_count, 'Runs per week') + '</div>' +
         '<div><div class="gd-ql">Which days? <span class="gd-sm">Tap a day to change it</span></div><div class="gd-d7">' + a.days.map(function (v, i) {
-          var kept = keptDay(i);
-          return '<button type="button" class="gd-dy gd-dy--' + v + (kept ? ' is-kept' : '') + '" data-day="' + i + '"' + (kept ? ' disabled aria-disabled="true"' : '') + ' aria-label="' + DAY_NAMES[i] + ': ' + DAY_LABEL[v] + (kept ? ', kept session' : '') + '"><small>' + DAY_NAMES[i] + '</small>' + DAY_LABEL[v] + (kept ? '<em>kept</em>' : '') + '</button>';
+          var kept = keptDay(i), blk = blockedDay(i), lock = kept || !!blk, txt = blk ? esc(blk) : DAY_LABEL[v];
+          return '<button type="button" class="gd-dy gd-dy--' + v + (kept ? ' is-kept' : '') + (blk ? ' is-blocked' : '') + '" data-day="' + i + '"' + (lock ? ' disabled aria-disabled="true"' : '') + ' aria-label="' + DAY_NAMES[i] + ': ' + (blk ? esc(blk) + ', blocked' : DAY_LABEL[v]) + (kept ? ', kept session' : '') + '"><small>' + DAY_NAMES[i] + '</small>' + txt + (kept ? '<em>kept</em>' : '') + '</button>';
         }).join('') + '</div><div class="gd-sm">Run → Long run → Rest → Can’t train</div></div>' +
         '<div class="gd-two"><div><div class="gd-ql">Strength sessions</div>' + seg('strength', [0, 1, 2].map(function (n) { return [n, String(n)]; }), a.strength_sessions, 'Strength sessions') + '</div>' +
         '<div><div class="gd-ql">Hours this week</div>' + (d.hours != null ? '<div class="gd-stp"><button type="button" data-hrs="-0.5" aria-label="Fewer hours">−</button><b aria-live="polite">' + esc(String(a.hours)) + ' h</b><button type="button" data-hrs="0.5" aria-label="More hours">+</button></div>' : '<div class="gd-sm">Set your weekly hours in Plan settings.</div>') + '</div></div></div>';
