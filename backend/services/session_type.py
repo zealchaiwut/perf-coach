@@ -244,3 +244,92 @@ def apply_save(v2: dict, name: Optional[str], *, new_type: Optional[str] = None,
     new_name = _auto_name(out) if (changed and not custom) else name
     return {"session_v2": out, "name": new_name, "changed_from": out.get("changed_from"),
             "ladder_state": ladder_state}
+
+
+# ── #2333 editor type switch ────────────────────────────────────────────────────
+
+TYPE_LABELS: dict[str, str] = {
+    "easy": "Easy", "tempo": "Tempo", "threshold": "Threshold", "intervals": "Intervals",
+    "race_pace": "Race pace", "long": "Long", "easy_strides": "Easy + strides", "recovery": "Recovery",
+    "A_lower": "Lower (A)", "B_upper_core": "Upper / core (B)", "light": "Light", "plyo": "Plyo",
+}
+TYPE_GROUPS = (("Run", ["easy", "tempo", "threshold", "intervals", "race_pace", "long", "easy_strides", "recovery"]),
+               ("Strength", ["A_lower", "B_upper_core", "light"]), ("Plyo", ["plyo"]))
+
+
+def type_key(v2: Any) -> Optional[str]:
+    """The type key (``TYPES``) a stored session currently is, from its slot and variant."""
+    if not isinstance(v2, dict):
+        return None
+    for key, (_k, slot, variant, _s) in TYPES.items():
+        if (v2.get("slot"), v2.get("variant")) == (slot, variant):
+            return key
+    return None
+
+
+def type_options() -> list[dict]:
+    return [{"group": g, "types": [{"key": k, "label": TYPE_LABELS[k]} for k in keys]} for g, keys in TYPE_GROUPS]
+
+
+def _ladder_content(out: dict, ladder_state: Optional[dict], ctx: Optional[dict]) -> Optional[dict]:
+    """The user's current ladder step built as sections, when the new type is a ladder slot."""
+    from backend.services import session_builder
+    from backend.services.run_derive import lean_section
+    from backend.services.session_schema import validate_session
+
+    slot = out.get("slot")
+    sid = ((ladder_state or {}).get(slot) or {}).get("step") if slot in slot_catalog.LADDERS else None
+    step = slot_catalog.get_step(sid or "")
+    if not step or step["slot"] != slot or ctx is None:
+        return None
+    built = session_builder.build_quality(step, ctx.get("thresholds") or {}, ctx.get("zones"))
+    cand = copy.deepcopy(out)
+    cand["sections"] = [lean_section(s, slot=slot) for s in built["sections"]]
+    cand.update({"ladder_step": sid, "variant": step["variant"], "run_subtype": TYPES.get(
+        next((k for k, v in TYPES.items() if v[1] == slot and v[2] == step["variant"]), ""), (0, 0, 0, None))[3]
+        or cand.get("run_subtype")})
+    cand["target_rpe"] = ZONE_PLAN_RPE.get(step["zone"], 6)
+    cand["why"] = f"{sid} {step['label']}"
+    cand.pop("target_tss", None)
+    cand.pop("distance_km", None)
+    cand = synced(cand, ctx)
+    return None if validate_session(cand) else cand
+
+
+def change_type(v2: dict, name: Optional[str], new_type: str, *, ladder_state: Optional[dict] = None,
+                ctx: Optional[dict] = None) -> dict[str, Any]:
+    """Unsaved type change for the editor: the whole session as the save would store it, plus a notice.
+
+    Raises ``ValueError`` for an unknown type or one of another kind (run / strength / plyo)."""
+    if new_type not in TYPES:
+        raise ValueError(f"unknown session type: {new_type}")
+    kind = v2.get("kind")
+    if TYPES[new_type][0] != kind and not (kind in ("strength", "plyo") and TYPES[new_type][0] in ("strength", "plyo")):
+        raise ValueError(f"cannot change a {kind} session to {TYPE_LABELS[new_type]}")
+    custom = not _is_auto_name(name, v2)
+    old_label = label(v2)
+    res = apply_save(v2, name, new_type=new_type, old_v2=v2, ladder_state=ladder_state, ctx=ctx)
+    out, new_name, replaced = res["session_v2"], res["name"], False
+    if kind == "run" and out.get("slot") in slot_catalog.LADDERS and not out.get("ladder_step"):
+        cand = _ladder_content(out, ladder_state, ctx)
+        if cand:
+            out, replaced = cand, True
+            new_name = name if custom else _auto_name(out)
+    if kind == "run" and not replaced:  # a main section still carrying the old type's own name takes the new one
+        auto = set(_SLOT_NAME.values()) | {"Recovery", "Main"}
+        for sec in out.get("sections") or []:
+            if sec.get("type") == "run_main" and sec.get("name") in auto:
+                sec["name"] = "Recovery" if out.get("variant") == "recovery" else _SLOT_NAME.get(out.get("slot"), sec["name"])
+    new_label = label(out)
+    if new_label != old_label:
+        out["changed_from"] = old_label
+    notice = f"You changed this from {old_label or 'its old type'} to {new_label or TYPE_LABELS[new_type]}."
+    if kind == "run":
+        if v2.get("ladder_step") and not out.get("ladder_step"):
+            notice += f" It no longer counts as your {v2.get('slot')} ladder session; your ladder stays at {v2['ladder_step']}."
+        elif out.get("ladder_step"):
+            notice += f" It uses your current ladder step {out['ladder_step']}."
+    notice += " The name, label, zone and RPE changed with it." if not custom else " The label, zone and RPE changed with it."
+    return {"session_v2": out, "name": new_name, "label": new_label, "type_key": type_key(out),
+            "zone": _main_zone(out), "rpe": out.get("target_rpe"), "notice": notice,
+            "sections_replaced": replaced, "changed_from": out.get("changed_from")}

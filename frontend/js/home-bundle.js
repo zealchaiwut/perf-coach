@@ -6286,7 +6286,7 @@
     var head = '<div class="sd-sech"><span class="sd-sect"><span class="sd-badge" style="' + badge + '">' + esc(s.badge || 'RUN') + '</span>' +
       '<span class="sd-sn">' + esc(s.name || '') + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
     var rows = (s.rows || []).map(function (r) {
-      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + '"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + '</span>' +
+      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + (r.hl ? ' is-hl' : '') + '"' + (r.ei != null ? ' data-ei="' + r.ei + '"' : '') + '><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + (r.last ? '<small class="sd-last">' + esc(r.last) + '</small>' : '') + '</span>' +
         (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '<span></span>') +
         '</div>';
     }).join('');
@@ -7454,16 +7454,33 @@
     return parts.join(' ');
   }
 
-  function cardRows(sec, letter) {
+  /** Rows of one section. ``pv`` is the backend preview of that section (#2333): the sets × reps @ RPE text and
+   *  the last-time hint come from session_cards.strength_rows, never computed here. Done sets keep their style. */
+  function cardRows(sec, letter, pv, si, hlRow) {
+    var prows = (pv && pv.rows) || [];
     return (sec.exercises || []).map(function (ex, ei) {
       var done = (ex.sets || []).map(doneChip).filter(Boolean);
+      var pr = prows.filter(function (r) { return r.name === ex.name; })[0] || prows[ei] || null;
+      var sets = done.length ? [{ text: done.join(' · '), cls: 'ok' }] : (pr && pr.text ? [{ text: pr.text, cls: '' }] : null);
       return {
         label: (letter || '') + (ei + 1),
         name: ex.name || '',
+        last: pr && pr.last ? pr.last : '',
         done: done.length > 0,
-        sets: done.length ? [{ text: done.join(' · '), cls: 'ok' }] : null,
+        hl: !!(hlRow && hlRow.si === si && hlRow.ei === ei),
+        ei: ei,
+        sets: sets,
       };
     });
+  }
+
+  function previewSections(st) {
+    var pv = st.preview && st.preview.sections;
+    return Array.isArray(pv) ? pv : [];
+  }
+  function totalHtml(st) {
+    var t = st.preview && st.preview.total;
+    return t ? '<div class="se-total"><b>Total</b><span>' + esc(t) + '</span></div>' : '';
   }
 
   /** Right column: one card per section, exercise names only. The last valid cards stay while the text is broken. */
@@ -7475,16 +7492,20 @@
     return obj.sections.map(function (sec, si) {
       var b = isRun(sec) ? [runChip(st, sec, si).toUpperCase(), RUN_BADGE[runKind(sec)]] : (BADGE[sec.type] || BADGE.straight);
       var ch = LETTERED[sec.type] ? String.fromCharCode(65 + (letter++ % 26)) : '';
+      var pv = previewSections(st)[si] || null;
+      var run = isRun(sec);
+      // run sections: chip, minutes, pace and power from the backend, no repeated name (#2333)
+      var sub = run ? (pv ? [pv.minutes, pv.pace, pv.power].filter(Boolean).join(' · ') || runSub(st, sec, si) : runSub(st, sec, si)) : (metaText(sec) || (pv && pv.minutes) || '');
       var card = {
-        badge: b[0], badgeStyle: b[1], name: sec.name || b[0].charAt(0) + b[0].slice(1).toLowerCase(),
-        sub: isRun(sec) ? runSub(st, sec, si) : metaText(sec), rows: cardRows(sec, ch),
+        badge: b[0], badgeStyle: b[1], name: run ? '' : (sec.name || b[0].charAt(0) + b[0].slice(1).toLowerCase()),
+        sub: sub, rows: cardRows(sec, ch, pv, si, st.hlRow),
       };
       var inner = V && V.sectionCard ? V.sectionCard(card) : '<div class="sd-sec"><b>' + esc(card.name) + '</b></div>';
       var err = errorFor(st, si);
       var cls = 'se-card' + (err ? ' is-err' : '') + (st.hlIdx === si ? ' is-hl' : '');
       return '<div class="' + cls + '" data-si="' + si + '" role="button" tabindex="0" aria-label="Jump to ' + esc(card.name) + ' in the JSON">' +
         inner + (err ? '<div class="se-err">Line ' + err.line + ' · ' + esc(err.message) + '</div>' : '') + '</div>';
-    }).join('');
+    }).join('') + totalHtml(st);
   }
 
   // ── DOM plumbing ────────────────────────────────────────────────────────────
@@ -7654,6 +7675,26 @@
       '<select id="v2-se-rpe" aria-label="RPE">' + opts + '</select></span>';
   }
 
+  /** #2333 The type pill: same size as day / RPE / estimate. The list comes from the backend owner. */
+  function typeKeyOf(st) { return (st.preview && st.preview.type_key) || st.typeKey || ''; }
+  function typeSelect(st) {
+    var groups = st.types || [], cur = typeKeyOf(st);
+    var lbl = (st.preview && st.preview.label) || '';
+    groups.forEach(function (g) { g.types.forEach(function (t) { if (t.key === cur) lbl = t.label; }); });
+    var opts = (cur ? '' : '<option value="" selected>Type</option>') + groups.map(function (g) {
+      return '<optgroup label="' + esc(g.group) + '">' + g.types.map(function (t) {
+        return '<option value="' + esc(t.key) + '"' + (t.key === cur ? ' selected' : '') + '>' + esc(g.group + ' · ' + t.label) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    return '<span class="se-chipsel se-typepill"><span class="se-chiplbl" id="se-type-lbl">' + esc(lbl || 'Type') + ' ▾</span>' +
+      '<select id="v2-se-type" aria-label="Session type">' + opts + '</select></span>';
+  }
+  function noticeHtml(st) {
+    if (!st.notice) return '';
+    return '<div class="se-notice" role="status"><span>' + esc(st.notice) + '</span>' +
+      (st.undo ? '<button type="button" class="sd-btn" id="se-undo-type">Undo</button>' : '') + '</div>';
+  }
+
   function runSelect(attr, si, opts, cur) {
     return '<select class="se-in" ' + attr + '="' + si + '">' + opts.map(function (o) {
       return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -7692,7 +7733,10 @@
       }
       var typeSel = '<select class="se-in" data-f-type="' + si + '">' + TYPES.map(function (t) { return '<option value="' + t + '"' + (t === sec.type ? ' selected' : '') + '>' + (BADGE[t][0]) + '</option>'; }).join('') + '</select>';
       var exs = (sec.exercises || []).map(function (x, xi) {
+        var s0 = (x.sets || [])[0] || {};
         return '<div class="se-exrow"><input class="se-in" data-f-ex="' + si + ':' + xi + '" value="' + esc(x.name || '') + '" aria-label="Exercise name">' +
+          '<label class="se-f se-f-n">Sets<input class="se-in" type="number" min="1" data-f-sets="' + si + ':' + xi + '" value="' + (x.sets || []).length + '"></label>' +
+          (s0.time_s != null ? '' : '<label class="se-f se-f-n">Reps<input class="se-in" type="number" min="0" data-f-reps="' + si + ':' + xi + '" value="' + (s0.reps != null ? esc(s0.reps) : '') + '"></label>') +
           '<button type="button" class="sd-btn" data-f-rm="' + si + ':' + xi + '">Remove</button></div>';
       }).join('');
       return '<div class="se-formsec" data-fsi="' + si + '"><div class="se-formhead">' +
@@ -7705,8 +7749,8 @@
 
   function moreMenu(st) {
     return '<div class="se-menu" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
       '<button type="button" role="menuitem" data-more="duplicate">Duplicate</button>' +
+      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
       '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button>' +
       '<button type="button" role="menuitem" data-more="schema">JSON schema</button>' +
       '<button type="button" role="menuitem" data-more="format">Format</button></div>';
@@ -7720,7 +7764,7 @@
     e.body.innerHTML =
       '<div class="se" data-mode="' + st.mode + '">' +
       '<header class="se-head"><input class="se-name" id="v2-se-name" aria-label="Session name" value="' + esc(st.name || '') + '" placeholder="Name this session">' +
-      '<span class="se-chips">' + daySelect(st) + rpeSelect(st) +
+      '<span class="se-chips">' + daySelect(st) + typeSelect(st) + rpeSelect(st) +
       '<span class="se-est" id="se-est">' + esc(estimateText(st)) + '</span>' +
       '<button type="button" class="sd-btn se-x" id="v2-se-close" aria-label="Close">✕</button></span></header>' +
       '<div class="se-cols">' +
@@ -7735,7 +7779,7 @@
       '<div class="se-json" id="se-json-wrap"' + (st.tab === 'json' ? '' : ' hidden') + '><div class="se-hl" id="se-hl" hidden></div><pre class="se-gutter" id="se-gutter" aria-hidden="true">' + gutterHtml(st.text) + '</pre>' +
       '<textarea id="v2-se-json" class="se-ta" spellcheck="false" aria-label="Session JSON">' + esc(st.text) + '</textarea></div>' +
       '<div class="se-form" id="se-form"' + (st.tab === 'form' ? '' : ' hidden') + '>' + (st.tab === 'form' ? formHtml(st) : '') + '</div></div>' +
-      '<div class="se-right"><span class="sd-lbl">Sections · click to jump to the JSON</span><div id="se-cards" class="se-cards">' + renderBlocks(st) + '</div>' +
+      '<div class="se-right"><div id="se-notice">' + noticeHtml(st) + '</div><span class="sd-lbl">Preview · tap a row to edit it</span><div id="se-cards" class="se-cards">' + renderBlocks(st) + '</div>' +
       '<div class="se-estblock' + ((st.syntax || st.schema) ? ' is-stale' : '') + '" id="se-estblock">' + estimateBlockHtml(st) + '</div>' +
       '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + '</div>' +
       (phoneHref ? '<a class="se-prev" href="' + esc(phoneHref) + '" target="_blank" rel="noopener">Preview as the phone runs it ›</a>'
@@ -7752,6 +7796,12 @@
     var st = S;
     if (!st) return;
     var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st);
+    var nt = $('#se-notice'); if (nt) { nt.innerHTML = noticeHtml(st); var ub = $('#se-undo-type'); if (ub) ub.onclick = undoType; }
+    var tl = $('#se-type-lbl');
+    if (tl && st.types) {
+      var tk = typeKeyOf(st), tsel = $('#v2-se-type');
+      st.types.forEach(function (g) { g.types.forEach(function (t) { if (t.key === tk) { tl.textContent = t.label + ' ▾'; if (tsel) tsel.value = tk; } }); });
+    }
     var stat = $('#se-status'); if (stat) stat.innerHTML = statusHtml(st);
     var save = $('#v2-se-save'); if (save) save.disabled = !canSave(st);
     var est = $('#se-est'); if (est) est.textContent = estimateText(st);
@@ -7763,7 +7813,11 @@
       rpe.value = st.lastValid.target_rpe != null ? String(st.lastValid.target_rpe) : '';
       var l = $('#se-rpe-lbl'); if (l) l.textContent = (rpe.value ? 'RPE ' + rpe.value : 'RPE') + ' ▾';
     }
-    if (st.tab === 'form') { var f = $('#se-form'); if (f) f.innerHTML = formHtml(st); }
+    if (st.tab === 'form') {
+      var f = $('#se-form');
+      // never rebuild the form under the field being typed in; the preview beside it already updated
+      if (f && !(f.contains(document.activeElement) && document.activeElement !== f)) f.innerHTML = formHtml(st);
+    }
   }
 
   // ── validation (server is the source of truth for the schema) ───────────────
@@ -7779,7 +7833,7 @@
         .then(function (res) {
           if (!S || seq !== vSeq || S.text !== text) return;
           setSchemaErrors(S, res.ok ? null : res.errors);
-          if (res.ok) S.derived = res.derived || null;
+          if (res.ok) { S.derived = res.derived || null; S.preview = res.preview || null; }
           S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss, sections: res.sections || [], method: res.method } : S.est;
           refresh();
           if (res.ok && !S.addedOnly) scheduleRules(S);
@@ -8133,6 +8187,39 @@
     }
   }
 
+  // ── type change (#2333): the backend owner returns the whole changed session; nothing saved until Save ──
+  function applyTypeResult(st, session, name) {
+    st.name = name || st.name;
+    var nm = $('#v2-se-name'); if (nm) nm.value = st.name || '';
+    var ta = $('#v2-se-json'), text = fmt(ensureBlocks(clone(session)));
+    if (ta) ta.value = text;
+    setText(text, { immediate: true });
+  }
+  function changeType(key) {
+    var st = S;
+    if (!st || st.syntax || !st.lastValid || !key) { toast('Fix the JSON first'); refresh(); return; }
+    var before = { text: st.text, name: st.name || '' };
+    fetchJson('/api/sessions/change-type', { method: 'POST', body: { session: st.lastValid, new_type: key, name: st.name || null } })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (S !== st) return;
+        if (!res.ok) { toast((res.body && res.body.detail && res.body.detail.error) || 'Could not change the type'); refresh(); return; }
+        var b = res.body;
+        st.undo = before; st.notice = b.notice; st.typeKey = b.type_key;
+        applyTypeResult(st, b.session_v2, b.name);
+      }).catch(function () { toast('Could not change the type'); });
+  }
+  function undoType() {
+    var st = S;
+    if (!st || !st.undo) return;
+    var u = st.undo;
+    st.undo = null; st.notice = null; st.typeKey = null;
+    st.name = u.name;
+    var nm = $('#v2-se-name'); if (nm) nm.value = u.name;
+    var ta = $('#v2-se-json'); if (ta) ta.value = u.text;
+    setText(u.text, { immediate: true });
+  }
+
   function save() {
     var st = S;
     if (!st || !canSave(st)) return;
@@ -8180,6 +8267,21 @@
     Array.prototype.forEach.call(ms, function (m) { if (m !== except) m.hidden = true; });
   }
 
+  /** Tapping a preview row opens the Form and focuses that exercise's fields. */
+  function focusRow(si, ei) {
+    var st = S;
+    st.hlRow = { si: si, ei: ei };
+    if (st.tab !== 'form') { switchTab('form'); var f = $('#se-form'); if (f) f.innerHTML = formHtml(st); }
+    var inp = $('#se-form [data-f-ex="' + si + ':' + ei + '"]');
+    if (inp) inp.focus();
+    var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st);
+  }
+
+  function wireType() {
+    var tsel = $('#v2-se-type');
+    if (tsel) tsel.onchange = function () { changeType(tsel.value); };
+  }
+
   function wire() {
     var e = els(), st = S;
     var ta = $('#v2-se-json');
@@ -8195,6 +8297,8 @@
     name.oninput = function () { st.name = name.value; };
     var day = $('#v2-se-day');
     day.onchange = function () { st.day = day.value; var l = $('#se-day-lbl'); if (l) l.textContent = (day.value ? fmtDay(day.value) : 'Pick a day') + ' ▾'; };
+    wireType();
+    var ub = $('#se-undo-type'); if (ub) ub.onclick = undoType;
     var rpe = $('#v2-se-rpe');
     rpe.onchange = function () {
       mutate(function (obj) { if (rpe.value) obj.target_rpe = Number(rpe.value); else delete obj.target_rpe; });
@@ -8224,7 +8328,12 @@
       this.hidden = true; more(b.getAttribute('data-more'));
     };
     var cards = $('#se-cards');
-    cards.onclick = function (ev) { var c = ev.target.closest('.se-card'); if (c) jumpTo(parseInt(c.getAttribute('data-si'), 10)); };
+    cards.onclick = function (ev) {
+      var c = ev.target.closest('.se-card'); if (!c) return;
+      var si = parseInt(c.getAttribute('data-si'), 10), row = ev.target.closest('[data-ei]');
+      if (row) { focusRow(si, parseInt(row.getAttribute('data-ei'), 10)); return; }
+      jumpTo(si);
+    };
     cards.onkeydown = function (ev) {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
       var c = ev.target.closest('.se-card'); if (c) { ev.preventDefault(); jumpTo(parseInt(c.getAttribute('data-si'), 10)); }
@@ -8257,8 +8366,23 @@
     var form = $('#se-form');
     if (!form) return;
     form.onchange = function (ev) {
-      var t = ev.target, v;
-      if ((v = t.getAttribute('data-f-ex')) != null) { var q = v.split(':'); return mutate(function (o) { o.sections[+q[0]].exercises[+q[1]].name = t.value; }); }
+      var t = ev.target, v, q;
+      if ((v = t.getAttribute('data-f-ex')) != null) { q = v.split(':'); return mutate(function (o) { o.sections[+q[0]].exercises[+q[1]].name = t.value; }); }
+      if ((v = t.getAttribute('data-f-sets')) != null) {
+        q = v.split(':');
+        return mutate(function (o) {
+          var ex = o.sections[+q[0]].exercises[+q[1]], n = Math.max(1, Math.floor(Number(t.value) || 1)), sets = ex.sets || [{}];
+          while (sets.length < n) sets.push(clone(sets[sets.length - 1] || {}));
+          sets.length = n;
+          ex.sets = sets;
+        });
+      }
+      if ((v = t.getAttribute('data-f-reps')) != null) {
+        q = v.split(':');
+        return mutate(function (o) {
+          (o.sections[+q[0]].exercises[+q[1]].sets || []).forEach(function (set) { if (t.value === '') delete set.reps; else set.reps = Number(t.value); });
+        });
+      }
       var edit = formEdit(t);
       if (edit) mutate(edit);
     };
@@ -8268,6 +8392,14 @@
       if (rm) { var q = rm.split(':'); mutate(function (o) { o.sections[+q[0]].exercises.splice(+q[1], 1); }); }
       if (add != null) pickerOpen(+add, b);
     };
+    form.addEventListener('focusin', function (ev) {
+      var t = ev.target, v = t.getAttribute && (t.getAttribute('data-f-ex') || t.getAttribute('data-f-sets') || t.getAttribute('data-f-reps'));
+      if (!v || !S) return;
+      var q = v.split(':'), hl = { si: +q[0], ei: +q[1] };
+      if (S.hlRow && S.hlRow.si === hl.si && S.hlRow.ei === hl.ei) return;
+      S.hlRow = hl;
+      var c = $('#se-cards'); if (c) c.innerHTML = renderBlocks(S);
+    });
     form.oninput = function (ev) {
       var t = ev.target, v = t.getAttribute && t.getAttribute('data-f-ex');
       if (v == null) return;
@@ -8292,6 +8424,9 @@
     S = st;
     showDrawer();
     render();
+    fetchJson('/api/sessions/types').then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (b) { if (b && S === st) { st.types = b.groups; var sel = $('#v2-se-type'); if (sel) { var pill = sel.parentNode; pill.outerHTML = typeSelect(st); wireType(); } } })
+      .catch(function () { /* the pill stays inert without the list */ });
     // real values on the session line stay until the first edit; then derived values take over
     scheduleValidate(true);
     if (opts.focusSection != null) jumpTo(opts.focusSection);

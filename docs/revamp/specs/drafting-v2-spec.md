@@ -329,3 +329,19 @@ same plan.
 `POST /api/plan/weeks/{week_start}/restore-drafts` re-creates exactly those rows. Discard writes a
 `week_draft_discards` row; `ensure_week_drafted` and the Monday auto-draft skip a week that has one. An explicit
 Draft the week, or Undo, clears it.
+
+## Session editor: type switch and full preview (#2333, board 22b)
+
+- **Type pill** in the editor header (same size as day, RPE and the time · TSS chip). Types come from
+  `GET /api/sessions/types` (`session_type.type_options`): Run · Easy, Tempo, Threshold, Intervals, Race pace, Long,
+  Easy + strides, Recovery; Strength · Lower (A), Upper / core (B), Light; Plyo.
+- Choosing one calls `POST /api/sessions/change-type` (`session_type.change_type`, a preview of `apply_save`; nothing
+  is stored). It returns the whole session, name, label, zone, RPE and a change notice. The Form, JSON and preview
+  update together. When the new type is a ladder slot and the work does not fit, the user's current ladder step is
+  offered as the content. The editor keeps the old JSON for **Undo** inside the editor. Nothing is saved until Save.
+- **Preview** text comes from `POST /api/sessions/validate` → `preview` (`session_cards.preview`): strength and plyo rows
+  show `sets × reps @ RPE`, `× n s`, or `× kg` when the athlete entered kg, plus the last-time hint; run sections show
+  chip, minutes, pace and power; the total line is `minutes · km · TSS` or `sets · minutes · TSS`. JS does no maths.
+- The edited row is highlighted; tapping a preview row opens the Form and focuses its fields.
+- Footer: More (Duplicate, Save as template, Delete with a confirm) left; Cancel and Save right. Cancel with unsaved
+  changes asks first.

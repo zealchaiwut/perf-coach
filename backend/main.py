@@ -20576,7 +20576,36 @@ def post_validate_session(body: ValidateSessionBody, user: User = Depends(resolv
     res = validate_and_derive(payload, threshold_pace_s_per_km=tpace, ftp_w=ftp)
     if res.get("ok"):
         res["derived"] = run_derive.derive_session(payload, run_ctx)  # #2322 read-only pace / power / km
+        from backend.services import session_cards
+        res["preview"] = session_cards.preview(payload, res["derived"], res.get("duration_minutes"), res.get("tss"))  # #2333
     return JSONResponse(res)
+
+
+class ChangeTypeBody(BaseModel):
+    session: dict
+    new_type: str
+    name: Optional[str] = None
+
+
+@app.post("/api/sessions/change-type")
+def post_session_change_type(body: ChangeTypeBody, user: User = Depends(resolve_user)):
+    """#2333 Preview a type change (nothing is saved): name, zone, RPE, labels and sections from the one owner."""
+    from backend.services import ladder_state as _ls, run_derive as _rd, session_type as _st
+
+    with Session(engine) as session:
+        state, ctx = _ls.get_state(session, user.id), _rd.load_ctx(session, user.id)
+    try:
+        res = _st.change_type(body.session, body.name, body.new_type, ladder_state=state, ctx=ctx)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"field": "new_type", "error": str(exc)})
+    return JSONResponse(res)
+
+
+@app.get("/api/sessions/types")
+def get_session_types(user: User = Depends(resolve_user)):
+    from backend.services import session_type as _st
+
+    return JSONResponse({"groups": _st.type_options()})
 
 
 class SessionDryRunBody(BaseModel):
