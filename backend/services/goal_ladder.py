@@ -438,7 +438,8 @@ def board_view(payload: dict, today: date) -> Optional[dict]:
         elif is_goal and goal.get("target_year"):
             when = ("Boston %d" if goal.get("bq") else "%d") % goal["target_year"]
         nodes.append({"kind": "current" if i == cur else ("done" if s["state"] == "done" else "later"),
-                      "pill": step_label(t) if i == cur else clock(t), "title": title, "sub": when or "no date"})
+                      "pill": step_label(t) if i == cur else clock(t), "title": title, "sub": when or "no date",
+                      "step": i, "met": s["state"] == "done", "race_id": s.get("race_id"), "needs_race": not s.get("race_id")})
     out = {"nodes": nodes, "goal_title": ("Boston qualifier" if goal.get("bq") else {"marathon": "Marathon time", "custom": "Custom"}[goal["type"]])
            + " (%s)" % clock(goal["marathon_target_sec"] if goal["type"] != "custom" else goal["target_sec"]),
            "sub": "%d steps from your estimate · the current step’s checkpoints update from your data" % len(steps), "current": None}

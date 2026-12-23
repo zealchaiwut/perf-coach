@@ -31,10 +31,10 @@ EDIT_KINDS = ("pick", "exercise_swap", "day_swap")
 
 # reason -> (message, link). Order is the order they are checked.
 _REASONS = {
-    "server_off": ("AI is off on this server. Set LLM_COACH_ENABLED and the API key.", "/settings"),
-    "kill_switch": ("Switched off by admin.", "/admin/ai-refinement"),
-    "user_off": ("Turn on in Plan settings › Advanced.", "/v2/performance?tab=season&settings=1"),
-    "limit": (f"Limit reached: {rw.MAX_PER_WEEK} AI refinements a week.", "/v2/performance?tab=season&settings=1"),
+    "server_off": ("Off on this server. Set LLM_COACH_ENABLED and the API key.", "/settings", "red", "Settings"),
+    "kill_switch": ("Switched off by the admin.", "/admin/ai-refinement", "red", None),
+    "user_off": ("Off in your plan settings.", "/v2/performance?tab=season&settings=1", "amber", "Turn on"),
+    "limit": ("No refinements left this week. Resets on Monday.", "/v2/performance?tab=season&settings=1", "amber", None),
 }
 
 
@@ -55,8 +55,9 @@ def reason_for(settings: dict, *, llm_on: bool, global_on: bool, used: int) -> O
 
 
 def availability_dict(reason: Optional[str], used: int) -> dict:
-    msg, href = _REASONS.get(reason, (None, None))
+    msg, href, tone, link_label = _REASONS.get(reason, (None, None, None, None))
     return {"available": reason is None, "reason": reason, "message": msg, "href": href,
+            "tone": tone, "link_label": link_label,
             "used": used, "max": rw.MAX_PER_WEEK}
 
 

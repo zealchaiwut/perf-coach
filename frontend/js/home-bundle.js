@@ -6069,11 +6069,6 @@
     return parts.length ? '<span class="sc-note">' + esc(parts.join(' · ')) + '</span>' : '';
   }
   /* #2279 slot pill + ladder step chip, then pace / power lines, structure line and strength rows (all text from the payload). */
-  function slotHtml(c) {
-    if (!c.slot && !c.ladderStep) return '';
-    return '<span class="sc-slotrow">' + (c.slot ? '<span class="sc-slot" data-sc-slot="' + esc(c.slot) + '">' + esc(String(c.slot).replace(/_/g, ' ')) + '</span>' : '') +
-      (c.ladderStep ? '<span class="sc-step">' + esc(c.ladderStep) + '</span>' : '') + '</span>';
-  }
   /* #2314: the detail pill (slot/variant + ladder step); never repeats the kind word. */
   function detailHtml(c, kindLabel) {
     var d = c.detailLabel;
@@ -6238,17 +6233,19 @@
   var ICON_CHAT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
   var ICON_CAM = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
 
-  /* pager: {index, total} for the Log, null for the Week. */
-  function header(pager) {
+  /* pager: {index, total} for the Log, null for the Week. done: consult + screenshot only work on a done session (#2332). */
+  var NOT_DONE = 'Available after the session is done';
+  function header(pager, done) {
     var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
     if (pager && pager.total > 1) {
       left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
         '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
         '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
     }
+    var off = done === false ? ' disabled aria-disabled="true"' : '';
     return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
-      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult" title="Consult: ask the coach about this session">' + ICON_CHAT + '</button>' +
-      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera" title="Camera: add a photo">' + ICON_CAM + '</button></span></div>';
+      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
   }
 
   function tile(label, valueHtml, sub) {
@@ -6273,20 +6270,25 @@
       '<span class="sd-sub">' + esc(when) + '</span></div>';
   }
 
-  function dayTile(d) {
-    var opts = (d.dayOptions && d.dayOptions.length ? d.dayOptions : [{ value: d.date, label: d.dayLabel || fmtDayShort(d.date) }]);
-    return '<label class="sd-daysel"><b>' + esc(d.dayLabel || fmtDayShort(d.date)) + ' ▾</b>' +
-      '<select data-sd-field="day" aria-label="Day">' + opts.map(function (o) {
-        return '<option value="' + esc(o.value) + '"' + (o.value === d.date ? ' selected' : '') + '>' + esc(o.label) + '</option>';
-      }).join('') + '</select></label>';
+  /* #2332 read-only: the day is a plain value; dragging the card moves it, Edit opens the editor. */
+  function dayTile(d) { return '<b class="sd-dayval">' + esc(d.dayLabel || fmtDayShort(d.date)) + '</b>'; }
+
+  /* #2332 a section name that only repeats its chip shows the chip alone. */
+  function sectionName(name, badge) {
+    var n = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''), b = String(badge || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    return n && n !== b ? name : '';
+  }
+  /* The design system alert: tone 'red' (role alert) or 'amber' (role status). html is already escaped. */
+  function alertBox(tone, html, attrs) {
+    return '<div class="ds-alert ds-alert--' + tone + '" role="' + (tone === 'red' ? 'alert' : 'status') + '"' + (attrs || '') + '>' + html + '</div>';
   }
 
   function sectionCard(s) {
     var badge = s.badgeStyle || 'background:#e3f6dc;color:#2d5e10';
     var head = '<div class="sd-sech"><span class="sd-sect"><span class="sd-badge" style="' + badge + '">' + esc(s.badge || 'RUN') + '</span>' +
-      '<span class="sd-sn">' + esc(s.name || '') + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
+      '<span class="sd-sn">' + esc(sectionName(s.name, s.badge || 'RUN')) + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
     var rows = (s.rows || []).map(function (r) {
-      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + '"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + '</span>' +
+      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + (r.hl ? ' is-hl' : '') + '"' + (r.ei != null ? ' data-ei="' + r.ei + '"' : '') + '><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + (r.last ? '<small class="sd-last">' + esc(r.last) + '</small>' : '') + '</span>' +
         (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '<span></span>') +
         '</div>';
     }).join('');
@@ -6295,10 +6297,10 @@
 
   /* #2103 run sections: one card per section, plan target in the header, one Done chip.
      list: [{name, target, kind, done: {elapsed, distance_km, avg_pace, avg_hr, under_plan} | null}] */
-  function runSections(list) {
+  function runSections(list, sum) {
     list = list || [];
     if (!list.length) return '';
-    var out = '<span class="sd-lbl">Sections · plan vs done</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
+    var out = '<span class="sd-lbl">Sections · plan vs done' + (sum ? ' <span class="sd-sum">(' + esc(sum) + ')</span>' : '') + '</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
     list.forEach(function (s) {
       var reps = s.kind === 'interval';
       var badge = reps ? { b: 'REPS', st: 'background:#fde4e4;color:#8a1c1c' } : { b: 'RUN', st: 'background:#e3f6dc;color:#2d5e10' };
@@ -6436,16 +6438,16 @@
         el.querySelector('[data-adm]').hidden = !adm; el.querySelector('[data-nonadm]').hidden = adm;
       });
     }).catch(function () {});
-    return '<div class="sd-sub" data-sd-tpl-notice>Using the basic template · <span data-adm>' +
+    return alertBox('amber', 'Using the basic template · <span data-adm>' +
       '<a href="/admin/plan-library?tab=templates&tag=untagged">tag your templates in Plan library</a></span>' +
-      '<span data-nonadm hidden>Ask your admin to tag templates</span></div>';
+      '<span data-nonadm hidden>Ask your admin to tag templates</span>', ' data-sd-tpl-notice');
   }
   function strengthPlanned(sections, fallback) {
     if (!sections || !sections.length) return '';
     return tplNotice(fallback) + '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
       return sectionCard({ badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
         rows: (s.rows || []).map(function (r) {
-          var sets = [r.rx, r.rest].filter(Boolean).map(function (t) { return { text: t }; });
+          var sets = [r.rx || r.sets_reps, r.rest].filter(Boolean).map(function (t) { return { text: t }; });
           if (r.hint) sets.push({ text: r.hint, cls: 'sd-hint' });
           return { label: r.label, name: r.name, sets: sets.length ? sets : null };
         }) });
@@ -6458,11 +6460,9 @@
     var h = titleBlock(d, variant);
     var tiles;
     if (variant === 'planned') {
-      var ed = d.editable !== false;
       tiles = tile('Day', dayTile(d)) +
-        tile('Duration', ed ? '<input class="sd-in" type="number" min="0" inputmode="numeric" data-sd-field="duration" aria-label="Duration in minutes" value="' + esc(d.durationMin != null ? Math.round(d.durationMin) : '') + '"> min'
-          : (d.durationMin != null ? Math.round(d.durationMin) + ' min' : '—')) +
-        tile('TSS', '<span class="sd-tss" id="sd-tss" data-sd-tss-base="' + esc(d.tss != null ? d.tss : '') + '" data-sd-dur-base="' + esc(d.durationMin != null ? d.durationMin : '') + '">~' + int(d.tss) + '</span> TSS');
+        tile('Duration', d.durationMin != null ? '<span class="sd-num">' + Math.round(d.durationMin) + '</span><span class="sd-unit">min</span>' : '—') +
+        tile('TSS', '<span class="sd-tss" id="sd-tss">~' + int(d.tss) + '</span> TSS');
     } else {
       h += '<div class="sd-pills" id="sd-pills"></div>';
       if (variant === 'run') {
@@ -6473,9 +6473,10 @@
         tiles = null;
       }
     }
+    if (variant === 'planned' && d.changedFrom) h += '<p class="sd-changed" data-sd-changed>Changed from ' + esc(d.changedFrom) + '. ' + esc(d.changedNote || '') + '</p>';
     h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
     if (variant === 'planned') {
-      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections, d.templateFallback);
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections, d.sectionsSum) + strengthPlanned(d.strengthSections, d.templateFallback);
     } else if (variant === 'strength') {
       h += (d.sectionsHtml || '');
     } else {
@@ -6485,16 +6486,10 @@
   }
 
   function footer(variant, isDraft) {
-    if (variant === 'planned' && isDraft) {
-      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link sd-danger" data-sd-act="discard">Discard</a></span><span class="sd-row">' +
-        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep">Keep</button></span></div>';
-    }
     if (variant === 'planned') {
-      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link" data-sd-act="skip">Skip…</a>' +
-        '<a href="#" class="sd-link sd-danger" data-sd-act="delete">Delete</a></span><span class="sd-row">' +
-        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="done">Done</button></span></div>';
+      return '<div class="sd-foot"><button type="button" class="sd-btn sd-btn-red" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
+        '<span class="sd-row"><button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="sd-btn sd-btnp" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
     }
     return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
       '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
@@ -6539,7 +6534,7 @@
 
   global.SessionDrawerView = {
     idsText: idsText, idsFooter: idsFooter, copyText: copyText, copyIds: copyIds,
-    header: header, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
+    header: header, alertBox: alertBox, sectionName: sectionName, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);
@@ -6558,9 +6553,17 @@
   }
   function weekOf(row) { return row.planned_date; }
 
+  /* The design system alert (#2332). Text, tone and link label come from the backend; red is role alert, amber role status. */
+  function alertHtml(tone, inner, reason) {
+    var t = tone === 'red' ? 'red' : 'amber';
+    return '<div class="ds-alert ds-alert--' + t + '" role="' + (t === 'red' ? 'alert' : 'status') + '" data-sr-reason="' + esc(reason) + '">' + inner + '</div>';
+  }
   function unavailableHtml(a) {
-    return '<p class="sr-why" data-sr-reason="' + esc(a.reason) + '">AI refinement is unavailable: ' + esc(a.message) +
-      (a.href ? ' <a href="' + esc(a.href) + '">Open</a>' : '') + '</p>';
+    return alertHtml(a.tone, '<span class="ds-alert-t">' + esc(a.message) + '</span>' +
+      (a.href ? ' <a class="ds-alert-a" href="' + esc(a.href) + '">' + esc(a.link_label || 'Open') + '</a>' : ''), a.reason);
+  }
+  function failedHtml() {
+    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="sd-btn" data-sr-retry>Retry</button>', 'check_failed');
   }
   function changeHtml(c) {
     return '<div class="rf-chg" data-sr-change="' + esc(c.id) + '"><div class="rf-chg-t"><b>' + esc(c.kind_line) + '</b></div>' +
@@ -6578,10 +6581,15 @@
   function mount(host, row, onChange) {
     if (!host || !row || row.matched_workout_id || /^(done|missed|skipped|partial)/.test(row.status || '')) return;
     host.innerHTML = '<p class="sd-sub">Checking AI refinement…</p>';
-    cf('/api/session-refine/availability?week=' + encodeURIComponent(weekOf(row)))
+    check();
+    function check() { cf('/api/session-refine/availability?week=' + encodeURIComponent(weekOf(row)))
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (a) {
-        if (!a) { host.innerHTML = ''; return; }
+        if (!a) {
+          host.innerHTML = failedHtml();
+          host.querySelector('[data-sr-retry]').onclick = function () { host.innerHTML = '<p class="sd-sub">Checking AI refinement…</p>'; check(); };
+          return;
+        }
         if (!a.available) { host.innerHTML = unavailableHtml(a); return; }
         host.innerHTML = '<div class="sr-row"><button type="button" class="sd-btn" data-sr-go>Refine with AI</button>' +
           '<label class="sd-sub"><input type="checkbox" data-sr-move> Allow moving it</label>' +
@@ -6605,7 +6613,7 @@
             if (acc && onChange) onChange();
           });
         };
-      });
+      }); }
   }
   global.SessionRefine = { mount: mount };
 })(window);
@@ -6616,7 +6624,7 @@
   'use strict';
   var V = global.SessionDrawerView;
   var esc = global.AppCommon ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
-  var S = { ids: [], index: 0, ctx: {}, variant: null, data: null, lastFocus: null, seq: 0, edits: {}, payload: null, planned: null, cardEl: null };
+  var S = { fields: {}, ids: [], index: 0, ctx: {}, variant: null, data: null, lastFocus: null, seq: 0, payload: null, planned: null, cardEl: null };
   var prefsCache = null, shoesCache = null, prefsInflight = null, shoesInflight = null;
 
   function fetchPrefs() {
@@ -6688,7 +6696,6 @@
     if (S.cardEl) S.cardEl.classList.remove('sc--open');
     S.cardEl = opts.card || null;
     if (S.cardEl) S.cardEl.classList.add('sc--open');
-    S.edits = {};
     show();
     if (els().backdrop) els().backdrop.classList.remove('sd-pass');
     load(opts);
@@ -6721,7 +6728,7 @@
   function toastCopied(m) { if (global.V2Toast) global.V2Toast.show(m, { ms: 2000 }); else toast(m); }
   function frame(variant, bodyHtml) {
     var e = els();
-    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
+    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager(), variant !== 'planned' && variant !== 'loading') + sameDay() +
       '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant, variant === 'planned' && !!(S.planned && S.planned.plan_source === 'draft'))) + '</div>';
     bindChrome();
     bindSameDay();
@@ -6798,7 +6805,7 @@
     var d = {
       typeLabel: row.kind_label || label, detailLabel: row.detail_label || '', draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
-      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
+      durationMin: row.duration_minutes != null ? row.duration_minutes : dur, tss: tss, changedFrom: row.changed_from || '', changedNote: row.changed_note || '', sectionsSum: row.run_sections_sum || '', coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
     var bd = els().backdrop; if (bd) bd.classList.add('sd-pass');
@@ -6806,23 +6813,14 @@
     bindActionFields();
     var b = document.getElementById('sd-body');
     if (global.SessionRefine && b) { var rh = document.createElement('div'); rh.className = 'sr-host'; rh.setAttribute('data-sr-host', ''); b.appendChild(rh); global.SessionRefine.mount(rh, row, function () { if (opts.onSaved) opts.onSaved(); }); }
-    b.querySelectorAll('[data-sd-field]').forEach(function (el) {
-      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
-    });
-    /* #2118 TSS is derived: it follows the duration, never typed. */
-    var dur = b.querySelector('[data-sd-field="duration"]'), tssEl = document.getElementById('sd-tss');
-    if (dur && tssEl) dur.addEventListener('input', function () {
-      var t0 = parseFloat(tssEl.getAttribute('data-sd-tss-base')), d0 = parseFloat(tssEl.getAttribute('data-sd-dur-base')), d1 = parseFloat(dur.value);
-      if (isFinite(t0) && isFinite(d0) && d0 > 0 && isFinite(d1) && d1 >= 0) tssEl.textContent = '~' + Math.round(t0 * d1 / d0);
-    });
   }
   function bindActionFields() {
     var b = document.getElementById('sd-body'); if (!b) return;
     b.querySelectorAll('[data-sd-field="short_reason"],[data-sd-field="move_day"],[data-sd-field="skip_reason"]').forEach(function (el) {
-      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
+      el.addEventListener('change', function () { S.fields[el.getAttribute('data-sd-field')] = el.value; });
     });
   }
-  function fieldVal(name) { var el = document.querySelector('#sd-body [data-sd-field="' + name + '"]'); return el ? el.value : (S.edits[name] || ''); }
+  function fieldVal(name) { var el = document.querySelector('#sd-body [data-sd-field="' + name + '"]'); return el ? el.value : ''; }
   /* After any plan action the Week and Log refresh without a reload. */
   function changed() {
     saved();
@@ -6835,35 +6833,6 @@
       if (keepOpen) load(S.ctx); else close();
     }).catch(function () { toast(failMsg); });
   }
-  function saveEdits() {
-    var row = S.planned; var ed = S.edits;
-    if (!row || !Object.keys(ed).length) return Promise.resolve(true);
-    var body = {};
-    if (ed.day && ed.day !== row.planned_date) body.planned_date = ed.day;
-    if (ed.duration != null) {
-      var st = Object.assign({}, row.structure || {});
-      if (ed.duration != null && ed.duration !== '') st.duration_minutes = Number(ed.duration);
-      body.structure = st;
-    }
-    if (!Object.keys(body).length) return Promise.resolve(true);
-    return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r) {
-      if (r.status === 409) {
-        return r.json().then(function (j) {
-          var det = j && j.detail;
-          if (det && det.needs_confirm) {
-            var why = det.message || (det.plan_rules && det.plan_rules[0] && det.plan_rules[0].message) || '';
-            if (why) toast(why);
-            body.confirm_warnings = true;
-            return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r2) { return r2.ok; });
-          }
-          toast((det && (det.message || det)) || 'Could not save'); return false;
-        }).catch(function () { return false; });
-      }
-      if (!r.ok) { toast('Could not save changes'); return false; }
-      return true;
-    });
-  }
-
   // ── done run ───────────────────────────────────────────────────────────────
   function normalizeRun(full) {
     full = full || {};
@@ -7001,6 +6970,26 @@
     return global.FitnessSignalTable ? global.FitnessSignalTable.render(w, { kind: 'strength' }) : '';
   }
 
+  /* #2332 Skip and Discard act at once and offer Undo (unskip / restore-drafts: the owners of the reverse). */
+  function undoToast(msg, onUndo) {
+    if (global.V2Toast) global.V2Toast.show(msg, { actionLabel: 'Undo', onAction: onUndo, ms: 8000 }); else toast(msg);
+  }
+  function skipNow(pid) {
+    var cb = S.ctx && S.ctx.onSaved;
+    json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); undoToast('Skipped', function () {
+      json('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', 'POST', {}).then(function (x) { if (!x.ok) throw new Error(); toast('Skip undone'); changed(); if (cb) cb(); }).catch(function () { toast('Could not undo'); });
+    }); }).catch(function () { toast('Could not skip session'); });
+  }
+  function discardNow(pid) {
+    send('/api/plan/drafts/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (j) {
+      close(); changed();
+      undoToast('Draft discarded', function () {
+        json('/api/plan/weeks/' + encodeURIComponent(j.week_start) + '/restore-drafts', 'POST', { drafts: j.drafts || [] })
+          .then(function (x) { if (!x.ok) throw new Error(); toast('Draft restored'); changed(); }).catch(function () { toast('Could not undo'); });
+      });
+    }).catch(function () { toast('Could not discard draft'); });
+  }
+
   // ── chrome + actions ───────────────────────────────────────────────────────
   function bindChrome() {
     var q = function (id) { return document.getElementById(id); };
@@ -7020,7 +7009,7 @@
     if (i < 0 || i >= S.ids.length) return;
     S.index = i;
     var o = Object.assign({}, S.ctx, { workoutId: S.ids[i], kind: '' });
-    S.ctx = o; S.edits = {};
+    S.ctx = o;
     load(o);
   }
   function consult() {
@@ -7103,29 +7092,13 @@
     }
     if (S.variant === 'planned') {
       if (name === 'keep' && S.planned && S.planned.plan_source === 'draft') {
-        saveEdits().then(function () { return json('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {}); })
+        json('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {})
           .then(function (r) { if (!r.ok) throw new Error(); toast('Kept'); changed(); close(); }).catch(function () { toast('Could not keep session'); });
         return;
       }
-      if (name === 'discard' && S.planned && S.planned.plan_source === 'draft') {
-        if (!global.V2InlineConfirm) return;
-        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Discard this draft?', yes: 'Discard', no: 'Keep' }, function () {
-          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); changed(); close(); }).catch(function () { toast('Could not discard draft'); });
-        });
-        return;
-      }
-      if (name === 'done') { saveEdits().then(function (ok) { if (ok) { close(); saved(); } }); return; }
-      if (name === 'skip') {
-        json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); toast('Skipped'); close(); saved(); }).catch(function () { toast('Could not skip session'); });
-        return;
-      }
-      if (name === 'delete') {
-        if (!global.V2InlineConfirm) return;
-        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () {
-          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); }).catch(function () { toast('Could not delete session'); });
-        });
-        return;
-      }
+      if (name === 'discard' && S.planned && S.planned.plan_source === 'draft') { discardNow(pid); return; }
+      if (name === 'done') { close(); saved(); return; }
+      if (name === 'skip') { skipNow(pid); return; }
       if (name === 'edit') {
         var o = S.ctx; close();
         if (global.V2SessionEditor && global.V2SessionEditor.openPlanned) global.V2SessionEditor.openPlanned({ row: S.planned, sessionId: pid, plannedDate: S.planned.planned_date, weekStart: o.weekStart, onSaved: o.onSaved });
@@ -7454,16 +7427,33 @@
     return parts.join(' ');
   }
 
-  function cardRows(sec, letter) {
+  /** Rows of one section. ``pv`` is the backend preview of that section (#2333): the sets × reps @ RPE text and
+   *  the last-time hint come from session_cards.strength_rows, never computed here. Done sets keep their style. */
+  function cardRows(sec, letter, pv, si, hlRow) {
+    var prows = (pv && pv.rows) || [];
     return (sec.exercises || []).map(function (ex, ei) {
       var done = (ex.sets || []).map(doneChip).filter(Boolean);
+      var pr = prows.filter(function (r) { return r.name === ex.name; })[0] || prows[ei] || null;
+      var sets = done.length ? [{ text: done.join(' · '), cls: 'ok' }] : (pr && pr.text ? [{ text: pr.text, cls: '' }] : null);
       return {
         label: (letter || '') + (ei + 1),
         name: ex.name || '',
+        last: pr && pr.last ? pr.last : '',
         done: done.length > 0,
-        sets: done.length ? [{ text: done.join(' · '), cls: 'ok' }] : null,
+        hl: !!(hlRow && hlRow.si === si && hlRow.ei === ei),
+        ei: ei,
+        sets: sets,
       };
     });
+  }
+
+  function previewSections(st) {
+    var pv = st.preview && st.preview.sections;
+    return Array.isArray(pv) ? pv : [];
+  }
+  function totalHtml(st) {
+    var t = st.preview && st.preview.total;
+    return t ? '<div class="se-total"><b>Total</b><span>' + esc(t) + '</span></div>' : '';
   }
 
   /** Right column: one card per section, exercise names only. The last valid cards stay while the text is broken. */
@@ -7475,16 +7465,20 @@
     return obj.sections.map(function (sec, si) {
       var b = isRun(sec) ? [runChip(st, sec, si).toUpperCase(), RUN_BADGE[runKind(sec)]] : (BADGE[sec.type] || BADGE.straight);
       var ch = LETTERED[sec.type] ? String.fromCharCode(65 + (letter++ % 26)) : '';
+      var pv = previewSections(st)[si] || null;
+      var run = isRun(sec);
+      // run sections: chip, minutes, pace and power from the backend, no repeated name (#2333)
+      var sub = run ? (pv ? [pv.minutes, pv.pace, pv.power].filter(Boolean).join(' · ') || runSub(st, sec, si) : runSub(st, sec, si)) : (metaText(sec) || (pv && pv.minutes) || '');
       var card = {
-        badge: b[0], badgeStyle: b[1], name: sec.name || b[0].charAt(0) + b[0].slice(1).toLowerCase(),
-        sub: isRun(sec) ? runSub(st, sec, si) : metaText(sec), rows: cardRows(sec, ch),
+        badge: b[0], badgeStyle: b[1], name: run ? '' : (sec.name || b[0].charAt(0) + b[0].slice(1).toLowerCase()),
+        sub: sub, rows: cardRows(sec, ch, pv, si, st.hlRow),
       };
       var inner = V && V.sectionCard ? V.sectionCard(card) : '<div class="sd-sec"><b>' + esc(card.name) + '</b></div>';
       var err = errorFor(st, si);
       var cls = 'se-card' + (err ? ' is-err' : '') + (st.hlIdx === si ? ' is-hl' : '');
       return '<div class="' + cls + '" data-si="' + si + '" role="button" tabindex="0" aria-label="Jump to ' + esc(card.name) + ' in the JSON">' +
         inner + (err ? '<div class="se-err">Line ' + err.line + ' · ' + esc(err.message) + '</div>' : '') + '</div>';
-    }).join('');
+    }).join('') + totalHtml(st);
   }
 
   // ── DOM plumbing ────────────────────────────────────────────────────────────
@@ -7654,6 +7648,26 @@
       '<select id="v2-se-rpe" aria-label="RPE">' + opts + '</select></span>';
   }
 
+  /** #2333 The type pill: same size as day / RPE / estimate. The list comes from the backend owner. */
+  function typeKeyOf(st) { return (st.preview && st.preview.type_key) || st.typeKey || ''; }
+  function typeSelect(st) {
+    var groups = st.types || [], cur = typeKeyOf(st);
+    var lbl = (st.preview && st.preview.label) || '';
+    groups.forEach(function (g) { g.types.forEach(function (t) { if (t.key === cur) lbl = t.label; }); });
+    var opts = (cur ? '' : '<option value="" selected>Type</option>') + groups.map(function (g) {
+      return '<optgroup label="' + esc(g.group) + '">' + g.types.map(function (t) {
+        return '<option value="' + esc(t.key) + '"' + (t.key === cur ? ' selected' : '') + '>' + esc(g.group + ' · ' + t.label) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    return '<span class="se-chipsel se-typepill"><span class="se-chiplbl" id="se-type-lbl">' + esc(lbl || 'Type') + ' ▾</span>' +
+      '<select id="v2-se-type" aria-label="Session type">' + opts + '</select></span>';
+  }
+  function noticeHtml(st) {
+    if (!st.notice) return '';
+    return '<div class="se-notice" role="status"><span>' + esc(st.notice) + '</span>' +
+      (st.undo ? '<button type="button" class="sd-btn" id="se-undo-type">Undo</button>' : '') + '</div>';
+  }
+
   function runSelect(attr, si, opts, cur) {
     return '<select class="se-in" ' + attr + '="' + si + '">' + opts.map(function (o) {
       return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -7692,7 +7706,10 @@
       }
       var typeSel = '<select class="se-in" data-f-type="' + si + '">' + TYPES.map(function (t) { return '<option value="' + t + '"' + (t === sec.type ? ' selected' : '') + '>' + (BADGE[t][0]) + '</option>'; }).join('') + '</select>';
       var exs = (sec.exercises || []).map(function (x, xi) {
+        var s0 = (x.sets || [])[0] || {};
         return '<div class="se-exrow"><input class="se-in" data-f-ex="' + si + ':' + xi + '" value="' + esc(x.name || '') + '" aria-label="Exercise name">' +
+          '<label class="se-f se-f-n">Sets<input class="se-in" type="number" min="1" data-f-sets="' + si + ':' + xi + '" value="' + (x.sets || []).length + '"></label>' +
+          (s0.time_s != null ? '' : '<label class="se-f se-f-n">Reps<input class="se-in" type="number" min="0" data-f-reps="' + si + ':' + xi + '" value="' + (s0.reps != null ? esc(s0.reps) : '') + '"></label>') +
           '<button type="button" class="sd-btn" data-f-rm="' + si + ':' + xi + '">Remove</button></div>';
       }).join('');
       return '<div class="se-formsec" data-fsi="' + si + '"><div class="se-formhead">' +
@@ -7705,8 +7722,8 @@
 
   function moreMenu(st) {
     return '<div class="se-menu" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
       '<button type="button" role="menuitem" data-more="duplicate">Duplicate</button>' +
+      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
       '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button>' +
       '<button type="button" role="menuitem" data-more="schema">JSON schema</button>' +
       '<button type="button" role="menuitem" data-more="format">Format</button></div>';
@@ -7720,7 +7737,7 @@
     e.body.innerHTML =
       '<div class="se" data-mode="' + st.mode + '">' +
       '<header class="se-head"><input class="se-name" id="v2-se-name" aria-label="Session name" value="' + esc(st.name || '') + '" placeholder="Name this session">' +
-      '<span class="se-chips">' + daySelect(st) + rpeSelect(st) +
+      '<span class="se-chips">' + daySelect(st) + typeSelect(st) + rpeSelect(st) +
       '<span class="se-est" id="se-est">' + esc(estimateText(st)) + '</span>' +
       '<button type="button" class="sd-btn se-x" id="v2-se-close" aria-label="Close">✕</button></span></header>' +
       '<div class="se-cols">' +
@@ -7735,7 +7752,7 @@
       '<div class="se-json" id="se-json-wrap"' + (st.tab === 'json' ? '' : ' hidden') + '><div class="se-hl" id="se-hl" hidden></div><pre class="se-gutter" id="se-gutter" aria-hidden="true">' + gutterHtml(st.text) + '</pre>' +
       '<textarea id="v2-se-json" class="se-ta" spellcheck="false" aria-label="Session JSON">' + esc(st.text) + '</textarea></div>' +
       '<div class="se-form" id="se-form"' + (st.tab === 'form' ? '' : ' hidden') + '>' + (st.tab === 'form' ? formHtml(st) : '') + '</div></div>' +
-      '<div class="se-right"><span class="sd-lbl">Sections · click to jump to the JSON</span><div id="se-cards" class="se-cards">' + renderBlocks(st) + '</div>' +
+      '<div class="se-right"><div id="se-notice">' + noticeHtml(st) + '</div><span class="sd-lbl">Preview · tap a row to edit it</span><div id="se-cards" class="se-cards">' + renderBlocks(st) + '</div>' +
       '<div class="se-estblock' + ((st.syntax || st.schema) ? ' is-stale' : '') + '" id="se-estblock">' + estimateBlockHtml(st) + '</div>' +
       '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + '</div>' +
       (phoneHref ? '<a class="se-prev" href="' + esc(phoneHref) + '" target="_blank" rel="noopener">Preview as the phone runs it ›</a>'
@@ -7752,6 +7769,12 @@
     var st = S;
     if (!st) return;
     var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st);
+    var nt = $('#se-notice'); if (nt) { nt.innerHTML = noticeHtml(st); var ub = $('#se-undo-type'); if (ub) ub.onclick = undoType; }
+    var tl = $('#se-type-lbl');
+    if (tl && st.types) {
+      var tk = typeKeyOf(st), tsel = $('#v2-se-type');
+      st.types.forEach(function (g) { g.types.forEach(function (t) { if (t.key === tk) { tl.textContent = t.label + ' ▾'; if (tsel) tsel.value = tk; } }); });
+    }
     var stat = $('#se-status'); if (stat) stat.innerHTML = statusHtml(st);
     var save = $('#v2-se-save'); if (save) save.disabled = !canSave(st);
     var est = $('#se-est'); if (est) est.textContent = estimateText(st);
@@ -7763,7 +7786,11 @@
       rpe.value = st.lastValid.target_rpe != null ? String(st.lastValid.target_rpe) : '';
       var l = $('#se-rpe-lbl'); if (l) l.textContent = (rpe.value ? 'RPE ' + rpe.value : 'RPE') + ' ▾';
     }
-    if (st.tab === 'form') { var f = $('#se-form'); if (f) f.innerHTML = formHtml(st); }
+    if (st.tab === 'form') {
+      var f = $('#se-form');
+      // never rebuild the form under the field being typed in; the preview beside it already updated
+      if (f && !(f.contains(document.activeElement) && document.activeElement !== f)) f.innerHTML = formHtml(st);
+    }
   }
 
   // ── validation (server is the source of truth for the schema) ───────────────
@@ -7779,7 +7806,7 @@
         .then(function (res) {
           if (!S || seq !== vSeq || S.text !== text) return;
           setSchemaErrors(S, res.ok ? null : res.errors);
-          if (res.ok) S.derived = res.derived || null;
+          if (res.ok) { S.derived = res.derived || null; S.preview = res.preview || null; }
           S.est = res.ok ? { minutes: res.duration_minutes, tss: res.tss, sections: res.sections || [], method: res.method } : S.est;
           refresh();
           if (res.ok && !S.addedOnly) scheduleRules(S);
@@ -8133,6 +8160,39 @@
     }
   }
 
+  // ── type change (#2333): the backend owner returns the whole changed session; nothing saved until Save ──
+  function applyTypeResult(st, session, name) {
+    st.name = name || st.name;
+    var nm = $('#v2-se-name'); if (nm) nm.value = st.name || '';
+    var ta = $('#v2-se-json'), text = fmt(ensureBlocks(clone(session)));
+    if (ta) ta.value = text;
+    setText(text, { immediate: true });
+  }
+  function changeType(key) {
+    var st = S;
+    if (!st || st.syntax || !st.lastValid || !key) { toast('Fix the JSON first'); refresh(); return; }
+    var before = { text: st.text, name: st.name || '' };
+    fetchJson('/api/sessions/change-type', { method: 'POST', body: { session: st.lastValid, new_type: key, name: st.name || null } })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (S !== st) return;
+        if (!res.ok) { toast((res.body && res.body.detail && res.body.detail.error) || 'Could not change the type'); refresh(); return; }
+        var b = res.body;
+        st.undo = before; st.notice = b.notice; st.typeKey = b.type_key;
+        applyTypeResult(st, b.session_v2, b.name);
+      }).catch(function () { toast('Could not change the type'); });
+  }
+  function undoType() {
+    var st = S;
+    if (!st || !st.undo) return;
+    var u = st.undo;
+    st.undo = null; st.notice = null; st.typeKey = null;
+    st.name = u.name;
+    var nm = $('#v2-se-name'); if (nm) nm.value = u.name;
+    var ta = $('#v2-se-json'); if (ta) ta.value = u.text;
+    setText(u.text, { immediate: true });
+  }
+
   function save() {
     var st = S;
     if (!st || !canSave(st)) return;
@@ -8180,6 +8240,21 @@
     Array.prototype.forEach.call(ms, function (m) { if (m !== except) m.hidden = true; });
   }
 
+  /** Tapping a preview row opens the Form and focuses that exercise's fields. */
+  function focusRow(si, ei) {
+    var st = S;
+    st.hlRow = { si: si, ei: ei };
+    if (st.tab !== 'form') { switchTab('form'); var f = $('#se-form'); if (f) f.innerHTML = formHtml(st); }
+    var inp = $('#se-form [data-f-ex="' + si + ':' + ei + '"]');
+    if (inp) inp.focus();
+    var cards = $('#se-cards'); if (cards) cards.innerHTML = renderBlocks(st);
+  }
+
+  function wireType() {
+    var tsel = $('#v2-se-type');
+    if (tsel) tsel.onchange = function () { changeType(tsel.value); };
+  }
+
   function wire() {
     var e = els(), st = S;
     var ta = $('#v2-se-json');
@@ -8195,6 +8270,8 @@
     name.oninput = function () { st.name = name.value; };
     var day = $('#v2-se-day');
     day.onchange = function () { st.day = day.value; var l = $('#se-day-lbl'); if (l) l.textContent = (day.value ? fmtDay(day.value) : 'Pick a day') + ' ▾'; };
+    wireType();
+    var ub = $('#se-undo-type'); if (ub) ub.onclick = undoType;
     var rpe = $('#v2-se-rpe');
     rpe.onchange = function () {
       mutate(function (obj) { if (rpe.value) obj.target_rpe = Number(rpe.value); else delete obj.target_rpe; });
@@ -8224,7 +8301,12 @@
       this.hidden = true; more(b.getAttribute('data-more'));
     };
     var cards = $('#se-cards');
-    cards.onclick = function (ev) { var c = ev.target.closest('.se-card'); if (c) jumpTo(parseInt(c.getAttribute('data-si'), 10)); };
+    cards.onclick = function (ev) {
+      var c = ev.target.closest('.se-card'); if (!c) return;
+      var si = parseInt(c.getAttribute('data-si'), 10), row = ev.target.closest('[data-ei]');
+      if (row) { focusRow(si, parseInt(row.getAttribute('data-ei'), 10)); return; }
+      jumpTo(si);
+    };
     cards.onkeydown = function (ev) {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
       var c = ev.target.closest('.se-card'); if (c) { ev.preventDefault(); jumpTo(parseInt(c.getAttribute('data-si'), 10)); }
@@ -8257,8 +8339,23 @@
     var form = $('#se-form');
     if (!form) return;
     form.onchange = function (ev) {
-      var t = ev.target, v;
-      if ((v = t.getAttribute('data-f-ex')) != null) { var q = v.split(':'); return mutate(function (o) { o.sections[+q[0]].exercises[+q[1]].name = t.value; }); }
+      var t = ev.target, v, q;
+      if ((v = t.getAttribute('data-f-ex')) != null) { q = v.split(':'); return mutate(function (o) { o.sections[+q[0]].exercises[+q[1]].name = t.value; }); }
+      if ((v = t.getAttribute('data-f-sets')) != null) {
+        q = v.split(':');
+        return mutate(function (o) {
+          var ex = o.sections[+q[0]].exercises[+q[1]], n = Math.max(1, Math.floor(Number(t.value) || 1)), sets = ex.sets || [{}];
+          while (sets.length < n) sets.push(clone(sets[sets.length - 1] || {}));
+          sets.length = n;
+          ex.sets = sets;
+        });
+      }
+      if ((v = t.getAttribute('data-f-reps')) != null) {
+        q = v.split(':');
+        return mutate(function (o) {
+          (o.sections[+q[0]].exercises[+q[1]].sets || []).forEach(function (set) { if (t.value === '') delete set.reps; else set.reps = Number(t.value); });
+        });
+      }
       var edit = formEdit(t);
       if (edit) mutate(edit);
     };
@@ -8268,6 +8365,14 @@
       if (rm) { var q = rm.split(':'); mutate(function (o) { o.sections[+q[0]].exercises.splice(+q[1], 1); }); }
       if (add != null) pickerOpen(+add, b);
     };
+    form.addEventListener('focusin', function (ev) {
+      var t = ev.target, v = t.getAttribute && (t.getAttribute('data-f-ex') || t.getAttribute('data-f-sets') || t.getAttribute('data-f-reps'));
+      if (!v || !S) return;
+      var q = v.split(':'), hl = { si: +q[0], ei: +q[1] };
+      if (S.hlRow && S.hlRow.si === hl.si && S.hlRow.ei === hl.ei) return;
+      S.hlRow = hl;
+      var c = $('#se-cards'); if (c) c.innerHTML = renderBlocks(S);
+    });
     form.oninput = function (ev) {
       var t = ev.target, v = t.getAttribute && t.getAttribute('data-f-ex');
       if (v == null) return;
@@ -8292,6 +8397,9 @@
     S = st;
     showDrawer();
     render();
+    fetchJson('/api/sessions/types').then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (b) { if (b && S === st) { st.types = b.groups; var sel = $('#v2-se-type'); if (sel) { var pill = sel.parentNode; pill.outerHTML = typeSelect(st); wireType(); } } })
+      .catch(function () { /* the pill stays inert without the list */ });
     // real values on the session line stay until the first edit; then derived values take over
     scheduleValidate(true);
     if (opts.focusSection != null) jumpTo(opts.focusSection);

@@ -121,6 +121,14 @@ def quality_pair(phase: str, stage: Optional[str], count: int,
     return pair[:count]
 
 
+def with_priority(pair: list[tuple[str, tuple[str, ...]]], count: int, slot: str, step: str
+                  ) -> list[tuple[str, tuple[str, ...]]]:
+    """#2334: the priority session takes the first quality place, at its own step, before the phase's normal
+    choice. The phase pair's entry for the same slot is dropped; the rest moves down (threshold becomes second
+    when race pace takes first). Cut to ``count`` places."""
+    return ([(slot, (step,))] + [p for p in pair if p[0] != slot])[:max(0, count)]
+
+
 def ladder_minutes(step: dict, pace: Optional[float] = None) -> tuple[float, list[tuple[float, float]]]:
     """(total minutes, [(fraction, ratio)] mix) of one ladder step at the zone's intensity."""
     pace = pace or DEFAULT_THRESHOLD_PACE

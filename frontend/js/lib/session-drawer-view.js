@@ -42,17 +42,19 @@
   var ICON_CHAT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
   var ICON_CAM = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
 
-  /* pager: {index, total} for the Log, null for the Week. */
-  function header(pager) {
+  /* pager: {index, total} for the Log, null for the Week. done: consult + screenshot only work on a done session (#2332). */
+  var NOT_DONE = 'Available after the session is done';
+  function header(pager, done) {
     var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
     if (pager && pager.total > 1) {
       left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
         '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
         '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
     }
+    var off = done === false ? ' disabled aria-disabled="true"' : '';
     return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
-      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult" title="Consult: ask the coach about this session">' + ICON_CHAT + '</button>' +
-      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera" title="Camera: add a photo">' + ICON_CAM + '</button></span></div>';
+      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
   }
 
   function tile(label, valueHtml, sub) {
@@ -77,20 +79,25 @@
       '<span class="sd-sub">' + esc(when) + '</span></div>';
   }
 
-  function dayTile(d) {
-    var opts = (d.dayOptions && d.dayOptions.length ? d.dayOptions : [{ value: d.date, label: d.dayLabel || fmtDayShort(d.date) }]);
-    return '<label class="sd-daysel"><b>' + esc(d.dayLabel || fmtDayShort(d.date)) + ' ▾</b>' +
-      '<select data-sd-field="day" aria-label="Day">' + opts.map(function (o) {
-        return '<option value="' + esc(o.value) + '"' + (o.value === d.date ? ' selected' : '') + '>' + esc(o.label) + '</option>';
-      }).join('') + '</select></label>';
+  /* #2332 read-only: the day is a plain value; dragging the card moves it, Edit opens the editor. */
+  function dayTile(d) { return '<b class="sd-dayval">' + esc(d.dayLabel || fmtDayShort(d.date)) + '</b>'; }
+
+  /* #2332 a section name that only repeats its chip shows the chip alone. */
+  function sectionName(name, badge) {
+    var n = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''), b = String(badge || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    return n && n !== b ? name : '';
+  }
+  /* The design system alert: tone 'red' (role alert) or 'amber' (role status). html is already escaped. */
+  function alertBox(tone, html, attrs) {
+    return '<div class="ds-alert ds-alert--' + tone + '" role="' + (tone === 'red' ? 'alert' : 'status') + '"' + (attrs || '') + '>' + html + '</div>';
   }
 
   function sectionCard(s) {
     var badge = s.badgeStyle || 'background:#e3f6dc;color:#2d5e10';
     var head = '<div class="sd-sech"><span class="sd-sect"><span class="sd-badge" style="' + badge + '">' + esc(s.badge || 'RUN') + '</span>' +
-      '<span class="sd-sn">' + esc(s.name || '') + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
+      '<span class="sd-sn">' + esc(sectionName(s.name, s.badge || 'RUN')) + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
     var rows = (s.rows || []).map(function (r) {
-      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + '"><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + '</span>' +
+      return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + (r.hl ? ' is-hl' : '') + '"' + (r.ei != null ? ' data-ei="' + r.ei + '"' : '') + '><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + (r.last ? '<small class="sd-last">' + esc(r.last) + '</small>' : '') + '</span>' +
         (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '<span></span>') +
         '</div>';
     }).join('');
@@ -99,10 +106,10 @@
 
   /* #2103 run sections: one card per section, plan target in the header, one Done chip.
      list: [{name, target, kind, done: {elapsed, distance_km, avg_pace, avg_hr, under_plan} | null}] */
-  function runSections(list) {
+  function runSections(list, sum) {
     list = list || [];
     if (!list.length) return '';
-    var out = '<span class="sd-lbl">Sections · plan vs done</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
+    var out = '<span class="sd-lbl">Sections · plan vs done' + (sum ? ' <span class="sd-sum">(' + esc(sum) + ')</span>' : '') + '</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
     list.forEach(function (s) {
       var reps = s.kind === 'interval';
       var badge = reps ? { b: 'REPS', st: 'background:#fde4e4;color:#8a1c1c' } : { b: 'RUN', st: 'background:#e3f6dc;color:#2d5e10' };
@@ -240,16 +247,16 @@
         el.querySelector('[data-adm]').hidden = !adm; el.querySelector('[data-nonadm]').hidden = adm;
       });
     }).catch(function () {});
-    return '<div class="sd-sub" data-sd-tpl-notice>Using the basic template · <span data-adm>' +
+    return alertBox('amber', 'Using the basic template · <span data-adm>' +
       '<a href="/admin/plan-library?tab=templates&tag=untagged">tag your templates in Plan library</a></span>' +
-      '<span data-nonadm hidden>Ask your admin to tag templates</span></div>';
+      '<span data-nonadm hidden>Ask your admin to tag templates</span>', ' data-sd-tpl-notice');
   }
   function strengthPlanned(sections, fallback) {
     if (!sections || !sections.length) return '';
     return tplNotice(fallback) + '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
       return sectionCard({ badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
         rows: (s.rows || []).map(function (r) {
-          var sets = [r.rx, r.rest].filter(Boolean).map(function (t) { return { text: t }; });
+          var sets = [r.rx || r.sets_reps, r.rest].filter(Boolean).map(function (t) { return { text: t }; });
           if (r.hint) sets.push({ text: r.hint, cls: 'sd-hint' });
           return { label: r.label, name: r.name, sets: sets.length ? sets : null };
         }) });
@@ -262,11 +269,9 @@
     var h = titleBlock(d, variant);
     var tiles;
     if (variant === 'planned') {
-      var ed = d.editable !== false;
       tiles = tile('Day', dayTile(d)) +
-        tile('Duration', ed ? '<input class="sd-in" type="number" min="0" inputmode="numeric" data-sd-field="duration" aria-label="Duration in minutes" value="' + esc(d.durationMin != null ? Math.round(d.durationMin) : '') + '"> min'
-          : (d.durationMin != null ? Math.round(d.durationMin) + ' min' : '—')) +
-        tile('TSS', '<span class="sd-tss" id="sd-tss" data-sd-tss-base="' + esc(d.tss != null ? d.tss : '') + '" data-sd-dur-base="' + esc(d.durationMin != null ? d.durationMin : '') + '">~' + int(d.tss) + '</span> TSS');
+        tile('Duration', d.durationMin != null ? '<span class="sd-num">' + Math.round(d.durationMin) + '</span><span class="sd-unit">min</span>' : '—') +
+        tile('TSS', '<span class="sd-tss" id="sd-tss">~' + int(d.tss) + '</span> TSS');
     } else {
       h += '<div class="sd-pills" id="sd-pills"></div>';
       if (variant === 'run') {
@@ -277,9 +282,10 @@
         tiles = null;
       }
     }
+    if (variant === 'planned' && d.changedFrom) h += '<p class="sd-changed" data-sd-changed>Changed from ' + esc(d.changedFrom) + '. ' + esc(d.changedNote || '') + '</p>';
     h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
     if (variant === 'planned') {
-      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections, d.templateFallback);
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections, d.sectionsSum) + strengthPlanned(d.strengthSections, d.templateFallback);
     } else if (variant === 'strength') {
       h += (d.sectionsHtml || '');
     } else {
@@ -289,16 +295,10 @@
   }
 
   function footer(variant, isDraft) {
-    if (variant === 'planned' && isDraft) {
-      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link sd-danger" data-sd-act="discard">Discard</a></span><span class="sd-row">' +
-        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep">Keep</button></span></div>';
-    }
     if (variant === 'planned') {
-      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link" data-sd-act="skip">Skip…</a>' +
-        '<a href="#" class="sd-link sd-danger" data-sd-act="delete">Delete</a></span><span class="sd-row">' +
-        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="done">Done</button></span></div>';
+      return '<div class="sd-foot"><button type="button" class="sd-btn sd-btn-red" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
+        '<span class="sd-row"><button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="sd-btn sd-btnp" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
     }
     return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
       '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
@@ -343,7 +343,7 @@
 
   global.SessionDrawerView = {
     idsText: idsText, idsFooter: idsFooter, copyText: copyText, copyIds: copyIds,
-    header: header, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
+    header: header, alertBox: alertBox, sectionName: sectionName, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);

@@ -27,14 +27,16 @@ def test_tss_cannot_be_typed_and_shows_unit():
     h = call("SessionDrawerView.body('planned', %s)" % json.dumps(BASE))
     assert 'data-sd-field="tss"' not in h
     assert "~38</span> TSS" in h
-    assert 'data-sd-field="duration"' in h and 'data-sd-field="day"' in h
+    assert 'data-sd-field="duration"' not in h and 'data-sd-field="day"' not in h  # #2332 read-only
 
 
 @pytest.mark.skipif(not NODE, reason="node not installed")
 def test_strength_cards_show_exercise_names():
     h = call("SessionDrawerView.body('planned', %s)" % json.dumps(dict(BASE, strengthSections=SEC)))
-    for n in ("Warm-up", "Main", "Cool-down", "Cat-cow", "Goblet squat", "Hamstring stretch"):
+    # #2332: a section name that only repeats its chip shows the chip alone (WARM-UP, not WARM-UP Warm-up)
+    for n in ("WARM-UP", "Main", "COOL-DOWN", "Cat-cow", "Goblet squat", "Hamstring stretch"):
         assert n in h
+    assert 'sd-sn">Warm-up<' not in h and 'sd-sn">Cool-down<' not in h
     assert "Coach note" in h
 
 
@@ -47,7 +49,7 @@ def test_run_shows_section_headers_with_targets_no_exercises():
 
 def test_footer_order_and_drag_close_and_width():
     assert "'dragstart', close" in CTRL
-    assert "target_tss" not in CTRL.split("function saveEdits")[1].split("// ── done run")[0]
+    assert "saveEdits" not in CTRL  # #2332: no hidden edit buffer; the editor owns Save
     assert "min(520px, 100vw)" in CSS and "sd-pass" in CSS and "pointer-events: none" in CSS
 
 

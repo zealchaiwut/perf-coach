@@ -45,6 +45,8 @@ def _set_text(sets: list[dict]) -> str:
     if first.get("time_s"):
         return f"{n} × {int(first['time_s'])} s"
     text = f"{n} × {first.get('reps')}" if first.get("reps") is not None else f"{n} sets"
+    if first.get("kg") is not None:  # #2333 shown only when the athlete entered kg
+        text += f" × {first['kg']:g} kg"
     if first.get("rpe") is not None:
         text += f" @ RPE {first['rpe']:g}"
     return text
@@ -122,4 +124,37 @@ def card_lines(v2: Any, kind: Optional[str] = None, ctx: Optional[dict] = None) 
     out["rpe_line"] = f"RPE {rpe:g}" if isinstance(rpe, (int, float)) else (
         f"RPE {ZONE_RPE[tgt['zone']]}" if tgt.get("zone") in ZONE_RPE else None)
     out["structure_line"] = _structure_line(sections)
+    return out
+
+
+def preview(v2: Any, derived: Optional[dict] = None, minutes: Any = None, tss: Any = None) -> dict[str, Any]:
+    """#2333 The editor preview as text, one owner: per-section rows (strength) or chip / minutes / pace /
+    power (run), the total line and the current type. The JS only lays it out; it does no maths."""
+    from backend.services import session_type
+
+    out: dict[str, Any] = {"sections": [], "total": None, "type_key": None, "label": None}
+    if not isinstance(v2, dict):
+        return out
+    secs = [s for s in (v2.get("sections") or []) if isinstance(s, dict)]
+    out["type_key"], out["label"] = session_type.type_key(v2), session_type.label(v2)
+    mins = session_type.derived_minutes(v2) or minutes
+    tss_t = f"{round(tss)} TSS" if isinstance(tss, (int, float)) else None
+    if v2.get("kind") == "run":
+        rows = (derived or {}).get("sections") or []
+        for i, sec in enumerate(secs):
+            d = rows[i] if i < len(rows) and isinstance(rows[i], dict) else {}
+            m = d.get("minutes") if d.get("minutes") is not None else (sec.get("params") or {}).get("minutes")
+            out["sections"].append({"chip": d.get("chip"), "minutes": f"{round(m)} min" if isinstance(m, (int, float)) else None,
+                                    "pace": d.get("pace_text"), "power": d.get("power_text"), "rows": []})
+        km = (derived or {}).get("km")
+        bits = [f"{mins} min" if mins else None, f"{km:g} km" if km else None, tss_t]
+    else:
+        n_sets = 0
+        for sec in secs:
+            n_sets += sum(len(ex.get("sets") or []) for ex in sec.get("exercises") or [])
+            m = (sec.get("params") or {}).get("minutes")
+            out["sections"].append({"chip": None, "minutes": f"{round(m)} min" if isinstance(m, (int, float)) and m > 0 else None,
+                                    "pace": None, "power": None, "rows": strength_rows([sec])})
+        bits = [f"{n_sets} sets" if n_sets else None, f"{mins} min" if mins else None, tss_t]
+    out["total"] = " · ".join(b for b in bits if b) or None
     return out

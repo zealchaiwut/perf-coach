@@ -12,9 +12,17 @@
   }
   function weekOf(row) { return row.planned_date; }
 
+  /* The design system alert (#2332). Text, tone and link label come from the backend; red is role alert, amber role status. */
+  function alertHtml(tone, inner, reason) {
+    var t = tone === 'red' ? 'red' : 'amber';
+    return '<div class="ds-alert ds-alert--' + t + '" role="' + (t === 'red' ? 'alert' : 'status') + '" data-sr-reason="' + esc(reason) + '">' + inner + '</div>';
+  }
   function unavailableHtml(a) {
-    return '<p class="sr-why" data-sr-reason="' + esc(a.reason) + '">AI refinement is unavailable: ' + esc(a.message) +
-      (a.href ? ' <a href="' + esc(a.href) + '">Open</a>' : '') + '</p>';
+    return alertHtml(a.tone, '<span class="ds-alert-t">' + esc(a.message) + '</span>' +
+      (a.href ? ' <a class="ds-alert-a" href="' + esc(a.href) + '">' + esc(a.link_label || 'Open') + '</a>' : ''), a.reason);
+  }
+  function failedHtml() {
+    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="sd-btn" data-sr-retry>Retry</button>', 'check_failed');
   }
   function changeHtml(c) {
     return '<div class="rf-chg" data-sr-change="' + esc(c.id) + '"><div class="rf-chg-t"><b>' + esc(c.kind_line) + '</b></div>' +
@@ -32,10 +40,15 @@
   function mount(host, row, onChange) {
     if (!host || !row || row.matched_workout_id || /^(done|missed|skipped|partial)/.test(row.status || '')) return;
     host.innerHTML = '<p class="sd-sub">Checking AI refinement…</p>';
-    cf('/api/session-refine/availability?week=' + encodeURIComponent(weekOf(row)))
+    check();
+    function check() { cf('/api/session-refine/availability?week=' + encodeURIComponent(weekOf(row)))
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (a) {
-        if (!a) { host.innerHTML = ''; return; }
+        if (!a) {
+          host.innerHTML = failedHtml();
+          host.querySelector('[data-sr-retry]').onclick = function () { host.innerHTML = '<p class="sd-sub">Checking AI refinement…</p>'; check(); };
+          return;
+        }
         if (!a.available) { host.innerHTML = unavailableHtml(a); return; }
         host.innerHTML = '<div class="sr-row"><button type="button" class="sd-btn" data-sr-go>Refine with AI</button>' +
           '<label class="sd-sub"><input type="checkbox" data-sr-move> Allow moving it</label>' +
@@ -59,7 +72,7 @@
             if (acc && onChange) onChange();
           });
         };
-      });
+      }); }
   }
   global.SessionRefine = { mount: mount };
 })(window);

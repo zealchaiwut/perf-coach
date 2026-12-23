@@ -260,6 +260,23 @@ def _with_sections(planned):
     return SimpleNamespace(session_v2=built, structure=st, name=getattr(planned, "name", None))
 
 
+def _section_minutes(sec: dict) -> float | None:
+    p = sec.get("params") or {}
+    rounds, work_s = _num(p.get("rounds")), _num(p.get("work_s"))
+    if rounds and work_s:
+        return round(rounds * work_s / 60, 1)
+    return _num(p.get("minutes")) or None
+
+
+def sections_sum_label(cards: list[dict[str, Any]]) -> str:
+    """#2332 "10 + 40 + 10 = 60 min" for the drawer's Sections label; "" with fewer than two timed sections."""
+    mins = [c["minutes"] for c in cards if c.get("minutes")]
+    if len(mins) < 2:
+        return ""
+    g = lambda m: f"{m:g}"  # noqa: E731
+    return " + ".join(g(m) for m in mins) + f" = {g(round(sum(mins), 1))} min"
+
+
 def run_drawer_sections(planned, splits: list | None) -> list[dict[str, Any]]:
     """#2103: one card per plan section. With splits (done run) each card also
     carries the single done summary; without (planned run) it is header-only."""
@@ -270,7 +287,8 @@ def run_drawer_sections(planned, splits: list | None) -> list[dict[str, Any]]:
     out = []
     for i, sec in enumerate(raw):
         name, target, kind = _section_label(sec)
-        card: dict[str, Any] = {"name": name, "target": target, "kind": kind, "done": None}
+        card: dict[str, Any] = {"name": name, "target": target, "kind": kind, "done": None,
+                                "minutes": _section_minutes(sec)}
         if i < len(done) and done[i]["elapsed_seconds"] > 0:
             d = done[i]
             card["done"] = {

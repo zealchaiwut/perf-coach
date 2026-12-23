@@ -510,6 +510,7 @@
     window.V2TrainingPlan.weekCacheInvalidate = cacheInvalidate;
 
     var etags = {};
+    var bodies = {};
     function fetchWeek(ws, sections) {
       var q = '/api/plan/revamp-week?week_start=' + encodeURIComponent(ws);
       if (sections) q += '&sections=' + encodeURIComponent(sections);
@@ -519,8 +520,8 @@
       return fetch(q, { credentials: 'include', headers: headers }).then(function (r) {
         var tag = r.headers.get('ETag');
         if (tag) etags[q] = tag;
-        if (r.status === 304) return { _notModified: true };
-        return readOkJson(r);
+        if (r.status === 304) return bodies[q] || { _notModified: true };  // #2331: the last body for this URL, never a bare marker
+        return readOkJson(r).then(function (b) { bodies[q] = b; return b; });
       });
     }
 

@@ -1,5 +1,5 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0-r6";
+var CACHE = "pc-shell-v0.2.0-r7";
 var PRECACHE = [
   "/m/week",
   "/m/today",
@@ -71,6 +71,15 @@ function networkWithTimeout(request, ms) {
   });
 }
 
+function unavailablePage() {
+  var html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Server unavailable</title><body style="font:16px Inter Tight,system-ui,sans-serif;background:#0b1530;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0">' +
+    '<main style="text-align:center;padding:24px"><h1 style="font-size:24px;margin:0 0 8px">Server unavailable</h1>' +
+    '<p style="margin:0 0 20px;opacity:.8">The server is not responding. Check that it is running, then try again.</p>' +
+    '<button id="retry" style="min-height:44px;padding:11px 22px;border:0;border-radius:10px;background:#e4ff52;color:#0b1530;font:700 14px inherit;cursor:pointer" onclick="location.reload()">Retry</button></main>';
+  return new Response(html, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
 self.addEventListener("fetch", function (event) {
   var req = event.request;
   var url = new URL(req.url);
@@ -115,10 +124,10 @@ self.addEventListener("fetch", function (event) {
           return shell || fetch(req);
         });
       }
-      return fetch(req).then(function (res) {
-        return res;
-      }).catch(function () {
-        return caches.match("/m/week", MATCH);
+      return fetch(req).catch(function () {
+        /* #2338: phone pages keep the shell; desktop pages get a plain "server unavailable" page with Retry. */
+        if (req.mode === "navigate") return unavailablePage();
+        return Response.error();
       });
     })
   );

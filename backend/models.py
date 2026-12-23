@@ -1974,6 +1974,43 @@ class PlannedSession(Base):
     )
 
 
+class WeekDraftDiscard(Base):
+    """#2331: the athlete discarded this week's drafts. Auto-draft (Monday job, ensure_week_drafted)
+    must not silently refill it; an explicit Draft the week or an Undo clears the row."""
+
+    __tablename__ = "week_draft_discards"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    week_start = Column(Date, primary_key=True)
+    discarded_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+
+class WeekDraftOptions(Base):
+    """#2334: the guided-draft options a week was drafted with, so opening the guided draft again starts from them.
+    Never read by quick draft or the Monday auto-draft, and never written to the plan settings."""
+
+    __tablename__ = "week_draft_options"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    week_start = Column(Date, primary_key=True)
+    options = Column(JSONB, nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+
+class SessionPriority(Base):
+    """#2334: "Add to plan": one ladder session (slot + step) that gets the first quality place in the next draft.
+    ``target_week`` NULL = the next draft of any week, else only that week. Ends when the session is kept or done,
+    or on Undo; a discarded draft leaves it in place."""
+
+    __tablename__ = "session_priority"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    slot = Column(String(20), nullable=False)
+    step = Column(String(8), nullable=False)
+    target_week = Column(Date, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+
 class ExerciseCatalog(Base):
     """Global catalog of exercises with body-part ratios, LLM- or manually classified.
 

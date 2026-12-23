@@ -47,9 +47,10 @@ def test_apply_to_training_is_lime():
     assert "v3-btn-lime" in CSS and "#e4ff52" in CSS
 
 
-def test_past_races_toggle_removed_fold_kept():
+def test_past_races_toggle_removed_history_tab():
     assert 'id="v3-past-races"' not in JS
-    assert 'id="v3-earlier"' in JS
+    assert 'id="v3-earlier"' not in JS  # #2336: the Earlier fold is replaced by the History tab
+    assert 'data-race-tab' in JS
 
 
 def test_done_marker_in_plan_chart():

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.auth import resolve_user
 from backend.db import engine
+from backend.services.draft_session_options import OptionError as _OptionError
 from backend.models import Race, User
 from backend.services.season import season_payload
 from backend.services.season_overview import build_overview, write_ui
@@ -290,6 +291,11 @@ def get_plan_settings(user: User = Depends(resolve_user)):
 class _WeekDraftIn(BaseModel):
     week: Optional[str] = None
     keep_user: bool = True
+    options: Optional[dict] = None  # #2334 guided-draft options for this week only; None = quick draft
+
+
+def _option_error(e) -> HTTPException:
+    return HTTPException(status_code=422, detail={"field": getattr(e, "field", None), "reason": str(e)})
 
 
 @router.post("/api/week-draft/preview")
@@ -298,7 +304,10 @@ def preview_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
 
     ws = _today_q(body.week)
     with Session(engine) as db:
-        return JSONResponse(preview_week(db, user.id, ws, keep_user=body.keep_user))
+        try:
+            return JSONResponse(preview_week(db, user.id, ws, keep_user=body.keep_user, options=body.options))
+        except _OptionError as e:
+            raise _option_error(e)
 
 
 @router.post("/api/week-draft/refine")
@@ -422,9 +431,82 @@ def apply_week_draft(body: _WeekDraftIn, user: User = Depends(resolve_user)):
 
     ws = _today_q(body.week)
     with Session(engine) as db:
-        out = apply_draft(db, user.id, ws, keep_user=body.keep_user)
+        try:
+            out = apply_draft(db, user.id, ws, keep_user=body.keep_user, options=body.options)
+        except _OptionError as e:
+            db.rollback()
+            raise _option_error(e)
         db.commit()
         return JSONResponse(out)
+
+
+@router.get("/api/week-draft/defaults")
+def week_draft_defaults(week: Optional[str] = None, user: User = Depends(resolve_user)):
+    """#2334: the starting answers of the guided draft: what quick draft would use for this week."""
+    from backend.services.draft_session_options import defaults
+
+    ws = _today_q(week)
+    with Session(engine) as db:
+        return JSONResponse(defaults(db, user.id, ws))
+
+
+class _PriorityIn(BaseModel):
+    slot: str
+    step: str
+    week: Optional[str] = None  # None = the next draft; a date = that week only
+
+
+@router.post("/api/plan/session-priority")
+def add_session_priority(body: _PriorityIn, user: User = Depends(resolve_user)):
+    """#2334 Add to plan. Next draft: store the priority. A given week: store it and propose the change as a draft
+    (it replaces a drafted quality session, never a kept, coach or done one; a kept-only week offers next draft)."""
+    from backend.services import session_priority as sp
+    from backend.services.week_draft import preview_week, persist_draft, monday
+
+    try:
+        sp.validate(body.slot, body.step)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    with Session(engine) as db:
+        if body.week is None:
+            out = {"priority": sp.set_priority(db, user.id, body.slot, body.step), "proposed": False}
+            db.commit()
+            return JSONResponse(out)
+        ws = monday(_today_q(body.week))
+        try:
+            out = sp.propose_for_week(db, user.id, ws, body.slot, body.step)
+        except sp.PriorityRefused as e:
+            db.rollback()
+            return JSONResponse({"proposed": False, "reason": e.reason, "offer": e.offer}, status_code=409)
+        db.commit()
+        return JSONResponse(out)
+
+
+@router.get("/api/plan/session-priority/options")
+def session_priority_options(slot: str, step: str, week: Optional[str] = None, user: User = Depends(resolve_user)):
+    """#2336 the Add to plan popover: what "This week" would replace, or why it is not possible. Changes nothing."""
+    from backend.services import session_priority as sp
+    from backend.services.week_draft import monday
+
+    try:
+        sp.validate(slot, step)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    ws = monday(_today_q(week))
+    with Session(engine) as db:
+        out = sp.this_week_option(db, user.id, ws, slot, step)
+        db.rollback()
+        return JSONResponse({"next_draft": {"available": True}, "this_week": out})
+
+
+@router.delete("/api/plan/session-priority")
+def undo_session_priority(user: User = Depends(resolve_user)):
+    from backend.services import session_priority as sp
+
+    with Session(engine) as db:
+        cleared = sp.clear_priority(db, user.id)
+        db.commit()
+        return JSONResponse({"cleared": cleared})
 
 
 @router.put("/api/plan-settings")

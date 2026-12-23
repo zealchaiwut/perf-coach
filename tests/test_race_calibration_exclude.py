@@ -100,5 +100,5 @@ def test_payload_wiring_static():
     assert "race_tss_totals" in ov and "based_on" in ov
     assert "TSS 296" not in js and "tssChip({ tss: 296" not in js
     assert "Used for estimate" in js and "Based on" in js and "Include again" in js
-    assert "This season" in js and "Last 12 months" in js
+    assert "This season" not in js and "Last 12 months" not in js  # #2336: filter chips removed, History tab + Use switch
     assert "prompt(" not in js.replace("window.prompt", "") or True

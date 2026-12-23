@@ -42,7 +42,7 @@
   var state = {
     season: null, plan: null, settings: null, startingCtl: 41, previewTimer: 0, raceDraft: null,
     overview: null, selectedRaceId: null, hoverWeek: null, gearOpen: false, dirty: false,
-    savedSettings: null, weeksTable: false, hoverTimer: 0, pastOpen: false, histFilter: "all"
+    savedSettings: null, weeksTable: false, hoverTimer: 0, histAll: false, addFor: null
   };
 
   function tab() {
@@ -237,8 +237,10 @@
       renderPlanCard(weeks, range, applied) +
       '<div class="v3-v4-split">' +
       renderRaceList() +
-      '<div class="v3-v4-right">' + renderRaceDetail(sel) + renderQualityLadders() + "</div>" +
-      "</div></div>";
+      '<div class="v3-v4-right">' + renderRaceDetail(sel) + "</div>" +
+      "</div>" +
+      '<div class="v3-v4-split v3-v4-split--even">' + renderQualityLadders() +
+      '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-label">Goal ladder</span><p class="v3-sm">Loading\u2026</p></section></div></div>';
     bindV4();
     loadGoalLadder();
     wireQualityLadders();
@@ -323,7 +325,7 @@
   }
 
   function showCompleted() {
-    return true; // toggle removed (#2069); the Earlier fold lists them.
+    return true; // toggle removed (#2069); the History tab lists them.
   }
 
   function visibleRaces() {
@@ -339,21 +341,6 @@
     return '<span class="v3-ts' + (real ? " v3-ts--real" : "") + '">' + esc(String(n)) + "</span>";
   }
 
-  function histFiltered(past) {
-    var today = String((ov().today) || "");
-    var f = state.histFilter;
-    if (f === "all" || !today) return past;
-    var cut;
-    if (f === "12m") {
-      var d = new Date(today + "T00:00:00"); d.setFullYear(d.getFullYear() - 1);
-      cut = d.toISOString().slice(0, 10);
-    } else {
-      var cur = (ov().current || {});
-      cut = cur.start || "0000-01-01";
-    }
-    return past.filter(function (r) { return String(r.date || r.race_date).slice(0, 10) >= cut; });
-  }
-
   function errPct(v) {
     if (v == null) return "";
     return (v > 0 ? "+" : (v < 0 ? "\u2212" : "")) + Math.abs(v).toFixed(1) + "%";
@@ -363,20 +350,22 @@
     var ran = r.chip_time_seconds != null || r.result_sec != null;
     var cls = "v3-rl-row v3-hist-row" + (sel && sel.id === r.id ? " is-on" : "") + (ran ? "" : " is-dns");
     var chip = ran ? esc(r.chip_time || r.result_time || clock(r.result_sec)) : "DNS";
-    var est = r.estimate
-      ? esc(r.estimate) + (r.estimate_source === "backcast" ? ' <span class="muted" title="Backcast: not stored before the race">(backcast)</span>' : "")
-      : "\u2014";
-    var tag = r.calibration_used
-      ? '<span class="v3-used-tag" title="Used for the estimate">Used for estimate \u00b7 ' + Number(r.calibration_weight).toFixed(1) + "</span>"
-      : "";
-    var goal = r.goal_time ? " \u00b7 goal " + esc(r.goal_time) : "";
-    var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " \u00b7 " + kmLabel(r.distance_km) + goal;
-    return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" role="button" tabindex="0" style="' + (ran ? "" : "opacity:.5") + '">' +
-      '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(r.priority || "A", true) + "<b>" + esc(r.name) + "</b></span>" +
-      '<span class="v3-rm v3-rl-meta">' + meta + " " + tag + "</span></span>" +
-      '<span class="v3-rl-time"><span class="v3-mono v3-rl-result">' + chip + "</span></span>" +
-      '<span class="v3-rl-est"><span class="v3-mono">' + est + '</span> <b class="v3-hist-err">' + esc(errPct(r.estimate_error_pct)) + "</b></span>" +
-      '<span class="v3-rl-tss">' + tssChip(r) + "</span><span></span></div>";
+    var bc = r.estimate_source === "backcast"
+      ? '<span class="v3-bc" tabindex="0" role="img" aria-label="Backcast estimate" title="Backcast: the estimate was not stored before the race">b</span>' : "";
+    var est = r.estimate ? esc(r.estimate) + bc : "\u2014";
+    var use = r.has_calibration
+      ? '<button type="button" class="v3-tgl v3-use' + (r.calibration_excluded ? "" : " on") + '" role="switch" aria-checked="' + (r.calibration_excluded ? "false" : "true") +
+        '" title="' + (r.calibration_used ? "Used for estimate \u00b7 " + Number(r.calibration_weight).toFixed(1) : (r.calibration_excluded ? "Not used for the estimate" : "Counts towards your race estimate")) +
+        '" aria-label="Use ' + esc(r.name) + ' in your race estimate" data-use-race="' + esc(r.id) + '" data-excluded="' + (r.calibration_excluded ? "1" : "0") + '"></button>'
+      : '<span class="v3-use-none" title="No calibration for this race">\u2014</span>';
+    var err = r.estimate_error_pct != null ? esc(errPct(r.estimate_error_pct)) : "\u2014";
+    return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" role="button" tabindex="0">' +
+      '<span class="v3-hs-date v3-mono">' + esc(r.date_label || fmtDay(r.date || r.race_date)) + "</span>" +
+      '<span class="v3-rl-name"><b title="' + esc(r.name) + '">' + esc(r.name) + '</b><span class="v3-rm v3-rl-meta">' + esc(kmLabel(r.distance_km)) + "</span></span>" +
+      '<span class="v3-mono v3-rl-result">' + chip + "</span>" +
+      '<span class="v3-mono v3-hs-est">' + est + "</span>" +
+      '<b class="v3-hist-err v3-mono">' + err + "</b>" +
+      '<span class="v3-hs-use">' + use + "</span></div>";
   }
 
   function raceRowHtml(r, sel, hoverId, gc) {
@@ -443,23 +432,39 @@
     return '<div class="v3-ql-banner" role="status"><div class="v3-ql-bt"><b>' + esc(b.text) + "</b>" +
       (rows ? '<ul class="v3-ql-based">' + rows + "</ul>" : '<span class="v3-ql-src">' + esc((b.sources || []).join(" · ")) + "</span>") + "</div>" +
       '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Adjust</button>' +
-      '<button type="button" class="rv-btn" data-lq-confirm>Confirm all</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm" data-lq-confirm>Confirm all</button></span></div>';
+  }
+
+  function ladderLastText(l) {
+    if (l.last) return "Last: " + l.last.date_label + (l.last.name ? " \u00b7 " + l.last.name : "");
+    var sf = l.plan && l.plan.suggested_from;
+    return sf ? "Suggested from " + fmtDay(sf) : "No session yet";
+  }
+
+  function ladderStatusHtml(l) {
+    var p = l.plan || {};
+    var cur = (l.steps.filter(function (x) { return x.id === l.current; })[0] || {}).id || l.current;
+    if (p.status === "in_plan") {
+      return '<a class="v3-ql-status is-in" href="/training-log?tab=plan&week=' + esc(p.week_start || "") + '&highlight=' + esc(p.date || "") + '">\u2713 In plan \u00b7 ' + esc(p.date_label) + "</a>";
+    }
+    if (p.status === "priority") {
+      return '<span class="v3-ql-status is-prio">\u2713 First in next draft</span><button type="button" class="v3-lk" data-lq-undo>Undo</button>';
+    }
+    return '<button type="button" class="rv-btn v3-ql-add" data-lq-add="' + esc(l.slot) + '" data-step="' + esc(cur) + '" aria-haspopup="dialog">+ Add to plan</button>';
   }
 
   function ladderRowHtml(l) {
     var nodes = l.steps.map(function (s) {
       return '<button type="button" class="v3-ql-step ' + esc(s.status) + '" data-lq-step="' + esc(s.id) + '" data-slot="' + esc(l.slot) +
-        '" aria-expanded="false" title="' + esc(s.label || "") + '"><i>' + esc(s.id) + "</i><small>" + esc(s.short || "") + "</small></button>";
+        '" aria-expanded="false" title="' + esc(s.label || "") + '"><i>' + esc(s.id) + "</i></button>";
     }).join("");
-    var chip = l.decision_chip || {};
+    var curStep = l.steps.filter(function (x) { return x.id === l.current; })[0] || {};
+    var d = curStep.detail || {};
     return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '">' +
-      '<div class="v3-ql-name"><b>' + esc(l.title || l.slot) + "</b><span>" + esc(l.description || "") + "</span></div>" +
-      '<div class="v3-ql-track">' + nodes + '</div>' +
-      '<div class="v3-ql-side"><div class="v3-ql-nowcard"><span class="v3-ql-k">NOW · ' + esc(l.current) + (l.unconfirmed ? " · unconfirmed" : "") + "</span>" +
-      "<div>" + esc((l.steps.filter(function (x) { return x.id === l.current; })[0] || {}).detail ? l.steps.filter(function (x) { return x.id === l.current; })[0].detail.words : l.now_text) + "</div>" +
-      '<div class="v3-ql-next">' + esc(nextLine(l)) + "</div></div>" +
-      '<div class="v3-ql-lastrow"><span class="v3-ql-last">' + esc(lastLine(l.last)) + '</span><span class="v3-ql-dec ' + esc(chip.kind || "wait") + '">' +
-      esc((chip.symbol || "") + " " + (chip.text || "")) + "</span></div></div>" +
+      '<div class="v3-ql-name"><b>' + esc(l.title || l.slot) + "</b><span>" + esc(ladderLastText(l)) + "</span></div>" +
+      '<div class="v3-ql-track">' + nodes + "</div>" +
+      '<div class="v3-ql-cur-line"><b>' + esc(d.title || l.now_text) + "</b>" + (d.at ? '<span class="v3-mono">' + esc(d.at) + "</span>" : "") + "</div>" +
+      '<div class="v3-ql-stat">' + ladderStatusHtml(l) + "</div>" +
       '<div class="v3-ql-detail" role="dialog" hidden></div></div>';
   }
 
@@ -467,6 +472,43 @@
     if (!q || !(q.ladders || []).length) return "";
     return (q.banner ? ladderBannerHtml(q.banner) : "") + q.ladders.map(ladderRowHtml).join("") +
       '<details class="v3-ql-how"><summary>How steps move ›</summary><p class="v3-ql-rules">' + esc(q.rules || "") + "</p></details>";
+  }
+
+  // Add to plan (#2336): Next draft (default) or This week. What This week replaces and why it is off come from the API.
+  function addToPlanPopover(root, btn, reload, fail) {
+    var slot = btn.getAttribute("data-lq-add"), step = btn.getAttribute("data-step");
+    var row = btn.closest(".v3-ql-row"), box = row.querySelector(".v3-ql-detail");
+    if (!box.hidden && box.getAttribute("data-add") === slot) { box.hidden = true; return; }
+    box.setAttribute("data-add", slot); box.removeAttribute("data-step");
+    box.classList.add("v3-ql-add-pop");
+    box.innerHTML = '<p class="v3-sm">Loading\u2026</p>'; box.hidden = false;
+    csrfFetch("/api/plan/session-priority/options?slot=" + encodeURIComponent(slot) + "&step=" + encodeURIComponent(step))
+      .then(function (r) { if (!r.ok) throw new Error("opts"); return r.json(); })
+      .then(function (o) {
+        var tw = o.this_week || {};
+        var twSub = tw.available
+          ? (tw.replaces ? "Replaces " + esc(tw.replaces.title) + " on " + esc(tw.replaces.label) + ". You see it as a draft first." : "Goes in a free quality place. You see it as a draft first.")
+          : esc(tw.reason || "Not possible this week.");
+        box.innerHTML = '<div class="v3-ql-pophead"><b>Add ' + esc(step) + " " + esc(row.querySelector(".v3-ql-name b").textContent) + '</b></div>' +
+          '<label class="v3-ql-opt"><input type="radio" name="ap-' + esc(slot) + '" value="next" checked><span><b>Next draft, first priority</b><small>The next draft places ' + esc(step) + ' first, then fills the rest.</small></span></label>' +
+          '<label class="v3-ql-opt' + (tw.available ? "" : " is-off") + '"><input type="radio" name="ap-' + esc(slot) + '" value="week"' + (tw.available ? "" : " disabled") + '><span><b>This week</b><small>' + twSub + "</small></span></label>" +
+          '<div class="v3-ql-popact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ap-cancel>Cancel</button><button type="button" class="rv-btn v3-btn-lime" data-ap-go>Add</button></div>';
+        box.querySelector("[data-ap-cancel]").onclick = function () { box.hidden = true; btn.focus(); };
+        box.querySelector("[data-ap-go]").onclick = function () {
+          var which = box.querySelector("input:checked").value;
+          var body = { slot: slot, step: step };
+          if (which === "week" && tw.week_start) body.week = tw.week_start;
+          csrfFetch("/api/plan/session-priority", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (x) {
+              if (!x.ok) { box.querySelector(".v3-ql-popact").insertAdjacentHTML("beforebegin", '<p class="v3-ql-err" role="alert">' + esc((x.j && (x.j.reason || (typeof x.j.detail === "string" && x.j.detail))) || "Could not add it.") + "</p>"); return; }
+              if (which === "week" && x.j.proposed) {
+                location.href = "/training-log?tab=plan&week=" + encodeURIComponent(x.j.week_start) + "&highlight=" + encodeURIComponent(x.j.date);
+              } else reload();
+            }).catch(fail);
+        };
+        var first = box.querySelector("input:checked"); if (first) first.focus();
+      }).catch(function () { box.innerHTML = '<p class="v3-ql-err" role="alert">Could not load the options. Nothing was changed.</p>'; });
   }
 
   function ladderWire(root, q, reload) {
@@ -479,6 +521,14 @@
     if (c) c.onclick = function () {
       Promise.all(Object.keys(q.banner.steps).map(function (k) { return post(k, q.banner.steps[k]); })).then(reload).catch(fail);
     };
+    root.querySelectorAll("[data-lq-undo]").forEach(function (u) {
+      u.onclick = function () {
+        csrfFetch("/api/plan/session-priority", { method: "DELETE" }).then(function (r) { if (!r.ok) throw new Error("undo"); }).then(reload).catch(fail);
+      };
+    });
+    root.querySelectorAll("[data-lq-add]").forEach(function (b) {
+      b.onclick = function () { addToPlanPopover(root, b, reload, fail); };
+    });
     var ch = root.querySelector("[data-lq-change]");
     if (ch) ch.onclick = function () { var f = root.querySelector("[data-lq-step]"); if (f) f.focus(); };
     root.querySelectorAll("[data-lq-step]").forEach(function (b) {
@@ -487,12 +537,12 @@
         var l = q.ladders.filter(function (x) { return x.slot === slot; })[0];
         var st = l.steps.filter(function (x) { return x.id === id; })[0];
         var box = b.closest(".v3-ql-row").querySelector(".v3-ql-detail");
-        if (!box.hidden && box.getAttribute("data-step") === id) { box.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
-        box.setAttribute("data-step", id);
+        if (!box.hidden && box.getAttribute("data-step") === id && !box.getAttribute("data-add")) { box.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
+        box.setAttribute("data-step", id); box.removeAttribute("data-add"); box.classList.remove("v3-ql-add-pop");
         box.innerHTML = '<div class="v3-ql-pophead"><b>' + esc(id) + " · " + esc(st.detail.title) + '</b><span class="v3-ql-popmeta">' +
           esc(st.detail.minutes) + " min · " + esc(st.detail.km) + ' km</span></div><ul>' +
           st.detail.lines.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
-          (st.status === "current" && !l.unconfirmed ? '<span class="v3-ql-cur">Current step</span>' : '<button type="button" class="rv-btn" data-lq-set>Set as current step</button>');
+          (st.status === "current" && !l.unconfirmed ? '<span class="v3-ql-cur">Current step</span>' : '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-lq-set>Set as current step</button>');
         box.hidden = false;
         b.setAttribute("aria-expanded", "true");
         var set = box.querySelector("[data-lq-set]");
@@ -504,7 +554,7 @@
   function renderQualityLadders() {
     var q = ov().quality_ladders || {};
     if (!(q.ladders || []).length) return "";
-    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="v3-ql-title">Quality ladders</h3>' +
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
       '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + ladderSummaryHtml(q) +
       '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
@@ -520,44 +570,60 @@
     return savingHtml + renderRaceListInner();
   }
 
+  var HIST_LIMIT = 4;
+
+  function raceTab(upcomingN) {
+    var t = null;
+    try { t = sessionStorage.getItem("v3-race-tab"); } catch (e) { /* private mode */ }
+    if (t !== "upcoming" && t !== "history") t = null;
+    if (!upcomingN) return "history";
+    return t || "upcoming";
+  }
+
+  function setRaceTab(t) {
+    try { sessionStorage.setItem("v3-race-tab", t); } catch (e) { /* private mode */ }
+    state.histAll = false;
+  }
+
   function renderRaceListInner() {
     var all = listedRaces();
     var upcoming = all.filter(function (r) { return !r.done; });
-    var past = all.filter(function (r) { return r.done; });
+    var past = all.filter(function (r) { return r.done; }).sort(function (a, b) {
+      return String(b.date || b.race_date) < String(a.date || a.race_date) ? -1 : 1;
+    });
     var sel = selectedRace();
     var hoverId = state.hoverWeek && state.hoverWeek.race_id;
     var gc = (ov().goal_checks || [])[0];
-    var pastN = past.length;
     var onC = showCTargets();
-    var earlier = "";
-    if (pastN) {
-      earlier = '<button type="button" class="v3-rl-earlier' + (state.pastOpen ? " is-open" : "") +
-        '" id="v3-earlier" aria-expanded="' + (state.pastOpen ? "true" : "false") + '">Earlier · ' +
-        pastN + " race" + (pastN === 1 ? "" : "s") + " ›</button>";
-      if (state.pastOpen) {
-        var filt = [["season", "This season"], ["12m", "Last 12 months"], ["all", "All"]].map(function (f) {
-          return '<button type="button" class="v3-tgl' + (state.histFilter === f[0] ? " on" : "") + '" data-hist-filter="' + f[0] + '">' + f[1] + "</button>";
-        }).join("");
-        var shown = histFiltered(past).slice().sort(function (a, b) {
-          return String(b.date || b.race_date) < String(a.date || a.race_date) ? -1 : 1;
-        });
-        earlier += '<div class="v3-hist-filter" role="group" aria-label="History filter">' + filt + "</div>" +
-          (shown.length ? shown.map(function (r) { return histRowHtml(r, sel); }).join("") : '<p class="rv-subtitle">No races in this range.</p>');
+    var tab = raceTab(upcoming.length);
+    var tabs = '<div class="v3-rl-tabs" role="tablist" aria-label="Races">' + [["upcoming", "Upcoming", upcoming.length], ["history", "History", past.length]].map(function (t) {
+      return '<button type="button" class="v3-rl-tab' + (tab === t[0] ? " is-on" : "") + '" role="tab" aria-selected="' + (tab === t[0]) + '" data-race-tab="' + t[0] + '">' +
+        t[1] + " \u00b7 " + t[2] + "</button>";
+    }).join("") + "</div>";
+    var head, body, foot = "";
+    if (tab === "history") {
+      var shown = state.histAll ? past : past.slice(0, HIST_LIMIT);
+      head = '<div class="v3-rl-head v3-hist-head"><span class="v3-hd">Date</span><span class="v3-hd">Race</span><span class="v3-hd">Chip</span><span class="v3-hd">Estimate</span><span class="v3-hd">Error</span><span class="v3-hd">Use</span></div>';
+      body = shown.length ? shown.map(function (r) { return histRowHtml(r, sel); }).join("") : '<p class="rv-subtitle">No finished races yet.</p>';
+      if (past.length > HIST_LIMIT) {
+        foot = '<button type="button" class="v3-lk v3-show-all" id="v3-hist-all">' + (state.histAll ? "Show fewer" : "Show all " + past.length) + "</button>";
       }
+      foot += '<p class="v3-xs v3-use-note">Use = counts towards your race estimate</p>';
+    } else {
+      head = '<div class="v3-rl-head"><span class="v3-hd">Race</span><span class="v3-hd">Time</span><span class="v3-hd">Est</span><span class="v3-hd v3-rl-tss">TSS</span><span class="v3-hd" aria-hidden="true"></span></div>';
+      body = upcoming.length ? upcoming.map(function (r) { return raceRowHtml(r, sel, hoverId, gc); }).join("") : '<p class="rv-subtitle">No upcoming races. Add one.</p>';
     }
-    var rows = upcoming.map(function (r) { return raceRowHtml(r, sel, hoverId, gc); }).join("");
-    return '<section class="rv-card v3-card v3-v4-races"><div class="v3-card-h"><div class="v3-card-h-col"><span class="rv-label">Races</span>' +
+    return '<section class="rv-card v3-card v3-v4-races" id="v3-races"><div class="v3-card-h"><div class="v3-card-h-col"><span class="rv-label">Races</span>' +
       '<span class="rv-subtitle">Pick a race to see its plan and estimate.</span></div>' +
-      '<div class="v3-card-h-actions"><button type="button" class="rv-btn" id="v3-add-race" style="min-height:36px;padding:7px 11px">+ Add</button></div></div>' +
-      '<div class="v3-rl-toggles">'+
-      '<button type="button" class="v3-tgl' + (onC ? " on" : "") +
-      '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span>C-race targets</button></div>' +
-      '<div class="v3-rl-head"><span class="v3-hd">Race</span><span class="v3-hd">Time</span><span class="v3-hd">Est</span><span class="v3-hd v3-rl-tss">TSS</span><span class="v3-hd" aria-hidden="true"></span></div>' +
-      '<div class="v3-rl-scroll">' + earlier + rows + "</div>" +
+      '<div class="v3-card-h-actions"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-add-race">+ Add race</button></div></div>' +
+      tabs +
+      (tab === "upcoming" ? '<div class="v3-rl-toggles"><button type="button" class="v3-tgl v3-tgl-labeled' + (onC ? " on" : "") +
+        '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span><span class="v3-tgl-t">C-race targets</span></button></div>' : "") +
+      head + '<div class="v3-rl-scroll">' + body + "</div>" + foot +
       '<div class="v3-rl-bottom">' +
-      crowdingWarning(all) +
+      (tab === "upcoming" ? crowdingWarning(all) : "") +
       raceTssKey() +
-      '<button type="button" class="v3-k-tip v3-tss-tip" tabindex="0" aria-label="How race time and TSS are counted" data-tip="Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours × IF² × 100. IF from planned RPE: 5 · 0.72 · 6 · 0.76 · 7 · 0.80 · 8 · 0.80 · 9 · 0.90. Real TSS replaces the estimate after the race.">?</button></div></div></section>';
+      '<button type="button" class="v3-k-tip v3-tss-tip" tabindex="0" aria-label="How race time and TSS are counted" data-tip="Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours \u00d7 IF\u00b2 \u00d7 100. IF from planned RPE: 5 \u00b7 0.72 \u00b7 6 \u00b7 0.76 \u00b7 7 \u00b7 0.80 \u00b7 8 \u00b7 0.80 \u00b7 9 \u00b7 0.90. Real TSS replaces the estimate after the race.">?</button></div></div></section>';
   }
 
   function raceTssKey() {
@@ -699,7 +765,7 @@
       '<span class="v3-k"><i class="v3-sw v3-sw--goal"></i>Goal</span></div></div>';
     if (!goal) {
       return title + '<div class="v3-gap-empty"><p class="rv-subtitle">Set a goal to see the gap</p>' +
-        '<button type="button" class="rv-btn" id="v3-set-goal-chart">Set a goal</button></div>';
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-set-goal-chart">Set a goal</button></div>';
     }
     var gapNow = G.gapMinutes(now, goal);
     var gapLo = G.gapMinutes(lo, goal);
@@ -999,10 +1065,22 @@
         renderSeason();
       });
     };
-    var earlier = document.getElementById("v3-earlier");
-    if (earlier) earlier.onclick = function () { state.pastOpen = !state.pastOpen; renderSeason(); };
-    document.querySelectorAll("[data-hist-filter]").forEach(function (b) {
-      b.onclick = function (e) { e.stopPropagation(); state.histFilter = b.getAttribute("data-hist-filter"); renderSeason(); };
+    document.querySelectorAll("[data-race-tab]").forEach(function (b) {
+      b.onclick = function () { setRaceTab(b.getAttribute("data-race-tab")); renderSeason(); };
+    });
+    var histAll = document.getElementById("v3-hist-all");
+    if (histAll) histAll.onclick = function () { state.histAll = !state.histAll; renderSeason(); };
+    document.querySelectorAll("[data-use-race]").forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        var rid = b.getAttribute("data-use-race"), excl = b.getAttribute("data-excluded") !== "1";
+        b.disabled = true;
+        csrfFetch("/api/races/" + encodeURIComponent(rid) + "/calibration/exclude", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ excluded: excl })
+        }).then(function (r) { if (!r.ok) throw new Error("exclude"); return load(); })
+          .catch(function () { b.disabled = false; seasonToast("Could not change that race. Nothing was changed."); });
+      };
+      b.onkeydown = function (e) { e.stopPropagation(); };
     });
     var recPast = document.getElementById("v3-recalibrate-past");
     if (recPast) recPast.onclick = function () {
@@ -1638,7 +1716,7 @@
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · set a goal</span><div class="v3-sm">Pick a long goal. The app builds the steps between your current estimate and it.</div></div></div>' +
       '<div class="v3-gl-tiles">' + glTiles() + '</div><div class="v3-gl-fields">' + glFields() + "</div>" +
       '<div class="v3-gl-foot"><span class="v3-sm" id="v3-gl-msg" role="status">' + esc(gl.msg || "Steps are suggested every ~15 min from your estimate. You can edit them after saving.") + "</span>" +
-      '<span class="v3-gl-btns"><button type="button" class="rv-btn" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn-primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn-primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
     host.querySelectorAll("[data-tile]").forEach(function (b) { b.onclick = function () { gl.tile = b.getAttribute("data-tile"); gl.msg = ""; glSetup(host); glRefresh(host); }; });
     var tg = host.querySelector("#v3-gl-target");
     if (tg) tg.onchange = function () {
@@ -1688,8 +1766,13 @@
         else msg.textContent = typeof x.j.detail === "string" ? x.j.detail : "Check the goal fields.";
       });
   }
-  function glNode(n) {
-    return '<div class="v3-gl-node ' + esc(n.kind) + '"><i class="v3-mono">' + esc(n.pill) + "</i><b>" + esc(n.title) + "</b><span>" + esc(n.sub) + "</span></div>";
+  function glNode(n, i) {
+    var st = n.kind === "now" ? "now" : (n.met || n.kind === "done" ? "met" : n.kind);
+    var mark = n.kind === "now" ? "\u2713" : (st === "met" ? "\u2713" : String(n.step + 1));
+    var pick = n.kind !== "now" && n.needs_race ? '<button type="button" class="rv-btn v3-gl-pick" data-gl-pick="' + esc(String(n.step)) + '">Pick a race</button>' : "";
+    return '<li class="v3-gl-node ' + esc(st) + '"' + (n.kind === "current" ? ' aria-current="step"' : "") + '><i class="v3-mono">' + esc(mark) + '</i>' +
+      '<span class="v3-gl-nt"><b class="v3-mono">' + esc(n.pill) + "</b><span>" + esc(n.kind === "now" ? "estimate today" : n.sub) + "</span></span>" +
+      (n.kind === "now" ? '<em class="v3-gl-tag">Now</em>' : (n.met ? '<em class="v3-gl-tag">Met</em>' : "")) + pick + "</li>";
   }
   function glCheck(c) {
     return '<div class="v3-gl-ck"><b>' + esc(c.label) + '</b><div class="v3-gl-bar"><i style="width:' + esc(c.pct) + '%"></i></div>' +
@@ -1698,10 +1781,11 @@
   function glActive(host, d) {
     var b = d.board, cur = b.current;
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · ' + esc(b.goal_title) + '</span><div class="v3-sm">' + esc(b.sub) + "</div></div>" +
-      '<span class="v3-gl-btns"><button type="button" class="rv-btn" id="v3-gl-edit">Edit steps</button><button type="button" class="rv-btn" id="v3-gl-change">Change goal</button></span></div>' +
-      '<div class="v3-gl-nodes">' + b.nodes.map(glNode).join("") + "</div>" +
-      (cur ? '<div class="v3-gl-cur"><div class="v3-gl-curh"><div><span class="rv-label">Current step</span> <b>' + esc(cur.title) + '</b></div><span class="v3-mono">' + esc(cur.met_text) + "</span></div>" +
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-edit">Edit steps</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-change">Change goal</button></span></div>' +
+      '<ol class="v3-gl-nodes">' + b.nodes.map(glNode).join("") + "</ol>" +
+      (cur ? '<div class="v3-gl-cur"><div class="v3-gl-curh"><div><span class="rv-label">To reach</span> <b>' + esc(cur.title) + '</b></div><span class="v3-mono">' + esc(cur.met_text) + "</span></div>" +
         cur.checkpoints.map(glCheck).join("") + "</div>" : '<p class="v3-sm">Every step is met.</p>');
+    host.querySelectorAll("[data-gl-pick]").forEach(function (pb) { pb.onclick = function () { gl.editing = true; glStart(host); }; });
     host.querySelector("#v3-gl-change").onclick = function () { gl.editing = true; glStart(host); };
     host.querySelector("#v3-gl-edit").onclick = function () { gl.editing = true; glStart(host); };
   }
@@ -1725,7 +1809,7 @@
       gl.payload = d;
       if (d.setup) gl.setup = d.setup;
       if (d.board && !gl.editing) glActive(host, d);
-      else if (d.goal && !d.board) host.innerHTML = '<span class="rv-label">Goal ladder</span><p class="v3-sm">' + esc(d.error || "No steps yet.") + '</p><button type="button" class="rv-btn" id="v3-gl-change">Change goal</button>';
+      else if (d.goal && !d.board) host.innerHTML = '<span class="rv-label">Goal ladder</span><p class="v3-sm">' + esc(d.error || "No steps yet.") + '</p><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-change">Change goal</button>';
       else if (d.setup || gl.setup) { if (!d.setup) d.setup = gl.setup; glStart(host); }
       var ch = host.querySelector("#v3-gl-change"); if (ch && !d.board) ch.onclick = function () { gl.editing = true; loadGoalLadder(); };
     }).catch(function () {});
@@ -1843,7 +1927,7 @@
       '<div class="v3-drawer-foot"><div class="v3-drawer-confirm"></div>' +
       '<span class="rv-subtitle" id="v3-settings-preview">Changes stay a draft until you save.</span>' +
       '<div class="v3-calibrate"><button type="button" class="rv-btn rv-btn--secondary" id="v3-settings-cancel">Cancel</button>' +
-      '<button type="button" class="rv-btn" id="v3-settings-apply">Save and update plan</button></div></div></div>';
+      '<button type="button" class="rv-btn rv-btn--primary" id="v3-settings-apply">Save and update plan</button></div></div></div>';
     host.querySelectorAll("[data-close]").forEach(function (el) { el.onclick = requestClose; });
     document.getElementById("v3-settings-cancel").onclick = closeDrawer;
     function paintDays() {
@@ -2490,7 +2574,7 @@
     var failTimer = setTimeout(function () {
       var root = document.getElementById("v3-season-root");
       if (root && root.querySelector(".v3-skel")) {
-        root.innerHTML = '<p class="rv-subtitle">Could not load season. <button type="button" class="rv-btn" id="v3-retry">Retry</button></p>';
+        root.innerHTML = '<p class="rv-subtitle">Could not load season. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-retry">Retry</button></p>';
         var b = document.getElementById("v3-retry");
         if (b) b.onclick = load;
       }
@@ -2507,7 +2591,7 @@
       if (new URLSearchParams(location.search).get("settings") === "1") openSettings();
     }).catch(function () {
       var root = document.getElementById("v3-season-root");
-      if (root) root.innerHTML = '<p class="rv-subtitle">Could not load season. <button type="button" class="rv-btn" id="v3-retry">Retry</button></p>';
+      if (root) root.innerHTML = '<p class="rv-subtitle">Could not load season. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-retry">Retry</button></p>';
       var b = document.getElementById("v3-retry");
       if (b) b.onclick = load;
     });

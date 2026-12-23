@@ -255,8 +255,8 @@
         '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted week by week. Press Draft the week to plan this one now.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
-        '<button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week">Draft the week</button>' +
-        (rfs && rfs.enabled ? '<label class="wk-ai"><input type="checkbox" id="v3-refine-check"' + (rfs.checked ? ' checked' : '') + '> Refine with AI</label>' : '') +
+        '<span class="wk-more gd-wrap"><button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week" aria-haspopup="menu" aria-expanded="false">Draft the week ▾</button>' +
+        (window.V3GuidedDraft ? window.V3GuidedDraft.menuHtml(rfs) : '') + '</span>' +
         '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
         '<div id="rf-notice-host">' + (window.RefineAI ? window.RefineAI.noticeHtml(rfs) : '') + '</div>' +
@@ -698,13 +698,31 @@
       if (disc) disc.onclick = function () {
         var cards = Array.prototype.slice.call(document.querySelectorAll('.wk-board .sc[data-sc-state="draft"]'));
         cards.forEach(function (c) { c.classList.add('opt-fadeout'); });
-        draftCall('/api/plan/weeks/' + data.week_start + '/drafts', 'DELETE', null, disc, function () {
-          cards.forEach(function (c) { c.classList.remove('opt-fadeout'); });
+        var ws = data.week_start;
+        window.OptimisticUI.act(disc, {
+          failMsg: 'Draft action failed. Try again.',
+          request: function () {
+            return csrfFetch('/api/plan/weeks/' + ws + '/drafts', { method: 'DELETE', credentials: 'same-origin' })
+              .then(function (r) { if (!r.ok) throw new Error('Draft action failed (' + r.status + ')'); return r.json(); });
+          },
+          onRevert: function () { cards.forEach(function (c) { c.classList.remove('opt-fadeout'); }); },
+          onSuccess: function (res) {
+            afterSave();
+            var n = (res && res.discarded) || 0;
+            undoToast(n + ' draft' + (n === 1 ? '' : 's') + ' discarded.', function () {
+              csrfFetch('/api/plan/weeks/' + ws + '/restore-drafts', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ drafts: (res && res.drafts) || [] })
+              }).then(function (r) { if (!r.ok) throw new Error('restore ' + r.status); afterSave(); })
+                .catch(function () { toast('Could not restore the drafts.'); });
+            });
+          }
         });
       };
       var draftBtn = q('#v3-draft-week');
-      if (draftBtn) {
-        draftBtn.onclick = function () {
+      function quickDraft() {
+        {
           window.OptimisticUI.act(draftBtn, {
             failMsg: 'Could not draft the week.',
             request: function () {
@@ -724,8 +742,24 @@
               afterSave();
             }
           });
-        };
+        }
       }
+      if (draftBtn && window.V3GuidedDraft) {
+        window.V3GuidedDraft.bindMenu(headHost, {
+          quick: quickDraft,
+          guided: function () {
+            window.V3GuidedDraft.open({
+              week: data.week_start, weekLabel: fmtWeekOf(data.week_start, data.week_end),
+              refineEnabled: !!(rfState && rfState.enabled), refineChecked: !!(rfState && rfState.enabled && rfState.checked),
+              onCreated: function (res) {
+                state.reveal = 'ltr';
+                if (res.refine && window.RefineAI) window.RefineAI.startRefine(data.week_start).then(function () { loadProposal(data.week_start); });
+                afterSave();
+              }
+            });
+          }
+        });
+      } else if (draftBtn) draftBtn.onclick = quickDraft;
       var skTog = q('#v2-show-skipped');
       if (skTog) skTog.addEventListener('click', function () {
         if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.getAttribute('aria-pressed') !== 'true');
@@ -763,6 +797,12 @@
       paintHeader();
       loadProposal(data.week_start);
       boardHost.innerHTML = boardHtml(data, today);
+      // #2336: arriving from Season "Add to plan · This week" highlights the day that received the draft.
+      var hlDay = new URLSearchParams(location.search).get('highlight');
+      if (hlDay) {
+        var hlEl = boardHost.querySelector('.wk-day[data-date="' + hlDay.replace(/[^0-9-]/g, '') + '"]');
+        if (hlEl) { hlEl.classList.add('wk-day--hl'); hlEl.setAttribute('data-highlight', '1'); }
+      }
       bindPainNotice(boardHost, data);
       paintNextWeek(data);
       paintStrip(data);
@@ -1011,10 +1051,16 @@
       return load().then(function (data) {
         clearRefreshing();
         if (!data) return;
-        if (data.board) {
+        /* #2331: a 304 ({_notModified}) or any payload without a board must never reach render() (no days).
+           Fall back to the last painted board, else force a fresh fetch once. */
+        if (data.board && data.board.days) {
           applyPayload(data);
-        } else {
+        } else if (data.days) {
           render(data);
+        } else if (data._notModified && state.data && state.data.days && state.data.week_start === state.weekStart) {
+          render(state.data);
+        } else {
+          showBoardError(friendlyBoardError());
         }
       }).catch(function (e) {
         clearRefreshing();

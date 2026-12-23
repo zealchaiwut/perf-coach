@@ -135,6 +135,7 @@ Ladders, one per slot:
 - **Starting step (agreed: option a):**
   - At go-live, the app matches the last 6–8 weeks of quality sessions to the nearest step of each ladder, using reps, durations and execution. For example, Wed 16 Dec Intervals 8 × 2 min incline 3% is about I1–I2, so Intervals starts at I2.
   - It shows the suggested starting step per ladder once for the user to confirm or change.
+  - **Rep reading (#2337):** races never count (linked to a race, typed race, or a completed race of the same date and distance). Reps are read from the planned structure when the run is matched to a planned session, else from the laps (auto-laps that split one rep merge; warm-up, cool-down and recovery laps are left out), with the reps in the workout name only confirming the laps or breaking a tie. Effort is power against CP, else pace, else heart rate (heart rate on incline or treadmill sessions without power). Tempo-intensity reps of 5 min or longer are Threshold, not Intervals. The banner lists every session used with date, name and reps; with none it says so and suggests the first step. Unconfirmed suggestions are recalculated; confirmed or set steps never change.
   - A manual override per ladder lives in Plan settings › Advanced.
 
 ## Strength (agreed)
@@ -298,3 +299,96 @@ sections keep their own types; `STRAIGHT SETS` never appears on a run. Pace read
 
 Migration `2a5dac0fac8e_lean_run_sessions` rewrites planned and draft run sessions (`session_v2` and the
 mirrored `structure`). Done workouts are not touched. The downgrade is a no-op (dropped values were derived).
+
+## Session type change and derived duration (#2330)
+- **One owner:** `backend/services/session_type.py` (`apply_save`). Every save path (PATCH `/api/planned-sessions`, editor, phone, AI refinement) goes through it. PATCH accepts an explicit `session_subtype` (easy, recovery, easy_strides, tempo, threshold, intervals, race_pace, long, A_lower, B_upper_core, light, plyo).
+- **New type:** slot, variant, ladder_step, why, target RPE and run_subtype change together; the name follows unless the athlete typed their own.
+- **Sections-only save:** when the main section's zone no longer fits the stored slot (a tempo whose main section is now zone easy), the session is reclassified from the main section. The old slot is never left in place.
+- **Ladders:** leaving a ladder slot drops `ladder_step`. Entering one takes the user's current step only when the work matches that step, otherwise no step. The ladder's stored step (`user_ladder_state`) never moves here.
+- **`changed_from`:** payload field (for example "Tempo T1") for the drawer note on board 22a; hidden once the session is done.
+- **Duration:** `duration_minutes` is the sum of the sections (`run_derive.section_seconds` for runs, section minutes for strength/plyo; a session with no section minutes keeps its stored duration). Applied on save and on read (`_planned_session_dict`, `training_load._planned_duration_minutes`). 
+- **Repair:** `scripts/repair_session_types.py [--dry-run]` fixes planned and draft sessions, skips matched/done ones, is safe to run twice and prints a count.
+
+## Fixed sessions: draft around what is kept (#2331)
+
+`preview_week` and `apply_draft` load the week's kept (mine / support), coach and done sessions with
+`week_draft.load_fixed_sessions` and pass them to `draft_week(fixed=...)`. Preview and apply therefore return the
+same plan.
+
+- Fixed sessions count towards run count, km, TSS, hours, quality sessions, strength, the long run and plyo. The
+  draft fills only what is left. TSS and km come from `week_slots` (never recomputed elsewhere); a done workout
+  keeps its own TSS and km.
+- Placement rules see them: hard days 48 h apart, no quality the day before a long run (kept or drafted).
+- A kept quality run uses a quality place; a kept easy run does not. A kept long run means no second long run.
+  Races and done sessions earlier in the week are handled the same way.
+- No draft is placed on a day that holds a fixed run, race or other session.
+- A draft note says what was kept: "Built around your Wed run."
+
+## Discard and Undo (#2331)
+
+`DELETE /api/plan/weeks/{week_start}/drafts` returns `drafts` (the discarded rows' content, ids and days).
+`POST /api/plan/weeks/{week_start}/restore-drafts` re-creates exactly those rows. Discard writes a
+`week_draft_discards` row; `ensure_week_drafted` and the Monday auto-draft skip a week that has one. An explicit
+Draft the week, or Undo, clears it.
+
+## Session editor: type switch and full preview (#2333, board 22b)
+
+- **Type pill** in the editor header (same size as day, RPE and the time · TSS chip). Types come from
+  `GET /api/sessions/types` (`session_type.type_options`): Run · Easy, Tempo, Threshold, Intervals, Race pace, Long,
+  Easy + strides, Recovery; Strength · Lower (A), Upper / core (B), Light; Plyo.
+- Choosing one calls `POST /api/sessions/change-type` (`session_type.change_type`, a preview of `apply_save`; nothing
+  is stored). It returns the whole session, name, label, zone, RPE and a change notice. The Form, JSON and preview
+  update together. When the new type is a ladder slot and the work does not fit, the user's current ladder step is
+  offered as the content. The editor keeps the old JSON for **Undo** inside the editor. Nothing is saved until Save.
+- **Preview** text comes from `POST /api/sessions/validate` → `preview` (`session_cards.preview`): strength and plyo rows
+  show `sets × reps @ RPE`, `× n s`, or `× kg` when the athlete entered kg, plus the last-time hint; run sections show
+  chip, minutes, pace and power; the total line is `minutes · km · TSS` or `sets · minutes · TSS`. JS does no maths.
+- The edited row is highlighted; tapping a preview row opens the Form and focuses its fields.
+- Footer: More (Duplicate, Save as template, Delete with a confirm) left; Cancel and Save right. Cancel with unsaved
+  changes asks first.
+
+## Draft options and session priority (#2334, boards 22c to 22e)
+
+**Options for one week.** `POST /api/week-draft` and `/api/week-draft/preview` take an optional `options` object. No options = the quick draft, unchanged.
+
+| Option | Values | Reuses |
+|---|---|---|
+| `days` | 7 entries: `run`, `long`, `rest`, `none` (none = cannot train) | `none` days go through `checkin_next_week.draft_settings` (blocked ranges); the rest become the week's day roles |
+| `run_count` | 3 to 6 | exact run count; km-first fitting so the fit step never adds or drops a run |
+| `hours` | > 0 | `draft_settings` → `hours_available` → the hours cap |
+| `strength_sessions` | 0 to 2 | strength mix |
+| `quality` | ordered ladder slots, first = highest priority | replaces the phase pair for this week |
+| `long_minutes`, `long_variant` | 30 to 150; `easy`, `faster_finish`, `race_pace` | the long-run growth cap and floors still apply |
+| `strides`, `plyo` | on / off | |
+
+Options override the check-in inputs and the plan settings for that week only; the settings are never written. The options used are stored in `week_draft_options` when the draft is applied, and `GET /api/week-draft/defaults` returns them as `stored_options`. A quick draft clears them.
+
+**Refusals (422, `{field, reason}`):** unknown option, out-of-range value, a ladder listed twice, more runs than run days, quality in a week whose phase allows none, more quality than the week's maximum. **Placed as near as possible, with a note:** a long run longer than the growth cap (held to it), a quality list longer than the maximum (cut), a faster finish or race pace in a taper / recovery week (stays easy), a run count the days and the 48 h rule cannot hold. The 48 h rule, blocked and recovery days stay with `draft_week`.
+
+**Defaults** (`GET /api/week-draft/defaults?week=`): the values quick draft would use (days, run count, hours, strength, quality order), the ladder steps with pace and power (`ladder_state._step_words`, the owner), the maximum quality sessions (`week_slots.quality_count`), and the long run as shorter / suggested / longest allowed.
+
+**Session priority (Add to plan).** One row per user in `session_priority`: slot, step, target (`NULL` = next draft, or a given week). `week_slots.with_priority` gives it the first quality place in a build or peak week, before the phase's normal choice; the phase's choice for the same slot is dropped and the rest move down (threshold becomes second behind race pace in the late stage, intervals in the mid stage). In a recovery, taper, race or fully blocked week, or one with recovery days, it waits and the draft note says why. Quick draft, guided draft and the Monday auto-draft all read it.
+
+Life of a priority: **added** (`POST /api/plan/session-priority`), **drafted** (row stays), **discarded** (row stays, so the next draft brings it back), **kept or done** (a kept, coach or done session with that slot and step ends it), **undone** (`DELETE /api/plan/session-priority`). For "this week" it proposes the session as a draft: it replaces a drafted quality session, never a kept, coach or done one; when the only place is a kept session or the phase allows none it answers 409 with a reason and `offer: next_draft`.
+
+**Ladder-state payload.** Each ladder carries `plan`: `{status: in_plan, date, date_label, week_start, state}`, `{status: priority, step, target_week}` or `{status: none, can_add, suggested_from}`. `suggested_from` is the first build or peak week from the phase owner (`null` when it has none). The old waiting and not-in-plan phrases are gone from the app; `decision_chip` is empty when there has been no attempt.
+
+## Draft the week menu and Guided draft dialog (#2335, boards 22c, 22d)
+
+**Menu (web Week board only).** `Draft the week ▾` opens Quick draft (one tap, as before), Guided draft and the checkbox *Then refine with AI*. The checkbox keeps the old draft-and-refine behaviour (`RefineAI.setChecked` / `startRefine`) and is disabled, with the reason shown, when AI refinement is off. Home and the phone app keep the one-tap quick draft. Code: `frontend/js/v3-guided-draft.js`.
+
+**Guided draft.** Three steps (Days, Sessions, Review) and a live preview. Every answer starts from `GET /api/week-draft/defaults`. The dialog sends **only the answers the athlete changed** as `options`, so Next, Next, Create draft posts no options and is the quick draft. The preview is `POST /api/week-draft/preview`, debounced (250 ms); a reply older than the latest request is ignored. The same options go to `POST /api/week-draft` on Create draft, so Step 3 is what is created.
+
+**One owner per number.** The preview carries `totals` (`run_km`, `minutes`, `duration_label`, `run_count`, `strength_count`, `hours_cap`), `checks` (`hard_days`, `long_share`: `ok` + text) and `kept_sessions` (id, date, type, name, minutes). They come from `week_draft._review_summary`, reusing `hard_days_check`, `long_run_share_check` and `_item_km`. The dialog does no pace, power, km, TSS or duration maths.
+
+**Behaviour.** Changing the run count adds or removes run days (never a kept day); tapping days (Run → Long run → Rest → Can't train) sets the count. At most `max_quality` sessions can be ticked; the other rows are disabled with "Untick one to add this". Kept sessions show on their day in every step, marked *kept*, and that day cannot be tapped. Back keeps the answers. Closing after a change asks first; Escape closes (or answers the question), Tab stays inside the dialog and focus returns to the button.
+
+
+**Season 22e (#2336).** Performance › Season order: chart, then Races (tabs Upcoming · N / History · N; History shows the last 4, newest first, then Show all N; the tab is kept for the session; no upcoming races opens History) beside race detail, then Quality ladders beside the Goal ladder (one column under 1000 px). History's Use switch calls `POST /api/races/{id}/calibration/exclude`; a race without a calibration shows a dash. Add to plan popover: `GET /api/plan/session-priority/options?slot&step` returns `next_draft.available` and `this_week` `{available, replaces, reason, date, week_start}` (same rules as `propose_for_week`, changes nothing); This week then goes to `/training-log?tab=plan&week=<monday>&highlight=<date>`. Goal-ladder board nodes carry `step`, `met` (the estimate already meets the step), `race_id` and `needs_race` (a step without a race gets Pick a race). All maths stay in the owners (`ladder_state`, `session_priority`, `goal_ladder`).
+
+## #2338 clean-up rules
+
+- Cards show one kind pill and one detail pill; the separate slot / ladder-step row is removed from `session-card.js`.
+- The Week header `phase_label` comes from `v3_load_plan.live_phase_label` (built by `phase_label_from_days`), not the stored `load_plan_weeks` label.
+- Script/CSS `?v=` strings are content hashes written by `scripts/stamp_asset_versions.py` (run after `build_home_bundle.py`); `tests/test_2338__script_version_consistency.py` fails on drift.
+- `#v3-week-strip` reserves its height; the service worker shows a "Server unavailable" page with Retry for desktop navigations, phone pages keep the shell.
