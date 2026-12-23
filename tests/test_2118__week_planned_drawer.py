@@ -48,9 +48,9 @@ def test_run_shows_section_headers_with_targets_no_exercises():
 
 
 def test_footer_order_and_drag_close_and_width():
-    assert "'dragstart', close" in CTRL
+    assert "'dragstart', close" not in CTRL  # #2345: modal drawer, no drag pass-through
     assert "saveEdits" not in CTRL  # #2332: no hidden edit buffer; the editor owns Save
-    assert "min(520px, 100vw)" in CSS and "sd-pass" in CSS and "pointer-events: none" in CSS
+    assert "min(520px, 100vw)" in CSS and "sd-pass" not in CSS
 
 
 def test_api_planned_strength_sections_helper():

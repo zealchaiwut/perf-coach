@@ -66,9 +66,13 @@ def test_logged_values_and_run_summary_allowed():
 def test_duration_and_tss_derived_when_missing_and_kept_when_given():
     r = validate_and_derive(dict(_mock(), kind="strength", target_rpe=7))
     assert r["ok"] and r["duration_minutes"] > 0 and isinstance(r["tss"], int)
+    # #2346: a strength session with sets takes its minutes from the sets; a stored target_tss is kept
     r2 = validate_and_derive(dict(_mock(), kind="strength", target_rpe=7,
                                   duration_minutes=60, target_tss=55))
-    assert (r2["duration_minutes"], r2["tss"]) == (60, 55)
+    assert (r2["duration_minutes"], r2["tss"]) == (r["duration_minutes"], 55)
+    # a run keeps its stored duration
+    r3 = validate_and_derive(dict(_mock(), kind="run", target_rpe=7, duration_minutes=60, target_tss=55))
+    assert (r3["duration_minutes"], r3["tss"]) == (60, 55)
 
 
 def test_invalid_text_and_non_object():

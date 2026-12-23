@@ -223,7 +223,127 @@ def _section_seconds(sec: dict, thr_pace: Optional[float] = None) -> float:
     return total
 
 
+# ── strength time (#2346): the one owner ─────────────────────────────────────
+# Time = warm-up + for each exercise: sets × (work + rest) + 1 min to change exercise.
+REST_HEAVY_S = 150      # heavy main lift: 6 reps or fewer at RPE 7 or higher
+REST_OTHER_S = 75
+REST_CORE_S = 45        # core and holds
+CHANGE_EXERCISE_S = 60
+WARMUP_HEAVY_MIN = 8
+WARMUP_PLAIN_MIN = 5
+HEAVY_MAX_REPS = 6
+HEAVY_MIN_RPE = 7
+_CORE_WORDS = ("plank", "dead bug", "bird dog", "hollow", "crunch", "sit-up", "situp", "leg raise",
+               "mountain climber", "wall sit", "pallof", "russian twist")
+
+
+def _set_is_heavy(st: dict) -> bool:
+    return (_is_num(st.get("reps")) and st["reps"] <= HEAVY_MAX_REPS
+            and _is_num(st.get("rpe")) and st["rpe"] >= HEAVY_MIN_RPE and not st.get("time_s"))
+
+
+def _is_core(ex: dict, st: dict) -> bool:
+    name = str(ex.get("name") or "").lower()
+    return bool(st.get("time_s")) or any(w in name for w in _CORE_WORDS)
+
+
+def _strength_work_sections(session: dict) -> list[dict]:
+    return [s for s in session.get("sections") or []
+            if isinstance(s, dict) and s.get("type") not in ("warmup", "cooldown")]
+
+
+def _has_sets(session: dict) -> bool:
+    return any(ex.get("sets") for s in _strength_work_sections(session)
+               for ex in s.get("exercises") or [] if isinstance(ex, dict))
+
+
+def _is_done_session(session: dict) -> bool:
+    """A done session keeps its real duration: any logged ``done_*`` value."""
+    return any(st.get(k) is not None for s in session.get("sections") or [] if isinstance(s, dict)
+               for ex in s.get("exercises") or [] if isinstance(ex, dict)
+               for st in ex.get("sets") or [] if isinstance(st, dict)
+               for k in ("done_reps", "done_kg", "done_time_s"))
+
+
+def session_has_heavy_lift(session: dict) -> bool:
+    return any(_set_is_heavy(st) for s in _strength_work_sections(session)
+               for ex in s.get("exercises") or [] if isinstance(ex, dict)
+               for st in ex.get("sets") or [] if isinstance(st, dict))
+
+
+def _strength_work_seconds(sec: dict) -> float:
+    p = sec.get("params") or {}
+    if _is_num(p.get("minutes")):
+        return p["minutes"] * 60.0  # minutes the user typed in a section win
+    own_rest = p.get("rest_s") if _is_num(p.get("rest_s")) else None
+    total = 0.0
+    for ex in sec.get("exercises") or []:
+        if not isinstance(ex, dict):
+            continue
+        sets = ex.get("sets") or []
+        if not sets:
+            total += (p.get("work_s") or DEFAULT_WORK_SET_S) * (p.get("rounds") if _is_num(p.get("rounds")) else 1)
+            continue
+        for st in sets:
+            work = st.get("time_s") or ((st.get("reps") or 0) * SECONDS_PER_REP) or DEFAULT_WORK_SET_S
+            if st.get("side") == "each":
+                work *= 2
+            rest = own_rest if own_rest is not None else (
+                REST_CORE_S if _is_core(ex, st) else REST_HEAVY_S if _set_is_heavy(st) else REST_OTHER_S)
+            total += work + rest
+        total += CHANGE_EXERCISE_S
+    if sec.get("type") in ("superset", "circuit", "interval", "emom") and _is_num(p.get("rounds")) \
+            and any(ex.get("sets") for ex in sec.get("exercises") or [] if isinstance(ex, dict)):
+        total *= p["rounds"]
+    return total
+
+
+def strength_section_seconds(session: dict) -> tuple[float, list[float]]:
+    """(implicit warm-up seconds, per-section seconds). A warm-up section replaces the implicit one."""
+    secs = [s for s in session.get("sections") or [] if isinstance(s, dict)]
+    has_wu = any(s.get("type") == "warmup" for s in secs)
+    implicit = 0.0 if has_wu else (WARMUP_HEAVY_MIN if session_has_heavy_lift(session) else WARMUP_PLAIN_MIN) * 60.0
+    out = []
+    for s in secs:
+        if s.get("type") == "cooldown":
+            out.append(0.0)  # the rule is warm-up + exercises; a cool-down is not counted
+        elif s.get("type") == "warmup":
+            p = s.get("params") or {}
+            out.append(p["minutes"] * 60.0 if _is_num(p.get("minutes")) else _section_seconds(s))
+        else:
+            out.append(_strength_work_seconds(s))
+    return implicit, out
+
+
+def default_warmup_minutes(session: dict) -> int:
+    return WARMUP_HEAVY_MIN if session_has_heavy_lift(session) else WARMUP_PLAIN_MIN
+
+
+def strength_estimate(sections: list, rpe: Optional[float] = None) -> tuple[Optional[int], Optional[int]]:
+    """(minutes, tss) of strength sections by the one rule and the existing RPE method; (None, None) with no sets."""
+    v2 = {"kind": "strength", "sections": sections}
+    m = strength_minutes(v2)
+    if m is None:
+        return None, None
+    if rpe is not None:
+        v2["target_rpe"] = rpe
+    return m, derive_tss(v2, duration_minutes=m)
+
+
+def strength_minutes(session: dict) -> Optional[int]:
+    """Strength minutes from the sets, or None when there are no sets (stored duration applies) or the
+    session is done (it keeps its real duration)."""
+    if not isinstance(session, dict) or not _has_sets(session) or _is_done_session(session):
+        return None
+    implicit, secs = strength_section_seconds(session)
+    return max(1, int(round((implicit + sum(secs)) / 60.0)))
+
+
 def derive_duration_minutes(session: dict) -> int:
+    if session.get("kind") == "strength":
+        m = strength_minutes(session)
+        if m is not None:
+            return m
     if _is_num(session.get("duration_minutes")) and session["duration_minutes"] > 0:
         return int(round(session["duration_minutes"]))
     secs = sum(_section_seconds(s) for s in session.get("sections") or [] if isinstance(s, dict))
@@ -318,7 +438,10 @@ def derive_section_breakdown(session: dict, total_minutes: int, total_tss: int) 
     section seconds with largest-remainder rounding, so they always add up to
     the session's ``duration_minutes`` and ``tss`` (the one estimator)."""
     secs = [s for s in session.get("sections") or [] if isinstance(s, dict)]
-    seconds = [_section_seconds(s) for s in secs]
+    if session.get("kind") == "strength" and strength_minutes(session) is not None:
+        seconds = strength_section_seconds(session)[1]
+    else:
+        seconds = [_section_seconds(s) for s in secs]
     whole = sum(seconds)
 
     def split(total: int) -> list[int]:

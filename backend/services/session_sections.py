@@ -100,10 +100,14 @@ def _strength_v2(kind: str, name: Optional[str], structure: Any, notes: Optional
     if kind == "mobility":
         final = sections
     else:
+        from backend.services.session_schema import default_warmup_minutes
+
+        wu_min = default_warmup_minutes({"sections": main})  # #2346 8 min with a heavy lift, else 5
         for s in wu + cd:
-            s["params"].setdefault("minutes", WARMUP_MIN_STRENGTH if s["type"] == "warmup"
-                                   else COOLDOWN_MIN_STRENGTH)
-        final = (wu[:1] or [_warmup_strength()]) + main + (cd[-1:] or [_cooldown_strength()])
+            s["params"].setdefault("minutes", wu_min if s["type"] == "warmup" else COOLDOWN_MIN_STRENGTH)
+        new_wu = _warmup_strength()
+        new_wu["params"]["minutes"] = wu_min
+        final = (wu[:1] or [new_wu]) + main + (cd[-1:] or [_cooldown_strength()])
     return {"schema_version": SCHEMA_VERSION, "kind": kind, "sections": final}
 
 

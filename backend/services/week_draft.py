@@ -732,7 +732,9 @@ def _draft_base_week(ws: date, cfg: dict[str, Any], targets: Optional[dict[str, 
     for k, d in enumerate(str_days):
         variant = session_builder.strength_variant("base", k)
         built = session_builder.build_strength(variant, "base", None, templates)
-        tss = week_slots_strength_tss(built["minutes"])
+        from backend.services.session_schema import strength_estimate
+
+        tss = float(strength_estimate(built["sections"], slot_catalog.BASIC_TEMPLATE_RPE)[1] or week_slots_strength_tss(built["minutes"]))
         specs.append(_spec(ws + timedelta(days=d), "strength", built["title"], tss, minutes=built["minutes"],
                            structure={"sections": built["sections"], **slot_catalog.session_meta("strength", variant, None, why),
                                       "base_why": why},
@@ -758,6 +760,14 @@ def _draft_base_week(ws: date, cfg: dict[str, Any], targets: Optional[dict[str, 
     if notes_out is not None:
         notes_out.extend(notes)
     return sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
+
+
+def _tmpl_minutes(tmpl: dict) -> int:
+    """#2346: a strength template's minutes come from its sets (session_schema), not a stored number."""
+    from backend.services.session_schema import strength_minutes
+
+    m = strength_minutes({"kind": "strength", "sections": tmpl.get("sections") or []})
+    return m if m is not None else int(tmpl.get("duration_minutes") or 0)
 
 
 def week_slots_strength_tss(minutes: float) -> float:
@@ -1341,7 +1351,7 @@ def draft_week(
             _spec(
                 ws + timedelta(days=i), "strength",
                 name, float(tmpl["target_tss"]),
-                minutes=int(tmpl["duration_minutes"]),
+                minutes=_tmpl_minutes(tmpl),
                 structure={**tmpl, **slot_catalog.session_meta("strength", variant)},
                 notes="After the run" if share else None,
             )

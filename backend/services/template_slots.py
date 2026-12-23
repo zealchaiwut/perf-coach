@@ -85,14 +85,20 @@ def fallback_strength_spec(variant: str) -> dict:
     """Last resort (X-4): slot_catalog.FALLBACK_STRENGTH as a section spec, flagged so the card shows the notice."""
     from backend.services import slot_catalog
 
+    from backend.services.session_schema import strength_estimate
+
     f = slot_catalog.FALLBACK_STRENGTH[variant]
     exs = []
     for e in f["exercises"]:
         row = ({"time_s": e["hold_s"]} if "hold_s" in e
                else {"reps": e["reps"], **({"rpe": e["rpe"]} if e.get("rpe") else {})})
+        if e.get("side"):
+            row["side"] = e["side"]
         exs.append({"name": e["name"], "sets": [dict(row) for _ in range(int(e["sets"]))]})
-    return {"duration_minutes": f["duration_minutes"], "target_tss": float(f["target_tss"]),
-            "sections": [{"type": "straight", "params": {}, "exercises": exs}],
+    secs = [{"type": "straight", "params": {}, "exercises": exs}]
+    minutes, tss = strength_estimate(secs, slot_catalog.BASIC_TEMPLATE_RPE)  # #2346 calculated, never stored on the template
+    return {"duration_minutes": minutes, "target_tss": float(tss),
+            "sections": secs,
             "name": {"A_lower": "Strength A · lower", "B_upper_core": "Strength B · upper/core",
                      "light": "Light strength"}[variant],
             "template_fallback": True}

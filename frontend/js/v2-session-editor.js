@@ -408,6 +408,11 @@
     return '<span class="se-ok">✓ Valid · saves to the phone too</span>';
   }
 
+  /** #2343 a failed save stays until the next edit or save (refresh() no longer wipes it). */
+  function saveErrorHtml(st) {
+    return st.saveError ? '<div class="ds-alert ds-alert--red se-save-err" role="alert">' + esc(st.saveError) + '</div>' : '';
+  }
+
   function daySelect(st) {
     var days = weekDays(st.ctx.week_start || st.ctx.planned_date);
     var cur = st.day;
@@ -556,8 +561,8 @@
       var tk = typeKeyOf(st), tsel = $('#v2-se-type');
       st.types.forEach(function (g) { g.types.forEach(function (t) { if (t.key === tk) { tl.textContent = t.label + ' ▾'; if (tsel) tsel.value = tk; } }); });
     }
-    var stat = $('#se-status'); if (stat) stat.innerHTML = statusHtml(st);
-    var save = $('#v2-se-save'); if (save) save.disabled = !canSave(st);
+    var stat = $('#se-status'); if (stat) stat.innerHTML = statusHtml(st) + saveErrorHtml(st);
+    var save = $('#v2-se-save'); if (save) save.disabled = !!st.saving || !canSave(st);
     var est = $('#se-est'); if (est) est.textContent = estimateText(st);
     var eb = $('#se-estblock');
     if (eb) { eb.innerHTML = estimateBlockHtml(st); eb.classList.toggle('is-stale', !!(st.syntax || st.schema)); }
@@ -632,6 +637,7 @@
 
   function setText(text, opts) {
     var st = S;
+    if (!opts || !opts.keepError) st.saveError = null; // the next edit clears a failed save's message
     applyText(st, text);
     if (!st.syntax) st.schema = null; // a stale verdict must not block a text that parses; re-checked below
     st.hlIdx = null;
@@ -643,7 +649,11 @@
     var st = S;
     if (!st || st.syntax || !st.lastValid) { toast('Fix the JSON first'); return false; }
     var obj = ensureBlocks(clone(st.lastValid));
+    var secsBefore = JSON.stringify(obj.sections);
+    st.chosenType = null;
     fn(obj);
+    // #2343 a stored target_tss wins over the sections; once they change the backend estimates from them
+    if (obj.kind === 'run' && JSON.stringify(obj.sections) !== secsBefore) delete obj.target_tss;
     var ta = $('#v2-se-json');
     var text = fmt(obj);
     if (ta) ta.value = text;
@@ -961,13 +971,27 @@
         var b = res.body;
         st.undo = before; st.notice = b.notice; st.typeKey = b.type_key;
         applyTypeResult(st, b.session_v2, b.name);
+        st.chosenType = key; // sent as session_subtype on Save; any later edit of the content clears it
       }).catch(function () { toast('Could not change the type'); });
+  }
+  /** #2343 A zone change can move the session to another type: the backend owner re-types it before saving. */
+  function reclassifyAfterEdit(before) {
+    var st = S;
+    if (!st || st.syntax || !st.lastValid || st.lastValid.kind !== 'run') return;
+    var undo = { text: fmt(ensureBlocks(clone(before))), name: st.name || '' };
+    fetchJson('/api/sessions/reclassify', { method: 'POST', body: { session: st.lastValid, before: before, name: st.name || null } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (b) {
+        if (S !== st || !b || !b.changed) return;
+        st.undo = undo; st.notice = b.notice; st.typeKey = b.type_key;
+        applyTypeResult(st, b.session_v2, b.name);
+      }).catch(function () { /* the save classifies again */ });
   }
   function undoType() {
     var st = S;
     if (!st || !st.undo) return;
     var u = st.undo;
-    st.undo = null; st.notice = null; st.typeKey = null;
+    st.undo = null; st.notice = null; st.typeKey = null; st.chosenType = null;
     st.name = u.name;
     var nm = $('#v2-se-name'); if (nm) nm.value = u.name;
     var ta = $('#v2-se-json'); if (ta) ta.value = u.text;
@@ -976,42 +1000,46 @@
 
   function save() {
     var st = S;
-    if (!st || !canSave(st)) return;
+    if (!st || !canSave(st) || st.saving) return;
+    st.saveError = null;
     doFormat(); // Format also runs on save
     var obj = ensureBlocks(clone(st.lastValid));
     var name = (($('#v2-se-name') || {}).value || '').trim() || st.name || 'Strength session';
     var day = st.day;
     if (!day) {
-      var al = document.createElement('p');
-      al.className = 'se-bad'; al.setAttribute('role', 'alert'); al.textContent = 'Pick a day before saving.';
-      var stat = $('#se-status'); if (stat) stat.appendChild(al);
+      st.saveError = 'Pick a day before saving.'; refresh();
       return;
     }
     var planned = st.mode === SESSION_EDITOR_MODE_PLANNED;
     var url, method, payload;
     if (planned) {
       payload = { planned_date: day, session_type: st.ctx.session_type || 'strength', name: name, notes: obj.notes || st.ctx.notes || null, session_v2: obj };
+      if (st.chosenType) payload.session_subtype = st.chosenType; // #2343 the type chosen in the editor pill
       if (st.sessionId) { url = '/api/planned-sessions/' + encodeURIComponent(st.sessionId); method = 'PATCH'; }
       else { url = '/api/planned-sessions'; method = 'POST'; payload.plan_source = st.ctx.plan_source === 'coach' ? 'coach' : 'user'; }
     } else {
       url = '/api/workouts/' + encodeURIComponent(st.sessionId); method = 'PATCH';
       payload = { name: name, workout_date: day, session_v2: obj };
     }
-    var btn = $('#v2-se-save'); if (btn) btn.disabled = true;
+    var btn = $('#v2-se-save');
+    st.saving = true;
+    if (btn) { btn.disabled = true; btn.setAttribute('data-label', btn.textContent); btn.textContent = 'Saving…'; }
     fetchJson(url, { method: method, body: payload }).then(function (r) {
       if (r.ok) return r.json();
       return r.json().catch(function () { return {}; }).then(function (b) {
         var d = b && b.detail;
         if (d && d.errors) { setSchemaErrors(S, d.errors); refresh(); throw new Error('Not saved: the session has errors'); }
-        throw new Error('Could not save (' + r.status + ')');
+        if (r.status >= 500) throw new Error('Could not save. Something went wrong on our side. Try again in a moment.');
+        var why = typeof d === 'string' ? d : (d && d.error) || '';
+        throw new Error('Could not save' + (why ? ': ' + why : ' (' + r.status + ')') + '.');
       });
     }).then(function () {
       var cb = st.onSaved; close(); if (cb) cb();
       try { global.dispatchEvent(new CustomEvent('plan:changed')); } catch (err) { /* ignore */ }
     }).catch(function (err) {
-      if (btn) btn.disabled = !canSave(S);
-      var stat = $('#se-status');
-      if (stat) stat.insertAdjacentHTML('beforeend', '<p class="se-bad" role="alert">' + esc(err.message || 'Could not save') + '</p>');
+      st.saving = false;
+      if (btn) { btn.textContent = btn.getAttribute('data-label') || 'Save'; btn.disabled = !canSave(S); }
+      if (S === st) { st.saveError = (err && err.message) || 'Could not save'; refresh(); }
     });
   }
 
@@ -1042,7 +1070,7 @@
     $('#v2-se-close').onclick = requestClose;
     $('#v2-se-cancel').onclick = requestClose;
     $('#v2-se-save').onclick = save;
-    ta.oninput = function () { setText(ta.value); };
+    ta.oninput = function () { st.chosenType = null; setText(ta.value); };
     ta.onscroll = function () {
       var g = $('#se-gutter'); if (g) g.style.transform = 'translateY(' + (-ta.scrollTop) + 'px)';
       var hl = $('#se-hl'); if (hl) hl.hidden = true;
@@ -1138,7 +1166,10 @@
         });
       }
       var edit = formEdit(t);
-      if (edit) mutate(edit);
+      if (edit) {
+        var before = S && S.lastValid ? clone(S.lastValid) : null;
+        if (mutate(edit) && t.hasAttribute('data-f-zone') && before) reclassifyAfterEdit(before);
+      }
     };
     form.onclick = function (ev) {
       var b = ev.target.closest('button'); if (!b) return;
