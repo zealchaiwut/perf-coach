@@ -162,3 +162,36 @@ def propose_for_week(db: Session, user_id: uuid.UUID, ws: date, slot: str, step:
     row = set_priority(db, user_id, slot, step, target_week=ws)
     db.flush()
     return {"proposed": True, "priority": row, "date": day.isoformat(), "week_start": ws.isoformat()}
+
+
+def this_week_option(db: Session, user_id: uuid.UUID, ws: date, slot: str, step: str) -> dict[str, Any]:
+    """#2336 the "This week" row of the Add to plan popover, without changing anything: ``available``, what it
+    ``replaces`` (a drafted quality session) and, when not possible, the plain ``reason``. Same rules as
+    propose_for_week, which does the real change."""
+    from backend.services import week_draft as wd
+    from backend.services.week_slots import quality_count
+
+    slot, step = validate(slot, step)
+    prev = wd.preview_week(db, user_id, ws, priority={"slot": slot, "step": step, "target_week": ws.isoformat()})
+    spec = next((s for s in prev["sessions"] if (s["structure"] or {}).get("slot") == slot
+                 and (s["structure"] or {}).get("ladder_step") == step), None)
+    if spec is None:
+        why = next((n for n in prev["draft_notes"] if "is waiting" in n), None)
+        why = (why.split(" · ", 1)[-1] if why and " · " in why else why) or "Every quality place this week is a kept, coach or done session"
+        return {"available": False, "replaces": None, "reason": why, "week_start": ws.isoformat()}
+    day = date.fromisoformat(str(spec["planned_date"])[:10])
+    rows = (db.query(PlannedSession).filter(PlannedSession.user_id == user_id, PlannedSession.planned_date >= ws,
+                                            PlannedSession.planned_date <= ws + timedelta(days=6)).all())
+    if any(r.planned_date == day and (r.plan_source or "") != "draft" for r in rows):
+        return {"available": False, "replaces": None, "reason": "That day already has a kept session",
+                "week_start": ws.isoformat()}
+    drafted = sorted((r for r in rows if (r.plan_source or "") == "draft" and _slot_of(r)[0] in ladder_state.LADDER_SLOTS),
+                     key=lambda r: r.planned_date)
+    on_day = next((r for r in drafted if r.planned_date == day), None)
+    limit = max(1, quality_count(prev["phase"], float(prev["training_tss"])))
+    victim = on_day or (drafted[-1] if len(drafted) >= limit and drafted else None)
+    replaces = None
+    if victim is not None:
+        replaces = {"date": victim.planned_date.isoformat(), "title": getattr(victim, "title", None) or getattr(victim, "name", None) or "Quality session",
+                    "label": f"{victim.planned_date.strftime('%a')} {victim.planned_date.day}"}
+    return {"available": True, "replaces": replaces, "reason": None, "date": day.isoformat(), "week_start": ws.isoformat()}

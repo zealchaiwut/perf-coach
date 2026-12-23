@@ -11,10 +11,10 @@ from test_plan_settings_drawer_screenshots import browser, client  # noqa: E402,
 
 H = base.H
 OUT = Path(__file__).resolve().parents[2] / "docs/revamp/qa/2026-12-21/sprint-t-2283"
-STEPS = lambda ids, cur: [{"id": i, "label": i, "detail": {"id": i, "title": "Step " + i, "minutes": 55, "km": 9.5, "words": "Step %s at 4:10–4:20/km" % i, "lines": ["Warm-up · 5:30/km", "Cool-down · 5:30/km"]}, "short": "2×12′", "status": "done" if n < cur else ("current" if n == cur else ("next" if n == cur + 1 else "later"))}
+STEPS = lambda ids, cur: [{"id": i, "label": i, "detail": {"id": i, "title": "Step " + i, "at": "4:10–4:20/km · 250–270 W", "minutes": 55, "km": 9.5, "words": "Step %s at 4:10–4:20/km" % i, "lines": ["Warm-up · 5:30/km", "Cool-down · 5:30/km"]}, "short": "2×12′", "status": "done" if n < cur else ("current" if n == cur else ("next" if n == cur + 1 else "later"))}
                           for n, i in enumerate(ids)]
-_X = {"decision_chip": {"symbol": "…", "text": "waiting for phase", "kind": "wait"}, "next_planned": None,
-      "not_planned_reason": "Not in the plan this week", "description": "One line about the ladder."}
+_X = {"decision_chip": {"symbol": "", "text": "", "kind": "none"}, "next_planned": None,
+      "plan": {"status": "none", "can_add": True, "suggested_from": None}, "description": "One line about the ladder."}
 PANEL = {"banner": {"text": "We suggest T3 · I3 · R1 from your last 8 weeks", "sources": [], "steps": {"threshold": "T3", "intervals": "I3", "race_pace": "R1"},
                     "sessions": {"intervals": [{"date": "2026-12-16", "name": "Intervals", "reps": "8 × 2 min"}]}},
          "rules": "Step up: ≥ 80% reps on target and RPE ≤ plan.", "ladders": [
@@ -86,8 +86,9 @@ def test_panel_shown_and_chart_unchanged(browser, client):
     with_png, text, cur = shoot(browser, client, True)
     without_png, _, _ = shoot(browser, client, False)
     assert cur == ["T3", "I3", "R1"]
-    for s in ("Threshold", "Intervals", "Race pace", "NOW · I3", "Step I3 at 4:10", "Not in the plan this week", "I2 · Wed 16 Dec", "7/8 reps on target", "RPE 8 vs plan 8",
-              "waiting for phase", "from Intervals · 2026-12-16 · 8 × 2 min", "Confirm all", "Adjust", "How steps move"):
+    for s in ("Threshold", "Intervals", "Race pace", "Step I3", "4:10", "Last: Wed 16 Dec", "+ Add to plan", "Confirm all", "Adjust", "How steps move"):
         assert s in text
+    for s in ("waiting for phase", "Not in the plan this week"):
+        assert s not in text
     # chart region: identical size and no channel differs by more than 2/255 (raster noise only)
     assert max_channel_diff(browser, with_png, without_png) <= 2

@@ -107,5 +107,5 @@ def test_js_component_no_maths_and_board_parts():
     seg = js[js.index("function lastLine"):js.index("function renderRaceList()")]
     for bad in ("Math.", " * ", " / "):
         assert bad not in seg
-    for needle in ("Confirm all", "Adjust", "How steps move", "Set as current step", "NOW ·", "decision_chip", "next_planned"):
+    for needle in ("Confirm all", "Adjust", "How steps move", "Set as current step", "v3-ql-cur-line", "l.plan", "In plan"):
         assert needle in seg
