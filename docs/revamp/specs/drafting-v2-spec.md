@@ -345,3 +345,29 @@ Draft the week, or Undo, clears it.
 - The edited row is highlighted; tapping a preview row opens the Form and focuses its fields.
 - Footer: More (Duplicate, Save as template, Delete with a confirm) left; Cancel and Save right. Cancel with unsaved
   changes asks first.
+
+## Draft options and session priority (#2334, boards 22c to 22e)
+
+**Options for one week.** `POST /api/week-draft` and `/api/week-draft/preview` take an optional `options` object. No options = the quick draft, unchanged.
+
+| Option | Values | Reuses |
+|---|---|---|
+| `days` | 7 entries: `run`, `long`, `rest`, `none` (none = cannot train) | `none` days go through `checkin_next_week.draft_settings` (blocked ranges); the rest become the week's day roles |
+| `run_count` | 3 to 6 | exact run count; km-first fitting so the fit step never adds or drops a run |
+| `hours` | > 0 | `draft_settings` → `hours_available` → the hours cap |
+| `strength_sessions` | 0 to 2 | strength mix |
+| `quality` | ordered ladder slots, first = highest priority | replaces the phase pair for this week |
+| `long_minutes`, `long_variant` | 30 to 150; `easy`, `faster_finish`, `race_pace` | the long-run growth cap and floors still apply |
+| `strides`, `plyo` | on / off | |
+
+Options override the check-in inputs and the plan settings for that week only; the settings are never written. The options used are stored in `week_draft_options` when the draft is applied, and `GET /api/week-draft/defaults` returns them as `stored_options`. A quick draft clears them.
+
+**Refusals (422, `{field, reason}`):** unknown option, out-of-range value, a ladder listed twice, more runs than run days, quality in a week whose phase allows none, more quality than the week's maximum. **Placed as near as possible, with a note:** a long run longer than the growth cap (held to it), a quality list longer than the maximum (cut), a faster finish or race pace in a taper / recovery week (stays easy), a run count the days and the 48 h rule cannot hold. The 48 h rule, blocked and recovery days stay with `draft_week`.
+
+**Defaults** (`GET /api/week-draft/defaults?week=`): the values quick draft would use (days, run count, hours, strength, quality order), the ladder steps with pace and power (`ladder_state._step_words`, the owner), the maximum quality sessions (`week_slots.quality_count`), and the long run as shorter / suggested / longest allowed.
+
+**Session priority (Add to plan).** One row per user in `session_priority`: slot, step, target (`NULL` = next draft, or a given week). `week_slots.with_priority` gives it the first quality place in a build or peak week, before the phase's normal choice; the phase's choice for the same slot is dropped and the rest move down (threshold becomes second behind race pace in the late stage, intervals in the mid stage). In a recovery, taper, race or fully blocked week, or one with recovery days, it waits and the draft note says why. Quick draft, guided draft and the Monday auto-draft all read it.
+
+Life of a priority: **added** (`POST /api/plan/session-priority`), **drafted** (row stays), **discarded** (row stays, so the next draft brings it back), **kept or done** (a kept, coach or done session with that slot and step ends it), **undone** (`DELETE /api/plan/session-priority`). For "this week" it proposes the session as a draft: it replaces a drafted quality session, never a kept, coach or done one; when the only place is a kept session or the phase allows none it answers 409 with a reason and `offer: next_draft`.
+
+**Ladder-state payload.** Each ladder carries `plan`: `{status: in_plan, date, date_label, state}`, `{status: priority, step, target_week}` or `{status: none, can_add, suggested_from}`. `suggested_from` is the first build or peak week from the phase owner (`null` when it has none). The phrases "waiting for phase" and "Not in the plan this week" are gone; `decision_chip` is empty when there has been no attempt.

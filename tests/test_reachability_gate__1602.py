@@ -411,6 +411,12 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
+    "/api/plan/session-priority": (
+        "#2334 backend for Add to plan (POST) and its Undo (DELETE). Board 22e's buttons are a separate UI issue."
+    ),
+    "/api/week-draft/defaults": (
+        "#2334 starting answers of the guided draft. The guided draft UI (board 22d) is a separate issue."
+    ),
     "/api/admin/boston-standards": (
         "#2299 admin-only API to replace the Boston standards table; used by curl or an admin tool, no page caller."
     ),

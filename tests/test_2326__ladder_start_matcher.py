@@ -79,9 +79,9 @@ def test_run_derive_band_is_five_seconds():
 def test_panel_has_chip_description_and_next_planned_reason():
     from tests.test_2317__ladders_panel import _panel
     row = _panel("suggested")["ladders"][1]
-    assert row["decision_chip"]["text"] == "waiting for phase"
+    assert row["decision_chip"]["text"] == ""  # #2334: no 'waiting for phase' text
     assert row["description"] and row["title"] == "Intervals"
-    assert row["next_planned"] is None and row["not_planned_reason"]
+    assert row["next_planned"] is None and "not_planned_reason" not in row and row["plan"]["status"] == "none"
 
 
 def test_decision_chip_from_step_rule_outcome():
