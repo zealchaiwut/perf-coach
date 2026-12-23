@@ -1042,3 +1042,6 @@ body.rv-page .v3-bc { margin-left: 3px; margin-right: 2px; }
 body.rv-page .v3-gl .v3-gl-ck { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; min-width: 0; }
 body.rv-page .v3-gl .v3-gl-ck > * { min-width: 0; overflow-wrap: anywhere; }
 body.rv-page .v3-gl .v3-gl-bar { grid-column: 1 / -1; }
+
+/* #2338 reserve the season strip height while it loads, so the Week board does not move after first paint. */
+#v3-week-strip { min-height: 176px; }

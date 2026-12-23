@@ -432,7 +432,7 @@
     return '<div class="v3-ql-banner" role="status"><div class="v3-ql-bt"><b>' + esc(b.text) + "</b>" +
       (rows ? '<ul class="v3-ql-based">' + rows + "</ul>" : '<span class="v3-ql-src">' + esc((b.sources || []).join(" · ")) + "</span>") + "</div>" +
       '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Adjust</button>' +
-      '<button type="button" class="rv-btn" data-lq-confirm>Confirm all</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm" data-lq-confirm>Confirm all</button></span></div>';
   }
 
   function ladderLastText(l) {
@@ -492,7 +492,7 @@
         box.innerHTML = '<div class="v3-ql-pophead"><b>Add ' + esc(step) + " " + esc(row.querySelector(".v3-ql-name b").textContent) + '</b></div>' +
           '<label class="v3-ql-opt"><input type="radio" name="ap-' + esc(slot) + '" value="next" checked><span><b>Next draft, first priority</b><small>The next draft places ' + esc(step) + ' first, then fills the rest.</small></span></label>' +
           '<label class="v3-ql-opt' + (tw.available ? "" : " is-off") + '"><input type="radio" name="ap-' + esc(slot) + '" value="week"' + (tw.available ? "" : " disabled") + '><span><b>This week</b><small>' + twSub + "</small></span></label>" +
-          '<div class="v3-ql-popact"><button type="button" class="rv-btn" data-ap-cancel>Cancel</button><button type="button" class="rv-btn v3-btn-lime" data-ap-go>Add</button></div>';
+          '<div class="v3-ql-popact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ap-cancel>Cancel</button><button type="button" class="rv-btn v3-btn-lime" data-ap-go>Add</button></div>';
         box.querySelector("[data-ap-cancel]").onclick = function () { box.hidden = true; btn.focus(); };
         box.querySelector("[data-ap-go]").onclick = function () {
           var which = box.querySelector("input:checked").value;
@@ -542,7 +542,7 @@
         box.innerHTML = '<div class="v3-ql-pophead"><b>' + esc(id) + " · " + esc(st.detail.title) + '</b><span class="v3-ql-popmeta">' +
           esc(st.detail.minutes) + " min · " + esc(st.detail.km) + ' km</span></div><ul>' +
           st.detail.lines.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
-          (st.status === "current" && !l.unconfirmed ? '<span class="v3-ql-cur">Current step</span>' : '<button type="button" class="rv-btn" data-lq-set>Set as current step</button>');
+          (st.status === "current" && !l.unconfirmed ? '<span class="v3-ql-cur">Current step</span>' : '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-lq-set>Set as current step</button>');
         box.hidden = false;
         b.setAttribute("aria-expanded", "true");
         var set = box.querySelector("[data-lq-set]");
@@ -554,7 +554,7 @@
   function renderQualityLadders() {
     var q = ov().quality_ladders || {};
     if (!(q.ladders || []).length) return "";
-    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="v3-ql-title">Quality ladders</h3>' +
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
       '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + ladderSummaryHtml(q) +
       '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
@@ -615,7 +615,7 @@
     }
     return '<section class="rv-card v3-card v3-v4-races" id="v3-races"><div class="v3-card-h"><div class="v3-card-h-col"><span class="rv-label">Races</span>' +
       '<span class="rv-subtitle">Pick a race to see its plan and estimate.</span></div>' +
-      '<div class="v3-card-h-actions"><button type="button" class="rv-btn" id="v3-add-race" style="min-height:36px;padding:7px 11px">+ Add race</button></div></div>' +
+      '<div class="v3-card-h-actions"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-add-race">+ Add race</button></div></div>' +
       tabs +
       (tab === "upcoming" ? '<div class="v3-rl-toggles"><button type="button" class="v3-tgl v3-tgl-labeled' + (onC ? " on" : "") +
         '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span><span class="v3-tgl-t">C-race targets</span></button></div>' : "") +
@@ -765,7 +765,7 @@
       '<span class="v3-k"><i class="v3-sw v3-sw--goal"></i>Goal</span></div></div>';
     if (!goal) {
       return title + '<div class="v3-gap-empty"><p class="rv-subtitle">Set a goal to see the gap</p>' +
-        '<button type="button" class="rv-btn" id="v3-set-goal-chart">Set a goal</button></div>';
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-set-goal-chart">Set a goal</button></div>';
     }
     var gapNow = G.gapMinutes(now, goal);
     var gapLo = G.gapMinutes(lo, goal);
@@ -1716,7 +1716,7 @@
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · set a goal</span><div class="v3-sm">Pick a long goal. The app builds the steps between your current estimate and it.</div></div></div>' +
       '<div class="v3-gl-tiles">' + glTiles() + '</div><div class="v3-gl-fields">' + glFields() + "</div>" +
       '<div class="v3-gl-foot"><span class="v3-sm" id="v3-gl-msg" role="status">' + esc(gl.msg || "Steps are suggested every ~15 min from your estimate. You can edit them after saving.") + "</span>" +
-      '<span class="v3-gl-btns"><button type="button" class="rv-btn" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn-primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn-primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
     host.querySelectorAll("[data-tile]").forEach(function (b) { b.onclick = function () { gl.tile = b.getAttribute("data-tile"); gl.msg = ""; glSetup(host); glRefresh(host); }; });
     var tg = host.querySelector("#v3-gl-target");
     if (tg) tg.onchange = function () {
@@ -1781,7 +1781,7 @@
   function glActive(host, d) {
     var b = d.board, cur = b.current;
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · ' + esc(b.goal_title) + '</span><div class="v3-sm">' + esc(b.sub) + "</div></div>" +
-      '<span class="v3-gl-btns"><button type="button" class="rv-btn" id="v3-gl-edit">Edit steps</button><button type="button" class="rv-btn" id="v3-gl-change">Change goal</button></span></div>' +
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-edit">Edit steps</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-change">Change goal</button></span></div>' +
       '<ol class="v3-gl-nodes">' + b.nodes.map(glNode).join("") + "</ol>" +
       (cur ? '<div class="v3-gl-cur"><div class="v3-gl-curh"><div><span class="rv-label">To reach</span> <b>' + esc(cur.title) + '</b></div><span class="v3-mono">' + esc(cur.met_text) + "</span></div>" +
         cur.checkpoints.map(glCheck).join("") + "</div>" : '<p class="v3-sm">Every step is met.</p>');
@@ -1809,7 +1809,7 @@
       gl.payload = d;
       if (d.setup) gl.setup = d.setup;
       if (d.board && !gl.editing) glActive(host, d);
-      else if (d.goal && !d.board) host.innerHTML = '<span class="rv-label">Goal ladder</span><p class="v3-sm">' + esc(d.error || "No steps yet.") + '</p><button type="button" class="rv-btn" id="v3-gl-change">Change goal</button>';
+      else if (d.goal && !d.board) host.innerHTML = '<span class="rv-label">Goal ladder</span><p class="v3-sm">' + esc(d.error || "No steps yet.") + '</p><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-change">Change goal</button>';
       else if (d.setup || gl.setup) { if (!d.setup) d.setup = gl.setup; glStart(host); }
       var ch = host.querySelector("#v3-gl-change"); if (ch && !d.board) ch.onclick = function () { gl.editing = true; loadGoalLadder(); };
     }).catch(function () {});
@@ -1927,7 +1927,7 @@
       '<div class="v3-drawer-foot"><div class="v3-drawer-confirm"></div>' +
       '<span class="rv-subtitle" id="v3-settings-preview">Changes stay a draft until you save.</span>' +
       '<div class="v3-calibrate"><button type="button" class="rv-btn rv-btn--secondary" id="v3-settings-cancel">Cancel</button>' +
-      '<button type="button" class="rv-btn" id="v3-settings-apply">Save and update plan</button></div></div></div>';
+      '<button type="button" class="rv-btn rv-btn--primary" id="v3-settings-apply">Save and update plan</button></div></div></div>';
     host.querySelectorAll("[data-close]").forEach(function (el) { el.onclick = requestClose; });
     document.getElementById("v3-settings-cancel").onclick = closeDrawer;
     function paintDays() {
@@ -2574,7 +2574,7 @@
     var failTimer = setTimeout(function () {
       var root = document.getElementById("v3-season-root");
       if (root && root.querySelector(".v3-skel")) {
-        root.innerHTML = '<p class="rv-subtitle">Could not load season. <button type="button" class="rv-btn" id="v3-retry">Retry</button></p>';
+        root.innerHTML = '<p class="rv-subtitle">Could not load season. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-retry">Retry</button></p>';
         var b = document.getElementById("v3-retry");
         if (b) b.onclick = load;
       }
@@ -2591,7 +2591,7 @@
       if (new URLSearchParams(location.search).get("settings") === "1") openSettings();
     }).catch(function () {
       var root = document.getElementById("v3-season-root");
-      if (root) root.innerHTML = '<p class="rv-subtitle">Could not load season. <button type="button" class="rv-btn" id="v3-retry">Retry</button></p>';
+      if (root) root.innerHTML = '<p class="rv-subtitle">Could not load season. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-retry">Retry</button></p>';
       var b = document.getElementById("v3-retry");
       if (b) b.onclick = load;
     });

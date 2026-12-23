@@ -6069,11 +6069,6 @@
     return parts.length ? '<span class="sc-note">' + esc(parts.join(' · ')) + '</span>' : '';
   }
   /* #2279 slot pill + ladder step chip, then pace / power lines, structure line and strength rows (all text from the payload). */
-  function slotHtml(c) {
-    if (!c.slot && !c.ladderStep) return '';
-    return '<span class="sc-slotrow">' + (c.slot ? '<span class="sc-slot" data-sc-slot="' + esc(c.slot) + '">' + esc(String(c.slot).replace(/_/g, ' ')) + '</span>' : '') +
-      (c.ladderStep ? '<span class="sc-step">' + esc(c.ladderStep) + '</span>' : '') + '</span>';
-  }
   /* #2314: the detail pill (slot/variant + ladder step); never repeats the kind word. */
   function detailHtml(c, kindLabel) {
     var d = c.detailLabel;

@@ -144,6 +144,19 @@ def weekly_target(session: Session, user_id, week_start: date) -> Optional[dict[
     }
 
 
+def live_phase_label(session: Session, user_id, week_start: date, *, today: Optional[date] = None) -> Optional[str]:
+    """#2338: the per-day phase label, built by phase_label_from_days from the live plan, not the stored row."""
+    ws = monday(week_start)
+    try:
+        plan = plan_from_user(session, user_id, today=today)
+    except Exception:
+        return None
+    for w in plan.get("weeks") or []:
+        if w.get("week_start") == ws:
+            return w.get("phase_label")
+    return None
+
+
 def settings_from_row(row: Optional[RevampLoadSettings]) -> dict[str, Any]:
     phase = {}
     if row is not None and isinstance(row.phase, dict):

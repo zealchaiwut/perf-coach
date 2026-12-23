@@ -385,3 +385,10 @@ Life of a priority: **added** (`POST /api/plan/session-priority`), **drafted** (
 
 
 **Season 22e (#2336).** Performance › Season order: chart, then Races (tabs Upcoming · N / History · N; History shows the last 4, newest first, then Show all N; the tab is kept for the session; no upcoming races opens History) beside race detail, then Quality ladders beside the Goal ladder (one column under 1000 px). History's Use switch calls `POST /api/races/{id}/calibration/exclude`; a race without a calibration shows a dash. Add to plan popover: `GET /api/plan/session-priority/options?slot&step` returns `next_draft.available` and `this_week` `{available, replaces, reason, date, week_start}` (same rules as `propose_for_week`, changes nothing); This week then goes to `/training-log?tab=plan&week=<monday>&highlight=<date>`. Goal-ladder board nodes carry `step`, `met` (the estimate already meets the step), `race_id` and `needs_race` (a step without a race gets Pick a race). All maths stay in the owners (`ladder_state`, `session_priority`, `goal_ladder`).
+
+## #2338 clean-up rules
+
+- Cards show one kind pill and one detail pill; the separate slot / ladder-step row is removed from `session-card.js`.
+- The Week header `phase_label` comes from `v3_load_plan.live_phase_label` (built by `phase_label_from_days`), not the stored `load_plan_weeks` label.
+- Script/CSS `?v=` strings are content hashes written by `scripts/stamp_asset_versions.py` (run after `build_home_bundle.py`); `tests/test_2338__script_version_consistency.py` fails on drift.
+- `#v3-week-strip` reserves its height; the service worker shows a "Server unavailable" page with Retry for desktop navigations, phone pages keep the shell.
