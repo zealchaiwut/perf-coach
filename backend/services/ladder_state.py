@@ -5,6 +5,7 @@ is copied: this module only decides which step comes next.
 """
 from __future__ import annotations
 
+import re
 import statistics
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -141,40 +142,138 @@ def match_step(slot: str, observed_seconds: float, thr_pace: Optional[float], ex
     return steps[covered]["id"]
 
 
-def detect_work_reps(splits, prefs: dict) -> Optional[dict]:
-    """Work-rep structure of one run from its laps: count, rep length, work seconds, intensity.
+_NAME_REPS = re.compile(
+    r"(?:(?P<n1>\d+)\s*[x×]\s*(?P<a1>\d+(?:\.\d+)?)\s*(?P<u1>min|mins|minutes|m|s|sec)\b"
+    r"|(?P<a2>\d+(?:\.\d+)?)\s*(?P<u2>min|mins|minutes|m|s|sec)\s*[x×]\s*(?P<n2>\d+)\b)", re.I)
+_INCLINE_WORDS = ("incline", "hill", "treadmill")
 
-    Matches by structure, never by the session name or an exact distance, so time-based and
-    incline reps count. A work lap is at or above the tempo band against the athlete's
-    thresholds. Continuous runs (work > 80% of the time) and runs with no work laps return None.
+
+def _name_reps(name: Optional[str]) -> Optional[tuple[int, float]]:
+    """(reps, rep_seconds) written in a workout name such as '5 x 6 mins'; None when absent."""
+    m = _NAME_REPS.search(name or "")
+    if not m:
+        return None
+    reps, amount, unit = m.group("n1") or m.group("n2"), m.group("a1") or m.group("a2"), (m.group("u1") or m.group("u2")).lower()
+    if unit in ("s", "sec"):
+        return int(reps), float(amount)
+    whole, _, frac = amount.partition(".")
+    if len(frac) == 2:  # "1.30 mins" is 1 min 30 s
+        return int(reps), int(whole) * 60 + int(frac)
+    return int(reps), float(amount) * 60
+
+
+def _planned_reps(planned: Optional[dict]) -> Optional[dict]:
+    """Rep structure of the matched planned session (its ladder step), when it has one."""
+    step = slot_catalog.get_step((planned or {}).get("ladder_step") or "")
+    if not step or step.get("work_unit") not in ("min", "s"):
+        return None
+    sec = float(step["work"]) * (60 if step["work_unit"] == "min" else 1)
+    return {"reps": int(step["reps"]), "rep_seconds": sec, "rep_meters": None,
+            "work_seconds": sec * step["reps"], "ratio": None, "slot": step["slot"], "source": "plan"}
+
+
+def _auto_laps(laps) -> bool:
+    """True when the laps are uniform distance auto-laps (every km), which cannot show reps."""
+    ds = [float(sp.distance_km) for sp in laps[:-1] if getattr(sp, "distance_km", None)]
+    return len(laps) >= 5 and len(ds) >= len(laps) - 1 and all(abs(d - ds[0]) <= 0.02 * ds[0] for d in ds)
+
+
+def detect_work_reps(splits, prefs: dict, *, name: Optional[str] = None,
+                     planned: Optional[dict] = None) -> Optional[dict]:
+    """Work-rep structure of one run, read in this order (#2337):
+
+    1. the planned structure, when the workout is matched to a planned session;
+    2. the laps: consecutive work laps are one rep (auto-laps that split a rep merge), and
+       warm-up, cool-down and recovery laps (below the tempo band) are left out;
+    3. the reps in the workout name ("5 x 6 mins"), only to confirm the laps or break a tie
+       (one merged block that the name splits). Never the name alone when the laps disagree.
+
+    Effort is judged by lap power against CP (ftp_w) when power exists, else pace, else HR; on
+    an incline or hill session without power, heart rate is preferred over flat pace.
+    Continuous runs (work > 80% of the time) and runs with no work laps return None.
     """
     laps = list(splits or [])
     if not laps:
         return None
-    cls = classify_laps(laps, prefs)
-    work = [(sp, c["ratio"]) for sp, c in zip(laps, cls)
-            if c["ratio"] is not None and c["ratio"] >= WORK_RATIO and (sp.duration_seconds or 0) > 0]
-    if not work:
-        return None
+    use = dict(prefs)
+    lowered = (name or "").lower()
+    if (any(w in lowered for w in _INCLINE_WORDS) and use.get("threshold_hr")
+            and not any(getattr(sp, "avg_power", None) for sp in laps)):
+        use["threshold_pace_seconds_per_km"] = None  # flat pace misreads incline
+    cls = classify_laps(laps, use)
+    nm0 = _name_reps(name)
+    if _auto_laps(laps) and nm0 and nm0[0] > 1 and not _planned_reps(planned):
+        # Uniform km auto-laps carry no rep structure: read the reps from the workout name,
+        # and the slot from the rep length (tempo-length reps are Threshold, shorter are Intervals).
+        sec = nm0[1]
+        rs = sorted((c["ratio"] for c in cls if c["ratio"] is not None), reverse=True)
+        k = max(1, round(nm0[0] * sec / (sum(sp.duration_seconds or 0 for sp in laps) / len(laps))))
+        ratio = float(statistics.mean(rs[:k])) if rs else 1.0
+        return {"reps": nm0[0], "rep_seconds": sec, "rep_meters": None, "work_seconds": nm0[0] * sec,
+                "ratio": ratio, "slot": "threshold" if sec >= 300 else "intervals", "source": "name"}
+    groups: list[list[tuple[Any, float]]] = []
+    prev_work = False
+    for sp, c in zip(laps, cls):
+        is_work = c["ratio"] is not None and c["ratio"] >= WORK_RATIO and (sp.duration_seconds or 0) > 0
+        if is_work:
+            if prev_work:
+                groups[-1].append((sp, c["ratio"]))
+            else:
+                groups.append([(sp, c["ratio"])])
+        prev_work = is_work
     total = sum((sp.duration_seconds or 0) for sp in laps)
-    secs = [float(sp.duration_seconds) for sp, _ in work]
+    planned_rep = _planned_reps(planned)
+    if not groups:
+        return None
+    secs = [float(sum(sp.duration_seconds for sp, _ in g)) for g in groups]
     if total <= 0 or sum(secs) / total > 0.8:
         return None
-    ratio = statistics.median(r for _, r in work)
-    rep_s = statistics.median(secs)
-    dists = [float(sp.distance_km) * 1000 for sp, _ in work if getattr(sp, "distance_km", None)]
-    return {"reps": len(work), "rep_seconds": rep_s, "rep_meters": statistics.median(dists) if dists else None,
-            "work_seconds": sum(secs), "ratio": float(ratio)}
+    ratios = [r for g in groups for _, r in g]
+    ratio = float(statistics.median(ratios))
+    if planned_rep:
+        return {**planned_rep, "ratio": ratio}
+    source = "laps"
+    nm = _name_reps(name)
+    if nm and len(groups) == 1 and nm[0] > 1 and abs(secs[0] - nm[0] * nm[1]) <= 0.25 * nm[0] * nm[1]:
+        secs = [secs[0] / nm[0]] * nm[0]  # one block the name splits into its reps
+        source = "name"
+    elif nm and len(groups) == nm[0]:
+        source = "laps+name"
+    dists = [sum(float(sp.distance_km) * 1000 for sp, _ in g if getattr(sp, "distance_km", None)) for g in groups]
+    dists = [d for d in dists if d]
+    return {"reps": len(secs), "rep_seconds": statistics.median(secs), "rep_meters": statistics.median(dists) if dists else None,
+            "work_seconds": sum(secs), "ratio": ratio, "source": source}
 
 
 def structure_slot(rep: dict) -> Optional[str]:
-    """Ladder slot of a detected structure from its work intensity and rep length."""
+    """Ladder slot of a detected structure from its work intensity and rep length.
+
+    Tempo-intensity reps (below the hard band) of 5 minutes or longer are Threshold, not Intervals.
+    """
+    if rep.get("slot"):
+        return rep["slot"]
     r = rep["ratio"]
+    if r < 1.06 and rep["rep_seconds"] >= 300:
+        return "threshold"
     if r >= 1.06 or (r >= 1.0 and rep["reps"] >= 4 and rep["rep_seconds"] <= 240):
         return "intervals"
     if r >= 1.0 or rep["reps"] >= 1:
         return "threshold"
     return None
+
+
+def _is_race(w, races: list) -> bool:
+    """A race never counts: linked to a race, typed as one, or matching a completed race by date and distance."""
+    if (w.workout_type or "").lower() == "race" or (getattr(w, "run_subtype", None) or "") == "race":
+        return True
+    for r in races:
+        if getattr(r, "workout_id", None) == w.id or getattr(r, "addon_workout_id", None) == w.id:
+            return True
+        if r.race_date == w.workout_date and r.distance_km and w.distance_km:
+            rk, wk = float(r.distance_km), float(w.distance_km)
+            if rk > 0 and abs(wk - rk) / rk <= 0.1:
+                return True
+    return False
 
 
 def _rep_text(rep: dict) -> str:
@@ -189,7 +288,7 @@ def starting_step_suggestion(session, user_id, today: date) -> dict[str, dict]:
     Any run counts, whatever its name or subtype, when its laps show work reps; a run tagged
     race_pace keeps the race-pace ladder. ``sessions`` lists the matched runs for the banner.
     """
-    from backend.models import UserPreferences, Workout, WorkoutSplit
+    from backend.models import PlannedSession, Race, UserPreferences, Workout, WorkoutSplit
 
     since = today - timedelta(weeks=8)
     prefs = _prefs_dict(session.query(UserPreferences).filter(UserPreferences.user_id == user_id).first())
@@ -202,13 +301,23 @@ def starting_step_suggestion(session, user_id, today: date) -> dict[str, dict]:
         for sp in (session.query(WorkoutSplit).filter(WorkoutSplit.workout_id.in_([w.id for w in ws]))
                    .order_by(WorkoutSplit.split_index).all()):
             splits.setdefault(sp.workout_id, []).append(sp)
+    races = session.query(Race).filter(Race.user_id == user_id, Race.status == "done").all()
+    planned: dict[Any, dict] = {}
+    if ws:
+        for ps in (session.query(PlannedSession)
+                   .filter(PlannedSession.matched_workout_id.in_([w.id for w in ws])).all()):
+            planned[ps.matched_workout_id] = ps.session_v2 or {}
     observed: dict[str, list[tuple[float, Optional[float], str, str, str]]] = {s: [] for s in LADDER_SLOTS}
     for w in ws:
-        rep = detect_work_reps(splits.get(w.id, []), prefs)
+        if _is_race(w, races):
+            continue
+        rep = detect_work_reps(splits.get(w.id, []), prefs, name=w.name, planned=planned.get(w.id))
         if rep is None:
             continue
         slot = "race_pace" if w.run_subtype == "race_pace" else structure_slot(rep)
         if slot not in observed:
+            continue
+        if not splits.get(w.id):
             continue
         ex = execution_score(splits[w.id], prefs, slot_catalog.get_slot(slot)["zone"])
         observed[slot].append((rep["work_seconds"], ex["execution_pct"] if ex else None,
@@ -222,9 +331,9 @@ def starting_step_suggestion(session, user_id, today: date) -> dict[str, dict]:
             step = match_step(slot, best[0], thr, statistics.mean(execs) if execs else None)
             out[slot] = {"slot": slot, "step": step, "basis": f"{len(obs)} quality sessions, best {best[2]}",
                          "sessions": [{"date": o[2], "name": o[3], "reps": o[4]}
-                                      for o in sorted(obs, key=lambda o: o[2], reverse=True)[:3]]}
+                                      for o in sorted(obs, key=lambda o: o[2], reverse=True)]}
         else:
-            out[slot] = {"slot": slot, "step": step_ids(slot)[0], "basis": "no quality sessions in 8 weeks",
+            out[slot] = {"slot": slot, "step": step_ids(slot)[0], "basis": "no usable quality session in 8 weeks, start at the first step",
                          "sessions": []}
     return out
 
@@ -236,11 +345,15 @@ def _lo(zone: str) -> float:
 def ladder_overview(session, user_id, today: date) -> dict[str, dict]:
     """Stored state per ladder; missing ladders get their suggestion stored as ``suggested``."""
     state = get_state(session, user_id)
-    missing = [s for s in LADDER_SLOTS if s not in state]
-    if missing:
+    # missing and still-unconfirmed ladders are recalculated; confirmed / auto steps are never touched
+    todo = [s for s in LADDER_SLOTS if s not in state or state[s].get("source") == "suggested"]
+    if todo:
         sugg = starting_step_suggestion(session, user_id, today)
-        for s in missing:
-            state[s] = {**set_state(session, user_id, s, sugg[s]["step"], "suggested"), "basis": sugg[s]["basis"]}
+        for s in todo:
+            if s in state and state[s]["step"] == sugg[s]["step"]:
+                state[s] = {**state[s], "basis": sugg[s]["basis"]}
+            else:
+                state[s] = {**set_state(session, user_id, s, sugg[s]["step"], "suggested"), "basis": sugg[s]["basis"]}
     return {s: state[s] for s in LADDER_SLOTS}
 
 
