@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>22c · Draft the week menu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.hd{color:#dbe5ff;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px 4px}
+.wz{background:#fff;border-radius:18px;box-shadow:0 14px 34px rgba(8,16,40,.32);overflow:hidden}
+.wh{display:flex;align-items:center;gap:18px;padding:18px 24px;border-bottom:1px solid #e3e8f2}
+.wh h3{margin:0;font-size:21px;letter-spacing:-.03em}
+.sp{display:flex;gap:8px;margin-left:auto;align-items:center;font-size:13.5px;font-weight:700;color:#8a94ab}
+.sp i{font-style:normal;width:24px;height:24px;border-radius:50%;border:2px solid #c9d2e3;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:6px}
+.sp .c{color:#0b1530}.sp .c i{background:#e4ff52;border-color:#0b1530}.sp .d{color:#0b1530}.sp .d i{background:#0b1530;border-color:#0b1530;color:#e4ff52}
+.wb{display:grid;grid-template-columns:1.35fr 1fr;min-height:430px}
+.q{padding:20px 24px;display:flex;flex-direction:column;gap:20px}
+.pv{background:#f3f6fd;padding:20px 22px;display:flex;flex-direction:column;gap:10px}
+.ql{font-size:15.5px;font-weight:800;margin-bottom:8px;letter-spacing:-.01em}
+.d7{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.dy{border:1.5px solid #dfe5f0;border-radius:12px;padding:9px 4px;text-align:center;font-size:13px;font-weight:700;background:#fff}
+.dy small{display:block;font-size:11.5px;color:#5f6b84;font-weight:700;margin-bottom:3px}
+.dy.run{background:#e3f6dc;border-color:#b9e0aa;color:#2d5e10}.dy.rest{background:#f2f4f9;color:#6b7690}.dy.lng{background:#e1ecfb;border-color:#b5cdf0;color:#16407a}
+.wf{display:flex;gap:10px;align-items:center;border-top:1px solid #e3e8f2;padding:14px 24px}
+.op{border:1.5px solid #dfe5f0;border-radius:13px;padding:11px 14px;display:flex;gap:12px;align-items:center}
+.op.on{border-color:#0b1530;background:#fcfdf5}
+.op .m{font-family:'JetBrains Mono',monospace;font-size:12px;color:#5f6b84;letter-spacing:-.04em}
+.pr{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;font-size:14px;background:#fff;border-radius:11px;padding:9px 12px}
+.pr .m{font-family:'JetBrains Mono',monospace;font-size:12px;color:#33405e;letter-spacing:-.04em}
+.menu2{background:#fff;border-radius:14px;box-shadow:0 18px 40px rgba(13,30,67,.28);padding:8px;width:370px}
+.mi{display:flex;gap:12px;padding:12px;border-radius:10px}.mi.h{background:#f3f6fd}
+.day{background:#f6f8fc;border-radius:13px;padding:10px;min-height:150px}
+.fd{border:1px dashed #d6ddeb;border-radius:11px;height:96px;display:flex;align-items:center;justify-content:center;color:#7b869e;font-size:13px;margin-top:8px}
+.tag{display:inline-block;background:#e5e9f2;color:#4a5670;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:700;margin-top:6px}
+</style>
+</helmet>
+<div class="bd"><div class="cap">22c</div><div class="ct">Draft the week · quick or guided, and discard</div><div class="cd">Covers your points 5 and 10.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start">
+<div><div class="hd">1 · Two ways to draft</div><div class="card" style="min-height:300px">
+ <div class="row" style="justify-content:space-between"><div><div style="font-size:24px;font-weight:800;letter-spacing:-.03em">18 – 24 Jan</div><div class="sm">Build</div></div><div class="row"><span class="btn dark" style="color:#e4ff52">Draft the week ▾</span><span class="btn">More ▾</span></div></div>
+ <div style="display:flex;justify-content:flex-end;margin-top:10px"><div class="menu2">
+  <div class="mi h"><span style="font-size:20px;width:26px;text-align:center;flex:none">⚡</span><div><b>Quick draft</b><div class="sm">Uses your plan settings. One tap.</div></div></div>
+  <div class="mi"><span style="font-size:20px;width:26px;text-align:center;flex:none">☑</span><div><b>Guided draft</b><div class="sm">Three short steps: days, sessions, review.</div></div></div>
+  <div style="border-top:1px solid #eef2fb;margin:4px 8px"></div>
+  <div class="mi" style="align-items:center;padding:8px 12px"><span class="cb on">✓</span><span class="sm" style="color:#0b1530">Then refine with AI</span></div></div></div></div></div>
+<div><div class="hd">What each one does</div><div class="card" style="min-height:300px;font-size:14.5px;line-height:1.65">
+ <b>Quick draft</b><br>Same as today. The phone app only uses this one.<br><br>
+ <b>Guided draft</b><br>Starts from your settings, so you can press Next three times. Your answers apply to this week only.<br><br>
+ <b>Both</b><br>Sessions you kept stay, and the draft is built around them. If Wednesday already has a kept tempo, Thursday does not get another one.</div></div></div>
+<div class="hd" style="margin-top:22px">2 · After Discard drafts: the week stays on screen, kept sessions stay</div>
+<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><div><div style="font-size:22px;font-weight:800;letter-spacing:-.03em">21 – 27 Dec</div><div class="sm">Recovery Mon · Build Tue–Sat · Travel Sun</div></div><span class="btn dark" style="color:#e4ff52">Draft the week ▾</span></div>
+<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px"><div class="day"><b>MON 21</b><br><span class=tag>Recovery · day 1 of 1</span><div class="fd">Free day</div></div><div class="day"><b>TUE 22</b><div class="fd">Free day</div></div><div class="day"><b>WED 23</b><div style="background:#fff;border:1px solid #dfe5f0;border-radius:11px;padding:9px;margin-top:8px"><span class="pill p-src">Run</span> <span class="pill p-easy">Easy</span><div style="font-weight:800;margin-top:6px">Easy 60 min</div><span class="mono xs">~7.0 km · ~48 TSS</span></div></div><div class="day"><b>THU 24</b><div class="fd">Free day</div></div><div class="day"><b>FRI 25</b><div class="fd">Free day</div></div><div class="day"><b>SAT 26</b><div class="fd">Free day</div></div><div class="day"><b>SUN 27</b><br><span class=tag>Travel · no training</span><div class="fd">Free day</div></div></div>
+<div style="display:flex;justify-content:center;margin-top:16px"><div style="background:#0b1530;color:#fff;border-radius:12px;padding:12px 18px;font-size:14px;font-weight:600;display:flex;gap:18px">3 drafts discarded <span style="color:#e4ff52;font-weight:800">Undo</span></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":855}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

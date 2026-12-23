@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>22e · Season page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.hd{color:#dbe5ff;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.hr{display:grid;grid-template-columns:62px 1fr 76px 76px 62px 44px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #eef2f8;font-size:14px}
+.hr.h{font-size:11.5px;color:#5f6b84;font-weight:700;padding:6px 0}
+.hr .m{font-family:'JetBrains Mono',monospace;font-size:12.5px;letter-spacing:-.04em;text-align:right}
+.hr.h span:nth-child(n+3){text-align:right}
+.ur{display:grid;grid-template-columns:62px 1fr auto 74px;gap:10px;align-items:center;padding:11px 10px;border-radius:12px;font-size:14px}
+.ur.on{background:#f3f6fd}
+.lq{border:1px solid #e3e8f2;border-radius:15px;padding:14px 16px}
+.dots{display:flex;gap:6px;margin:10px 0}
+.dots i{font-style:normal;flex:1;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:#f0f3f9;color:#6b7690;font-family:'JetBrains Mono',monospace}
+.dots .d{background:#0b1530;color:#e4ff52}.dots .n{background:#e4ff52;color:#0b1530;box-shadow:inset 0 0 0 2px #0b1530}
+.ft{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ok{color:#2d5e10;background:#e3f6dc}
+.gs{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;padding:9px 0;font-size:14px}
+.gs i{font-style:normal;width:26px;height:26px;border-radius:50%;border:2px solid #c9d2e3;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#6b7690}
+.gs.c{background:#fbffe6;border-radius:12px;margin:0 -10px;padding:11px 10px}.gs.c i{background:#e4ff52;border-color:#0b1530;color:#0b1530}
+.gs.p i{background:#0b1530;border-color:#0b1530;color:#e4ff52}
+.ck{display:grid;grid-template-columns:150px 1fr 118px;gap:12px;align-items:center;font-size:13.5px;padding:7px 0}
+.bar{height:8px;border-radius:99px;background:#e8edf6;overflow:hidden}.bar i{display:block;height:100%;background:#0F4C81;border-radius:99px}
+.po{background:#fff;border-radius:14px;box-shadow:0 18px 40px rgba(13,30,67,.28);padding:14px 16px;font-size:14px}
+.rd{width:18px;height:18px;border-radius:50%;border:2px solid #0b1530;display:inline-block;flex:none}.rd.on{background:radial-gradient(#0b1530 45%,#fff 50%)}
+.op{display:flex;gap:10px;padding:9px 0}
+</style>
+</helmet>
+<div class="bd"><div class="cap">22e</div><div class="ct">Performance › Season · races, quality ladders, goal ladder</div><div class="cd">Covers your points 6, 7 and 8. The Season chart stays as it is, above this. Race names, times and some goal values are examples.</div><div class="hd">Season page · History open</div><div class="g2"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="lab">Races</span><span class="btn sm">+ Add race</span></div><div style="margin-bottom:8px"><div class="seg"><span class="">Upcoming · 4</span><span class="on">History · 8</span></div></div><div class="hr h"><span>Date</span><span>Race</span><span>Chip</span><span>Estimate</span><span>Error</span><span>Use</span></div><div class="hr"><span class="sm">Dec 26</span><span><b>Example Half</b><br><span class="xs">Half marathon</span></span><span class="m"><b>2:06:41</b></span><span class="m">2:05:10</span><span class="m">+1.2%</span><span class="tgl on" style="justify-self:end"></span></div><div class="hr"><span class="sm">Nov 26</span><span><b>Example 10K</b><br><span class="xs">10 km</span></span><span class="m"><b>55:20</b></span><span class="m">56:02</span><span class="m">−1.2%</span><span class="tgl on" style="justify-self:end"></span></div><div class="hr"><span class="sm">Aug 26</span><span><b>Trail 15K</b><br><span class="xs">Trail · hilly</span></span><span class="m"><b>1:52:00</b></span><span class="m">1:31:40</span><span class="m">+22%</span><span class="tgl " style="justify-self:end"></span></div><div class="hr"><span class="sm">Feb 26</span><span><b>Example Marathon</b><br><span class="xs">Marathon</span></span><span class="m"><b>4:48:30</b></span><span class="m">4:41:15</span><span class="m">+2.6%</span><span class="tgl on" style="justify-self:end"></span></div><div class="row" style="justify-content:space-between;margin-top:12px"><span class="sm">Use = counts towards your race estimate</span><span class="btn sm">Show all 8</span></div></div><div class="card"><div class="ft"><div><div style="font-size:20px;font-weight:800;letter-spacing:-.03em">Osaka Marathon</div><div class="sm">28 Feb 2027 · 67 days to go</div></div><span class="pill p-race">A race</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px"><div style="background:#f3f6fd;border-radius:12px;padding:12px"><div class="xs">Goal</div><b class="mono" style="font-size:19px">4:30:00</b></div><div style="background:#f3f6fd;border-radius:12px;padding:12px"><div class="xs">Goal pace</div><b class="mono" style="font-size:19px">6:24/km</b></div><div style="background:#f3f6fd;border-radius:12px;padding:12px"><div class="xs">Race power</div><b class="mono" style="font-size:19px">275–282 W</b></div></div><div class="sm" style="margin-top:12px">Race detail keeps what it shows today. Only its place changes.</div></div></div>
+<div class="g2" style="margin-top:18px"><div class="card" style="display:flex;flex-direction:column;gap:12px"><div class="ft"><span class="lab">Quality ladders</span><span class="btn sm">How steps move</span></div>
+<div class="lq"><div class="ft"><b style="font-size:15.5px">Threshold</b><span class="xs">No session yet</span></div><div class="dots"><i class="n">T1</i><i class="">T2</i><i class="">T3</i><i class="">T4</i><i class="">T5</i><i class="">T6</i><i class="">T7</i></div><div class="ft"><span><b>20 min tempo</b><br><span class="mono xs">6:00–6:40/km · 267–297 W</span></span><span class="pill ok">✓ In plan · Thu 24</span></div></div>
+<div class="lq"><div class="ft"><b style="font-size:15.5px">Intervals</b><span class="xs">Last: 16 Dec · 8 × 2 min incline</span></div><div class="dots"><i class="d">I1</i><i class="n">I2</i><i class="">I3</i><i class="">I4</i><i class="">I5</i><i class="">I6</i></div><div class="ft"><span><b>6 × 800 m</b><br><span class="mono xs">5:16–5:40/km · 315–339 W</span></span><span class="btn sm dark" style="color:#e4ff52">+ Add to plan</span></div></div>
+<div class="lq"><div class="ft"><b style="font-size:15.5px">Race pace</b><span class="xs">Suggested from 3 Jan</span></div><div class="dots"><i class="n">R1</i><i class="">R2</i><i class="">R3</i><i class="">R4</i></div><div class="ft"><span><b>2 × 15 min at race pace</b><br><span class="mono xs">6:19–6:29/km · 275–282 W</span></span><span class="btn sm dark" style="color:#e4ff52">+ Add to plan</span></div></div></div><div class="card"><div class="ft"><span class="lab">Goal ladder</span><span class="row"><span class="btn sm">Edit steps</span><span class="btn sm">Change goal</span></span></div>
+<div style="margin-top:10px"><div class="gs p"><i>✓</i><span><b>4:35</b> <span class="sm">estimate today</span></span><span class="sm">Now</span></div>
+<div class="gs c"><i>1</i><span><b>4:30</b> <span class="sm">Osaka Marathon</span></span><span class="sm">28 Feb 2027</span></div>
+<div class="gs"><i>2</i><span><b>Sub-4</b> <span class="sm">Sydney Marathon</span></span><span class="sm">29 Aug 2027</span></div>
+<div class="gs"><i>3</i><span><b>3:45</b></span><span class="btn sm">Pick a race</span></div></div>
+<div style="border-top:1px solid #e8edf6;margin-top:10px;padding-top:12px"><b>To reach 4:30</b><div class="ck"><span>Fitness (CTL)</span><div class="bar"><i style="width:71%"></i></div><span class="mono xs" style="text-align:right">41 of 58</span></div><div class="ck"><span>Longest run</span><div class="bar"><i style="width:78%"></i></div><span class="mono xs" style="text-align:right">25 of 32 km</span></div><div class="ck"><span>Race-pace work</span><div class="bar"><i style="width:2%"></i></div><span class="mono xs" style="text-align:right">0 of 3</span></div><div class="ck"><span>Strength</span><div class="bar"><i style="width:2%"></i></div><span class="mono xs" style="text-align:right">0 of 2 a week</span></div></div></div></div>
+<div class="hd" style="margin-top:26px">Other states</div><div class="g2"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="lab">Races</span><span class="btn sm">+ Add race</span></div><div style="margin-bottom:8px"><div class="seg"><span class="on">Upcoming · 4</span><span class="">History · 8</span></div></div><div class="ur on"><span class="sm">28 Feb</span><span><b>Osaka Marathon</b><br><span class="xs">Marathon · in 67 days</span></span><span class="pill p-race">A race</span><span class="mono" style="text-align:right"><b>4:30</b></span></div><div class="ur "><span class="sm">Mar</span><span><b>Example 10K</b><br><span class="xs">10 km</span></span><span class="pill p-src">C race</span><span class="mono" style="text-align:right"><b>–</b></span></div><div class="ur "><span class="sm">May</span><span><b>Example Half</b><br><span class="xs">Half marathon</span></span><span class="pill p-long">B race</span><span class="mono" style="text-align:right"><b>–</b></span></div><div class="ur "><span class="sm">29 Aug</span><span><b>Sydney Marathon</b><br><span class="xs">Marathon</span></span><span class="pill p-race">A race</span><span class="mono" style="text-align:right"><b>–</b></span></div></div>
+<div style="display:flex;flex-direction:column;gap:14px"><div class="po"><b style="font-size:16px">Add Race pace R1 · 2 × 15 min</b><div class="op"><span class="rd on"></span><span><b>Next draft, first priority</b><br><span class="sm">The next draft places R1 first, then fills the rest.</span></span></div><div class="op"><span class="rd "></span><span><b>This week</b><br><span class="sm">Replaces the tempo on Thu 24. You see it as a draft first.</span></span></div><div class="row" style="justify-content:flex-end;margin-top:6px"><span class="btn sm">Cancel</span><span class="btn sm dark">Add</span></div></div><div class="card"><div class="lq"><div class="ft"><b style="font-size:15.5px">Race pace</b><span class="xs">After adding</span></div><div class="dots"><i class="n">R1</i><i class="">R2</i><i class="">R3</i><i class="">R4</i></div><div class="ft"><span><b>2 × 15 min at race pace</b><br><span class="mono xs">6:19–6:29/km · 275–282 W</span></span><span class="row"><span class="pill ok">✓ First in next draft</span><span class="btn sm">Undo</span></span></div></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1570}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

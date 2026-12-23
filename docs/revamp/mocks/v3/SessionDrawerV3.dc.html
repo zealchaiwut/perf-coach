@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>22a · Session drawer v3</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.cols{display:grid;grid-template-columns:430px 430px 1fr;gap:20px;align-items:start}
+.hd{color:#dbe5ff;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px 4px}
+.dr{background:#f3f6fd;border-radius:18px;overflow:hidden;box-shadow:0 14px 34px rgba(8,16,40,.32);display:flex;flex-direction:column}
+.dtop{background:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e3e8f2}
+.ib{width:38px;height:38px;border-radius:11px;border:1px solid #c9d2e3;background:#fff;display:flex;align-items:center;justify-content:center;color:#0b1530}
+.ib.off{background:#f2f4f9;border-color:#e6eaf3;color:#b6bfd1}
+.dbd{padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.t{background:#fff;border-radius:12px;padding:10px 12px}
+.t i{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;display:block;margin-bottom:3px}
+.t b{font-family:'JetBrains Mono',monospace;font-size:17px;letter-spacing:-.04em;white-space:nowrap}
+.sec{background:#fff;border:1px solid #e3e8f2;border-radius:13px;overflow:hidden}
+.sh{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.sh .r{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:13px;color:#33405e}
+.sl{padding:0 12px 10px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#5f6b84;letter-spacing:-.04em}
+.exr{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid #eef2fb;font-size:14px}
+.exr .rx{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;letter-spacing:-.04em}
+.exr small{display:block;font-size:11.5px;color:#7b869e}
+.foot{background:#fff;border-top:1px solid #e3e8f2;padding:12px 18px;display:flex;gap:10px;align-items:center}
+.foot .btn{min-width:86px}
+.red{color:#b91c1c;border-color:#f0b4b4}
+.al{border-radius:13px;padding:11px 13px;font-size:13.5px;line-height:1.45;display:flex;gap:10px;align-items:flex-start}
+.al .ic{flex:none;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;color:#fff;margin-top:1px}
+.al.r{background:#fef2f2;border:1px solid #f5b5b5;color:#7f1d1d}.al.r .ic{background:#dc2626}
+.al.y{background:#fff8e1;border:1px solid #fde08a;color:#7a4b05}.al.y .ic{background:#d97706}
+.al a{color:inherit;font-weight:800;text-decoration:underline;white-space:nowrap}
+.sumb{background:#eaf0ff;border-radius:11px;padding:8px 12px;font-size:12.5px;color:#1f3b8a;line-height:1.45}
+</style>
+</helmet>
+<div class="bd"><div class="cap">22a</div><div class="ct">Session drawer · planned and draft</div><div class="cd">Covers your points 1, 2, 3 and 4.</div><div class="cols"><div><div class="hd">1 · Run, after changing tempo to easy</div><div class="dr"><div class="dtop"><span class="ib">✕</span><span class="row" style="gap:8px"><span class="ib off"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="ib off"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span></span></div>
+<div class="dbd">
+ <div class="row" style="gap:6px"><span class="pill p-src">Run</span><span class="pill p-easy">Easy</span><span class="pill p-src">Planned · Mine</span></div>
+ <div><div style="font-size:24px;font-weight:800;letter-spacing:-.03em">Easy 60 min</div><div class="sm">Wed 23 Dec · drag the card to move it</div></div>
+ <div class="tl"><div class="t"><i>DAY</i><b>Wed 23</b></div><div class="t"><i>DURATION</i><b>60 min</b></div><div class="t"><i>TSS</i><b>~48</b></div></div>
+ <div class="lab">Sections · 10 + 40 + 10 = 60 min</div>
+ <div class="sec"><div class="sh"><span class="pill p-easy">Warm-up</span><b></b><span class="r">10 min</span></div></div>
+ <div class="sec"><div class="sh"><span class="pill p-easy">Main · Easy</span><b></b><span class="r">40 min</span></div><div class=sl>7:30–8:00/km · 220–238 W</div></div>
+ <div class="sec"><div class="sh"><span class="pill p-long">Cool-down</span><b></b><span class="r">10 min</span></div></div>
+ <div class="sumb">Changed from Tempo T1. Your threshold ladder stays at T1.</div>
+ <div class="al r"><span class="ic">!</span><div><b>AI refinement is off on this server.</b><br>It needs LLM_COACH_ENABLED and an API key. <a>Open settings</a></div></div>
+</div>
+<div class="foot"><span class="btn red">Skip</span><span style="flex:1"></span><span class="btn">Edit</span><span class="btn dark">Done</span></div></div></div><div><div class="hd">2 · Strength draft</div><div class="dr"><div class="dtop"><span class="ib">✕</span><span class="row" style="gap:8px"><span class="ib off"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="ib off"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span></span></div>
+<div class="dbd">
+ <div class="row" style="gap:6px"><span class="pill p-str">Strength</span><span class="pill p-src">Lower (A)</span><span class="pill p-src">Draft</span></div>
+ <div><div style="font-size:24px;font-weight:800;letter-spacing:-.03em">Strength A · lower</div><div class="sm">Thu 24 Dec · after the run</div></div>
+ <div class="tl"><div class="t"><i>DAY</i><b>Thu 24</b></div><div class="t"><i>DURATION</i><b>45 min</b></div><div class="t"><i>TSS</i><b>~30</b></div></div>
+ <div class="lab">Sections</div>
+ <div class="sec"><div class="sh"><span class="pill p-str">Main · straight sets</span><span class="r">45 min</span></div>
+  <div class="exr"><span class="sm">1</span><div><b>Back squat</b><small>last 70 kg × 6</small></div><span class="rx">3 × 5 @ RPE 7.5</span></div>
+  <div class="exr"><span class="sm">2</span><div><b>Romanian deadlift</b></div><span class="rx">3 × 6 @ RPE 7.5</span></div>
+  <div class="exr"><span class="sm">3</span><div><b>Plank</b></div><span class="rx">3 × 40 s</span></div></div>
+ <div class="al y"><span class="ic">!</span><div><b>Using the basic template.</b> Tag your own strength templates to get the full session. <a>Plan library</a></div></div>
+ <span class="btn" style="align-self:flex-start">✨ Refine with AI</span>
+</div>
+<div class="foot"><span class="btn red">Discard</span><span style="flex:1"></span><span class="btn">Edit</span><span class="btn dark">Keep</span></div></div></div><div style="display:flex;flex-direction:column;gap:14px"><div class="hd" style="margin-bottom:-6px">What changed</div>
+<div class="card"><div class="lab">The drawer is for reading</div><div style="font-size:14px;line-height:1.6;margin-top:6px">Day, duration and TSS are plain values. To change anything, press <b>Edit</b>. The editor has Save and Cancel.<br><br>Duration is always the sum of the sections. Nobody types it.</div></div>
+<div class="card"><div class="lab">Consult and screenshot</div>
+ <div class="row" style="margin-top:10px;gap:14px"><span class="row" style="gap:6px"><span class="ib off"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="ib off"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span></span><span style="font-size:14px"><b>Planned or draft</b><br><span class="sm">Off. Tooltip: Available after the session is done</span></span></div>
+ <div class="row" style="margin-top:10px;gap:14px"><span class="row" style="gap:6px"><span class="ib"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="ib"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span></span><span style="font-size:14px"><b>Done</b><br><span class="sm">On, as today</span></span></div></div>
+<div class="card"><div class="lab">Footer buttons, all one size</div>
+ <div class="row" style="margin-top:10px"><span class="btn red" style="min-width:86px">Skip</span><span class="btn" style="min-width:86px">Edit</span><span class="btn dark" style="min-width:86px">Done</span></div>
+ <div style="font-size:14px;line-height:1.6;margin-top:8px">Skip acts at once and shows Undo. Delete moves into the editor under More.</div></div>
+<div class="card"><div class="lab">AI messages</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+ <div class="al r"><span class="ic">!</span><div><b>Off on this server.</b> <a>Open settings</a></div></div>
+ <div class="al r"><span class="ic">!</span><div><b>Switched off by the admin.</b></div></div>
+ <div class="al y"><span class="ic">!</span><div><b>Off in your plan settings.</b> <a>Turn on</a></div></div>
+ <div class="al y"><span class="ic">!</span><div><b>No refinements left this week.</b> Resets on Monday.</div></div></div></div>
+</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":944}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
