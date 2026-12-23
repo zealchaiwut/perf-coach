@@ -1786,18 +1786,23 @@ def preview_week(
         .all()
     )
     kept = [r for r in existing if keep_user and _is_user_kept(r)]
+    out_specs = [{**{k: (v.isoformat() if isinstance(v, date) else v) for k, v in s.items()}} for s in specs]
+    return {
+        **_review_summary(out_specs, kept, cfg_hours=(settings or {}).get("hours_available"), options=options,
+                          hard_hours=(settings or {}).get("hard_days_apart_hours")),
+        **_preview_body(ws, phase, days, target, training, out_specs, draft_notes, kept, focus_note, options, priority,
+                        layer2, with_signals)}
+
+
+def _preview_body(ws, phase, days, target, training, specs, draft_notes, kept, focus_note, options, priority,
+                  layer2, with_signals) -> dict[str, Any]:
     return {
         "week_start": ws.isoformat(),
         "phase": phase,
         "days": days,
         "target_tss": target,
         "training_tss": training,
-        "sessions": [
-            {
-                **{k: (v.isoformat() if isinstance(v, date) else v) for k, v in s.items()},
-            }
-            for s in specs
-        ],
+        "sessions": specs,
         "draft_notes": draft_notes,
         "kept_user_sessions": [str(r.id) for r in kept],
         "planned_tss": round(sum(s["estimated_tss"] for s in specs), 1),
@@ -1805,6 +1810,36 @@ def preview_week(
         "options": options or None,
         "priority": priority,
         **({"signals": _signals(layer2, ws)} if with_signals else {}),
+    }
+
+
+def _review_summary(specs: list[dict[str, Any]], kept: list, *, cfg_hours: Any, options: Optional[dict],
+                    hard_hours: Any = None) -> dict[str, Any]:
+    """#2335 Step 3 of the guided draft: the kept sessions, the totals and the checks, owned here (no maths in JS)."""
+    kept_out = []
+    for r in kept:
+        v2 = r.session_v2 if isinstance(r.session_v2, dict) else {}
+        mins = v2.get("duration_minutes") or (r.structure or {}).get("duration_minutes") if isinstance(r.structure, dict) else v2.get("duration_minutes")
+        kept_out.append({"id": str(r.id), "planned_date": r.planned_date.isoformat(), "session_type": r.session_type,
+                         "name": r.name, "minutes": mins})
+    runs = [s for s in specs if s["session_type"] in ("run", "race")]
+    km = round(sum(_item_km(s) for s in runs), 1)
+    minutes = sum(float((s.get("structure") or {}).get("duration_minutes") or 0) for s in specs)
+    hours_cap = (options or {}).get("hours") or cfg_hours
+    share = long_run_share_check(specs)
+    hard = hard_days_check(specs, hard_hours)
+    return {
+        "kept_sessions": kept_out,
+        "totals": {"run_km": km, "minutes": int(round(minutes)), "duration_label": f"{int(round(minutes)) // 60} h {int(round(minutes)) % 60:02d}", "run_count": len(runs),
+                   "strength_count": sum(1 for s in specs if s["session_type"] == "strength"),
+                   "hours_cap": float(hours_cap) if hours_cap else None},
+        "checks": [
+            {"key": "hard_days", "ok": hard["ok"], "text": f"Hard days {hard['hours_apart']} h apart" if hard["ok"]
+             else "Hard days are closer than " + str(hard["hours_apart"]) + " h"},
+            {"key": "long_share", "ok": share["ok"],
+             "text": f"Long run {round(share['share'] * 100)}% of km" if share["ok"]
+             else f"Long run is {round(share['share'] * 100)}% of km, over {round(share['max'] * 100)}%"},
+        ],
     }
 
 
