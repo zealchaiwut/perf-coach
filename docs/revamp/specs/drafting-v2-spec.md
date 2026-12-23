@@ -298,3 +298,12 @@ sections keep their own types; `STRAIGHT SETS` never appears on a run. Pace read
 
 Migration `2a5dac0fac8e_lean_run_sessions` rewrites planned and draft run sessions (`session_v2` and the
 mirrored `structure`). Done workouts are not touched. The downgrade is a no-op (dropped values were derived).
+
+## Session type change and derived duration (#2330)
+- **One owner:** `backend/services/session_type.py` (`apply_save`). Every save path (PATCH `/api/planned-sessions`, editor, phone, AI refinement) goes through it. PATCH accepts an explicit `session_subtype` (easy, recovery, easy_strides, tempo, threshold, intervals, race_pace, long, A_lower, B_upper_core, light, plyo).
+- **New type:** slot, variant, ladder_step, why, target RPE and run_subtype change together; the name follows unless the athlete typed their own.
+- **Sections-only save:** when the main section's zone no longer fits the stored slot (a tempo whose main section is now zone easy), the session is reclassified from the main section. The old slot is never left in place.
+- **Ladders:** leaving a ladder slot drops `ladder_step`. Entering one takes the user's current step only when the work matches that step, otherwise no step. The ladder's stored step (`user_ladder_state`) never moves here.
+- **`changed_from`:** payload field (for example "Tempo T1") for the drawer note on board 22a; hidden once the session is done.
+- **Duration:** `duration_minutes` is the sum of the sections (`run_derive.section_seconds` for runs, section minutes for strength/plyo; a session with no section minutes keeps its stored duration). Applied on save and on read (`_planned_session_dict`, `training_load._planned_duration_minutes`). 
+- **Repair:** `scripts/repair_session_types.py [--dry-run]` fixes planned and draft sessions, skips matched/done ones, is safe to run twice and prints a count.
