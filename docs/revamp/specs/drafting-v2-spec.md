@@ -307,3 +307,25 @@ mirrored `structure`). Done workouts are not touched. The downgrade is a no-op (
 - **`changed_from`:** payload field (for example "Tempo T1") for the drawer note on board 22a; hidden once the session is done.
 - **Duration:** `duration_minutes` is the sum of the sections (`run_derive.section_seconds` for runs, section minutes for strength/plyo; a session with no section minutes keeps its stored duration). Applied on save and on read (`_planned_session_dict`, `training_load._planned_duration_minutes`). 
 - **Repair:** `scripts/repair_session_types.py [--dry-run]` fixes planned and draft sessions, skips matched/done ones, is safe to run twice and prints a count.
+
+## Fixed sessions: draft around what is kept (#2331)
+
+`preview_week` and `apply_draft` load the week's kept (mine / support), coach and done sessions with
+`week_draft.load_fixed_sessions` and pass them to `draft_week(fixed=...)`. Preview and apply therefore return the
+same plan.
+
+- Fixed sessions count towards run count, km, TSS, hours, quality sessions, strength, the long run and plyo. The
+  draft fills only what is left. TSS and km come from `week_slots` (never recomputed elsewhere); a done workout
+  keeps its own TSS and km.
+- Placement rules see them: hard days 48 h apart, no quality the day before a long run (kept or drafted).
+- A kept quality run uses a quality place; a kept easy run does not. A kept long run means no second long run.
+  Races and done sessions earlier in the week are handled the same way.
+- No draft is placed on a day that holds a fixed run, race or other session.
+- A draft note says what was kept: "Built around your Wed run."
+
+## Discard and Undo (#2331)
+
+`DELETE /api/plan/weeks/{week_start}/drafts` returns `drafts` (the discarded rows' content, ids and days).
+`POST /api/plan/weeks/{week_start}/restore-drafts` re-creates exactly those rows. Discard writes a
+`week_draft_discards` row; `ensure_week_drafted` and the Monday auto-draft skip a week that has one. An explicit
+Draft the week, or Undo, clears it.

@@ -19573,13 +19573,32 @@ def revert_plan_week_drafts(week_start: str, body: _RevertDraftsIn, user: User =
 
 @app.delete("/api/plan/weeks/{week_start}/drafts")
 def discard_plan_week_drafts(week_start: str, user: User = Depends(resolve_user)):
+    """Discard the week's drafts. ``drafts`` carries their content so Undo (POST restore-drafts) can bring
+    them back exactly (#2331)."""
     from backend.services.week_draft import discard_week_drafts
 
     ws = _plan_week_start_or_422(week_start)
+    snap: list = []
     with Session(engine) as session:
-        n = discard_week_drafts(session, user.id, ws)
+        n = discard_week_drafts(session, user.id, ws, snapshot_out=snap)
         session.commit()
-    return JSONResponse({"week_start": ws.isoformat(), "discarded": n})
+    return JSONResponse({"week_start": ws.isoformat(), "discarded": n, "drafts": snap})
+
+
+class _RestoreDraftsIn(BaseModel):
+    drafts: list[dict] = []
+
+
+@app.post("/api/plan/weeks/{week_start}/restore-drafts")
+def restore_plan_week_drafts(week_start: str, body: _RestoreDraftsIn, user: User = Depends(resolve_user)):
+    """#2331: Undo for Discard drafts: same content, day and ids."""
+    from backend.services.week_draft import restore_week_drafts
+
+    ws = _plan_week_start_or_422(week_start)
+    with Session(engine) as session:
+        n = restore_week_drafts(session, user.id, ws, body.drafts)
+        session.commit()
+    return JSONResponse({"week_start": ws.isoformat(), "restored": n})
 
 
 @app.get("/api/plan/revamp-planned-editor/context")

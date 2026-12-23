@@ -13,6 +13,7 @@ class _Q:
 
 
 class _DB:
+    def get(self, *a, **k): return None  # no discard marker (#2331)
     def query(self, *a, **k): return _Q()
     def add(self, *a, **k): pass
     def flush(self): pass

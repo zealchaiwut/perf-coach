@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
-from backend.models import PlannedSession, Race, User
+from backend.models import PlannedSession, Race, User, WeekDraftDiscard
 from backend.services import intensity_mix, session_builder, slot_catalog, template_slots
 from backend.services.race_tss_estimate import estimate_race_tss
 from backend.services import week_slots
@@ -766,6 +766,88 @@ def week_slots_strength_tss(minutes: float) -> float:
     return float(intensity_tss("strength", None, minutes) or 0.0)
 
 
+_SUBTYPE_NORM = {"intervals": "interval", "long": "longrun", "race_pace": "tempo", "recovery": "easy",
+                 "easy_strides": "easy"}
+_SLOT_SUBTYPE = {"easy": "easy", "long": "longrun", "threshold": "tempo", "intervals": "interval",
+                 "race_pace": "tempo"}
+_QUALITY_SUBTYPES = {"interval", "tempo", "threshold"}
+
+
+def fixed_item(day: date, session_type: str, name: Optional[str], subtype: Optional[str], minutes: Optional[float],
+               *, source: str, tss: Optional[float] = None, km: Optional[float] = None, mix: Optional[list] = None,
+               pace: Optional[float] = None) -> dict[str, Any]:
+    """#2331: a session the draft must work around (kept, coach or done). Same keys as a draft spec, so the
+    hard-day rule reads it; TSS and km come from week_slots (the one owner) unless the done workout has its own."""
+    st = str(session_type or "").lower()
+    sub = None
+    if st == "run":
+        sub = str(subtype or "easy").lower()
+        sub = _SUBTYPE_NORM.get(sub, sub)
+    mins = float(minutes or 0)
+    if tss is None:
+        tss = run_tss(mins, sub or "easy", mix, pace) if st == "run" else (
+            week_slots_strength_tss(mins) if st == "strength" else 0.0)
+    if km is None and st == "run":
+        km = week_slots.run_km(mins, sub or "easy", mix, pace) if mins else 0.0
+    return {
+        "planned_date": day, "session_type": st, "name": name, "plan_source": source, "source": source,
+        "structure": {"run_subtype": sub, "duration_minutes": mins} if sub else {"duration_minutes": mins},
+        "estimated_tss": round(float(tss or 0), 1), "km": float(km or 0), "minutes": mins,
+    }
+
+
+def load_fixed_sessions(db: Session, user_id: uuid.UUID, ws: date, *, keep_user: bool = True,
+                        pace: Optional[float] = None) -> list[dict[str, Any]]:
+    """#2331: the week's kept, coach and done sessions, for ``draft_week(fixed=...)`` (preview and apply alike).
+    Mirrors what ``persist_draft`` leaves alone, plus done workouts not matched to a planned row."""
+    from backend.models import Workout
+    from backend.services.session_type import derived_minutes
+
+    we = ws + timedelta(days=6)
+    rows = (db.query(PlannedSession)
+            .filter(PlannedSession.user_id == user_id, PlannedSession.planned_date >= ws,
+                    PlannedSession.planned_date <= we).all())
+    out: list[dict[str, Any]] = []
+    matched: set = set()
+    for r in rows:
+        if r.matched_workout_id is not None:
+            matched.add(r.matched_workout_id)
+        if (r.plan_source or "") == "draft" or (r.status or "") == "skipped" or r.session_type == "rest":
+            continue
+        if not ((r.plan_source or "") == "coach" or (keep_user and _is_user_kept(r))):
+            continue
+        v2 = r.session_v2 if isinstance(r.session_v2, dict) else {}
+        st = r.structure if isinstance(r.structure, dict) else {}
+        mins = derived_minutes(v2) or st.get("duration_minutes")
+        sub = v2.get("run_subtype") or st.get("run_subtype") or _SLOT_SUBTYPE.get(str(v2.get("slot") or st.get("slot") or ""))
+        stype = "run" if (st.get("race") or r.session_type == "race") else r.session_type
+        out.append(fixed_item(r.planned_date, stype, r.name, sub, mins,
+                              source="coach" if (r.plan_source or "") == "coach" else "kept",
+                              mix=st.get("intensity_mix"), pace=pace))
+    for w in (db.query(Workout).filter(Workout.user_id == user_id, Workout.workout_date >= ws,
+                                       Workout.workout_date <= we).all()):
+        if w.id in matched:
+            continue
+        mins = (w.duration_seconds or 0) / 60.0
+        wt = (w.workout_type or "").lower()
+        stype = "run" if wt == "run" else ("strength" if wt == "strength" else "other")
+        out.append(fixed_item(w.workout_date, stype, w.name, w.run_subtype, mins, source="done",
+                              tss=w.tss, km=float(w.distance_km) if w.distance_km is not None else None, pace=pace))
+    return out
+
+
+def _kept_note(fixed: list[dict[str, Any]]) -> Optional[str]:
+    """'Built around your Wed run.' / 'Built around your Wed run and Fri strength.'"""
+    parts = []
+    for f in sorted(fixed, key=lambda x: x["planned_date"]):
+        if f["session_type"] not in ("run", "strength"):
+            continue
+        parts.append(f"{f['planned_date'].strftime('%a')} {f['session_type']}")
+    if not parts:
+        return None
+    return "Built around your " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]) + "."
+
+
 def draft_week(
     week_start: date,
     *,
@@ -787,6 +869,7 @@ def draft_week(
     weeks_to_a: Optional[int] = None,
     base_week: Optional[dict[str, Any]] = None,
     today: Optional[date] = None,
+    fixed: Optional[list[dict[str, Any]]] = None,
 ) -> list[dict[str, Any]]:
     """Return planned-session specs for week_start (Monday). Pure; no DB writes.
 
@@ -795,6 +878,10 @@ def draft_week(
     ``base_week`` (V-2): the week's ``base_targets`` (run_count, z2_minutes, strides_sessions, strength_sessions,
     kind, week_no, weeks_total). A base-phase week is drafted by :func:`_draft_base_week`; without targets the
     owner's defaults apply.
+
+    ``fixed`` (#2331): kept, coach and done sessions of the week (see :func:`load_fixed_sessions`). They count
+    towards run count, km, TSS, hours, quality, strength, long run and plyo; the draft fills only what is left and
+    the placement rules (48 h, nothing before the long run) see them. No draft is placed on a fixed day.
 
     ``days`` (from build_load_plan): 7 entries with date/phase. Recovery days get easy
     runs or rest only, blocked days nothing, open days the underlying phase mix capped by
@@ -840,8 +927,33 @@ def draft_week(
         mix["long"] = 0
 
     budget = float(training_tss if training_tss is not None else target_tss)
+    fixed = [f for f in (fixed or []) if ws <= f["planned_date"] <= ws + timedelta(days=6)]
+    fixed_days = {(f["planned_date"] - ws).days for f in fixed}
+    fx_runs = [f for f in fixed if f["session_type"] == "run" and not (f.get("structure") or {}).get("race")]
+    fx_q = [f for f in fx_runs if (f["structure"].get("run_subtype") in _QUALITY_SUBTYPES)]
+    fx_long = [f for f in fx_runs if f["structure"].get("run_subtype") == "longrun"]
+    fx_hard_idx = sorted({(f["planned_date"] - ws).days for f in fixed if _hard_info(f)})
+    fx_long_idx = {(f["planned_date"] - ws).days for f in fx_long}
+    fx_strength = sum(1 for f in fixed if f["session_type"] == "strength")
+    fx_plyo = sum(1 for f in fixed if f["session_type"] == "plyo")
+    fx_tss = sum(f["estimated_tss"] for f in fixed if f["session_type"] in ("run", "strength", "plyo"))
+    fx_km = sum(f["km"] for f in fx_runs)
+    fx_hours = sum(f["minutes"] for f in fixed if f["session_type"] in ("run", "strength", "plyo")) / 60.0
+    n_q_full = week_slots.quality_count(phase, budget) if mix["quality"] else 0
+    if fixed:
+        mix["strength"] = max(0, mix["strength"] - fx_strength)
+        mix["plyo"] = max(0, mix["plyo"] - fx_plyo)
+        if fx_long:
+            mix["long"] = 0
+        budget = max(0.0, budget - fx_tss)
+        if planned_km and float(planned_km) > 0:
+            planned_km = max(0.0, float(planned_km) - fx_km) or None
+        if cfg.get("hours_available"):
+            cfg = {**cfg, "hours_available": max(0.0, float(cfg["hours_available"]) - fx_hours)}
+        cfg = {**cfg, "min_run_days": max(0, int(cfg.get("min_run_days") or 0) - len(fx_runs))}
     specs: list[dict[str, Any]] = []
-    used_days: set[int] = set()
+    fixed_run_days = {(f["planned_date"] - ws).days for f in fixed if f["session_type"] in ("run", "race", "other")}
+    used_days: set[int] = set(fixed_run_days)
     day_notes: list[str] = []
     # #2134: preferred rest days get no draft unless a hard session cannot fit elsewhere.
     rest_set = {int(x) for x in (rest_days or []) if 0 <= int(x) <= 6}
@@ -854,6 +966,10 @@ def draft_week(
             roles=roles, pace=pace_v, tagged=tagged_templates or {}, layer2=layer2, stage=stage, goal_km=goal_km,
             planned_km=planned_km, notes_out=notes_out,
         )
+        if fixed:
+            out_base = [x for x in out_base if (x["planned_date"] - ws).days not in fixed_days]
+            if notes_out is not None and _kept_note(fixed):
+                notes_out.append(_kept_note(fixed))
         return out_base
 
     def _rest_note(i: int, notes: Optional[str]) -> Optional[str]:
@@ -901,8 +1017,14 @@ def draft_week(
     _reduced = bool(closed) or phase in ("recovery", "blocked", "mini_taper", "taper", "race_week") or bool(race_by_day)
     floors = run_floors(cfg, _recent, _reduced)
     long_move: Optional[tuple[int, str]] = None  # (role day, why): the note is written once placement is final
-    n_q = week_slots.quality_count(phase, budget) if mix["quality"] else 0
-    qpair = week_slots.quality_pair(phase, stage, n_q, cfg.get("quality_types")) if n_q else []
+    n_q = max(0, n_q_full - len(fx_q)) if fixed else (week_slots.quality_count(phase, budget) if mix["quality"] else 0)
+    qpair = week_slots.quality_pair(phase, stage, n_q_full, cfg.get("quality_types")) if n_q else []
+    if fx_q and qpair:  # a kept quality uses a quality place: drop the pair entries its slot already covers
+        for f in fx_q:
+            slot = {"interval": "intervals"}.get(f["structure"]["run_subtype"], "threshold")
+            hit = next((q for q in qpair if q[0] == slot), qpair[0])
+            qpair.remove(hit)
+        qpair = qpair[:n_q]
     if rec_idx and qpair:  # X-3: a week that still has recovery days: one tempo at most, never intervals / race pace
         qpair = [("threshold", ("T1", "T2", "T3"))]
     # X-3: no quality on the first open day after an A / B race or the last recovery day (Easy there), nor on
@@ -962,12 +1084,12 @@ def draft_week(
         day = ws + timedelta(days=i)
         if quality and i in no_quality:
             return False
-        if long_i is not None and i == long_i - 1:
+        if (long_i is not None and i == long_i - 1) or (i + 1) in fx_long_idx:
             return False
         others = [ws + timedelta(days=h) for h in hard_idx] + race_hard
         return all(abs((day - o).days) * 24 >= hard_hours for o in others)
 
-    hard_idx: list[int] = [long_i] if long_i is not None else []
+    hard_idx: list[int] = ([long_i] if long_i is not None else []) + [h for h in fx_hard_idx if h != long_i]
     q_days: list[Optional[int]] = []
     fallback_notes: list[str] = []
     fallback_notes_by_day: dict[int, str] = {}
@@ -1006,7 +1128,7 @@ def draft_week(
         def _open(i: int) -> bool:
             return (i not in closed and i not in rest_set and (i not in used_days or i == q_days[0])
                     and _role_for_day(roles, i) in ("quality", "run", "strength"))
-        base_hard = [long_i] if long_i is not None else []
+        base_hard = ([long_i] if long_i is not None else []) + list(fx_hard_idx)
         found = None
         for a in range(7):
             if not _open(a) or a == long_i or not _hard_ok(a, base_hard, True):
@@ -1047,7 +1169,7 @@ def draft_week(
     _km_mode = bool(planned_km and float(planned_km) > 0)
     fixed_tss = (0.0 if _km_mode else mix["strength"] * float(strength_tmpl["target_tss"])) \
         + mix["plyo"] * float(_plyo_tmpl["target_tss"])
-    open_run_days = 7 - len(closed) - len(race_by_day) - len(rest_set)
+    open_run_days = 7 - len(closed) - len(race_by_day) - len(rest_set) - len(fixed_run_days - closed - rest_set - {(rd - ws).days for rd in race_by_day})
     n_runs = week_slots.run_count(budget, fixed_tss, int(cfg.get("min_run_days") or 4), max(open_run_days, 0))
     has_long = bool(mix["long"] and long_i is not None)
     n_hard_runs = (1 if has_long else 0) + sum(1 for d in q_days if d is not None)
@@ -1159,7 +1281,7 @@ def draft_week(
         if i in used_days and i not in q_days and i not in gym_days:
             continue
         shared = i in q_days or i in used_days
-        if shared and i + 1 == long_i:
+        if shared and (i + 1 == long_i or i + 1 in fx_long_idx):
             continue
         used_days.add(i)
         strength_left -= 1
@@ -1235,7 +1357,7 @@ def draft_week(
 
     for sp in sorted(specs, key=lambda x: x["planned_date"]):
         kind = _kind_of(sp)
-        others = [x for x in specs if x is not sp]
+        others = [x for x in specs if x is not sp] + fixed
         if kind is None or not _clash(sp["planned_date"], others):
             continue
         cur = (sp["planned_date"] - ws).days
@@ -1355,6 +1477,11 @@ def draft_week(
                     st["why"] = f"{st.get('why') or 'Strength'} · {fb['by_rule']['feet']}, light calf work"
                     sp["why"] = st["why"]
         notes += fb["reasons"]
+    if fixed:
+        specs = [x for x in specs if (x["planned_date"] - ws).days not in fixed_days]
+        _kn = _kept_note(fixed)
+        if _kn:
+            notes.insert(0, _kn)
     out = sorted(specs, key=lambda s: (s["planned_date"], s["name"] or ""))
     if notes_out is not None:
         notes_out.extend(notes)
@@ -1530,8 +1657,10 @@ def preview_week(
     weeks_to_a = None
     if a_race is not None:
         weeks_to_a = (a_race.race_date - ws).days // 7
+    fixed = load_fixed_sessions(db, user_id, ws, keep_user=keep_user, pace=pace)
     specs = draft_week(
         ws,
+        fixed=fixed,
         notes_out=draft_notes,
         phase=phase,
         target_tss=target,
@@ -1615,6 +1744,7 @@ def apply_draft(
         item["planned_date"] = date.fromisoformat(str(s["planned_date"])[:10])
         specs.append(item)
     persist_draft(db, user_id, specs, keep_user=keep_user, replace_coach=True)
+    clear_discarded(db, user_id, monday(week_start))  # an explicit draft lifts the discard marker
     preview["applied"] = True
     return preview
 
@@ -1640,7 +1770,7 @@ def ensure_week_drafted(db: Session, user_id: uuid.UUID, week_start: date) -> bo
         )
         .count()
     )
-    if n_coach:
+    if n_coach or was_discarded(db, user_id, ws):  # #2331: never silently refill a week the athlete discarded
         return False
     apply_draft(db, user_id, ws, keep_user=True)
     return True
@@ -1667,7 +1797,7 @@ def auto_draft_empty_weeks(
             )
             .count()
         )
-        if n_coach:
+        if n_coach or was_discarded(db, user_id, ws):
             continue
         apply_draft(db, user_id, ws, keep_user=True)
         from backend.services.checkin_next_week import mark_defaults_drafted
@@ -1743,12 +1873,68 @@ def revert_week_drafts(db: Session, user_id: uuid.UUID, ids: list[str]) -> int:
     return n
 
 
-def discard_week_drafts(db: Session, user_id: uuid.UUID, week_start: date) -> int:
-    rows = _week_drafts(db, user_id, week_start)
+_SNAP_COLS = ("id", "planned_date", "session_type", "name", "structure", "session_v2", "notes", "plan_source",
+              "status", "import_batch_id", "skip_reason", "short_reason", "count_as_done")
+
+
+def was_discarded(db: Session, user_id: uuid.UUID, week_start: date) -> bool:
+    return db.get(WeekDraftDiscard, (user_id, monday(week_start))) is not None
+
+
+def clear_discarded(db: Session, user_id: uuid.UUID, week_start: date) -> None:
+    row = db.get(WeekDraftDiscard, (user_id, monday(week_start)))
+    if row is not None:
+        db.delete(row)
+        db.flush()
+
+
+def _snapshot(row: PlannedSession) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for c in _SNAP_COLS:
+        v = getattr(row, c, None)
+        out[c] = v.isoformat() if isinstance(v, date) else (str(v) if isinstance(v, uuid.UUID) else v)
+    return out
+
+
+def discard_week_drafts(db: Session, user_id: uuid.UUID, week_start: date,
+                        snapshot_out: Optional[list] = None) -> int:
+    """Delete the week's drafts and remember the week so auto-draft leaves it empty (#2331).
+    ``snapshot_out`` receives each row's full content so :func:`restore_week_drafts` can put them back exactly."""
+    ws = monday(week_start)
+    rows = _week_drafts(db, user_id, ws)
     for r in rows:
+        if snapshot_out is not None:
+            snapshot_out.append(_snapshot(r))
         db.delete(r)
+    if db.get(WeekDraftDiscard, (user_id, ws)) is None:
+        db.add(WeekDraftDiscard(user_id=user_id, week_start=ws))
     db.flush()
     return len(rows)
+
+
+def restore_week_drafts(db: Session, user_id: uuid.UUID, week_start: date, drafts: list[dict[str, Any]]) -> int:
+    """Undo for Discard drafts: re-create the discarded rows with their ids, day and content. Own week only;
+    an id that already exists is left alone."""
+    ws = monday(week_start)
+    n = 0
+    for d in drafts:
+        try:
+            rid = uuid.UUID(str(d["id"]))
+            day = date.fromisoformat(str(d["planned_date"])[:10])
+        except (KeyError, ValueError):
+            continue
+        if not (ws <= day <= ws + timedelta(days=6)) or db.get(PlannedSession, rid) is not None:
+            continue
+        db.add(PlannedSession(
+            id=rid, user_id=user_id, planned_date=day, session_type=d.get("session_type") or "run",
+            name=d.get("name"), structure=d.get("structure"), session_v2=d.get("session_v2"),
+            notes=d.get("notes"), plan_source="draft", status="draft",
+            import_batch_id=d.get("import_batch_id"),
+        ))
+        n += 1
+    clear_discarded(db, user_id, ws)
+    db.flush()
+    return n
 
 
 def redraft_after_recovery_change(
