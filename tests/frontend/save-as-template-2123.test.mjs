@@ -9,7 +9,7 @@ test("no window.prompt in either file", () => {
   assert.ok(!/window\.prompt|[^.\w]prompt\(/.test(dr));
 });
 test("both asks for the name inline and use fetchWithCsrf", () => {
-  assert.match(ed, /V2InlineConfirm\.ask[\s\S]*Template name/);
+  assert.match(ed, /dialog\(\{ title: 'Save as template'[^\n]*input: nm0/); // #2349: asked in the one centred dialog
   assert.match(dr, /Template name/);
   assert.match(dr, /fetchWithCsrf/);
   assert.match(ed, /fetchJson\('\/api\/workout-templates'/);

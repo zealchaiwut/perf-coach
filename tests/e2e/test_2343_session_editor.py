@@ -69,6 +69,7 @@ def test_forced_500_keeps_red_alert_until_next_edit(browser, client):
         assert page.locator(".ds-alert--red").count() == 1
         assert page.inner_text("#v2-se-save") == "Save"
         page.fill("#v2-se-name", "x")
+        page.click('[data-tab="json"]')
         page.fill("#v2-se-json", page.input_value("#v2-se-json").replace("20", "25", 1))
         page.wait_for_function("!document.querySelector('.ds-alert--red')")
     finally:

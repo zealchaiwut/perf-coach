@@ -391,3 +391,48 @@ def rewrite_planned_runs(db, *, dry_run: bool = False) -> dict[str, Any]:
     else:
         db.flush()
     return report
+
+
+def strip_strength_from_run(v2: Any) -> tuple[Any, list[str]]:
+    """#2349 A planned run keeps its minutes but loses strength content: a warm-up / cool-down that carries
+    exercises becomes the lean run kind (``lean_section`` drops the exercises). Any other strength section is kept
+    and listed (never deleted). Returns (session, leftovers)."""
+    if not isinstance(v2, dict) or v2.get("kind") != "run" or not isinstance(v2.get("sections"), list):
+        return v2, []
+    out = copy.deepcopy(v2)
+    left: list[str] = []
+    for i, sec in enumerate(out["sections"]):
+        if not isinstance(sec, dict):
+            continue
+        if is_run_section(sec):
+            if sec.get("exercises"):
+                out["sections"][i] = lean_section(sec, slot=out.get("slot"), subtype=out.get("run_subtype"))
+        else:
+            left.append(f"sections[{i}] {sec.get('name') or sec.get('type')}")
+    return out, left
+
+
+def clean_planned_runs(db, *, dry_run: bool = False) -> dict[str, Any]:
+    """#2349 Apply ``strip_strength_from_run`` to planned / draft run rows (``session_v2`` and mirrored ``structure``).
+    Done workouts are never read. Idempotent. Rows with other strength sections are listed in ``left_over``."""
+    from backend.models import PlannedSession
+
+    report: dict[str, Any] = {"cleaned": 0, "left_over": []}
+    for ps in db.query(PlannedSession).order_by(PlannedSession.planned_date):
+        v2 = ps.session_v2
+        if not (isinstance(v2, dict) and v2.get("kind") == "run" and v2.get("sections")):
+            continue
+        new, left = strip_strength_from_run(v2)
+        if left:
+            report["left_over"].append({"id": str(ps.id), "date": str(ps.planned_date), "name": ps.name, "sections": left})
+        if new != v2:
+            ps.session_v2 = new
+            st = ps.structure
+            if isinstance(st, dict) and st.get("schema_version") == 2 and st.get("sections"):
+                ps.structure = strip_strength_from_run(st)[0]
+            report["cleaned"] += 1
+    if dry_run:
+        db.rollback()
+    else:
+        db.flush()
+    return report

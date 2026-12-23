@@ -6918,7 +6918,7 @@ def patch_workout(workout_id: str, body: WorkoutPatch, user: User = Depends(reso
                     sets_json=ex.sets_json,
                 ))
         if body.session_v2 is not None:
-            workout.session_v2 = _checked_session_v2(body.session_v2)
+            workout.session_v2 = _checked_session_v2(body.session_v2, planned=False)
         if body.exercises_json is not None:
             from backend.services.session_strength_save import validate_and_apply_json
 
@@ -7242,13 +7242,19 @@ def _workout_session_v2(w) -> Optional[dict]:
 
 
 from backend.services.session_sections import mirror_structure  # noqa: E402
+from backend.services.session_schema import with_lines as validate_and_derive_lines  # noqa: E402
 
 
-def _checked_session_v2(raw: dict) -> dict:
-    """#2106: validate an editor session (schema 2); 422 with line numbers on error."""
-    from backend.services.session_schema import validate_and_derive
+def _checked_session_v2(raw: dict, *, planned: bool = True) -> dict:
+    """#2106: validate an editor session (schema 2); 422 with line numbers on error.
+    #2349 a planned run never holds strength sections or exercises (done workouts are not touched)."""
+    from backend.services.session_schema import validate_and_derive, run_content_errors
 
     res = validate_and_derive(raw)
+    if res.get("ok") and planned:
+        bad = run_content_errors(raw)
+        if bad:
+            res = {"ok": False, "errors": validate_and_derive_lines(raw, bad)}
     if not res.get("ok"):
         raise HTTPException(status_code=422, detail={"errors": res["errors"]})
     return raw
@@ -20602,6 +20608,11 @@ def post_validate_session(body: ValidateSessionBody, user: User = Depends(resolv
         ftp, _hr, tpace = get_user_thresholds(user.id, session)
         run_ctx = run_derive.load_ctx(session, user.id)
     res = validate_and_derive(payload, threshold_pace_s_per_km=tpace, ftp_w=ftp, ctx=run_ctx)
+    if res.get("ok"):
+        from backend.services.session_schema import run_content_errors
+        bad = run_content_errors(payload)
+        if bad:
+            res = {"ok": False, "errors": validate_and_derive_lines(payload, bad)}
     if res.get("ok"):
         res["derived"] = run_derive.derive_session(payload, run_ctx)  # #2322 read-only pace / power / km
         from backend.services import session_cards
