@@ -4,7 +4,7 @@
   'use strict';
   var V = global.SessionDrawerView;
   var esc = global.AppCommon ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
-  var S = { ids: [], index: 0, ctx: {}, variant: null, data: null, lastFocus: null, seq: 0, edits: {}, payload: null, planned: null, cardEl: null };
+  var S = { fields: {}, ids: [], index: 0, ctx: {}, variant: null, data: null, lastFocus: null, seq: 0, payload: null, planned: null, cardEl: null };
   var prefsCache = null, shoesCache = null, prefsInflight = null, shoesInflight = null;
 
   function fetchPrefs() {
@@ -76,7 +76,6 @@
     if (S.cardEl) S.cardEl.classList.remove('sc--open');
     S.cardEl = opts.card || null;
     if (S.cardEl) S.cardEl.classList.add('sc--open');
-    S.edits = {};
     show();
     if (els().backdrop) els().backdrop.classList.remove('sd-pass');
     load(opts);
@@ -109,7 +108,7 @@
   function toastCopied(m) { if (global.V2Toast) global.V2Toast.show(m, { ms: 2000 }); else toast(m); }
   function frame(variant, bodyHtml) {
     var e = els();
-    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
+    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager(), variant !== 'planned' && variant !== 'loading') + sameDay() +
       '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant, variant === 'planned' && !!(S.planned && S.planned.plan_source === 'draft'))) + '</div>';
     bindChrome();
     bindSameDay();
@@ -186,7 +185,7 @@
     var d = {
       typeLabel: row.kind_label || label, detailLabel: row.detail_label || '', draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
-      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
+      durationMin: row.duration_minutes != null ? row.duration_minutes : dur, tss: tss, changedFrom: row.changed_from || '', changedNote: row.changed_note || '', sectionsSum: row.run_sections_sum || '', coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
     var bd = els().backdrop; if (bd) bd.classList.add('sd-pass');
@@ -194,23 +193,14 @@
     bindActionFields();
     var b = document.getElementById('sd-body');
     if (global.SessionRefine && b) { var rh = document.createElement('div'); rh.className = 'sr-host'; rh.setAttribute('data-sr-host', ''); b.appendChild(rh); global.SessionRefine.mount(rh, row, function () { if (opts.onSaved) opts.onSaved(); }); }
-    b.querySelectorAll('[data-sd-field]').forEach(function (el) {
-      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
-    });
-    /* #2118 TSS is derived: it follows the duration, never typed. */
-    var dur = b.querySelector('[data-sd-field="duration"]'), tssEl = document.getElementById('sd-tss');
-    if (dur && tssEl) dur.addEventListener('input', function () {
-      var t0 = parseFloat(tssEl.getAttribute('data-sd-tss-base')), d0 = parseFloat(tssEl.getAttribute('data-sd-dur-base')), d1 = parseFloat(dur.value);
-      if (isFinite(t0) && isFinite(d0) && d0 > 0 && isFinite(d1) && d1 >= 0) tssEl.textContent = '~' + Math.round(t0 * d1 / d0);
-    });
   }
   function bindActionFields() {
     var b = document.getElementById('sd-body'); if (!b) return;
     b.querySelectorAll('[data-sd-field="short_reason"],[data-sd-field="move_day"],[data-sd-field="skip_reason"]').forEach(function (el) {
-      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
+      el.addEventListener('change', function () { S.fields[el.getAttribute('data-sd-field')] = el.value; });
     });
   }
-  function fieldVal(name) { var el = document.querySelector('#sd-body [data-sd-field="' + name + '"]'); return el ? el.value : (S.edits[name] || ''); }
+  function fieldVal(name) { var el = document.querySelector('#sd-body [data-sd-field="' + name + '"]'); return el ? el.value : ''; }
   /* After any plan action the Week and Log refresh without a reload. */
   function changed() {
     saved();
@@ -223,35 +213,6 @@
       if (keepOpen) load(S.ctx); else close();
     }).catch(function () { toast(failMsg); });
   }
-  function saveEdits() {
-    var row = S.planned; var ed = S.edits;
-    if (!row || !Object.keys(ed).length) return Promise.resolve(true);
-    var body = {};
-    if (ed.day && ed.day !== row.planned_date) body.planned_date = ed.day;
-    if (ed.duration != null) {
-      var st = Object.assign({}, row.structure || {});
-      if (ed.duration != null && ed.duration !== '') st.duration_minutes = Number(ed.duration);
-      body.structure = st;
-    }
-    if (!Object.keys(body).length) return Promise.resolve(true);
-    return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r) {
-      if (r.status === 409) {
-        return r.json().then(function (j) {
-          var det = j && j.detail;
-          if (det && det.needs_confirm) {
-            var why = det.message || (det.plan_rules && det.plan_rules[0] && det.plan_rules[0].message) || '';
-            if (why) toast(why);
-            body.confirm_warnings = true;
-            return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r2) { return r2.ok; });
-          }
-          toast((det && (det.message || det)) || 'Could not save'); return false;
-        }).catch(function () { return false; });
-      }
-      if (!r.ok) { toast('Could not save changes'); return false; }
-      return true;
-    });
-  }
-
   // ── done run ───────────────────────────────────────────────────────────────
   function normalizeRun(full) {
     full = full || {};
@@ -389,6 +350,26 @@
     return global.FitnessSignalTable ? global.FitnessSignalTable.render(w, { kind: 'strength' }) : '';
   }
 
+  /* #2332 Skip and Discard act at once and offer Undo (unskip / restore-drafts: the owners of the reverse). */
+  function undoToast(msg, onUndo) {
+    if (global.V2Toast) global.V2Toast.show(msg, { actionLabel: 'Undo', onAction: onUndo, ms: 8000 }); else toast(msg);
+  }
+  function skipNow(pid) {
+    var cb = S.ctx && S.ctx.onSaved;
+    json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); undoToast('Skipped', function () {
+      json('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', 'POST', {}).then(function (x) { if (!x.ok) throw new Error(); toast('Skip undone'); changed(); if (cb) cb(); }).catch(function () { toast('Could not undo'); });
+    }); }).catch(function () { toast('Could not skip session'); });
+  }
+  function discardNow(pid) {
+    send('/api/plan/drafts/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (j) {
+      close(); changed();
+      undoToast('Draft discarded', function () {
+        json('/api/plan/weeks/' + encodeURIComponent(j.week_start) + '/restore-drafts', 'POST', { drafts: j.drafts || [] })
+          .then(function (x) { if (!x.ok) throw new Error(); toast('Draft restored'); changed(); }).catch(function () { toast('Could not undo'); });
+      });
+    }).catch(function () { toast('Could not discard draft'); });
+  }
+
   // ── chrome + actions ───────────────────────────────────────────────────────
   function bindChrome() {
     var q = function (id) { return document.getElementById(id); };
@@ -408,7 +389,7 @@
     if (i < 0 || i >= S.ids.length) return;
     S.index = i;
     var o = Object.assign({}, S.ctx, { workoutId: S.ids[i], kind: '' });
-    S.ctx = o; S.edits = {};
+    S.ctx = o;
     load(o);
   }
   function consult() {
@@ -491,29 +472,13 @@
     }
     if (S.variant === 'planned') {
       if (name === 'keep' && S.planned && S.planned.plan_source === 'draft') {
-        saveEdits().then(function () { return json('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {}); })
+        json('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {})
           .then(function (r) { if (!r.ok) throw new Error(); toast('Kept'); changed(); close(); }).catch(function () { toast('Could not keep session'); });
         return;
       }
-      if (name === 'discard' && S.planned && S.planned.plan_source === 'draft') {
-        if (!global.V2InlineConfirm) return;
-        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Discard this draft?', yes: 'Discard', no: 'Keep' }, function () {
-          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); changed(); close(); }).catch(function () { toast('Could not discard draft'); });
-        });
-        return;
-      }
-      if (name === 'done') { saveEdits().then(function (ok) { if (ok) { close(); saved(); } }); return; }
-      if (name === 'skip') {
-        json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); toast('Skipped'); close(); saved(); }).catch(function () { toast('Could not skip session'); });
-        return;
-      }
-      if (name === 'delete') {
-        if (!global.V2InlineConfirm) return;
-        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () {
-          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); }).catch(function () { toast('Could not delete session'); });
-        });
-        return;
-      }
+      if (name === 'discard' && S.planned && S.planned.plan_source === 'draft') { discardNow(pid); return; }
+      if (name === 'done') { close(); saved(); return; }
+      if (name === 'skip') { skipNow(pid); return; }
       if (name === 'edit') {
         var o = S.ctx; close();
         if (global.V2SessionEditor && global.V2SessionEditor.openPlanned) global.V2SessionEditor.openPlanned({ row: S.planned, sessionId: pid, plannedDate: S.planned.planned_date, weekStart: o.weekStart, onSaved: o.onSaved });

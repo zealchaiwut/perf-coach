@@ -7299,6 +7299,7 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
                 d["structure"] = {**p.structure, "duration_minutes": _sv.get("duration_minutes")}
             d["changed_from"] = _st.visible_changed_from(
                 _v2, done=bool(p.matched_workout_id) or p.status in ("done", "completed"))
+            d["changed_note"] = _st.changed_note(d["changed_from"])
         except Exception:
             d["duration_minutes"], d["changed_from"] = None, None
     else:
@@ -7315,6 +7316,7 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         try:  # #2103: header-only section cards for the session drawer
             from backend.services import plan_vs_done as _pvd
             d["run_sections"] = _pvd.run_drawer_sections(p, None)
+            d["run_sections_sum"] = _pvd.sections_sum_label(d["run_sections"])
         except Exception:
             d["run_sections"] = []
     if (p.session_type or "").lower() in ("strength", "plyo", "mobility"):
@@ -19583,6 +19585,24 @@ def discard_plan_week_drafts(week_start: str, user: User = Depends(resolve_user)
         n = discard_week_drafts(session, user.id, ws, snapshot_out=snap)
         session.commit()
     return JSONResponse({"week_start": ws.isoformat(), "discarded": n, "drafts": snap})
+
+
+@app.delete("/api/plan/drafts/{ps_id}")
+def discard_plan_draft(ps_id: str, user: User = Depends(resolve_user)):
+    """#2332 Discard one draft (drawer footer). ``drafts`` + ``week_start`` feed Undo via restore-drafts."""
+    from backend.services.week_draft import discard_one_draft, monday
+
+    try:
+        pid = _uuid.UUID(ps_id)
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid session id")
+    with Session(engine) as session:
+        snap = discard_one_draft(session, user.id, pid)
+        if snap is None:
+            raise HTTPException(status_code=404, detail="Draft not found")
+        session.commit()
+    ws = monday(_date.fromisoformat(str(snap["planned_date"])[:10]))
+    return JSONResponse({"week_start": ws.isoformat(), "discarded": 1, "drafts": [snap]})
 
 
 class _RestoreDraftsIn(BaseModel):

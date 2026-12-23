@@ -126,6 +126,19 @@ def visible_changed_from(v2: Any, done: bool = False) -> Optional[str]:
     return v2.get("changed_from") or None
 
 
+_LADDER_OF = {"tempo": "threshold", "threshold": "threshold", "intervals": "interval", "interval": "interval"}
+
+
+def changed_note(changed_from: Optional[str]) -> Optional[str]:
+    """#2332 "Your threshold ladder stays at T1." for a "Tempo T1" -> easy change; None when the old label had no step."""
+    import re
+    m = re.match(r"^\s*([A-Za-z-]+)\s+([A-Z]\d+)\s*$", changed_from or "")
+    if not m:
+        return None
+    lad = _LADDER_OF.get(m.group(1).lower())
+    return f"Your {lad} ladder stays at {m.group(2)}." if lad else None
+
+
 def _is_auto_name(name: Optional[str], old_v2: dict) -> bool:
     n = (name or "").strip()
     if not n or _AUTO_NAME.match(n):

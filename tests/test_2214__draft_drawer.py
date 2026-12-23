@@ -24,15 +24,16 @@ def test_draft_footer_has_keep_edit_discard_and_chip():
     foot = VIEW[VIEW.index("function footer"):]
     foot = foot[:foot.index("return '<div class=\"sd-foot\"><span class=\"sd-more\"")]
     for act in ("keep", "edit", "discard"):
-        assert 'data-sd-act="%s"' % act in foot
+        assert "'%s'" % act in foot or 'data-sd-act="%s"' % act in foot
     assert "chip('Draft'" in VIEW
 
 
-def test_keep_and_discard_use_existing_endpoints_with_inline_confirm():
+def test_keep_and_discard_use_existing_endpoints_discard_acts_at_once_with_undo():
+    # #2332: Discard acts at once and shows a toast with Undo (restore-drafts) instead of an inline confirm
     assert "/api/plan/drafts/" in DRAWER and "/accept" in DRAWER
     i = DRAWER.index("name === 'discard'")
-    assert "V2InlineConfirm.ask" in DRAWER[i:i + 400]
-    assert "confirm(" not in DRAWER[i:i + 800]
+    assert "discardNow(pid)" in DRAWER[i:i + 400] and "V2InlineConfirm" not in DRAWER[i:i + 400]
+    assert "confirm(" not in DRAWER[i:i + 800] and "restore-drafts" in DRAWER
 
 
 def test_failure_shows_reason_retry_and_logs_session_id():

@@ -6238,17 +6238,19 @@
   var ICON_CHAT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
   var ICON_CAM = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
 
-  /* pager: {index, total} for the Log, null for the Week. */
-  function header(pager) {
+  /* pager: {index, total} for the Log, null for the Week. done: consult + screenshot only work on a done session (#2332). */
+  var NOT_DONE = 'Available after the session is done';
+  function header(pager, done) {
     var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
     if (pager && pager.total > 1) {
       left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
         '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
         '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
     }
+    var off = done === false ? ' disabled aria-disabled="true"' : '';
     return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
-      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult" title="Consult: ask the coach about this session">' + ICON_CHAT + '</button>' +
-      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera" title="Camera: add a photo">' + ICON_CAM + '</button></span></div>';
+      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
   }
 
   function tile(label, valueHtml, sub) {
@@ -6273,18 +6275,23 @@
       '<span class="sd-sub">' + esc(when) + '</span></div>';
   }
 
-  function dayTile(d) {
-    var opts = (d.dayOptions && d.dayOptions.length ? d.dayOptions : [{ value: d.date, label: d.dayLabel || fmtDayShort(d.date) }]);
-    return '<label class="sd-daysel"><b>' + esc(d.dayLabel || fmtDayShort(d.date)) + ' ▾</b>' +
-      '<select data-sd-field="day" aria-label="Day">' + opts.map(function (o) {
-        return '<option value="' + esc(o.value) + '"' + (o.value === d.date ? ' selected' : '') + '>' + esc(o.label) + '</option>';
-      }).join('') + '</select></label>';
+  /* #2332 read-only: the day is a plain value; dragging the card moves it, Edit opens the editor. */
+  function dayTile(d) { return '<b class="sd-dayval">' + esc(d.dayLabel || fmtDayShort(d.date)) + '</b>'; }
+
+  /* #2332 a section name that only repeats its chip shows the chip alone. */
+  function sectionName(name, badge) {
+    var n = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''), b = String(badge || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    return n && n !== b ? name : '';
+  }
+  /* The design system alert: tone 'red' (role alert) or 'amber' (role status). html is already escaped. */
+  function alertBox(tone, html, attrs) {
+    return '<div class="ds-alert ds-alert--' + tone + '" role="' + (tone === 'red' ? 'alert' : 'status') + '"' + (attrs || '') + '>' + html + '</div>';
   }
 
   function sectionCard(s) {
     var badge = s.badgeStyle || 'background:#e3f6dc;color:#2d5e10';
     var head = '<div class="sd-sech"><span class="sd-sect"><span class="sd-badge" style="' + badge + '">' + esc(s.badge || 'RUN') + '</span>' +
-      '<span class="sd-sn">' + esc(s.name || '') + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
+      '<span class="sd-sn">' + esc(sectionName(s.name, s.badge || 'RUN')) + '</span></span>' + (s.sub ? '<span class="sd-sp">' + esc(s.sub) + '</span>' : '') + '</div>';
     var rows = (s.rows || []).map(function (r) {
       return '<div class="sd-ex' + (r.done ? ' sd-ex-done' : '') + (r.hl ? ' is-hl' : '') + '"' + (r.ei != null ? ' data-ei="' + r.ei + '"' : '') + '><span class="sd-lab">' + esc(r.label || '') + '</span><span class="sd-en">' + esc(r.name || '') + (r.last ? '<small class="sd-last">' + esc(r.last) + '</small>' : '') + '</span>' +
         (r.sets ? '<span class="sd-sets">' + r.sets.map(function (x) { return '<span class="sd-set' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span>'; }).join('') + '</span>' : '<span></span>') +
@@ -6295,10 +6302,10 @@
 
   /* #2103 run sections: one card per section, plan target in the header, one Done chip.
      list: [{name, target, kind, done: {elapsed, distance_km, avg_pace, avg_hr, under_plan} | null}] */
-  function runSections(list) {
+  function runSections(list, sum) {
     list = list || [];
     if (!list.length) return '';
-    var out = '<span class="sd-lbl">Sections · plan vs done</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
+    var out = '<span class="sd-lbl">Sections · plan vs done' + (sum ? ' <span class="sd-sum">(' + esc(sum) + ')</span>' : '') + '</span><span class="sd-sub sd-sub-tight">Per-rep detail lives in Laps and Effort below.</span>';
     list.forEach(function (s) {
       var reps = s.kind === 'interval';
       var badge = reps ? { b: 'REPS', st: 'background:#fde4e4;color:#8a1c1c' } : { b: 'RUN', st: 'background:#e3f6dc;color:#2d5e10' };
@@ -6436,16 +6443,16 @@
         el.querySelector('[data-adm]').hidden = !adm; el.querySelector('[data-nonadm]').hidden = adm;
       });
     }).catch(function () {});
-    return '<div class="sd-sub" data-sd-tpl-notice>Using the basic template · <span data-adm>' +
+    return alertBox('amber', 'Using the basic template · <span data-adm>' +
       '<a href="/admin/plan-library?tab=templates&tag=untagged">tag your templates in Plan library</a></span>' +
-      '<span data-nonadm hidden>Ask your admin to tag templates</span></div>';
+      '<span data-nonadm hidden>Ask your admin to tag templates</span>', ' data-sd-tpl-notice');
   }
   function strengthPlanned(sections, fallback) {
     if (!sections || !sections.length) return '';
     return tplNotice(fallback) + '<span class="sd-lbl">Sections</span>' + sections.map(function (s) {
       return sectionCard({ badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
         rows: (s.rows || []).map(function (r) {
-          var sets = [r.rx, r.rest].filter(Boolean).map(function (t) { return { text: t }; });
+          var sets = [r.rx || r.sets_reps, r.rest].filter(Boolean).map(function (t) { return { text: t }; });
           if (r.hint) sets.push({ text: r.hint, cls: 'sd-hint' });
           return { label: r.label, name: r.name, sets: sets.length ? sets : null };
         }) });
@@ -6458,11 +6465,9 @@
     var h = titleBlock(d, variant);
     var tiles;
     if (variant === 'planned') {
-      var ed = d.editable !== false;
       tiles = tile('Day', dayTile(d)) +
-        tile('Duration', ed ? '<input class="sd-in" type="number" min="0" inputmode="numeric" data-sd-field="duration" aria-label="Duration in minutes" value="' + esc(d.durationMin != null ? Math.round(d.durationMin) : '') + '"> min'
-          : (d.durationMin != null ? Math.round(d.durationMin) + ' min' : '—')) +
-        tile('TSS', '<span class="sd-tss" id="sd-tss" data-sd-tss-base="' + esc(d.tss != null ? d.tss : '') + '" data-sd-dur-base="' + esc(d.durationMin != null ? d.durationMin : '') + '">~' + int(d.tss) + '</span> TSS');
+        tile('Duration', d.durationMin != null ? '<span class="sd-num">' + Math.round(d.durationMin) + '</span><span class="sd-unit">min</span>' : '—') +
+        tile('TSS', '<span class="sd-tss" id="sd-tss">~' + int(d.tss) + '</span> TSS');
     } else {
       h += '<div class="sd-pills" id="sd-pills"></div>';
       if (variant === 'run') {
@@ -6473,9 +6478,10 @@
         tiles = null;
       }
     }
+    if (variant === 'planned' && d.changedFrom) h += '<p class="sd-changed" data-sd-changed>Changed from ' + esc(d.changedFrom) + '. ' + esc(d.changedNote || '') + '</p>';
     h += (tiles == null ? strengthTiles(d.tiles) : '<div class="sd-tiles">' + tiles + '</div>') + planLine(d, variant);
     if (variant === 'planned') {
-      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections) + strengthPlanned(d.strengthSections, d.templateFallback);
+      h += (d.action && d.action.state === 'missed' ? missedBlock(d.action) : '') + runSections(d.sections, d.sectionsSum) + strengthPlanned(d.strengthSections, d.templateFallback);
     } else if (variant === 'strength') {
       h += (d.sectionsHtml || '');
     } else {
@@ -6485,16 +6491,10 @@
   }
 
   function footer(variant, isDraft) {
-    if (variant === 'planned' && isDraft) {
-      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link sd-danger" data-sd-act="discard">Discard</a></span><span class="sd-row">' +
-        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep">Keep</button></span></div>';
-    }
     if (variant === 'planned') {
-      return '<div class="sd-foot"><span class="sd-row sd-gap14"><a href="#" class="sd-link" data-sd-act="skip">Skip…</a>' +
-        '<a href="#" class="sd-link sd-danger" data-sd-act="delete">Delete</a></span><span class="sd-row">' +
-        '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="done">Done</button></span></div>';
+      return '<div class="sd-foot"><button type="button" class="sd-btn sd-btn-red" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
+        '<span class="sd-row"><button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="sd-btn sd-btnp" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
     }
     return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
       '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
@@ -6539,7 +6539,7 @@
 
   global.SessionDrawerView = {
     idsText: idsText, idsFooter: idsFooter, copyText: copyText, copyIds: copyIds,
-    header: header, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
+    header: header, alertBox: alertBox, sectionName: sectionName, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);
@@ -6558,9 +6558,17 @@
   }
   function weekOf(row) { return row.planned_date; }
 
+  /* The design system alert (#2332). Text, tone and link label come from the backend; red is role alert, amber role status. */
+  function alertHtml(tone, inner, reason) {
+    var t = tone === 'red' ? 'red' : 'amber';
+    return '<div class="ds-alert ds-alert--' + t + '" role="' + (t === 'red' ? 'alert' : 'status') + '" data-sr-reason="' + esc(reason) + '">' + inner + '</div>';
+  }
   function unavailableHtml(a) {
-    return '<p class="sr-why" data-sr-reason="' + esc(a.reason) + '">AI refinement is unavailable: ' + esc(a.message) +
-      (a.href ? ' <a href="' + esc(a.href) + '">Open</a>' : '') + '</p>';
+    return alertHtml(a.tone, '<span class="ds-alert-t">' + esc(a.message) + '</span>' +
+      (a.href ? ' <a class="ds-alert-a" href="' + esc(a.href) + '">' + esc(a.link_label || 'Open') + '</a>' : ''), a.reason);
+  }
+  function failedHtml() {
+    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="sd-btn" data-sr-retry>Retry</button>', 'check_failed');
   }
   function changeHtml(c) {
     return '<div class="rf-chg" data-sr-change="' + esc(c.id) + '"><div class="rf-chg-t"><b>' + esc(c.kind_line) + '</b></div>' +
@@ -6578,10 +6586,15 @@
   function mount(host, row, onChange) {
     if (!host || !row || row.matched_workout_id || /^(done|missed|skipped|partial)/.test(row.status || '')) return;
     host.innerHTML = '<p class="sd-sub">Checking AI refinement…</p>';
-    cf('/api/session-refine/availability?week=' + encodeURIComponent(weekOf(row)))
+    check();
+    function check() { cf('/api/session-refine/availability?week=' + encodeURIComponent(weekOf(row)))
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (a) {
-        if (!a) { host.innerHTML = ''; return; }
+        if (!a) {
+          host.innerHTML = failedHtml();
+          host.querySelector('[data-sr-retry]').onclick = function () { host.innerHTML = '<p class="sd-sub">Checking AI refinement…</p>'; check(); };
+          return;
+        }
         if (!a.available) { host.innerHTML = unavailableHtml(a); return; }
         host.innerHTML = '<div class="sr-row"><button type="button" class="sd-btn" data-sr-go>Refine with AI</button>' +
           '<label class="sd-sub"><input type="checkbox" data-sr-move> Allow moving it</label>' +
@@ -6605,7 +6618,7 @@
             if (acc && onChange) onChange();
           });
         };
-      });
+      }); }
   }
   global.SessionRefine = { mount: mount };
 })(window);
@@ -6616,7 +6629,7 @@
   'use strict';
   var V = global.SessionDrawerView;
   var esc = global.AppCommon ? global.AppCommon.escapeHtml.bind(global.AppCommon) : function (s) { return String(s); };
-  var S = { ids: [], index: 0, ctx: {}, variant: null, data: null, lastFocus: null, seq: 0, edits: {}, payload: null, planned: null, cardEl: null };
+  var S = { fields: {}, ids: [], index: 0, ctx: {}, variant: null, data: null, lastFocus: null, seq: 0, payload: null, planned: null, cardEl: null };
   var prefsCache = null, shoesCache = null, prefsInflight = null, shoesInflight = null;
 
   function fetchPrefs() {
@@ -6688,7 +6701,6 @@
     if (S.cardEl) S.cardEl.classList.remove('sc--open');
     S.cardEl = opts.card || null;
     if (S.cardEl) S.cardEl.classList.add('sc--open');
-    S.edits = {};
     show();
     if (els().backdrop) els().backdrop.classList.remove('sd-pass');
     load(opts);
@@ -6721,7 +6733,7 @@
   function toastCopied(m) { if (global.V2Toast) global.V2Toast.show(m, { ms: 2000 }); else toast(m); }
   function frame(variant, bodyHtml) {
     var e = els();
-    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager()) + sameDay() +
+    e.body.innerHTML = '<div class="sd" data-sd-variant="' + variant + '">' + V.header(variant === 'planned' ? null : pager(), variant !== 'planned' && variant !== 'loading') + sameDay() +
       '<div class="sd-body" id="sd-body">' + bodyHtml + '</div>' + (variant === 'loading' ? '' : V.footer(variant, variant === 'planned' && !!(S.planned && S.planned.plan_source === 'draft'))) + '</div>';
     bindChrome();
     bindSameDay();
@@ -6798,7 +6810,7 @@
     var d = {
       typeLabel: row.kind_label || label, detailLabel: row.detail_label || '', draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
-      durationMin: dur, tss: tss, coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
+      durationMin: row.duration_minutes != null ? row.duration_minutes : dur, tss: tss, changedFrom: row.changed_from || '', changedNote: row.changed_note || '', sectionsSum: row.run_sections_sum || '', coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
     var bd = els().backdrop; if (bd) bd.classList.add('sd-pass');
@@ -6806,23 +6818,14 @@
     bindActionFields();
     var b = document.getElementById('sd-body');
     if (global.SessionRefine && b) { var rh = document.createElement('div'); rh.className = 'sr-host'; rh.setAttribute('data-sr-host', ''); b.appendChild(rh); global.SessionRefine.mount(rh, row, function () { if (opts.onSaved) opts.onSaved(); }); }
-    b.querySelectorAll('[data-sd-field]').forEach(function (el) {
-      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
-    });
-    /* #2118 TSS is derived: it follows the duration, never typed. */
-    var dur = b.querySelector('[data-sd-field="duration"]'), tssEl = document.getElementById('sd-tss');
-    if (dur && tssEl) dur.addEventListener('input', function () {
-      var t0 = parseFloat(tssEl.getAttribute('data-sd-tss-base')), d0 = parseFloat(tssEl.getAttribute('data-sd-dur-base')), d1 = parseFloat(dur.value);
-      if (isFinite(t0) && isFinite(d0) && d0 > 0 && isFinite(d1) && d1 >= 0) tssEl.textContent = '~' + Math.round(t0 * d1 / d0);
-    });
   }
   function bindActionFields() {
     var b = document.getElementById('sd-body'); if (!b) return;
     b.querySelectorAll('[data-sd-field="short_reason"],[data-sd-field="move_day"],[data-sd-field="skip_reason"]').forEach(function (el) {
-      el.addEventListener('change', function () { S.edits[el.getAttribute('data-sd-field')] = el.value; });
+      el.addEventListener('change', function () { S.fields[el.getAttribute('data-sd-field')] = el.value; });
     });
   }
-  function fieldVal(name) { var el = document.querySelector('#sd-body [data-sd-field="' + name + '"]'); return el ? el.value : (S.edits[name] || ''); }
+  function fieldVal(name) { var el = document.querySelector('#sd-body [data-sd-field="' + name + '"]'); return el ? el.value : ''; }
   /* After any plan action the Week and Log refresh without a reload. */
   function changed() {
     saved();
@@ -6835,35 +6838,6 @@
       if (keepOpen) load(S.ctx); else close();
     }).catch(function () { toast(failMsg); });
   }
-  function saveEdits() {
-    var row = S.planned; var ed = S.edits;
-    if (!row || !Object.keys(ed).length) return Promise.resolve(true);
-    var body = {};
-    if (ed.day && ed.day !== row.planned_date) body.planned_date = ed.day;
-    if (ed.duration != null) {
-      var st = Object.assign({}, row.structure || {});
-      if (ed.duration != null && ed.duration !== '') st.duration_minutes = Number(ed.duration);
-      body.structure = st;
-    }
-    if (!Object.keys(body).length) return Promise.resolve(true);
-    return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r) {
-      if (r.status === 409) {
-        return r.json().then(function (j) {
-          var det = j && j.detail;
-          if (det && det.needs_confirm) {
-            var why = det.message || (det.plan_rules && det.plan_rules[0] && det.plan_rules[0].message) || '';
-            if (why) toast(why);
-            body.confirm_warnings = true;
-            return json('/api/planned-sessions/' + encodeURIComponent(row.id), 'PATCH', body).then(function (r2) { return r2.ok; });
-          }
-          toast((det && (det.message || det)) || 'Could not save'); return false;
-        }).catch(function () { return false; });
-      }
-      if (!r.ok) { toast('Could not save changes'); return false; }
-      return true;
-    });
-  }
-
   // ── done run ───────────────────────────────────────────────────────────────
   function normalizeRun(full) {
     full = full || {};
@@ -7001,6 +6975,26 @@
     return global.FitnessSignalTable ? global.FitnessSignalTable.render(w, { kind: 'strength' }) : '';
   }
 
+  /* #2332 Skip and Discard act at once and offer Undo (unskip / restore-drafts: the owners of the reverse). */
+  function undoToast(msg, onUndo) {
+    if (global.V2Toast) global.V2Toast.show(msg, { actionLabel: 'Undo', onAction: onUndo, ms: 8000 }); else toast(msg);
+  }
+  function skipNow(pid) {
+    var cb = S.ctx && S.ctx.onSaved;
+    json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); undoToast('Skipped', function () {
+      json('/api/planned-sessions/' + encodeURIComponent(pid) + '/unskip', 'POST', {}).then(function (x) { if (!x.ok) throw new Error(); toast('Skip undone'); changed(); if (cb) cb(); }).catch(function () { toast('Could not undo'); });
+    }); }).catch(function () { toast('Could not skip session'); });
+  }
+  function discardNow(pid) {
+    send('/api/plan/drafts/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (j) {
+      close(); changed();
+      undoToast('Draft discarded', function () {
+        json('/api/plan/weeks/' + encodeURIComponent(j.week_start) + '/restore-drafts', 'POST', { drafts: j.drafts || [] })
+          .then(function (x) { if (!x.ok) throw new Error(); toast('Draft restored'); changed(); }).catch(function () { toast('Could not undo'); });
+      });
+    }).catch(function () { toast('Could not discard draft'); });
+  }
+
   // ── chrome + actions ───────────────────────────────────────────────────────
   function bindChrome() {
     var q = function (id) { return document.getElementById(id); };
@@ -7020,7 +7014,7 @@
     if (i < 0 || i >= S.ids.length) return;
     S.index = i;
     var o = Object.assign({}, S.ctx, { workoutId: S.ids[i], kind: '' });
-    S.ctx = o; S.edits = {};
+    S.ctx = o;
     load(o);
   }
   function consult() {
@@ -7103,29 +7097,13 @@
     }
     if (S.variant === 'planned') {
       if (name === 'keep' && S.planned && S.planned.plan_source === 'draft') {
-        saveEdits().then(function () { return json('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {}); })
+        json('/api/plan/drafts/' + encodeURIComponent(pid) + '/accept', 'POST', {})
           .then(function (r) { if (!r.ok) throw new Error(); toast('Kept'); changed(); close(); }).catch(function () { toast('Could not keep session'); });
         return;
       }
-      if (name === 'discard' && S.planned && S.planned.plan_source === 'draft') {
-        if (!global.V2InlineConfirm) return;
-        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Discard this draft?', yes: 'Discard', no: 'Keep' }, function () {
-          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); changed(); close(); }).catch(function () { toast('Could not discard draft'); });
-        });
-        return;
-      }
-      if (name === 'done') { saveEdits().then(function (ok) { if (ok) { close(); saved(); } }); return; }
-      if (name === 'skip') {
-        json('/api/planned-sessions/' + encodeURIComponent(pid) + '/skip', 'POST', {}).then(function (r) { if (!r.ok) throw new Error(); toast('Skipped'); close(); saved(); }).catch(function () { toast('Could not skip session'); });
-        return;
-      }
-      if (name === 'delete') {
-        if (!global.V2InlineConfirm) return;
-        global.V2InlineConfirm.ask(document.querySelector('.sd-foot'), { message: 'Delete this session?', yes: 'Delete', no: 'Keep' }, function () {
-          send('/api/planned-sessions/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error(); close(); saved(); }).catch(function () { toast('Could not delete session'); });
-        });
-        return;
-      }
+      if (name === 'discard' && S.planned && S.planned.plan_source === 'draft') { discardNow(pid); return; }
+      if (name === 'done') { close(); saved(); return; }
+      if (name === 'skip') { skipNow(pid); return; }
       if (name === 'edit') {
         var o = S.ctx; close();
         if (global.V2SessionEditor && global.V2SessionEditor.openPlanned) global.V2SessionEditor.openPlanned({ row: S.planned, sessionId: pid, plannedDate: S.planned.planned_date, weekStart: o.weekStart, onSaved: o.onSaved });

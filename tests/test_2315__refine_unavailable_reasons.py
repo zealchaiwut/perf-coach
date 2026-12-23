@@ -15,10 +15,10 @@ def test_each_reason():
 
 
 @pytest.mark.parametrize("reason,text,href", [
-    ("user_off", "Plan settings › Advanced", "/v2/performance?tab=season&settings=1"),
-    ("server_off", "off on this server", "/settings"),
-    ("kill_switch", "Switched off by admin", "/admin/ai-refinement"),
-    ("limit", "Limit reached", "/v2/performance"),
+    ("user_off", "plan settings", "/v2/performance?tab=season&settings=1"),
+    ("server_off", "Off on this server", "/settings"),
+    ("kill_switch", "Switched off by the admin", "/admin/ai-refinement"),
+    ("limit", "No refinements left", "/v2/performance"),
 ])
 def test_message_and_link(reason, text, href):
     d = rs.availability_dict(reason, 4)

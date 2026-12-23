@@ -43,12 +43,15 @@ def test_planned_version():
     assert "Wed 16 Dec" in h and "Planned · Coach" in h and "Sharpener 4 × 400 m" in h
     for lbl in ("Day", "Duration", "TSS"):
         assert "<i>%s</i>" % lbl in h
-    assert "Wed 16 ▾" in h and 'value="40"> min' in h and '~32</span> TSS' in h and 'data-sd-field="tss"' not in h
+    # #2332: day, duration and TSS are plain values, not inputs
+    assert 'sd-dayval">Wed 16<' in h and '<span class="sd-num">40</span><span class="sd-unit">min</span>' in h and '~32</span> TSS' in h
+    assert "<input" not in h and "<select" not in h
     assert "Coach note" in h and "Keep it crisp." in h
     assert "Sections · plan vs done" in h and "Warm-up" in h
     assert "Fitness signal" not in h
     f = call("SessionDrawerView.footer('planned')")
-    order = [f.index(x) for x in ("Skip…", "Delete", "Edit", "Done")]
+    order = [f.index(x) for x in ("Skip", "Edit", "Done")]
+    assert "Delete" not in f  # #2332: Delete lives in the editor's More menu
     assert order == sorted(order)
     assert "More" not in f
 
@@ -56,7 +59,8 @@ def test_planned_version():
 @pytest.mark.skipif(not NODE, reason="node not installed")
 def test_planned_editable_in_place_and_coach_readonly():
     h = call("SessionDrawerView.body('planned', %s)" % json.dumps(PLANNED))
-    assert 'data-sd-field="duration"' in h and 'data-sd-field="tss"' not in h and 'data-sd-field="day"' in h
+    # #2332: read-only for everyone; Edit opens the editor
+    assert 'data-sd-field="duration"' not in h and 'data-sd-field="tss"' not in h and 'data-sd-field="day"' not in h
     ro = call("SessionDrawerView.body('planned', %s)" % json.dumps(dict(PLANNED, editable=False)))
     assert 'data-sd-field="duration"' not in ro
 
@@ -118,7 +122,7 @@ def test_controller_is_single_entry_and_old_drawers_removed():
     strength = READ("frontend/js/v2-strength-drawer.js")
     assert "function renderView" not in strength and "function openView" not in strength
     assert "RunDetailView.render" in CTRL
-    for f in ("Skip", "Delete", "Done"):
+    for f in ("Skip", "Done"):  # #2332: Delete moved out of the drawer footer
         assert f in READ(VIEW)
 
 
