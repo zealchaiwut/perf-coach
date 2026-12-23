@@ -135,6 +135,7 @@ Ladders, one per slot:
 - **Starting step (agreed: option a):**
   - At go-live, the app matches the last 6–8 weeks of quality sessions to the nearest step of each ladder, using reps, durations and execution. For example, Wed 16 Dec Intervals 8 × 2 min incline 3% is about I1–I2, so Intervals starts at I2.
   - It shows the suggested starting step per ladder once for the user to confirm or change.
+  - **Rep reading (#2337):** races never count (linked to a race, typed race, or a completed race of the same date and distance). Reps are read from the planned structure when the run is matched to a planned session, else from the laps (auto-laps that split one rep merge; warm-up, cool-down and recovery laps are left out), with the reps in the workout name only confirming the laps or breaking a tie. Effort is power against CP, else pace, else heart rate (heart rate on incline or treadmill sessions without power). Tempo-intensity reps of 5 min or longer are Threshold, not Intervals. The banner lists every session used with date, name and reps; with none it says so and suggests the first step. Unconfirmed suggestions are recalculated; confirmed or set steps never change.
   - A manual override per ladder lives in Plan settings › Advanced.
 
 ## Strength (agreed)
