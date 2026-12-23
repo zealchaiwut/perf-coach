@@ -190,10 +190,12 @@ def defaults(db: Session, user_id: uuid.UUID, ws: date) -> dict[str, Any]:
     cfg = merge_v3_settings(settings_from_row(db.get(RevampLoadSettings, user_id)))
     sessions = quick["sessions"]
     day_states: list[str] = []
+    day_blocked: list[Optional[str]] = []  # #2344: the blocked range's label on a blocked day, else None
     for i in range(7):
         d = ((quick.get("days") or [None] * 7)[i] or {}) if quick.get("days") else {}
         iso = (ws + timedelta(days=i)).isoformat()
         todays = [s for s in sessions if str(s["planned_date"])[:10] == iso]
+        day_blocked.append((d.get("label") or "Blocked") if d.get("phase") == "blocked" else None)
         if d.get("phase") == "blocked":
             day_states.append("none")
         elif any((s["structure"] or {}).get("run_subtype") == "longrun" for s in todays):
@@ -237,8 +239,9 @@ def defaults(db: Session, user_id: uuid.UUID, ws: date) -> dict[str, Any]:
     strength = sum(1 for s in sessions if s["session_type"] == "strength")
     return {
         "week_start": ws.isoformat(), "phase": quick["phase"],
-        "days": day_states,
-        "run_count": min(RUN_COUNT_MAX, max(RUN_COUNT_MIN, len(runs))) if runs else RUN_COUNT_MIN,
+        "days": day_states, "blocked_days": day_blocked,
+        # #2344: always the run and long-run days shown; below RUN_COUNT_MIN only when blocked days leave no room
+        "run_count": min(RUN_COUNT_MAX, sum(1 for d in day_states if d in ("run", "long"))),
         "hours": float(cfg.get("hours_available") or 0) or None,
         "strength_sessions": min(STRENGTH_MAX, strength),
         "quality": quality, "max_quality": n_q_max,

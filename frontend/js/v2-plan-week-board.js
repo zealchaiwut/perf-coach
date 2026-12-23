@@ -759,7 +759,10 @@
             });
           }
         });
-      } else if (draftBtn) draftBtn.onclick = quickDraft;
+      } else if (draftBtn) {
+        if (!window.V3GuidedDraft && window.console) console.error('v3-guided-draft.js is not loaded: Draft the week falls back to quick draft (#2344)');
+        draftBtn.onclick = quickDraft;
+      }
       var skTog = q('#v2-show-skipped');
       if (skTog) skTog.addEventListener('click', function () {
         if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.getAttribute('aria-pressed') !== 'true');
