@@ -1434,3 +1434,9 @@ A dated Base or Off-season block. Weeks inside it are phase `base` in the load p
 
 ### user_preferences — weight guard (#2294)
 `weight_guard_enabled` (bool, default true), `weight_guard_sleep` (bool, default false), `weight_guard_bands` (jsonb, `{"base":[lo,hi],"build":[lo,hi]}` in % body weight / week; NULL = defaults).
+
+### week_draft_options (#2334)
+One row per (user, week): `user_id` uuid FK users (cascade), `week_start` date, `options` jsonb (the guided-draft options the week was drafted with), `updated_at`. Primary key `(user_id, week_start)`. Never read by quick draft.
+
+### session_priority (#2334)
+One row per user: `user_id` uuid PK FK users (cascade), `slot` varchar(20) (`threshold`, `intervals`, `race_pace`), `step` varchar(8), `target_week` date null (null = next draft), `created_at`. "Add to plan"; ends when the session is kept or done, or on Undo.

@@ -431,10 +431,39 @@ def _next_planned(session, user_id, today: date) -> dict[str, dict]:
     return out
 
 
+def plan_status(session, user_id, today: date, slot: str, planned: Optional[dict], priority) -> dict[str, Any]:
+    """#2334: one plan status per ladder. ``in_plan`` (date + state of the next planned session), ``priority``
+    (first in the next draft) or ``none``; ``can_add`` says Add to plan is offered, ``suggested_from`` is the
+    date the phase owner would allow it (None when the owner has none)."""
+    if planned:
+        return {"status": "in_plan", "date": planned["date"], "date_label": planned["date_label"],
+                "state": planned["state"], "can_add": False, "suggested_from": None}
+    if priority is not None and priority.slot == slot:
+        return {"status": "priority", "step": priority.step,
+                "target_week": priority.target_week.isoformat() if priority.target_week else None,
+                "can_add": False, "suggested_from": None}
+    return {"status": "none", "can_add": True, "suggested_from": _suggested_from(session, user_id, today)}
+
+
+def _suggested_from(session, user_id, today: date) -> Optional[str]:
+    """First week from ``today`` whose phase allows quality (build / peak); None when the plan has no such week."""
+    try:
+        from backend.services.v3_load_plan import monday, plan_from_user
+
+        plan = plan_from_user(session, user_id, today=monday(today))
+        for w in plan.get("weeks") or []:
+            if w["phase"] in ("build", "peak") and w["week_start"] >= monday(today):
+                return w["week_start"].isoformat()
+    except Exception:  # noqa: BLE001
+        getattr(session, "rollback", lambda: None)()
+    return None
+
+
 def decision_chip(last: Optional[dict]) -> dict[str, str]:
-    """Decision chip from the step-rule outcome of the last attempt; no attempt = waiting for phase."""
+    """Decision chip from the step-rule outcome of the last attempt; no attempt = no chip (#2334: the plan
+    status says whether the ladder is in the plan, so there is no 'waiting' text here)."""
     if not last or last.get("decision") not in _CHIP:
-        return {"symbol": "…", "text": "waiting for phase", "kind": "wait"}
+        return {"symbol": "", "text": "", "kind": "none"}
     sym, text = _CHIP[last["decision"]]
     return {"symbol": sym, "text": text, "kind": last["decision"].replace(" ", "_")}
 
@@ -468,6 +497,13 @@ def season_panel(session, user_id, today: date) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         session.rollback()
         planned = {}
+    from backend.services import session_priority as _sp
+
+    try:
+        pr = _sp.get_priority(session, user_id)
+    except Exception:  # noqa: BLE001
+        getattr(session, "rollback", lambda: None)()
+        pr = None
     out = []
     for slot in LADDER_SLOTS:
         ids = step_ids(slot)
@@ -487,7 +523,7 @@ def season_panel(session, user_id, today: date) -> dict[str, Any]:
                     "last": _last_line(w, w.execution) if w is not None else None})
         out[-1]["decision_chip"] = decision_chip(out[-1]["last"])
         out[-1]["next_planned"] = planned.get(slot)
-        out[-1]["not_planned_reason"] = None if planned.get(slot) else "Not in the plan this week"
+        out[-1]["plan"] = plan_status(session, user_id, today, slot, planned.get(slot), pr)
         out[-1]["description"] = LADDER_DESC[slot]
         out[-1]["title"] = LADDER_TITLE[slot]
     return {"ladders": out, "rules": RULES_NOTE, "banner": _banner(session, user_id, today, state)}

@@ -870,8 +870,18 @@ def draft_week(
     base_week: Optional[dict[str, Any]] = None,
     today: Optional[date] = None,
     fixed: Optional[list[dict[str, Any]]] = None,
+    options: Optional[dict[str, Any]] = None,
+    priority: Optional[dict[str, Any]] = None,
 ) -> list[dict[str, Any]]:
     """Return planned-session specs for week_start (Monday). Pure; no DB writes.
+
+    ``options`` (#2334): guided-draft choices for this week only (see ``draft_session_options``): days, run_count,
+    hours, strength_sessions, quality (ordered ladder slots), long_minutes, long_variant, strides, plyo. They
+    override the settings for this call; the safety rules (max quality, 48 h, blocked / recovery days, long-run
+    growth cap) still hold. No options = the quick draft, unchanged.
+
+    ``priority`` (#2334): {slot, step} that takes the first quality place in a build / peak week and stays
+    waiting (with a draft note saying why) in any other.
 
     ``today`` (X-3): drafting mid-week; today and the days before it never take quality.
 
@@ -899,6 +909,15 @@ def draft_week(
     roles = list(cfg.get("day_roles") or [])
     if len(roles) < 7:
         roles = (roles + ["run"] * 7)[:7]
+    opts = dict(options or {})
+    opt_notes: list[str] = []
+    if opts.get("days"):
+        roles = [{"run": "run", "long": "long", "rest": "rest", "none": "rest"}[d] for d in opts["days"]]
+        cfg = {**cfg, "gym_after_run_days": []}
+    if opts.get("hours"):
+        cfg = {**cfg, "hours_available": float(opts["hours"])}
+    if opts.get("run_count"):
+        cfg = {**cfg, "min_run_days": int(opts["run_count"])}
     rec_idx: set[int] = set()
     blk_idx: set[int] = set()
     blk_label = "blocked"
@@ -925,6 +944,11 @@ def draft_week(
     ab_days = {d: v for d, v in race_by_day.items() if v["priority"] in ("A", "B")}
     if c_days:
         mix["long"] = 0
+    _opt_phase = phase in ("build", "peak")
+    if opts.get("strength_sessions") is not None and phase not in ("recovery", "blocked", "race_week"):
+        mix["strength"] = n_strength = int(opts["strength_sessions"])
+    if "plyo" in opts:
+        mix["plyo"] = 0 if not opts["plyo"] else (max(mix["plyo"], 1) if _opt_phase else mix["plyo"])
 
     budget = float(training_tss if training_tss is not None else target_tss)
     fixed = [f for f in (fixed or []) if ws <= f["planned_date"] <= ws + timedelta(days=6)]
@@ -940,6 +964,12 @@ def draft_week(
     fx_km = sum(f["km"] for f in fx_runs)
     fx_hours = sum(f["minutes"] for f in fixed if f["session_type"] in ("run", "strength", "plyo")) / 60.0
     n_q_full = week_slots.quality_count(phase, budget) if mix["quality"] else 0
+    opt_q: Optional[list[str]] = None
+    if opts.get("quality") is not None and _opt_phase and mix["quality"]:
+        opt_q = list(opts["quality"])
+        if len(opt_q) > n_q_full:
+            opt_notes.append(f"Quality limited to {n_q_full} · the most this week allows")
+        n_q_full = min(n_q_full, len(opt_q))
     if fixed:
         mix["strength"] = max(0, mix["strength"] - fx_strength)
         mix["plyo"] = max(0, mix["plyo"] - fx_plyo)
@@ -1012,13 +1042,15 @@ def draft_week(
     hard_hours = int(cfg.get("hard_days_apart_hours") or 48)
     pace = float(threshold_pace) if threshold_pace else None
     pace_ctx = {"pace": pace}
-    _recent = (((layer2 or {}).get("profile") or {}).get("history") or {}).get("longest_run_4w", {}).get("minutes") \
+    _recent = ((((layer2 or {}).get("profile") or {}).get("history") or {}).get("longest_run_4w") or {}).get("minutes") \
         if layer2 else None
     _reduced = bool(closed) or phase in ("recovery", "blocked", "mini_taper", "taper", "race_week") or bool(race_by_day)
     floors = run_floors(cfg, _recent, _reduced)
     long_move: Optional[tuple[int, str]] = None  # (role day, why): the note is written once placement is final
     n_q = max(0, n_q_full - len(fx_q)) if fixed else (week_slots.quality_count(phase, budget) if mix["quality"] else 0)
     qpair = week_slots.quality_pair(phase, stage, n_q_full, cfg.get("quality_types")) if n_q else []
+    if opt_q is not None and n_q_full:  # #2334: the athlete's ordered ladders replace the phase pair
+        qpair = [(sl, tuple(x["id"] for x in slot_catalog.ladder(sl))) for sl in opt_q][:n_q_full]
     if fx_q and qpair:  # a kept quality uses a quality place: drop the pair entries its slot already covers
         for f in fx_q:
             slot = {"interval": "intervals"}.get(f["structure"]["run_subtype"], "threshold")
@@ -1027,6 +1059,24 @@ def draft_week(
         qpair = qpair[:n_q]
     if rec_idx and qpair:  # X-3: a week that still has recovery days: one tempo at most, never intervals / race pace
         qpair = [("threshold", ("T1", "T2", "T3"))]
+    if priority:  # #2334: the priority session takes the first quality place, or waits and says why
+        prio_why = None
+        _all_blocked = len(days or []) >= 7 and all(d.get("phase") == "blocked" for d in (days or [])[:7])
+        if _all_blocked:
+            prio_why = f"{blk_label} · the whole week is blocked"
+        elif phase not in ("build", "peak"):
+            prio_why = f"{phase.replace('_', ' ')} week"
+        elif rec_idx:
+            prio_why = "this week has recovery days"
+        elif not mix["quality"] or n_q_full == 0 or (opt_q is not None and not opt_q):
+            prio_why = "no quality session this week"
+        elif n_q <= 0:
+            prio_why = "this week's quality places are already kept"
+        if prio_why is None:
+            qpair = week_slots.with_priority(qpair, n_q, priority["slot"], priority["step"])
+        else:
+            opt_notes.append(f"{priority['step']} {week_slots.SLOT_TITLE.get(priority['slot'], priority['slot'])}"
+                             f" is waiting · {prio_why}")
     # X-3: no quality on the first open day after an A / B race or the last recovery day (Easy there), nor on
     # today (or earlier) when drafting mid-week.
     no_quality: set[int] = set()
@@ -1171,6 +1221,11 @@ def draft_week(
         + mix["plyo"] * float(_plyo_tmpl["target_tss"])
     open_run_days = 7 - len(closed) - len(race_by_day) - len(rest_set) - len(fixed_run_days - closed - rest_set - {(rd - ws).days for rd in race_by_day})
     n_runs = week_slots.run_count(budget, fixed_tss, int(cfg.get("min_run_days") or 4), max(open_run_days, 0))
+    if opts.get("run_count"):  # #2334: exactly the runs asked for (less what is kept), never more than the open days
+        _want = max(0, int(opts["run_count"]) - len(fx_runs))
+        if _want > max(open_run_days, 0):
+            opt_notes.append(f"{opts['run_count']} runs asked, {max(open_run_days, 0) + len(fx_runs)} fit the open days")
+        n_runs = min(_want, max(open_run_days, 0))
     has_long = bool(mix["long"] and long_i is not None)
     n_hard_runs = (1 if has_long else 0) + sum(1 for d in q_days if d is not None)
     n_easy = max(0, n_runs - n_hard_runs)
@@ -1209,7 +1264,7 @@ def draft_week(
         long_meta = slot_catalog.session_meta("long", "long_easy", None,
                                               f"Long run {int(round(100 * bud['long'] / budget))}% of the week"
                                               if budget else None)
-        recent = (((layer2 or {}).get("profile") or {}).get("history") or {}).get("longest_run_4w", {}).get("minutes") \
+        recent = ((((layer2 or {}).get("profile") or {}).get("history") or {}).get("longest_run_4w") or {}).get("minutes") \
             if layer2 else None
         # #2323: week km = the km target, else the run share of the TSS budget at easy pace
         _wk = float(planned_km) if planned_km and float(planned_km) > 0 else week_slots.run_km(
@@ -1230,6 +1285,22 @@ def draft_week(
                 long_meta = slot_catalog.session_meta("long", variant, "R1" if variant == "long_race_pace" else None, lwhy)
             else:
                 long_meta = {**long_meta, "why": lwhy}
+        if opts.get("long_variant") and opts["long_variant"] != "easy":  # #2334
+            if phase in ("taper", "mini_taper", "race_week", "recovery", "easier"):
+                opt_notes.append("Long run kept easy · no faster finish or race pace in a " + phase.replace("_", " ") + " week")
+            else:
+                _v = {"faster_finish": "long_progression", "race_pace": "long_race_pace"}[opts["long_variant"]]
+                long_meta = slot_catalog.session_meta("long", _v, "R1" if _v == "long_race_pace" else None,
+                                                      long_meta.get("why"))
+        elif opts.get("long_variant") == "easy" and (long_meta.get("variant") or "long_easy") != "long_easy":
+            long_meta = slot_catalog.session_meta("long", "long_easy", None, long_meta.get("why"))
+        if opts.get("long_minutes"):  # #2334: the asked length, held to the long-run growth cap and the floor
+            _want = int(opts["long_minutes"])
+            _cap = int(slot_catalog.max_long_minutes(float(recent))) if (recent and not _reduced) else week_slots.LONG_MAX_MIN
+            _cap = min(_cap, week_slots.LONG_MAX_MIN)
+            lm = max(int(floors["long"]) if _want >= floors["long"] else _want, min(_want, _cap))
+            if _want > _cap:
+                opt_notes.append(f"Long run held to {lm} min · recent longest + 10%")
         lkm = week_slots.run_km(lm, "longrun", pace=pace)
         specs.append(
             _spec(
@@ -1242,6 +1313,10 @@ def draft_week(
 
     # T-4: days flagged "gym after a run" take strength on top of that day's run (run first, gym after).
     gym_days = {int(x) for x in (cfg.get("gym_after_run_days") or []) if str(x).isdigit() and 0 <= int(x) <= 6}
+    if opts.get("days") and mix["strength"] > 0:  # #2334: strength goes after runs, spread over the run days
+        _cand = [i for i in range(7) if roles[i] == "run" and i not in closed and i not in rest_set
+                 and i + 1 != long_i and (i + 1) not in fx_long_idx]
+        gym_days = {_cand[(k * len(_cand)) // mix["strength"]] for k in range(min(mix["strength"], len(_cand)))}
 
     # --- Strength: strength-role days first; short of days it shares a quality day (run first, gym after).
     strength_left = mix["strength"]
@@ -1416,6 +1491,8 @@ def draft_week(
     easy_days.sort(key=lambda i: ((i - 1 in hard_dates) + (i + 1 in hard_dates), i))
     keep = set(easy_days[:n_easy]) if mix["easy"] else set()
     strides_left = min(lost, len(keep))
+    if "strides" in opts:  # #2334: on = at least one easy run gets strides, off = none
+        strides_left = min(max(lost, 1), len(keep)) if opts["strides"] else 0
     day_notes.extend(fallback_notes)  # the week notes always say what happened to the second quality
     for i in sorted(easy_days):
         day = ws + timedelta(days=i)
@@ -1445,8 +1522,12 @@ def draft_week(
         "phase": phase, "hours_available": cfg.get("hours_available"), "free_dates": free_dates,
         "closed_dates": {ws + timedelta(days=i) for i in closed}, "hard_hours": hard_hours, "pace": pace,
     }
-    km_first = bool(planned_km and float(planned_km) > 0)  # X-1: km is the target, TSS a soft band
-    notes = day_notes + _fit_to_target(specs, float(budget), ctx, km_first=km_first)
+    km_first = bool(planned_km and float(planned_km) > 0) or bool(opts.get("run_count"))  # X-1; #2334: run count is fixed
+    if opts.get("run_count"):  # #2334: say so when the days leave room for fewer runs than asked
+        _got = len([x for x in specs if x["session_type"] == "run"]) + len(fx_runs)
+        if _got < int(opts["run_count"]) and not any("runs asked" in n for n in opt_notes):
+            opt_notes.append(f"{opts['run_count']} runs asked, {_got} fit the days and the 48 h rule")
+    notes = day_notes + opt_notes + _fit_to_target(specs, float(budget), ctx, km_first=km_first)
     notes += _km_check(specs, planned_km, pace, floors)
     if cfg.get("hours_available"):
         notes += _cap_hours(specs, float(cfg["hours_available"]))
@@ -1586,6 +1667,8 @@ def preview_week(
     keep_user: bool = True,
     checkin: Optional[dict[str, Any]] = None,
     with_signals: bool = False,
+    options: Optional[dict[str, Any]] = None,
+    priority: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """``checkin`` (T-5): the Next week block inputs for this week only; None drafts with defaults.
     Default (``checkin`` None) behaviour is unchanged, except that a COMPLETED check-in covering
@@ -1595,6 +1678,12 @@ def preview_week(
     ws = monday(week_start)
     if checkin is None:
         checkin = cnw.inputs_for_week(db, user_id, ws)
+    from backend.services import draft_session_options as dso, session_priority as sp_
+
+    options = dso.normalize(options)  # #2334: this week only; the stored settings are never written
+    checkin = dso.checkin_view(options, checkin)  # options win over the check-in (hours, cannot-train days)
+    if priority is None:
+        priority = sp_.active_priority(db, user_id, ws)
     settings = settings_from_row(db.get(RevampLoadSettings, user_id))
     ci_over = cnw.draft_settings(checkin, settings, ws)
     settings = {**settings, **ci_over} if ci_over else settings
@@ -1676,10 +1765,17 @@ def preview_week(
         tagged_templates=tagged,
         layer2=layer2,
         weeks_to_a=weeks_to_a,
+        options=options or None,
+        priority=priority,
         today=today_bangkok(),
         base_week=(row or {}).get("base_targets") or (_base_owner(db, user_id, ws) if phase == "base" else None),
     )
     draft_notes += cnw.light_notes(checkin)
+    if options:
+        from backend.services.week_slots import quality_count
+
+        dso.check_week_rules(options, phase=phase, training_tss=training,
+                             n_quality_max=quality_count(phase, training))
     existing = (
         db.query(PlannedSession)
         .filter(
@@ -1706,6 +1802,8 @@ def preview_week(
         "kept_user_sessions": [str(r.id) for r in kept],
         "planned_tss": round(sum(s["estimated_tss"] for s in specs), 1),
         "focus_note": focus_note,
+        "options": options or None,
+        "priority": priority,
         **({"signals": _signals(layer2, ws)} if with_signals else {}),
     }
 
@@ -1736,8 +1834,14 @@ def apply_draft(
     *,
     keep_user: bool = True,
     checkin: Optional[dict[str, Any]] = None,
+    options: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
-    preview = preview_week(db, user_id, week_start, keep_user=keep_user, checkin=checkin)
+    from backend.services import draft_session_options as dso
+
+    from backend.services import session_priority as sp_
+
+    sp_.end_if_kept(db, user_id)  # a kept or done priority session ends the priority (#2334)
+    preview = preview_week(db, user_id, week_start, keep_user=keep_user, checkin=checkin, options=options)
     specs = []
     for s in preview["sessions"]:
         item = dict(s)
@@ -1745,6 +1849,7 @@ def apply_draft(
         specs.append(item)
     persist_draft(db, user_id, specs, keep_user=keep_user, replace_coach=True)
     clear_discarded(db, user_id, monday(week_start))  # an explicit draft lifts the discard marker
+    dso.save(db, user_id, monday(week_start), preview.get("options") or {})  # #2334: stored with the week
     preview["applied"] = True
     return preview
 
