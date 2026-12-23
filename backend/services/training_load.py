@@ -1590,6 +1590,11 @@ def _planned_duration_minutes(workout_type: str, structure) -> Optional[float]:
     strength/plyo: exercise count × _STRENGTH_MIN_PER_EXERCISE proxy."""
     if not structure or not isinstance(structure, dict):
         return None
+    if structure.get("schema_version") == 2 and structure.get("sections"):
+        from backend.services.session_type import derived_minutes  # #2330 sections own the duration
+        _m = derived_minutes(structure)
+        if _m:
+            return float(_m)
     pinned = structure.get("duration_minutes")
     if pinned is not None:
         try:

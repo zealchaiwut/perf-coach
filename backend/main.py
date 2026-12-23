@@ -4928,6 +4928,7 @@ class WorkoutPatch(BaseModel):
     session_effort: Optional[int] = None
     strength_tss_method: Optional[str] = None
     session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
+    session_subtype: Optional[str] = None  # #2330 explicit type: easy, tempo, intervals, A_lower, ...
 
 
 class WorkoutDuplicateIn(BaseModel):
@@ -7288,6 +7289,20 @@ def _planned_session_dict(p, matched=None, estimate_baseline=None) -> dict:
         "created_at": p.created_at.isoformat() if p.created_at else None,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
+    _v2 = p.session_v2 if isinstance(p.session_v2, dict) else None
+    if _v2 is not None:  # #2330: duration comes from the sections, never a stale stored value
+        try:
+            from backend.services import session_type as _st
+            _sv = _st.synced(_v2)
+            d["duration_minutes"] = _sv.get("duration_minutes")
+            if isinstance(p.structure, dict) and p.structure.get("sections"):
+                d["structure"] = {**p.structure, "duration_minutes": _sv.get("duration_minutes")}
+            d["changed_from"] = _st.visible_changed_from(
+                _v2, done=bool(p.matched_workout_id) or p.status in ("done", "completed"))
+        except Exception:
+            d["duration_minutes"], d["changed_from"] = None, None
+    else:
+        d["duration_minutes"], d["changed_from"] = None, None
     try:  # #2314: one kind pill + one detail pill, from the same payload fields as the cards
         from backend.services.session_cards import detail_pill as _dp, kind_pill as _kp
         from backend.services.week_view import _planned_kind as _pk
@@ -7636,6 +7651,28 @@ def duplicate_planned_session(
         return JSONResponse(status_code=201, content=_planned_session_dict(row))
 
 
+def _reclassify_on_save(session, row, body, prev_v2, user) -> None:
+    """#2330: the one type-change owner (session_type.apply_save) runs on every save of a session's content."""
+    v2 = row.session_v2 if isinstance(row.session_v2, dict) else None
+    if v2 is None or not v2.get("sections") or v2.get("kind") not in ("run", "strength", "plyo"):
+        return
+    if not (body.model_fields_set & {"session_v2", "structure", "session_type", "name", "session_subtype"}):
+        return
+    from backend.services import ladder_state as _ls, run_derive as _rd, session_type as _st
+
+    try:
+        res = _st.apply_save(
+            v2, row.name, new_type=body.session_subtype, old_v2=prev_v2,
+            ladder_state=_ls.get_state(session, user.id), ctx=_rd.load_ctx(session, user.id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"field": "session_subtype", "error": str(exc)})
+    row.session_v2 = res["session_v2"]
+    row.structure = _st.synced(res["session_v2"]) if isinstance(row.structure, dict) and body.session_v2 is not None \
+        else {**(row.structure if isinstance(row.structure, dict) else {}), **res["session_v2"]}
+    if body.name is None or res["name"] != row.name:
+        row.name = res["name"] or None
+
+
 @app.patch("/api/planned-sessions/{ps_id}")
 def patch_planned_session(
     ps_id: str,
@@ -7693,6 +7730,8 @@ def patch_planned_session(
         )
         if body.name is not None:
             row.name = body.name or None
+        prev_v2 = row.session_v2 if isinstance(row.session_v2, dict) else (
+            row.structure if isinstance(row.structure, dict) else None)
         if body.session_v2 is not None:
             # #2106: one JSON, every reader. structure mirrors it for the week board and phone.
             v2 = _checked_session_v2(body.session_v2)
@@ -7700,6 +7739,7 @@ def patch_planned_session(
             row.structure = v2
         elif "structure" in body.model_fields_set:
             row.structure = body.structure
+        _reclassify_on_save(session, row, body, prev_v2, user)
         if body.notes is not None:
             row.notes = body.notes.strip() or None
         if (row.plan_source or "") == "draft" and body.model_fields_set & {"session_type", "name", "structure", "notes"}:
