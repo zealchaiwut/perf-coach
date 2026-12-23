@@ -95,7 +95,6 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-fx { font-size: 12px; }
 
 /* #2118 Week planned drawer: board stays visible and draggable on the left. */
-body.rv-page .rv-drawer-backdrop.sd-pass { background: transparent; pointer-events: none; }
 .sd-tss { font-weight: 700; }
 
 /* #2131 board layout (StrengthSession.dc.html / SessionDrawer.dc.html). */

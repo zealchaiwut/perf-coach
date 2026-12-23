@@ -48,24 +48,25 @@
 
   function show() {
     var e = els();
-    if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); e.backdrop.onclick = close; }
+    if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); e.backdrop.onclick = onBackdrop; }
+    if (!S.scrollLocked) { S.scrollLocked = true; S.prevOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden'; }
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open', 'sd-drawer'); }
     document.removeEventListener('keydown', onKey);
     document.addEventListener('keydown', onKey);
-    document.removeEventListener('dragstart', close, true);
-    document.addEventListener('dragstart', close, true);
   }
   function close() {
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
-    if (e.backdrop) { e.backdrop.classList.remove('is-open', 'sd-pass'); e.backdrop.hidden = true; }
+    if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
     document.removeEventListener('keydown', onKey);
-    document.removeEventListener('dragstart', close, true);
+    if (S.scrollLocked) { S.scrollLocked = false; document.body.style.overflow = S.prevOverflow || ''; }
     if (S.cardEl) { S.cardEl.classList.remove('sc--open'); S.cardEl = null; }
     if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus();
     S.seq += 1;
   }
-  function onKey(ev) { if (ev.key === 'Escape') close(); }
+  /* #2345: only a click on the backdrop itself closes; toasts, menus and confirms sit above and never reach it. */
+  function onBackdrop(ev) { if (ev.target === ev.currentTarget) close(); }
+  function onKey(ev) { if (ev.key === 'Escape' && !ev.defaultPrevented && !document.querySelector('.v2-inline-confirm, .se-menu:not([hidden])')) close(); }
 
   function open(opts) {
     opts = opts || {};
@@ -77,7 +78,6 @@
     S.cardEl = opts.card || null;
     if (S.cardEl) S.cardEl.classList.add('sc--open');
     show();
-    if (els().backdrop) els().backdrop.classList.remove('sd-pass');
     load(opts);
   }
 
@@ -183,12 +183,11 @@
     var dur = st.duration_minutes || st.duration_min || row.estimated_duration_min || null;
     var tss = st.target_tss != null ? st.target_tss : (row.estimated_tss != null ? row.estimated_tss : row.planned_tss);
     var d = {
-      typeLabel: row.kind_label || label, detailLabel: row.detail_label || '', draft: row.plan_source === 'draft', sourceLabel: 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
+      typeLabel: row.kind_label || label, detailLabel: row.detail_label || '', draft: row.plan_source === 'draft', sourceLabel: row.plan_source === 'draft' ? '' : 'Planned · ' + (coach ? 'Coach' : 'Mine'), name: row.name || 'Session', date: row.planned_date,
       dayLabel: V.fmtDayShort(row.planned_date), dayOptions: weekOptions(row.planned_date, opts.weekStart),
       durationMin: row.duration_minutes != null ? row.duration_minutes : dur, tss: tss, changedFrom: row.changed_from || '', changedNote: row.changed_note || '', sectionsSum: row.run_sections_sum || '', coachNote: coach ? (row.notes || '') : (row.notes || ''), sections: row.run_sections || [], strengthSections: row.strength_sections || [], templateFallback: !!row.template_fallback, editable: !coach, action: action,
     };
     S.variant = 'planned'; S.planned = row; S.data = d;
-    var bd = els().backdrop; if (bd) bd.classList.add('sd-pass');
     frame('planned', V.body('planned', d));
     bindActionFields();
     var b = document.getElementById('sd-body');
