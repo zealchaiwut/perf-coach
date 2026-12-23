@@ -436,7 +436,10 @@ def plan_status(session, user_id, today: date, slot: str, planned: Optional[dict
     (first in the next draft) or ``none``; ``can_add`` says Add to plan is offered, ``suggested_from`` is the
     date the phase owner would allow it (None when the owner has none)."""
     if planned:
+        from backend.services.v3_load_plan import monday as _monday
+
         return {"status": "in_plan", "date": planned["date"], "date_label": planned["date_label"],
+                "week_start": _monday(date.fromisoformat(str(planned["date"])[:10])).isoformat(),
                 "state": planned["state"], "can_add": False, "suggested_from": None}
     if priority is not None and priority.slot == slot:
         return {"status": "priority", "step": priority.step,

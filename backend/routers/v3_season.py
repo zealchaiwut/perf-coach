@@ -482,6 +482,23 @@ def add_session_priority(body: _PriorityIn, user: User = Depends(resolve_user)):
         return JSONResponse(out)
 
 
+@router.get("/api/plan/session-priority/options")
+def session_priority_options(slot: str, step: str, week: Optional[str] = None, user: User = Depends(resolve_user)):
+    """#2336 the Add to plan popover: what "This week" would replace, or why it is not possible. Changes nothing."""
+    from backend.services import session_priority as sp
+    from backend.services.week_draft import monday
+
+    try:
+        sp.validate(slot, step)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    ws = monday(_today_q(week))
+    with Session(engine) as db:
+        out = sp.this_week_option(db, user.id, ws, slot, step)
+        db.rollback()
+        return JSONResponse({"next_draft": {"available": True}, "this_week": out})
+
+
 @router.delete("/api/plan/session-priority")
 def undo_session_priority(user: User = Depends(resolve_user)):
     from backend.services import session_priority as sp

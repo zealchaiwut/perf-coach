@@ -66,4 +66,4 @@ def test_last_session_line_and_outcome_from_step_rule():
 def test_overview_and_js_wired():
     assert '"quality_ladders"' in OV and "season_panel" in OV
     assert "renderQualityLadders" in JS and "v3-quality-ladders" in JS
-    assert "renderRaceDetail(sel) + renderQualityLadders()" in JS
+    assert "renderRaceDetail(sel)" in JS and "renderQualityLadders()" in JS  # #2336: ladders sit under races, beside the goal ladder

@@ -797,6 +797,12 @@
       paintHeader();
       loadProposal(data.week_start);
       boardHost.innerHTML = boardHtml(data, today);
+      // #2336: arriving from Season "Add to plan · This week" highlights the day that received the draft.
+      var hlDay = new URLSearchParams(location.search).get('highlight');
+      if (hlDay) {
+        var hlEl = boardHost.querySelector('.wk-day[data-date="' + hlDay.replace(/[^0-9-]/g, '') + '"]');
+        if (hlEl) { hlEl.classList.add('wk-day--hl'); hlEl.setAttribute('data-highlight', '1'); }
+      }
       bindPainNotice(boardHost, data);
       paintNextWeek(data);
       paintStrip(data);

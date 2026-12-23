@@ -185,7 +185,7 @@ def test_add_for_this_week_proposes_a_draft(env):
 def test_plan_status_in_plan_priority_none(monkeypatch):
     planned = {"date": "2026-12-24", "date_label": "Thu 24 Dec", "state": "planned"}
     assert ls.plan_status(None, None, WS, "threshold", planned, None) == {
-        "status": "in_plan", "date": "2026-12-24", "date_label": "Thu 24 Dec", "state": "planned",
+        "status": "in_plan", "date": "2026-12-24", "date_label": "Thu 24 Dec", "week_start": "2026-12-21", "state": "planned",
         "can_add": False, "suggested_from": None}
     pr = SimpleNamespace(slot="race_pace", step="R1", target_week=None)
     got = ls.plan_status(None, None, WS, "race_pace", None, pr)
