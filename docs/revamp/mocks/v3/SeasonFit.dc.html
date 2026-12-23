@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>24d · Season layout</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.hd{color:#dbe5ff;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px 4px}
+.cols{display:grid;grid-template-columns:556px 1fr;gap:16px;align-items:stretch}.col{display:flex;flex-direction:column;gap:16px}
+.card{padding:18px 20px}.sp{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.rr{display:grid;grid-template-columns:28px 1fr 66px 66px 46px;gap:10px;align-items:center;padding:9px 10px;border-radius:12px;font-size:14px}.rr.on{background:#0b1530;color:#fff}.rr.on .sm{color:#b9c5e0}
+.bg{width:26px;height:26px;border-radius:8px;background:#0f766e;color:#fff;font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center}.on .bg{background:#e4ff52;color:#0b1530}
+.k5{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.k5>div{background:#f5f7fd;border-radius:12px;padding:10px 12px}.k5 i{font-style:normal;font-size:11px;font-weight:700;color:#5f6b84;display:block}.k5 b{font:700 17px 'JetBrains Mono',monospace;letter-spacing:-.05em}
+.ch{display:flex;align-items:center;gap:7px;border-radius:11px;padding:9px 10px;font-size:13px}.ch small{display:block;font-size:11.5px;opacity:.85}
+.ok{background:#e6f6de;color:#2d5e10}.am{background:#fdf0cf;color:#7a4d00}
+.lq{border:1px solid #e3e8f2;border-radius:14px;padding:12px 14px}.dt{display:flex;gap:5px;margin:9px 0}
+.dt i{font-style:normal;flex:1;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;font:700 11.5px 'JetBrains Mono',monospace;background:#f0f3f9;color:#6b7690}.dt .d{background:#0b1530;color:#e4ff52}.dt .n{background:#e4ff52;color:#0b1530;box-shadow:inset 0 0 0 2px #0b1530}
+.gs{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border-radius:11px;font-size:14px}.gs.c{background:#fbffe6}
+.gs>i{font-style:normal;width:24px;height:24px;border-radius:50%;border:2px solid #c9d2e3;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}.gs.c>i{background:#e4ff52;border-color:#0b1530}.gs.p>i{background:#0b1530;border-color:#0b1530;color:#e4ff52}
+.br{height:7px;border-radius:9px;background:#e8edf6;overflow:hidden;margin:5px 0}.br i{display:block;height:100%;background:#0F4C81}
+.bx{border-radius:7px;background:#fff;color:#33405e;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px}
+.gap{border:1.5px dashed rgba(255,255,255,.55);border-radius:7px;color:#fff;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div class="bd"><div class="cap">24d</div><div class="ct">Performance › Season · no empty space</div><div class="cd">The season load chart stays above this, unchanged. Same content as today, plus readiness.</div><div class="hd">1 · Season page below the chart</div><div class="cols"><div class="col"><div class="card"><div class="sp"><span class="lab">Races</span><span class="btn sm">+ Add race</span></div><div class="sp" style="margin:10px 0 8px"><div class="seg"><span class="on">Upcoming · 4</span><span>History · 8</span></div><span class="row sm" style="gap:7px">C-race targets <span class="tgl"></span></span></div>
+<div class="rr sm" style="padding:2px 10px;font-weight:700"><span></span><span>Race</span><span>Goal</span><span>Est</span><span style="text-align:right">TSS</span></div>
+<div class="rr "><span class="bg">C</span><span><b>RAM Hero Run 2027</b><br><span class="sm">10 Jan · 21.1 km · RPE 6</span></span><span class="mono" style="font-size:12.5px">long run</span><span class="mono" style="font-size:12.5px">–</span><span class="mono" style="text-align:right;font-weight:700">125</span></div><div class="rr "><span class="bg">C</span><span><b>Pocari Half Marathon 2027</b><br><span class="sm">17 Jan · 21.1 km · RPE 6</span></span><span class="mono" style="font-size:12.5px">long run</span><span class="mono" style="font-size:12.5px">–</span><span class="mono" style="text-align:right;font-weight:700">120</span></div><div class="rr "><span class="bg">C</span><span><b>Khun Dan Half Marathon 2027</b><br><span class="sm">31 Jan · 21.1 km · RPE 6</span></span><span class="mono" style="font-size:12.5px">long run</span><span class="mono" style="font-size:12.5px">–</span><span class="mono" style="text-align:right;font-weight:700">121</span></div><div class="rr on"><span class="bg">A</span><span><b>Osaka Marathon</b><br><span class="sm">28 Feb · 42.2 km · RPE 8</span></span><span class="mono" style="font-size:12.5px">4:30:00</span><span class="mono" style="font-size:12.5px">4:35:46</span><span class="mono" style="text-align:right;font-weight:700">294</span></div>
+<div class="sm" style="margin-top:9px;text-align:right">Season race TSS · 1234 done · 660 estimated</div></div><div class="card" style="flex:1;display:flex;flex-direction:column;gap:10px"><div class="sp"><span class="lab">Quality ladders</span><span class="btn sm">How steps move</span></div>
+<div style="background:#fff6df;border:1px solid #f3d998;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45" class="sp"><span><b>Start at T6 · I1 · R1?</b><br>From 6 Dec 6 × 6 min and 16 Dec 8 × 2 min</span><span class="row" style="gap:6px"><span class="btn sm">Adjust</span><span class="btn sm dark">Confirm</span></span></div>
+<div class="lq"><div class="sp"><b style="font-size:15px">Threshold</b><span class="xs">No session yet</span></div><div class="dt"><i class="d">T1</i><i class="d">T2</i><i class="d">T3</i><i class="d">T4</i><i class="d">T5</i><i class="n">T6</i><i class="">T7</i></div><div class="sp"><span style="font-size:14px"><b>3 × 10 min</b><br><span class="mono xs">5:40–6:00/km · 297–315 W</span></span><span class="pill ok" style="padding:6px 10px">✓ In plan · Thu 24</span></div></div><div class="lq"><div class="sp"><b style="font-size:15px">Intervals</b><span class="xs">Suggested from 11 Jan</span></div><div class="dt"><i class="n">I1</i><i class="">I2</i><i class="">I3</i><i class="">I4</i><i class="">I5</i><i class="">I6</i></div><div class="sp"><span style="font-size:14px"><b>8 × 60 s</b><br><span class="mono xs">5:16–5:40/km · 315–339 W</span></span><span class="btn sm dark" style="color:#e4ff52">+ Add to plan</span></div></div><div class="lq"><div class="sp"><b style="font-size:15px">Race pace</b><span class="xs">Suggested from 11 Jan</span></div><div class="dt"><i class="n">R1</i><i class="">R2</i><i class="">R3</i><i class="">R4</i></div><div class="sp"><span style="font-size:14px"><b>2 × 15 min</b><br><span class="mono xs">6:19–6:29/km · 275–282 W</span></span><span class="btn sm dark" style="color:#e4ff52">+ Add to plan</span></div></div></div></div><div class="col"><div class="card"><div class="sp"><div class="row"><span class="bg" style="background:#0b1530;color:#e4ff52;width:32px;height:32px">A</span><div><div style="font-size:21px;font-weight:800;letter-spacing:-.03em">Osaka Marathon</div><div class="sm">28 Feb · 42.2 km · in 67 days</div></div></div><span class="row" style="gap:8px"><span class="btn sm">Edit race</span><span class="btn sm">Recalibrate</span></span></div>
+<div class="k5" style="margin:14px 0"><div><i>Goal</i><b style="">4:30:00</b><div class="xs">6:24/km</div></div><div><i>Estimate</i><b style="color:#b91c1c">4:35:46</b><div class="xs">±11:17</div></div><div><i>Gap</i><b style="color:#b91c1c">+5:46</b><div class="xs">behind</div></div><div><i>Effort</i><b style="">RPE 8</b><div class="xs">IF 0.80</div></div><div><i>Race TSS</i><b style="">294</b><div class="xs">estimated</div></div></div>
+<div class="sp"><span class="lab">Readiness · 3 of 5 ready</span><span class="sm"><b style="color:#0b1530">Next:</b> 30 km on 24 Jan</span></div>
+<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:9px 0 14px"><div class="ch ok"><b>✓</b><span><b>Fitness</b><small>40 → ~38</small></span></div><div class="ch ok"><b>✓</b><span><b>Freshness</b><small>+6 planned</small></span></div><div class="ch am"><b>!</b><span><b>Long runs</b><small>21 of 30 km</small></span></div><div class="ch am"><b>!</b><span><b>Races near</b><small>3 halves</small></span></div><div class="ch ok"><b>✓</b><span><b>Weather</b><small>cool</small></span></div></div>
+<span class="lab">Gap to goal</span><svg width="100%" viewBox="0 0 760 303" style="display:block"><rect x="40" y="6.0" width="330" height="262.6" fill="#e9ecf1"/><rect x="370" y="6.0" width="290" height="131.3" fill="#fdf0f0"/><rect x="370" y="137.3" width="290" height="131.3" fill="#eef8ea"/><line x1="40" x2="660" y1="137.3" y2="137.3" stroke="#2d8a3e" stroke-dasharray="4 3"/><path d="M40 115.1H195V191.8H228V240.3H234V115.1H262V139.3H282V240.3H287V155.5H330V131.2H352V42.4H357V111.0H370V98.9" fill="none" stroke="#6b7690" stroke-width="2"/><polygon points="370,98.9 660,24.2 660,173.7" fill="#cfdcf7"/><line x1="370" x2="660" y1="98.9" y2="98.9" stroke="#1f3b8a" stroke-width="2" stroke-dasharray="4 3"/><circle cx="370" cy="98.9" r="5" fill="#1f3b8a"/><g font-family="JetBrains Mono, monospace" font-size="11" fill="#5f6b84"><text x="8" y="145.4">0</text><text x="4" y="78.7">+10</text><text x="4" y="212.0">−10</text><text x="668" y="32.3">4:47:03</text><text x="668" y="107.0" fill="#0b1530" font-weight="700">4:35:46</text><text x="668" y="181.7">4:24:29</text><text x="44" y="129.2" fill="#2d8a3e">Goal 4:30:00</text><text x="372" y="287">Now</text><text x="606" y="287">Race day</text><text x="150" y="287">15 Nov · 5:29:32</text><text x="258" y="301">20 Dec · 2:20:16</text></g></svg>
+<div class="sp" style="background:#f5f7fd;border-radius:13px;padding:11px 14px;margin-top:10px;font-size:13.5px"><span><b>4:30 is 5:46 faster than your estimate.</b><br><span class="sm">4:36 is a realistic goal today.</span></span><span class="row" style="gap:8px"><span class="btn sm">Keep 4:30</span><span class="btn sm dark">Set 4:36</span></span></div></div><div class="card" style="flex:1;display:flex;flex-direction:column"><div class="sp"><span class="lab">Goal ladder · sub-4 marathon</span><span class="row" style="gap:8px"><span class="btn sm">Edit steps</span><span class="btn sm">Change goal</span></span></div>
+<div style="display:grid;grid-template-columns:1fr 1.15fr;gap:20px;margin-top:12px;flex:1"><div style="display:flex;flex-direction:column;justify-content:space-between"><div class="gs p"><i>✓</i><span><b>4:35:46</b><br><span class="sm">estimate today</span></span><span class="pill ok">Now</span></div><div class="gs c"><i>1</i><span><b>4:17</b><br><span class="sm">no race yet</span></span><span class="btn sm">Pick a race</span></div><div class="gs"><i>2</i><span><b>3:59</b><br><span class="sm">2027</span></span><span class="btn sm">Pick a race</span></div></div>
+<div style="background:#f5f7fd;border-radius:14px;padding:13px 16px"><div class="sp"><b>To reach 4:17</b><span class="sm">2 of 4 met</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin-top:10px"><div><div class="sp" style="font-size:13.5px"><b>Half equivalent</b></div><div class="br"><i style="width:93%"></i></div><span class="mono xs">2:12:16 → 2:03:16</span></div><div><div class="sp" style="font-size:13.5px"><b>Fitness</b></div><div class="br"><i style="width:95%"></i></div><span class="mono xs">41 → 43–47</span></div><div><div class="sp" style="font-size:13.5px"><b>Longest run</b><span class="pill ok" style="font-size:11px">✓ met</span></div><div class="br"><i style="width:100%"></i></div><span class="mono xs">43.6 of 31.6 km</span></div><div><div class="sp" style="font-size:13.5px"><b>Race-pace work</b><span class="pill ok" style="font-size:11px">✓ met</span></div><div class="br"><i style="width:100%"></i></div><span class="mono xs">28.8 of 15 km</span></div></div></div></div></div></div></div><div style="display:grid;grid-template-columns:330px 330px 1fr;gap:18px;margin-top:26px"><div><div class="hd">Today</div><div style="background:rgba(11,21,48,.35);border-radius:14px;padding:14px"><div style="display:grid;grid-template-columns:553fr 775fr;gap:6px"><div style="display:grid;gap:5px"><div class="bx" style="height:78px">Races</div><div class="gap" style="height:17px">empty</div></div><div class="bx" style="height:100px">Race detail</div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"><div class="bx" style="height:134px">Quality ladders</div><div style="display:grid;gap:5px"><div class="bx" style="height:100px">Goal ladder</div><div class="gap" style="height:29px">empty</div></div></div></div></div><div><div class="hd">New</div><div style="background:rgba(11,21,48,.35);border-radius:14px;padding:14px"><div style="display:grid;grid-template-columns:553fr 775fr;gap:6px"><div style="display:grid;gap:6px"><div class="bx" style="height:90px">Races</div><div class="bx" style="height:144px">Quality ladders</div></div><div style="display:grid;gap:6px"><div class="bx" style="height:172px">Race detail</div><div class="bx" style="height:62px">Goal ladder</div></div></div></div></div><div><div class="hd">How it works</div><div class="card" style="font-size:14px;line-height:1.6;height:100%"><b>Rules for every page</b><br>1. Two columns that keep the same width from top to bottom.<br>2. Cards stack inside their own column, so a short card never leaves a hole beside a tall one.<br>3. The chart grows or shrinks, so both columns end on the same line.<br>4. A card uses its full width: step boxes fill the row, buttons stay on one line.<br>5. One gap size: 16 px between cards.<br>6. Under 1000 px: one column.</div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1435}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

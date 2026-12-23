@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>24a · Daily check-in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.hd{color:#dbe5ff;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+.ci{background:#fff;border-radius:20px;padding:22px 26px;height:562px;display:flex;flex-direction:column}
+.sp{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wi{display:flex;align-items:center;border:1.5px solid #c9d2e3;border-radius:14px;overflow:hidden;height:58px}
+.wi i{font-style:normal;width:48px;height:100%;background:#f3f6fd;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+.wi b{font:700 28px 'JetBrains Mono',monospace;letter-spacing:-.05em;padding:0 16px}.wi b small{font-size:13px;color:#5f6b84}
+.ph{display:grid;gap:4px;margin:6px 0 4px}.ph span{height:12px;border-radius:5px;display:block;position:relative}
+.hold{background:#cfe0fa}.cut{background:#c5e8b7}.now::after{content:'';position:absolute;top:-5px;height:22px;width:4px;border-radius:3px;background:#0b1530;left:var(--p)}
+.pl{display:grid;gap:4px;font-size:11.5px;color:#5f6b84;line-height:1.35}.pl b{color:#0b1530;font-size:12.5px}
+.big{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.dt{display:flex;gap:6px}.dt i{font-style:normal;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;background:#eef2fb;color:#8a94ab}.dt .d{background:#0b1530;color:#e4ff52}.dt .t{box-shadow:0 0 0 2px #0b1530}
+.fb{display:flex;gap:5px}.fb i{font-style:normal;width:34px;height:32px;border-radius:9px;border:1px solid #c9d2e3;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13.5px}.fb .on{background:#0b1530;color:#fff}
+
+.hb{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.ht{border:1.5px solid #dfe5f0;border-radius:13px;padding:10px 11px;position:relative}.ht.y{background:#f1faec;border-color:#b9e0aa}
+.ht b{display:block;font-size:13.5px;letter-spacing:-.02em}.ht em{font-style:normal;font-size:11.5px;color:#5f6b84;display:block;line-height:1.3;margin-top:1px;white-space:nowrap}
+.ht .c{position:absolute;right:9px;top:9px;width:20px;height:20px;border-radius:50%;border:2px solid #c9d2e3;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900}.ht.y .c{background:#2d8a3e;border-color:#2d8a3e;color:#fff}
+.pp{display:flex;gap:3px;margin-top:9px}.pp i{flex:1;height:5px;border-radius:3px;background:#e1e7f1}.ht .pp .d{background:#2d8a3e}.ht .pp .t{background:#fff;box-shadow:inset 0 0 0 1.5px #2d8a3e}
+.ln{border-top:1px solid #e8edf6;margin:12px 0}
+.pr{display:grid;grid-template-columns:70px 1fr 116px 92px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #eef2f8;font-size:13.5px}
+.ck{display:grid;grid-template-columns:26px 150px 1fr 170px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #eef2f8;font-size:14px}
+.dot{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12.5px}
+.ok{background:#d9f2cd;color:#2d5e10}.am{background:#fdebc2;color:#8a5a00}.rd{background:#fbd5d5;color:#8a1c1c}
+.tb{width:100%;border-collapse:collapse;font-size:14px}.tb td,.tb th{padding:10px 8px;border-bottom:1px solid #eef2f8;text-align:left}.tb th{font-size:12px;color:#5f6b84}.tb td:nth-child(n+2){font-family:'JetBrains Mono',monospace;font-size:13px;letter-spacing:-.03em}
+.al{border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55}
+.in{border:1px solid #c9d2e3;border-radius:10px;height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-weight:600;font-size:14px}
+.fl{font-size:11.5px;color:#5f6b84;font-weight:700;display:block;margin-bottom:4px}
+.op{border:1.5px solid #dfe5f0;border-radius:13px;padding:11px 14px;font-size:14px;display:flex;gap:11px;align-items:center}.op.on{border-color:#0b1530;background:#fcfdf5}
+.ra{width:17px;height:17px;border-radius:50%;border:2px solid #0b1530;flex:none}.on .ra{background:radial-gradient(#0b1530 45%,#fff 50%)}
+</style>
+</helmet>
+<div class="bd"><div class="cap">24a</div><div class="ct">Daily check-in · weight, checklist, target and phase</div><div class="cd">Same card and same size on Home. No new boxes.</div><div class="g2"><div><div class="hd">1 · Today, Hold phase</div><div class="ci"><div class="sp"><span class="lab">Daily check-in</span><span class="sm"><b style="color:#0b1530">2 of 4</b> today</span></div>
+<div class="sp" style="margin-top:14px"><div class="wi"><i>−</i><b>90.4 <small>kg</small></b><i>+</i></div><div style="text-align:right"><div class="sm" style="margin-bottom:5px">Feet numbness</div><div class="fb"><i class="on">0</i><i>1</i><i>2</i><i>3</i></div></div></div>
+<div class="hb"><div class="ht y"><span class="c">✓</span><b>Exercise</b><em>8.4 km run · auto</em><div class="pp"><i class=""></i><i class=""></i><i class="d"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div></div><div class="ht y"><span class="c">✓</span><b>Ate enough</b><em>to match training</em><div class="pp"><i class=""></i><i class="d"></i><i class="d"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div></div><div class="ht "><span class="c"></span><b>Protein</b><em>every meal</em><div class="pp"><i class=""></i><i class="d"></i><i class="t"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div></div><div class="ht "><span class="c"></span><b>Sleep</b><em>7 hours or more</em><div class="pp"><i class=""></i><i class="d"></i><i class="t"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div></div></div><div class="ln"></div><div class="sp" style="align-items:flex-start"><div><div class="big">Hold at about 90 kg</div><div class="sm" style="margin-top:3px">Until 3 Jan, then lose slowly</div></div><span class="btn sm">Edit plan</span></div>
+<div style="margin:10px 0 12px"><div class="ph" style="grid-template-columns:0.55fr 1fr .65fr 1.7fr"><span class="hold now" style="--p:68%"></span><span class="cut " style="--p:68%"></span><span class="hold " style="--p:68%"></span><span class="cut " style="--p:68%"></span></div><div class="pl" style="grid-template-columns:0.55fr 1fr .65fr 1.7fr"><span><b>Hold</b><br>to 3 Jan</span><span><b>Lose</b><br>to 7 Feb</span><span><b>Hold</b><br>Osaka</span><span><b>Lose</b><br>Mar to Jul</span></div></div><svg width="100%" height="92" viewBox="0 0 600 92" style="overflow:visible"><line x1="0" x2="560" y1="74" y2="74" stroke="#e8edf6"/><text x="574" y="78" font-size="12" fill="#5f6b84" font-family="JetBrains Mono">89</text><line x1="0" x2="560" y1="47" y2="47" stroke="#e8edf6"/><text x="574" y="51" font-size="12" fill="#5f6b84" font-family="JetBrains Mono">90</text><line x1="0" x2="560" y1="21" y2="21" stroke="#e8edf6"/><text x="574" y="25" font-size="12" fill="#5f6b84" font-family="JetBrains Mono">91</text><polygon points="0,11 560,11 560,63 0,63" fill="#dff1d6" opacity=".8"/><circle cx="172" cy="60" r="4" fill="#9db4dc"/><circle cx="302" cy="29" r="4" fill="#9db4dc"/><circle cx="345" cy="47" r="4" fill="#9db4dc"/><circle cx="517" cy="34" r="4" fill="#9db4dc"/><circle cx="560" cy="37" r="4" fill="#9db4dc"/><polyline points="172,60 302,45 345,45 517,37 560,37" fill="none" stroke="#1f3b8a" stroke-width="3" stroke-linejoin="round"/><circle cx="560" cy="37" r="6" fill="#0b1530"/></svg>
+<div style="font-size:13.5px;line-height:1.5;margin-top:10px"><b>7-day average 90.4 kg.</b> Steady is the goal. Holding through Okinawa is a win.</div><div class="ln" style="margin-top:auto"></div><div class="sp"><span class="sm">Weekly check-in is due · 1 min</span><span class="btn sm dark">Do check-in</span></div></div></div><div><div class="hd">2 · Lose phase, example day in January</div><div class="ci"><div class="sp"><span class="lab">Daily check-in</span><span class="sm"><b style="color:#0b1530">3 of 4</b> today</span></div>
+<div class="sp" style="margin-top:14px"><div class="wi"><i>−</i><b>90.0 <small>kg</small></b><i>+</i></div><div style="text-align:right"><div class="sm" style="margin-bottom:5px">Feet numbness</div><div class="fb"><i class="on">0</i><i>1</i><i>2</i><i>3</i></div></div></div>
+<div class="hb"><div class="ht y"><span class="c">✓</span><b>Exercise</b><em>long run · auto</em><div class="pp"><i class=""></i><i class="d"></i><i class="d"></i><i class=""></i><i class="d"></i><i class=""></i><i class="d"></i></div></div><div class="ht y"><span class="c">✓</span><b>Fuel the run</b><em>no deficit today</em><div class="pp"><i class="d"></i><i class="d"></i><i class="d"></i><i class=""></i><i class="d"></i><i class="d"></i><i class="d"></i></div></div><div class="ht y"><span class="c">✓</span><b>Protein</b><em>every meal</em><div class="pp"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class=""></i><i class="d"></i><i class="d"></i></div></div><div class="ht "><span class="c"></span><b>Sleep</b><em>7 hours or more</em><div class="pp"><i class="d"></i><i class="d"></i><i class=""></i><i class="d"></i><i class="d"></i><i class=""></i><i class="t"></i></div></div></div><div class="ln"></div><div class="sp" style="align-items:flex-start"><div><div class="big">Next step: 88.5 kg by 7 Feb</div><div class="sm" style="margin-top:3px">0.8 of 1.9 kg done · 1.1 kg to go</div></div><span class="btn sm">Edit plan</span></div>
+<div style="margin:10px 0 12px"><div class="ph" style="grid-template-columns:0.55fr 1fr .65fr 1.7fr"><span class="hold " style="--p:42%"></span><span class="cut now" style="--p:42%"></span><span class="hold " style="--p:42%"></span><span class="cut " style="--p:42%"></span></div><div class="pl" style="grid-template-columns:0.55fr 1fr .65fr 1.7fr"><span><b>Hold</b><br>to 3 Jan</span><span><b>Lose</b><br>to 7 Feb</span><span><b>Hold</b><br>Osaka</span><span><b>Lose</b><br>Mar to Jul</span></div></div><svg width="100%" height="92" viewBox="0 0 600 92" style="overflow:visible"><line x1="0" x2="560" y1="74" y2="74" stroke="#e8edf6"/><text x="574" y="78" font-size="12" fill="#5f6b84" font-family="JetBrains Mono">89</text><line x1="0" x2="560" y1="47" y2="47" stroke="#e8edf6"/><text x="574" y="51" font-size="12" fill="#5f6b84" font-family="JetBrains Mono">90</text><line x1="0" x2="560" y1="21" y2="21" stroke="#e8edf6"/><text x="574" y="25" font-size="12" fill="#5f6b84" font-family="JetBrains Mono">91</text><polygon points="0,24 560,47 560,74 0,50" fill="#dff1d6" opacity=".8"/><circle cx="0" cy="39" r="4" fill="#9db4dc"/><circle cx="43" cy="45" r="4" fill="#9db4dc"/><circle cx="86" cy="37" r="4" fill="#9db4dc"/><circle cx="129" cy="47" r="4" fill="#9db4dc"/><circle cx="172" cy="53" r="4" fill="#9db4dc"/><circle cx="215" cy="45" r="4" fill="#9db4dc"/><circle cx="258" cy="50" r="4" fill="#9db4dc"/><circle cx="302" cy="58" r="4" fill="#9db4dc"/><circle cx="345" cy="53" r="4" fill="#9db4dc"/><circle cx="388" cy="60" r="4" fill="#9db4dc"/><circle cx="431" cy="55" r="4" fill="#9db4dc"/><circle cx="474" cy="66" r="4" fill="#9db4dc"/><circle cx="517" cy="63" r="4" fill="#9db4dc"/><circle cx="560" cy="47" r="4" fill="#9db4dc"/><polyline points="0,39 43,42 86,40 129,42 172,44 215,44 258,45 302,48 345,49 388,52 431,53 474,55 517,58 560,57" fill="none" stroke="#1f3b8a" stroke-width="3" stroke-linejoin="round"/><circle cx="560" cy="57" r="6" fill="#0b1530"/></svg>
+<div style="font-size:13.5px;line-height:1.5;margin-top:10px"><b>Up 0.6 kg since yesterday is normal</b> after a long run. Your 7-day average is 89.6 kg and going down.<br><span style="color:#2d5e10;font-weight:700">At 88.5 kg, Osaka could be about 6 min faster.</span> <span class="sm">Rough estimate</span></div></div></div></div><div class="g2" style="margin-top:24px"><div><div class="hd">3 · Edit plan, inside the same card</div><div class="ci"><div class="sp"><span class="lab">Weight plan</span><span class="btn sm">✕</span></div>
+<div class="sp" style="margin-top:12px"><div><div class="big">Goal 80 kg by late July</div><div class="sm">Five weeks before Sydney. 75 kg stays as the long goal.</div></div><div class="stp"><i>−</i><b>80 kg</b><i>+</i></div></div><div class="ln"></div>
+<div class="pr"><span class="pill" style="background:#cfe0fa">Hold</span><span><b>Travel and recovery</b></span><span class="mono"><b>about 90</b></span><span class="sm">to 3 Jan</span></div><div class="pr"><span class="pill" style="background:#c5e8b7">Lose</span><span><b>Osaka build</b></span><span class="mono"><b>90.4 → 88.5</b></span><span class="sm">5 weeks</span></div><div class="pr"><span class="pill" style="background:#cfe0fa">Hold</span><span><b>Taper and Osaka</b></span><span class="mono"><b>about 88.5</b></span><span class="sm">3 weeks</span></div><div class="pr"><span class="pill" style="background:#c5e8b7">Lose</span><span><b>Off-season and base</b></span><span class="mono"><b>88.5 → 80</b></span><span class="sm">21 weeks</span></div>
+<div class="sp" style="margin-top:16px"><div><b style="font-size:14.5px">Speed when losing</b><div class="sm">Slow enough to keep training well</div></div><div class="seg"><span>0.25</span><span class="on">0.4 kg a week</span><span>0.5</span></div></div>
+<div class="sm" style="margin-top:12px;line-height:1.5">Phases follow your season. Race week, recovery and travel are always Hold.</div><div class="ln"></div><b style="font-size:14.5px">Daily checklist</b> <span class="sm">pick up to 4</span><div class="row" style="gap:7px;margin-top:9px;flex-wrap:wrap"><span class="chip on">Exercise</span><span class="chip on">Calories</span><span class="chip on">Protein</span><span class="chip on">Sleep</span><span class="chip">No soda</span><span class="chip">Vegetables</span></div>
+<div style="margin-top:auto;display:flex;justify-content:flex-end;gap:8px"><span class="btn">Cancel</span><span class="btn dark">Save plan</span></div></div></div><div><div class="hd">Notes</div><div class="card" style="height:562px;font-size:14.5px;line-height:1.6"><div class="lab" style="margin-bottom:10px">Why it looks like this</div>
+<b>One number and four taps.</b> No calorie counting and no gram counting. Tap a tile for yes. The seven small bars are this week.<br><br>
+<b>Calories changes with the phase:</b><br>· Hold: Ate enough<br>· Lose, easy or rest day: Small deficit<br>· Lose, long run or hard day: Fuel the run<br>So the card never asks for a deficit on a day you need the energy.<br><br>
+<b>Exercise ticks itself</b> when a run or gym session is synced.<br><br>
+<b>Missed taps stay grey, never red.</b> The aim is 5 good days out of 7.<br><br>
+<b>The next step, not the far goal.</b> The saved goal of 75 kg by 31 March needs 1.1 kg a week.<br><br>
+<b>The average decides, not the day.</b> The line is the 7-day average. Dots are single days.</div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1365}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
