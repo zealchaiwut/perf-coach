@@ -463,11 +463,23 @@
   /** Run section form (#2322): only what the athlete decides; pace / power / km show read-only below. */
   function runFormHtml(st, sec, si) {
     var p = sec.params || {}, kind = runKind(sec), reps = kind === 'reps';
+    var row = derivedRow(st, si) || {};
+    // One chosen value is stored; the other is worked out by the backend and shown as AUTO (#2348).
+    var PAIR = { minutes: 'distance_km', distance_km: 'minutes', work_s: 'work_m', work_m: 'work_s' };
+    var AUTO_KEY = { minutes: 'minutes', distance_km: 'km', work_s: 'work_s', work_m: 'work_m' };
     function num(key, label) {
-      return '<label class="se-f">' + label + '<input class="se-in" type="number" min="0" step="any" data-f-param="' + si + ':' + key + '" value="' + (p[key] != null ? esc(p[key]) : '') + '"></label>';
+      var typed = p[key] != null && p[key] !== '', other = PAIR[key];
+      if (!other) {
+        return '<label class="se-f">' + label + '<input class="se-in" type="number" min="0" step="any" data-f-param="' + si + ':' + key + '" value="' + (typed ? esc(p[key]) : '') + '"></label>';
+      }
+      var auto = !typed && row[AUTO_KEY[key]] != null;
+      var val = typed ? p[key] : (auto ? row[AUTO_KEY[key]] : '');
+      var otherAuto = row[AUTO_KEY[other]];
+      return '<label class="se-f' + (auto ? ' se-auto' : '') + '">' + label + (auto ? ' <span class="se-autotag">AUTO</span>' : '') +
+        '<input class="se-in' + (auto ? ' se-in-auto' : '') + '" type="number" min="0" step="any" data-f-param="' + si + ':' + key + '"' +
+        (typed && otherAuto != null ? ' data-handover="' + esc(otherAuto) + '"' : '') + ' value="' + esc(val) + '"></label>';
     }
     var kindSel = runSelect('data-f-kind', si, Object.keys(RUN_KIND_LABEL).map(function (k) { return [k, RUN_KIND_LABEL[k]]; }), kind);
-    var row = derivedRow(st, si) || {};
     var facts = [row.pace_text, row.power_text, row.km != null ? row.km + ' km' : null].filter(Boolean);
     var fields = '<label class="se-f">Name<input class="se-in" data-f-name="' + si + '" value="' + esc(sec.name || '') + '"></label>' +
       '<label class="se-f">Kind' + kindSel + '</label>' +
@@ -478,7 +490,8 @@
         : num('minutes', 'Minutes') + num('distance_km', 'Km'));
     return '<div class="se-formsec se-runsec" data-fsi="' + si + '"><div class="se-formhead">' + fields + '</div>' +
       '<div class="se-derived" data-derived="' + si + '"><span class="se-chip">' + esc(runChip(st, sec, si)) + '</span>' +
-      (facts.length ? esc(facts.join(' · ')) : '<span class="se-note">Pace and power show once your thresholds are set.</span>') + '</div></div>';
+      (facts.length ? esc(facts.join(' · ')) : '<span class="se-note">Pace and power show once your thresholds are set.</span>') +
+      (row.pace_note ? '<span class="se-note se-pacenote" data-pace-note="' + si + '">' + esc(row.pace_note) + '</span>' : '') + '</div></div>';
   }
 
   function formHtml(st) {
@@ -1135,10 +1148,17 @@
       var p = v.split(':');
       return function (o) {
         var params = o.sections[+p[0]].params = o.sections[+p[0]].params || {};
-        if (t.value === '') delete params[p[1]]; else params[p[1]] = Number(t.value);
-        // one owner per number: minutes or km, work in seconds or metres (the other is not stored)
+        // one owner per number: minutes or km, work in seconds or metres (the other is not stored).
+        // Clearing the chosen one hands over to the other: the backend's worked-out value becomes the stored one.
         var pair = { minutes: 'distance_km', distance_km: 'minutes', work_s: 'work_m', work_m: 'work_s' }[p[1]];
-        if (pair && t.value !== '') delete params[pair];
+        var hand = t.getAttribute('data-handover');
+        if (t.value === '') {
+          delete params[p[1]];
+          if (pair && hand != null && hand !== '') params[pair] = Number(hand);
+        } else {
+          params[p[1]] = Number(t.value);
+          if (pair) delete params[pair];
+        }
       };
     }
     return null;
