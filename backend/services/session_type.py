@@ -244,6 +244,10 @@ def apply_save(v2: dict, name: Optional[str], *, new_type: Optional[str] = None,
         out.pop("ladder_step", None)
         out["why"] = _WHY.get(out.get("variant") or "") or out.get("why")
 
+    if kind == "run" and (changed or out.get("sections") != prev.get("sections")):
+        out.pop("distance_km", None)  # #2343 km follows the sections (re-derived below when thresholds exist)
+    if changed and kind == "run":
+        rename_main_sections(out)
     m = derived_minutes(out)
     if m:
         out["duration_minutes"] = m
@@ -257,6 +261,14 @@ def apply_save(v2: dict, name: Optional[str], *, new_type: Optional[str] = None,
     new_name = _auto_name(out) if (changed and not custom) else name
     return {"session_v2": out, "name": new_name, "changed_from": out.get("changed_from"),
             "ladder_state": ladder_state}
+
+
+def rename_main_sections(out: dict) -> None:
+    """A main run section still carrying a type's own name takes the new type's name (#2333, #2343)."""
+    auto = set(_SLOT_NAME.values()) | {"Recovery", "Main"}
+    for sec in out.get("sections") or []:
+        if sec.get("type") == "run_main" and sec.get("name") in auto:
+            sec["name"] = "Recovery" if out.get("variant") == "recovery" else _SLOT_NAME.get(out.get("slot"), sec["name"])
 
 
 # ── #2333 editor type switch ────────────────────────────────────────────────────
@@ -309,6 +321,28 @@ def _ladder_content(out: dict, ladder_state: Optional[dict], ctx: Optional[dict]
     return None if validate_session(cand) else cand
 
 
+def reclassify(v2: dict, name: Optional[str], old_v2: dict, *, ladder_state: Optional[dict] = None,
+               ctx: Optional[dict] = None) -> dict[str, Any]:
+    """#2343 Unsaved reclassification after a sections / zone edit: what ``apply_save`` would store, plus a notice.
+
+    Same owner as the type pill and the save; ``changed`` is False when the edit stays in the same type."""
+    kind = v2.get("kind")
+    old_label = label(old_v2)
+    custom = not _is_auto_name(name, old_v2)
+    base = {k: x for k, x in v2.items() if k != "target_tss"} if v2.get("sections") != old_v2.get("sections") else v2
+    res = apply_save(base, name, old_v2=old_v2, ladder_state=ladder_state, ctx=ctx)
+    out = res["session_v2"]
+    changed = (out.get("slot"), out.get("variant")) != (old_v2.get("slot"), old_v2.get("variant"))
+    new_label = label(out)
+    notice = None
+    if changed:
+        notice = f"You changed this from {old_label or 'its old type'} to {new_label or 'a new type'}."
+        notice += " The name, label, zone and RPE changed with it." if not custom else " The label, zone and RPE changed with it."
+    return {"session_v2": out, "name": res["name"], "label": new_label, "type_key": type_key(out),
+            "zone": _main_zone(out) if kind == "run" else None, "rpe": out.get("target_rpe"), "notice": notice,
+            "changed": changed, "changed_from": out.get("changed_from")}
+
+
 def change_type(v2: dict, name: Optional[str], new_type: str, *, ladder_state: Optional[dict] = None,
                 ctx: Optional[dict] = None) -> dict[str, Any]:
     """Unsaved type change for the editor: the whole session as the save would store it, plus a notice.
@@ -329,10 +363,7 @@ def change_type(v2: dict, name: Optional[str], new_type: str, *, ladder_state: O
             out, replaced = cand, True
             new_name = name if custom else _auto_name(out)
     if kind == "run" and not replaced:  # a main section still carrying the old type's own name takes the new one
-        auto = set(_SLOT_NAME.values()) | {"Recovery", "Main"}
-        for sec in out.get("sections") or []:
-            if sec.get("type") == "run_main" and sec.get("name") in auto:
-                sec["name"] = "Recovery" if out.get("variant") == "recovery" else _SLOT_NAME.get(out.get("slot"), sec["name"])
+        rename_main_sections(out)
     new_label = label(out)
     if new_label != old_label:
         out["changed_from"] = old_label

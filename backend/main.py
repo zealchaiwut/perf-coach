@@ -4928,7 +4928,6 @@ class WorkoutPatch(BaseModel):
     session_effort: Optional[int] = None
     strength_tss_method: Optional[str] = None
     session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
-    session_subtype: Optional[str] = None  # #2330 explicit type: easy, tempo, intervals, A_lower, ...
 
 
 class WorkoutDuplicateIn(BaseModel):
@@ -7090,6 +7089,7 @@ class PlannedSessionIn(BaseModel):
     notes: Optional[str] = None
     plan_source: Optional[str] = None
     session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
+    session_subtype: Optional[str] = None  # #2330/#2343 explicit type, classified by the same owner as PATCH
 
 
 class PlannedSessionPatch(BaseModel):
@@ -7100,6 +7100,7 @@ class PlannedSessionPatch(BaseModel):
     notes: Optional[str] = None
     confirm_warnings: Optional[bool] = False
     session_v2: Optional[dict] = None  # #2106 JSON-first editor (schema_version 2)
+    session_subtype: Optional[str] = None  # #2330 explicit type: easy, tempo, intervals, A_lower, ...
 
 
 class PlanRuleEvaluateIn(BaseModel):
@@ -7548,6 +7549,7 @@ def create_planned_session(body: PlannedSessionIn, user: User = Depends(resolve_
             plan_source=psrc,
             status="planned",
         )
+        _reclassify_on_save(session, row, body, None, user)  # #2343 same owner as PATCH
         session.add(row)
         session.commit()
         session.refresh(row)
@@ -7662,6 +7664,10 @@ def _reclassify_on_save(session, row, body, prev_v2, user) -> None:
         return
     from backend.services import ladder_state as _ls, run_derive as _rd, session_type as _st
 
+    # #2343 a stored target_tss wins over the sections: when the sections changed, the estimate follows them
+    if isinstance(prev_v2, dict) and prev_v2.get("sections") != v2.get("sections") \
+            and v2.get("target_tss") == prev_v2.get("target_tss"):
+        v2 = {k: x for k, x in v2.items() if k != "target_tss"}
     try:
         res = _st.apply_save(
             v2, row.name, new_type=body.session_subtype, old_v2=prev_v2,
@@ -20619,6 +20625,22 @@ def post_session_change_type(body: ChangeTypeBody, user: User = Depends(resolve_
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"field": "new_type", "error": str(exc)})
     return JSONResponse(res)
+
+
+class ReclassifyBody(BaseModel):
+    session: dict
+    before: dict
+    name: Optional[str] = None
+
+
+@app.post("/api/sessions/reclassify")
+def post_session_reclassify(body: ReclassifyBody, user: User = Depends(resolve_user)):
+    """#2343 Preview what a sections / zone edit does to the session's type (nothing is saved); same owner as the save."""
+    from backend.services import ladder_state as _ls, run_derive as _rd, session_type as _st
+
+    with Session(engine) as session:
+        state, ctx = _ls.get_state(session, user.id), _rd.load_ctx(session, user.id)
+    return JSONResponse(_st.reclassify(body.session, body.name, body.before, ladder_state=state, ctx=ctx))
 
 
 @app.get("/api/sessions/types")
