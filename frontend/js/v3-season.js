@@ -419,37 +419,54 @@
       '<button type="button" class="v3-rl-consult" data-race-consult="' + esc(r.id) + '" aria-label="Consult" title="Copy 3 months, including race and PB points, for Claude"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button></div>' + extra;
   }
 
-  var LADDER_TITLES = { threshold: "Threshold", intervals: "Intervals", race_pace: "Race pace" };
-
   function lastLine(l) {
     if (!l) return "No scored session yet";
-    var ex = l.execution_pct != null ? " · " + l.execution_pct + "% executed" : (l.reps_total ? " · " + l.reps_on_target + "/" + l.reps_total + " on target" : "");
-    var rpe = l.rpe != null ? " · RPE " + l.rpe : "";
-    return "Last " + l.step + ": " + l.date_label + ex + rpe + " → " + l.decision;
+    var ex = l.reps_total ? l.reps_on_target + "/" + l.reps_total + " reps on target" : (l.execution_pct != null ? l.execution_pct + "% executed" : "scored");
+    var rpe = l.rpe != null ? " · RPE " + l.rpe + " vs plan " + l.planned_rpe : "";
+    return l.step + " · " + l.date_label + " · " + ex + rpe;
   }
 
-  // One ladder summary, shared by Performance › Season and Plan settings › Advanced. Every figure comes from the API.
+  function nextLine(l) {
+    var n = l.next_planned;
+    if (n) return "Next planned " + n.date_label + " · " + n.state;
+    return l.not_planned_reason || "Not planned yet";
+  }
+
+  // One ladder component, shared by Performance › Season and Plan settings › Advanced (board 21a).
+  // Every figure and every decision comes from the API; nothing is computed here.
+  function ladderBannerHtml(b) {
+    var rows = Object.keys(b.sessions || {}).map(function (k) {
+      return (b.sessions[k] || []).slice(0, 1).map(function (x) {
+        return '<li><b>' + esc(b.steps[k]) + "</b> from " + esc(x.name) + " · " + esc(x.date) + " · " + esc(x.reps) + "</li>";
+      }).join("");
+    }).join("");
+    return '<div class="v3-ql-banner" role="status"><div class="v3-ql-bt"><b>' + esc(b.text) + "</b>" +
+      (rows ? '<ul class="v3-ql-based">' + rows + "</ul>" : '<span class="v3-ql-src">' + esc((b.sources || []).join(" · ")) + "</span>") + "</div>" +
+      '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Adjust</button>' +
+      '<button type="button" class="rv-btn" data-lq-confirm>Confirm all</button></span></div>';
+  }
+
+  function ladderRowHtml(l) {
+    var nodes = l.steps.map(function (s) {
+      return '<button type="button" class="v3-ql-step ' + esc(s.status) + '" data-lq-step="' + esc(s.id) + '" data-slot="' + esc(l.slot) +
+        '" aria-expanded="false" title="' + esc(s.label || "") + '"><i>' + esc(s.id) + "</i><small>" + esc(s.short || "") + "</small></button>";
+    }).join("");
+    var chip = l.decision_chip || {};
+    return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '">' +
+      '<div class="v3-ql-name"><b>' + esc(l.title || l.slot) + "</b><span>" + esc(l.description || "") + "</span></div>" +
+      '<div class="v3-ql-track">' + nodes + '</div>' +
+      '<div class="v3-ql-side"><div class="v3-ql-nowcard"><span class="v3-ql-k">NOW · ' + esc(l.current) + (l.unconfirmed ? " · unconfirmed" : "") + "</span>" +
+      "<div>" + esc((l.steps.filter(function (x) { return x.id === l.current; })[0] || {}).detail ? l.steps.filter(function (x) { return x.id === l.current; })[0].detail.words : l.now_text) + "</div>" +
+      '<div class="v3-ql-next">' + esc(nextLine(l)) + "</div></div>" +
+      '<div class="v3-ql-lastrow"><span class="v3-ql-last">' + esc(lastLine(l.last)) + '</span><span class="v3-ql-dec ' + esc(chip.kind || "wait") + '">' +
+      esc((chip.symbol || "") + " " + (chip.text || "")) + "</span></div></div>" +
+      '<div class="v3-ql-detail" role="dialog" hidden></div></div>';
+  }
+
   function ladderSummaryHtml(q) {
     if (!q || !(q.ladders || []).length) return "";
-    var banner = "";
-    if (q.banner) {
-      banner = '<div class="v3-ql-banner" role="status"><span>' + esc(q.banner.text) + '</span>' +
-        '<span class="v3-ql-src">' + esc((q.banner.sources || []).join(" · ")) + '</span>' +
-        '<span class="v3-ql-acts"><button type="button" class="rv-btn" data-lq-confirm>Confirm</button>' +
-        '<button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Change</button></span></div>';
-    }
-    var rows = q.ladders.map(function (l) {
-      var steps = l.steps.map(function (s) {
-        return '<button type="button" class="v3-ql-step ' + esc(s.status) + '" data-lq-step="' + esc(s.id) + '" data-slot="' + esc(l.slot) +
-          '" aria-expanded="false" title="' + esc(s.label || "") + '">' + esc(s.id) + "</button>";
-      }).join("");
-      return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '"><div class="v3-ql-head"><b>' + esc(LADDER_TITLES[l.slot] || l.slot) + "</b></div>" +
-        '<div class="v3-ql-now">Now: ' + esc(l.now_text) + (l.unconfirmed ? ' <span class="v3-xs">Unconfirmed start</span>' : "") +
-        (l.next_text ? '<br><span class="v3-ql-next">next: ' + esc(l.next_text) + "</span>" : '<br><span class="v3-ql-next">top step</span>') + "</div>" +
-        '<div class="v3-ql-steps">' + steps + '</div><div class="v3-ql-detail" hidden></div>' +
-        '<div class="v3-ql-last">' + esc(lastLine(l.last)) + "</div></div>";
-    }).join("");
-    return banner + rows;
+    return (q.banner ? ladderBannerHtml(q.banner) : "") + q.ladders.map(ladderRowHtml).join("") +
+      '<details class="v3-ql-how"><summary>How steps move ›</summary><p class="v3-ql-rules">' + esc(q.rules || "") + "</p></details>";
   }
 
   function ladderWire(root, q, reload) {
@@ -469,12 +486,15 @@
         var slot = b.getAttribute("data-slot"), id = b.getAttribute("data-lq-step");
         var l = q.ladders.filter(function (x) { return x.slot === slot; })[0];
         var st = l.steps.filter(function (x) { return x.id === id; })[0];
-        var box = b.parentNode.parentNode.querySelector(".v3-ql-detail");
-        if (!box.hidden && box.getAttribute("data-step") === id) { box.hidden = true; return; }
+        var box = b.closest(".v3-ql-row").querySelector(".v3-ql-detail");
+        if (!box.hidden && box.getAttribute("data-step") === id) { box.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
         box.setAttribute("data-step", id);
-        box.innerHTML = "<b>" + esc(id) + " · " + esc(st.detail.title) + "</b><ul>" + st.detail.lines.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
-          (st.status === "current" && !l.unconfirmed ? '<span class="v3-xs">Current step</span>' : '<button type="button" class="rv-btn" data-lq-set>Set as current step</button>');
+        box.innerHTML = '<div class="v3-ql-pophead"><b>' + esc(id) + " · " + esc(st.detail.title) + '</b><span class="v3-ql-popmeta">' +
+          esc(st.detail.minutes) + " min · " + esc(st.detail.km) + ' km</span></div><ul>' +
+          st.detail.lines.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
+          (st.status === "current" && !l.unconfirmed ? '<span class="v3-ql-cur">Current step</span>' : '<button type="button" class="rv-btn" data-lq-set>Set as current step</button>');
         box.hidden = false;
+        b.setAttribute("aria-expanded", "true");
         var set = box.querySelector("[data-lq-set]");
         if (set) set.onclick = function () { post(slot, id).then(reload).catch(fail); };
       };
@@ -486,7 +506,7 @@
     if (!(q.ladders || []).length) return "";
     return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="v3-ql-title">Quality ladders</h3>' +
       '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + ladderSummaryHtml(q) +
-      '<span class="v3-xs v3-ql-msg" role="status"></span><p class="v3-ql-rules">' + esc(q.rules || "") + "</p></section>";
+      '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
 
   function wireQualityLadders() {
@@ -1441,7 +1461,7 @@
             return {
               week_start: typeof ws === "string" ? ws.slice(0, 10) : ws,
               week_end: w.week_end,
-              phase: PHASE[w.phase] || w.phase_label || w.phase,
+              phase: w.phase_label || PHASE[w.phase] || w.phase,
               phase_key: w.phase,
               training_tss: w.training_tss,
               race_tss: w.race_tss,
@@ -1579,34 +1599,117 @@
     ladderWire(box, q, loadLadders);
   }
 
-  function glClock(sec) {
-    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-    return h + ":" + (m < 10 ? "0" : "") + m + (s ? ":" + (s < 10 ? "0" : "") + s : "");
-  }
-  function glStep(st) {
-    var chk = (st.status || []).map(function (c) {
-      var have = c.have == null ? "no data" : (c.key === "half" ? glClock(Math.round(c.have)) : Math.round(c.have * 10) / 10);
-      var need = c.key === "half" ? glClock(Math.round(c.need)) : c.need;
-      return '<li class="v3-gl-ck ' + (c.met ? "met" : "open") + '"><span aria-hidden="true">' + (c.met ? "✓" : "◦") + "</span> " +
-        esc(c.label) + ": " + esc(have) + " / " + esc(need) + (c.met && c.met_on ? " · met " + esc(c.met_on) : "") + "</li>";
+  // Goal ladder v2 (board 21b). Every figure and label arrives from /api/goal-ladder (goal_ladder.py); this only paints.
+  var gl = { tile: "bq", setup: null, bq: null, time: null, year: null, race: "", margin: null, km: "", editing: false, msg: "" };
+
+  function glTiles() {
+    return [["marathon", "Marathon time", "for example sub-4 or 3:30"],
+      ["bq", "Boston qualifier", "your standard by age and category, minus the cutoff margin"],
+      ["custom", "Custom", "any distance and time, for example a half in 1:45"]].map(function (t) {
+      return '<button type="button" class="v3-gl-tile' + (gl.tile === t[0] ? " on" : "") + '" data-tile="' + t[0] + '" aria-pressed="' + (gl.tile === t[0]) + '"><b>' +
+        t[1] + '</b><span>' + t[2] + "</span></button>";
     }).join("");
-    var tag = st.state === "done" ? "Done" : st.state === "current" ? "Current step" : "Later";
-    return '<div class="v3-gl-step ' + esc(st.state) + '"><div class="v3-gl-head"><b>Sub-' + esc(glClock(st.target_sec)) + "</b><span>" + tag +
-      (st.race_name ? " · " + esc(st.race_name) : "") + "</span></div>" +
-      (st.state === "current" ? '<ul class="v3-gl-cks">' + chk + "</ul>" : "") + "</div>";
   }
-  function glHalfHistory(h) {
-    if (!h || !h.length) return "";
-    return '<p class="rv-subtitle v3-gl-hist">Half-marathon equivalent: ' +
-      h.map(function (x) { return esc(glClock(x.half_equiv_sec)) + " (" + esc(x.name) + ")"; }).join(" → ") + "</p>";
+  function glStepper(id, text) {
+    return '<div class="v3-gl-stp"><button type="button" data-stp="' + id + '-" aria-label="Decrease">−</button><b class="v3-mono" id="v3-gl-' + id + '">' +
+      esc(text) + '</b><button type="button" data-stp="' + id + '+" aria-label="Increase">+</button></div>';
   }
-  function glForm(g) {
-    return '<form class="v3-gl-form" id="v3-gl-form"><label>Goal <select name="type"><option value="marathon">Marathon time</option>' +
-      '<option value="custom">Custom distance</option><option value="bq">Boston qualifier</option></select></label>' +
-      '<label>Distance km <input name="distance_km" type="number" step="0.1" min="0.4"></label>' +
-      '<label>Time (h:mm:ss) <input name="time" placeholder="3:59:00"></label>' +
-      '<label>BQ year <input name="year" type="number" min="2026" max="2100"></label>' +
-      '<button class="rv-btn" type="submit">Save goal</button><span id="v3-gl-msg" class="rv-subtitle" role="status"></span></form>';
+  function glFields() {
+    var st = gl.setup, bq = gl.bq, f = function (l, inner) { return '<div class="v3-gl-fld"><label>' + l + "</label>" + inner + "</div>"; };
+    var yearOpts = st.years.map(function (y) { return '<option value="y' + y + '"' + (gl.race === "" && gl.year === y ? " selected" : "") + ">" + (gl.tile === "bq" ? "Boston " : "") + y + "</option>"; }).join("");
+    var raceOpts = gl.tile === "bq" ? "" : st.races.map(function (r) { return '<option value="r' + esc(r.id) + '"' + (gl.race === r.id ? " selected" : "") + ">" + esc(r.name) + " · " + esc(r.date) + "</option>"; }).join("");
+    var target = f(gl.tile === "bq" ? "Target year" : "Target year or race", '<select class="v3-gl-inp" id="v3-gl-target">' + yearOpts + raceOpts + "</select>");
+    if (gl.tile === "bq") {
+      var who = bq && bq.available
+        ? esc(bq.category) + " · " + esc(bq.age) + ' <span class="v3-xs">from your profile</span>'
+        : '<span class="v3-xs">' + esc(bq ? bq.error : "") + '</span> <a href="' + esc(st.profile_link) + '">Set it in Settings</a>';
+      return target + f("Category · age on race day", '<div class="v3-gl-inp v3-gl-ro">' + who + "</div>") +
+        f("Cutoff margin", glStepper("margin", bq && bq.available ? bq.margin : "–")) +
+        '<div class="v3-gl-calc" id="v3-gl-calc">' + (bq && bq.available
+          ? "Standard " + esc(bq.age_group) + " <b>" + esc(bq.standard) + "</b> − margin " + esc(bq.margin) + "<br>→ aim for <b>" + esc(bq.aim) + "</b> · about <b>" + esc(bq.pace) + "</b>"
+          : "Add your birth date and category to see your aim.") + "</div>";
+    }
+    var tm = gl.time || {};
+    return target + (gl.tile === "custom" ? f("Distance (km)", '<input class="v3-gl-inp" id="v3-gl-km" type="number" step="0.1" min="0.4" value="' + esc(gl.km) + '">') : "") +
+      f("Goal time", glStepper("time", tm.valid ? tm.text : "–")) +
+      '<div class="v3-gl-calc" id="v3-gl-calc">' + (tm.valid ? "Aim for <b>" + esc(tm.text) + "</b> · about <b>" + esc(tm.pace) + "</b>" : "Enter a time.") + "</div>";
+  }
+  function glSetup(host) {
+    host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · set a goal</span><div class="v3-sm">Pick a long goal. The app builds the steps between your current estimate and it.</div></div></div>' +
+      '<div class="v3-gl-tiles">' + glTiles() + '</div><div class="v3-gl-fields">' + glFields() + "</div>" +
+      '<div class="v3-gl-foot"><span class="v3-sm" id="v3-gl-msg" role="status">' + esc(gl.msg || "Steps are suggested every ~15 min from your estimate. You can edit them after saving.") + "</span>" +
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn-primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
+    host.querySelectorAll("[data-tile]").forEach(function (b) { b.onclick = function () { gl.tile = b.getAttribute("data-tile"); gl.msg = ""; glSetup(host); glRefresh(host); }; });
+    var tg = host.querySelector("#v3-gl-target");
+    if (tg) tg.onchange = function () {
+      var v = tg.value;
+      if (v.charAt(0) === "r") gl.race = v.slice(1); else { gl.race = ""; gl.year = parseInt(v.slice(1), 10); }
+      glRefresh(host);
+    };
+    var km = host.querySelector("#v3-gl-km");
+    if (km) km.onchange = function () { gl.km = km.value; glRefresh(host); };
+    host.querySelectorAll("[data-stp]").forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-stp");
+        if (k.indexOf("margin") === 0 && gl.bq) gl.margin = k.slice(-1) === "+" ? gl.bq.margin_next : gl.bq.margin_prev;
+        if (k.indexOf("time") === 0 && gl.time && gl.time.valid) gl.time = { text: k.slice(-1) === "+" ? gl.time.next : gl.time.prev };
+        glRefresh(host);
+      };
+    });
+    host.querySelector("#v3-gl-cancel").onclick = function () { gl.editing = false; loadGoalLadder(); };
+    host.querySelector("#v3-gl-create").onclick = function () { glCreate(host); };
+  }
+  function glRefresh(host) {
+    var q = [];
+    if (gl.tile === "bq") q.push("year=" + gl.year + (gl.margin != null ? "&margin=" + gl.margin : ""));
+    else { q.push("time=" + encodeURIComponent((gl.time && gl.time.text) || "3:59:00")); if (gl.tile === "custom" && gl.km) q.push("km=" + encodeURIComponent(gl.km)); }
+    csrfFetch("/api/goal-ladder/preview?" + q.join("&")).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.bq) { gl.bq = d.bq; if (gl.margin == null && d.bq.available) gl.margin = d.bq.margin_sec; }
+      if (d.time) gl.time = d.time;
+      glSetup(host);
+    }).catch(function () {});
+  }
+  function glCreate(host) {
+    var body = { type: gl.tile }, msg = host.querySelector("#v3-gl-msg");
+    if (gl.tile === "bq") { body.target_year = gl.year; if (gl.margin != null) body.cutoff_margin_sec = gl.margin; }
+    else {
+      if (!gl.time || !gl.time.valid) { msg.textContent = "Enter a goal time."; return; }
+      body.target_seconds = gl.time.sec;
+      if (gl.tile === "custom") body.distance_km = parseFloat(gl.km);
+      if (gl.race) {
+        var r = gl.setup.races.filter(function (x) { return x.id === gl.race; })[0];
+        if (r) body.steps = [{ target_sec: gl.time.sec, date: r.date, race_id: r.id }];
+      } else body.target_year = gl.year;
+    }
+    csrfFetch("/api/goal-ladder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (x.ok) { gl.editing = false; loadGoalLadder(); }
+        else msg.textContent = typeof x.j.detail === "string" ? x.j.detail : "Check the goal fields.";
+      });
+  }
+  function glNode(n) {
+    return '<div class="v3-gl-node ' + esc(n.kind) + '"><i class="v3-mono">' + esc(n.pill) + "</i><b>" + esc(n.title) + "</b><span>" + esc(n.sub) + "</span></div>";
+  }
+  function glCheck(c) {
+    return '<div class="v3-gl-ck"><b>' + esc(c.label) + '</b><div class="v3-gl-bar"><i style="width:' + esc(c.pct) + '%"></i></div>' +
+      '<span class="v3-mono v3-xs">' + esc(c.now) + " → <b>" + esc(c.need) + '</b></span><span class="v3-gl-st ' + esc(c.status.kind) + '">' + esc(c.status.text) + "</span></div>";
+  }
+  function glActive(host, d) {
+    var b = d.board, cur = b.current;
+    host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · ' + esc(b.goal_title) + '</span><div class="v3-sm">' + esc(b.sub) + "</div></div>" +
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn" id="v3-gl-edit">Edit steps</button><button type="button" class="rv-btn" id="v3-gl-change">Change goal</button></span></div>' +
+      '<div class="v3-gl-nodes">' + b.nodes.map(glNode).join("") + "</div>" +
+      (cur ? '<div class="v3-gl-cur"><div class="v3-gl-curh"><div><span class="rv-label">Current step</span> <b>' + esc(cur.title) + '</b></div><span class="v3-mono">' + esc(cur.met_text) + "</span></div>" +
+        cur.checkpoints.map(glCheck).join("") + "</div>" : '<p class="v3-sm">Every step is met.</p>');
+    host.querySelector("#v3-gl-change").onclick = function () { gl.editing = true; glStart(host); };
+    host.querySelector("#v3-gl-edit").onclick = function () { gl.editing = true; glStart(host); };
+  }
+  function glStart(host) {
+    var d = gl.payload, st = d.setup || gl.setup;
+    if (!st) return;
+    gl.setup = st; gl.year = gl.year || st.default_year; gl.bq = st.bq; gl.time = st.time; gl.margin = st.bq && st.bq.available ? st.bq.margin_sec : null; gl.race = "";
+    glSetup(host);
   }
   function loadGoalLadder() {
     csrfFetch("/api/goal-ladder").then(function (r) { return r.json(); }).then(function (d) {
@@ -1619,30 +1722,12 @@
         host.id = "v3-goal-ladder";
         root.appendChild(host);
       }
-      var g = d.goal, html = '<h3 class="v3-ql-title">Goal ladder</h3>';
-      if (!g) html += '<p class="rv-subtitle">Pick a goal and see the steps between today and then.</p>';
-      else if (d.error) html += '<p class="rv-subtitle">' + esc(d.error) + "</p>";
-      else {
-        html += '<p class="rv-subtitle">Goal ' + esc(glClock(g.marathon_target_sec)) + (g.bq ? " · Boston " + esc(g.target_year) + ", age " + esc(g.bq.age) +
-          " (" + esc(g.bq.age_group) + "), standard " + esc(glClock(g.bq.standard_sec)) + ", margin " + esc(glClock(g.bq.margin_sec)) : "") +
-          (d.estimate_marathon_sec ? " · estimate now " + esc(glClock(d.estimate_marathon_sec)) : "") + "</p>" + glHalfHistory(d.race_history) + (d.steps || []).map(glStep).join("");
-      }
-      host.innerHTML = g ? html + "<details><summary>Change goal</summary>" + glForm(g) + "</details>" :
-        "<details><summary>Set a goal ladder</summary>" + html + glForm(g) + "</details>";
-      var f = document.getElementById("v3-gl-form");
-      f.onsubmit = function (e) {
-        e.preventDefault();
-        var t = f.type.value, body = { type: t }, msg = document.getElementById("v3-gl-msg");
-        if (t !== "bq") {
-          var p = f.time.value.split(":").map(Number), sec = p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 3600 + p[1] * 60 : NaN;
-          body.target_seconds = sec;
-        }
-        if (t === "custom") body.distance_km = parseFloat(f.distance_km.value);
-        if (t === "bq" && f.year.value) body.target_year = parseInt(f.year.value, 10);
-        csrfFetch("/api/goal-ladder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-          .then(function (x) { if (x.ok) loadGoalLadder(); else msg.textContent = typeof x.j.detail === "string" ? x.j.detail : "Check the goal fields."; });
-      };
+      gl.payload = d;
+      if (d.setup) gl.setup = d.setup;
+      if (d.board && !gl.editing) glActive(host, d);
+      else if (d.goal && !d.board) host.innerHTML = '<span class="rv-label">Goal ladder</span><p class="v3-sm">' + esc(d.error || "No steps yet.") + '</p><button type="button" class="rv-btn" id="v3-gl-change">Change goal</button>';
+      else if (d.setup || gl.setup) { if (!d.setup) d.setup = gl.setup; glStart(host); }
+      var ch = host.querySelector("#v3-gl-change"); if (ch && !d.board) ch.onclick = function () { gl.editing = true; loadGoalLadder(); };
     }).catch(function () {});
   }
 

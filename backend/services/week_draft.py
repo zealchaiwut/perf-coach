@@ -112,6 +112,7 @@ _BAND = 0.10
 _FLOOR = 0.60
 _HOURS_FLOOR = 0.6  # #2255: shortened sessions keep at least 60 % of their planned length
 EASY_DROPPED_NOTE = "One easy run dropped to fit the target"
+LONG_SHARE_CAP = 0.38  # #2323: share cap used to size the long run (per-user long_run_share_max overrides)
 LONG_RUN_SHARE_MAX = 0.40  # X-2: warning only; longest long run vs the week's run km (per-user setting)
 EASY_MAX_MIN = 60
 FILL_PHASES = ('build', 'peak', 'easier')
@@ -173,6 +174,38 @@ def run_floors(cfg: dict[str, Any], recent_longest: Optional[float], reduced: bo
         if recent_longest:
             long_ = max(long_, float(cfg.get("long_recent_pct") or 0.75) * float(recent_longest))
     return {"easy": easy, "recovery": rec, "long": long_}
+
+
+def long_run_minutes(*, floor: float, recent_longest: Optional[float], week_km: Optional[float],
+                     pace: Optional[float], reduced: bool, budget_min: Optional[float] = None,
+                     share: Optional[float] = None, hard_cap: float = LONG_MAX_MIN) -> tuple[int, str]:
+    """#2323: the one long-run length rule. length = max(floor, min(growth cap, share cap)).
+
+    floor: the user's long-run minimum (reduced in recovery / blocked / taper weeks).
+    growth cap: recent longest + 10 %; ignored in reduced weeks, where the long run follows the week's km.
+    share cap: ``share`` (default 38 %) of the week's run km, converted to minutes at the long-run pace.
+    ``budget_min`` stands in for the growth cap when there is no recent longest run (the week's TSS budget).
+    Returns (minutes, why) where why names the limit that set the length.
+    """
+    sh = float(share) if share else LONG_SHARE_CAP
+    caps: list[tuple[float, str]] = []
+    if recent_longest and not reduced:
+        caps.append((slot_catalog.max_long_minutes(float(recent_longest)), "growth"))
+    elif budget_min is not None and not reduced:
+        caps.append((float(budget_min), "growth"))
+    if week_km and week_km > 0:
+        per_min = week_slots.run_km(60.0, "longrun", pace=pace) / 60.0
+        if per_min > 0:
+            caps.append((sh * float(week_km) / per_min, "share"))
+    caps.append((float(hard_cap), "cap"))
+    limit, which = min(caps, key=lambda c: c[0])
+    if floor >= limit:
+        km_txt = f", week is {int(round(week_km))} km" if week_km else ""
+        return int(round(floor)), f"Long run {int(round(floor))} min · floor{km_txt}"
+    m = int(round(limit))
+    why = {"growth": "recent longest + 10%", "share": f"{int(round(sh * 100))}% of the week's km",
+           "cap": "the long-run maximum"}[which]
+    return m, f"Long run {m} min · {why}"
 
 
 def _fill_to_band(runs: list[dict], fixed: float, lo: float, hi: float, ctx: dict[str, Any],
@@ -1054,15 +1087,27 @@ def draft_week(
         long_meta = slot_catalog.session_meta("long", "long_easy", None,
                                               f"Long run {int(round(100 * bud['long'] / budget))}% of the week"
                                               if budget else None)
-        if layer2:
-            recent = ((layer2["profile"].get("history") or {}).get("longest_run_4w") or {}).get("minutes")
+        recent = (((layer2 or {}).get("profile") or {}).get("history") or {}).get("longest_run_4w", {}).get("minutes") \
+            if layer2 else None
+        # #2323: week km = the km target, else the run share of the TSS budget at easy pace
+        _wk = float(planned_km) if planned_km and float(planned_km) > 0 else week_slots.run_km(
+            week_slots.minutes_for_tss(max(0.0, budget - fixed_tss), "easy", 0, 10 ** 4, pace=pace), "easy", pace=pace)
+        if layer2 and recent and fb["long_repeat"]:
             variant = session_builder.long_variant(phase, weeks_to_a, no_race_pace=fb["no_race_pace"], stage=stage)
-            if recent:
-                lm, lwhy = session_builder.long_minutes(recent, repeat=fb["long_repeat"])
-                if fb["long_repeat"] and fb["by_rule"].get("long"):
-                    lwhy = f"{fb['by_rule']['long']} · {lwhy}"
-                lm = int(max(floors["long"], min(lm, week_slots.LONG_MAX_MIN)))
+            lm, lwhy = session_builder.long_minutes(recent, repeat=True)
+            if fb["by_rule"].get("long"):
+                lwhy = f"{fb['by_rule']['long']} · {lwhy}"
+            lm = int(max(floors["long"], min(lm, week_slots.LONG_MAX_MIN)))
+            long_meta = slot_catalog.session_meta("long", variant, "R1" if variant == "long_race_pace" else None, lwhy)
+        else:
+            lm, lwhy = long_run_minutes(
+                floor=floors["long"], recent_longest=recent, week_km=_wk, pace=pace, reduced=_reduced,
+                budget_min=None if recent else lm, share=(cfg or {}).get("long_run_share_max"))
+            if layer2 and recent:
+                variant = session_builder.long_variant(phase, weeks_to_a, no_race_pace=fb["no_race_pace"], stage=stage)
                 long_meta = slot_catalog.session_meta("long", variant, "R1" if variant == "long_race_pace" else None, lwhy)
+            else:
+                long_meta = {**long_meta, "why": lwhy}
         lkm = week_slots.run_km(lm, "longrun", pace=pace)
         specs.append(
             _spec(

@@ -291,7 +291,7 @@
     var pm = payload.plan_match || {};
     var sub = (w.run_subtype || '').toLowerCase();
     var d = {
-      workoutId: w.id, typeLabel: sub === 'race' ? 'RACE' : 'RUN', subLabel: sub && sub !== 'race' ? sub.replace('longrun', 'long run').toUpperCase() : '',
+      workoutId: w.id, typeLabel: sub === 'race' ? 'Race' : 'Run',
       source: payload.sources.strava ? 'Strava' : payload.sources.stryd ? 'Stryd' : (w.source || ''),
       name: w.name || 'Run', date: w.workout_date, startTime: clock(w.start_time), distanceKm: w.distance_km, durationSec: w.duration_seconds,
       paceSec: w.duration_seconds && w.distance_km ? w.duration_seconds / w.distance_km : null,

@@ -179,6 +179,16 @@
       return found;
     }
 
+    /* #2324: notes come from the payload; JS only lays them out (first 2, Show all for the rest). */
+    function notesHtml(notes) {
+      if (!notes.length) return '';
+      var more = notes.length > 2;
+      return '<blockquote class="wk-why" id="v3-draft-notes"><div class="wk-why-t">Why this draft</div><ul>' +
+        notes.map(function (n, i) { return '<li' + (more && i >= 2 ? ' hidden data-why-extra=""' : '') + '>' + esc(n) + '</li>'; }).join('') + '</ul>' +
+        (more ? '<button type="button" class="wk-link wk-link--btn" id="v3-why-toggle" aria-expanded="false">Show all (' + notes.length + ')</button>' : '') +
+        '</blockquote>';
+    }
+
     function headerHtml(data, wl, today) {
       wl = wl || {};
       var done = Math.round(wl.logged_tss || 0);
@@ -198,11 +208,11 @@
       var sub = [phase, rel, raceBit].filter(Boolean).join(' · ');
       var nothing = !done && !planned && !drafts;
       var rules = nothing
-        ? '<span class="wk-rule wk-rule--idle">Rules not checked yet</span>'
+        ? '<li class="wk-rule wk-rule--idle">Rules not checked yet</li>'
         : (data.checks || []).map(function (c) {
             var add = c.key === 'strength' && !c.ok
               ? ' · <button type="button" class="wk-link wk-link--btn" id="v2-rule-add-strength">+ Add strength</button>' : '';
-            return '<span class="wk-rule" data-check="' + esc(c.key) + '"><b class="' + (c.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b>' + esc(c.text) + add + '</span>';
+            return '<li class="wk-rule" data-check="' + esc(c.key) + '"><b class="' + (c.ok ? 'wk-ok">✓' : 'wk-warn">!') + '</b><span>' + esc(c.text) + add + '</span></li>';
           }).join('');
       var showSk = window.V2TrainingPlan && window.V2TrainingPlan.showSkipped;
       var rfs = rfState;
@@ -229,12 +239,12 @@
       function barHtml(b, key, code) {
         if (!b) return '';
         function seg(cls, k, w) { return w ? '<span class="' + cls + '" data-bar="' + code + k + '" style="width:' + w + '%"></span>' : ''; }
-        var wrap = '<div class="wk-barwrap"><div class="wk-bar wk-bar--' + key + (b.over ? ' wk-bar--over' : '') + '" role="img" aria-label="' + esc(b.unit + ': ' + b.line) + '">' +
+        var wrap = '<div class="wk-barwrap" title="' + esc(b.tooltip || b.line) + '"><div class="wk-bar wk-bar--' + key + (b.over ? ' wk-bar--over' : '') + '" role="img" aria-label="' + esc(b.unit + ': ' + b.line) + '">' +
           seg('wk-seg wk-seg--done', 'd', b.done_pct) + seg('wk-seg wk-seg--plan', 'p', b.planned_pct) +
           seg('wk-seg wk-seg--draft', 'f', b.draft_pct) + '</div>' +
           (b.target_pct != null ? '<span class="wk-tick" style="left:' + b.target_pct + '%"></span>' : '') + '</div>';
         return '<div class="wk-brow"><span class="wk-bl">' + esc(b.unit) + '</span>' + wrap +
-          '<span class="wk-bn">' + esc(b.line) + '</span></div>';
+          '<span class="wk-bn" title="' + esc(b.tooltip || b.line) + '">' + esc(b.text || b.line) + '</span></div>';
       }
       return '<div class="rv-card wk-head">' +
         '<div class="wk-head-top">' +
@@ -261,11 +271,18 @@
         '<div class="wk-prog">' + barHtml((data.bars || {}).km, 'km', 'k') + barHtml((data.bars || {}).tss, 'tss', 't') +
         ((data.bars || {}).strength_line ? '<div class="wk-sub" id="wk-strength-line">' + esc(data.bars.strength_line) + '</div>' : '') +
         '<div class="wk-legrow">' +
-        '<div class="wk-rules">' + rules + '</div>' +
+        '<ul class="wk-rules">' + rules + '</ul>' +
         (data.skipped_count ? '<button type="button" class="wk-chip-btn" id="v2-show-skipped" aria-pressed="' + (showSk ? 'true' : 'false') + '">' + (showSk ? 'Hide skipped' : 'Show skipped') + ' (' + data.skipped_count + ')</button>' : '') +
         '</div>' +
-        ((wl.draft_notes || []).length ? '<p class="wk-sub" id="v3-draft-notes">' + wl.draft_notes.map(esc).join(' · ') + '</p>' : '') +
+        notesHtml(wl.draft_notes || []) +
         '</div></div>';
+    }
+
+    /* #2325: every blocked tag is a button that opens the blocked-dates popover for its range. */
+    function blockedTagHtml(day) {
+      return '<button type="button" class="wk-rec-tag wk-rec-tag--btn" data-blocked-tag data-bd-open="' + esc(day.date) +
+        '" data-bd-start="' + esc(day.blocked.start || day.date) + '" data-bd-end="' + esc(day.blocked.end || day.date) + '">' +
+        esc(day.blocked.text || day.blocked.label) + '</button>';
     }
 
     function dayColHtml(day, data, today) {
@@ -285,7 +302,7 @@
           day.recovery.day + ' of ' + day.recovery.of + '</button>' + body;
       }
       if (day.blocked) {
-        body = '<div class="wk-rec-tag" data-blocked-tag>' + esc(day.blocked.text || day.blocked.label) + '</div>' + body;
+        body = blockedTagHtml(day) + body;
       }
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
@@ -341,18 +358,20 @@
         var dayDrafts = drafts.filter(function (it) { return it.planned_date === day.date; });
         var raceIt = items.filter(function (it) { return String(it.kind || '').toLowerCase() === 'race'; })[0];
         var head = wkDay(day.date);
+        var tags = (day.recovery ? '<span class="wk-rec-tag" data-recovery-tag-preview>' + esc(day.recovery.race_name ? 'Recovery after ' + day.recovery.race_name : 'Recovery') + ' \u00b7 day ' + day.recovery.day + ' of ' + day.recovery.of + '</span>' : '') +
+          (day.blocked ? blockedTagHtml(day) : '');
         if (raceIt) {
           var tss = raceIt.estimated_tss ? Math.round(raceIt.estimated_tss) + ' TSS' : '';
           return '<div class="wk-mc wk-mc--race"><b>' + esc(head + ' · ') + '<span class="wk-pri">' + esc(raceIt.priority || 'C') + '</span></b>' +
-            esc(raceIt.name || 'Race') + (tss ? '<span class="wk-mm">' + tss + '</span>' : '') + '</div>';
+            esc(raceIt.name || 'Race') + (tss ? '<span class="wk-mm">' + tss + '</span>' : '') + tags + '</div>';
         }
         var all = items.concat(dayDrafts);
-        if (!all.length) return '<div class="wk-mc"><b>' + esc(head) + '</b></div>';
+        if (!all.length) return '<div class="wk-mc"><b>' + esc(head) + '</b>' + tags + '</div>';
         var names = all.map(function (it) { return it.name; }).filter(Boolean).join(' · ');
         var sum = all.reduce(function (a, it) { return a + (it.estimated_tss || 0); }, 0);
         var approx = dayDrafts.length && !items.length;
         return '<div class="wk-mc' + (dayDrafts.length ? ' wk-mc--dr' : '') + '"><b>' + esc(head) + '</b>' + esc(names) +
-          (sum ? '<span class="wk-mm">' + (approx ? '~' : '') + Math.round(sum) + ' TSS</span>' : '') + '</div>';
+          (sum ? '<span class="wk-mm">' + (approx ? '~' : '') + Math.round(sum) + ' TSS</span>' : '') + tags + '</div>';
       }).join('');
       return '<div class="rv-card wk-next"><div class="wk-next-h">' +
         '<div class="wk-next-t"><span class="wk-lbl">Next week · ' + esc(fmtWeekOf(nextStart, nextEnd)) + (phase ? ' · ' + esc(phase) : '') + '</span>' +
@@ -426,6 +445,7 @@
         var has = ((board && board.days) || []).some(function (d) { return (d.items || []).length; }) || ((board && board.drafts) || []).length;
         if (viewingNext && !has) { nextHost.innerHTML = ''; return; }
         nextHost.innerHTML = nextWeekHtml(nextStart, nextEnd, board, wl);
+        bindBlocked(nextHost, nextStart);
         var open = nextHost.querySelector('#v2-open-next-week');
         if (open) open.onclick = function () { shiftWeek(7); };
       }
@@ -529,6 +549,64 @@
       if (snap) window.OptimisticUI.play(headHost, snap);
     }
 
+    /* #2325: a blocked tag opens the shared blocked-dates popover on its range; saving persists the settings,
+       then re-drafts the open days of that week with the optimistic animation. The server owns the rules. */
+    function bindBlocked(rootEl, weekStart) {
+      rootEl.querySelectorAll('[data-bd-open]').forEach(function (b) {
+        b.onclick = function () {
+          if (!window.BlockedDates) return;
+          var start = b.getAttribute('data-bd-start'), end = b.getAttribute('data-bd-end');
+          csrfFetch('/api/plan-settings', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (res) {
+            var settings = (res && res.settings) || {};
+            var ranges = (settings.blocked_ranges || []).map(function (x) {
+              return { start: String(x.start || x.from).slice(0, 10), end: String(x.end || x.to).slice(0, 10), label: x.label, mode: x.mode };
+            });
+            var idx = -1;
+            ranges.forEach(function (x, i) { if (idx < 0 && x.start <= start && x.end >= end) idx = i; });
+            if (idx < 0) return;
+            function put(list) {
+              return csrfFetch('/api/plan-settings', {
+                method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ blocked_ranges: list })
+              });
+            }
+            window.BlockedDates.openFor(b, {
+              get: function () { return ranges; },
+              races: function () { return []; },
+              today: function () { return todayIso(); },
+              validate: function (list) {
+                return csrfFetch('/api/load-plan/preview', {
+                  method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ blocked_ranges: list })
+                }).then(function (r) {
+                  if (r.ok) return { ok: true };
+                  return r.json().then(function (j) { var d = (j && j.detail) || {}; return { ok: false, error: (typeof d === 'string' ? d : d.error) || 'Those dates are not valid' }; }, function () { return { ok: false, error: 'Those dates are not valid' }; });
+                }, function () { return { ok: false, error: 'Could not check those dates' }; });
+              },
+              commit: function (list) {
+                window.OptimisticUI.act(b, {
+                  failMsg: 'Could not save the blocked dates.',
+                  request: function () {
+                    return put(list).then(function (r) {
+                      if (!r.ok) throw new Error('Save failed (' + r.status + ')');
+                      return csrfFetch('/api/week-draft', {
+                        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ week: state.weekStart, keep_user: true })
+                      });
+                    }).then(function (r) {
+                      if (!r.ok) throw new Error('Draft failed (' + r.status + ')');
+                      return r.json();
+                    });
+                  },
+                  onSuccess: function () { state.reveal = 'ltr'; afterSave(); }
+                });
+              }
+            }, idx);
+          }).catch(function () { toast('Could not open the blocked dates.'); });
+        };
+      });
+    }
+
     function bindRecovery(rootEl, data) {
       rootEl.querySelectorAll('[data-rec-open]').forEach(function (b) {
         b.onclick = function () {
@@ -587,6 +665,13 @@
           if (r.status === 429) toast('No AI refinements left this week.');
           loadProposal(data.week_start);
         });
+      };
+      var whyBtn = q('#v3-why-toggle');
+      if (whyBtn) whyBtn.onclick = function () {
+        var open = whyBtn.getAttribute('aria-expanded') !== 'true';
+        document.querySelectorAll('#v3-draft-notes [data-why-extra]').forEach(function (li) { li.hidden = !open; });
+        whyBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        whyBtn.textContent = open ? 'Show fewer' : 'Show all';
       };
       var accAll = q('#v3-draft-accept-all');
       if (accAll) accAll.onclick = keepAll;
@@ -710,6 +795,7 @@
       });
       bindDnD(boardHost, data);
       bindRecovery(boardHost, data);
+      bindBlocked(boardHost, state.weekStart);
       if (state.reveal) {
         var mode = state.reveal; state.reveal = null;
         var fresh = boardHost.querySelectorAll(mode === 'ltr' ? '.sc[data-sc-state="draft"]' : '.sc');

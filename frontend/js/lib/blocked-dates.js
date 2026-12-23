@@ -37,12 +37,12 @@
   function bind(root, opts) {
     var LABELS = opts.labels || LABELS_DEFAULT, MODELESS = opts.modes === false;
     var wrap = root.querySelector('[data-bd]');
-    if (!wrap) return;
+    if (!wrap) return null;
     var host = wrap.querySelector('[data-bd-host]');
     var today = (opts.today && opts.today()) || iso(new Date());
     var st = null;
 
-    function close() { st = null; host.innerHTML = ''; }
+    function close() { st = null; host.innerHTML = ''; if (opts.onClose) opts.onClose(); }
 
     function paint(focusDay) {
       if (!st) return;
@@ -82,6 +82,7 @@
         }).join('') + '</div>') +
         '<div class="bd-err" data-bd-err role="alert"' + (st.error ? '' : ' hidden') + '>' + esc(st.error || '') + '</div>' +
         '<div class="bd-row bd-foot"><button type="button" class="rv-btn rv-btn--secondary" data-bd-cancel>Cancel</button>' +
+         (st.index != null ? '<button type="button" class="rv-btn rv-btn--secondary bd-remove" data-bd-remove>Remove</button>' : '') +
         '<button type="button" class="rv-btn" data-bd-save' + (st.start ? '' : ' disabled') + '>Save</button></div></div>';
       wire();
       if (focusDay) { var el = host.querySelector('[data-bd-day="' + focusDay + '"]'); if (el) el.focus(); }
@@ -124,6 +125,12 @@
       var free = pop.querySelector('[data-bd-free]');
       if (free) free.oninput = function () { st.label = free.value; };
       pop.querySelector('[data-bd-cancel]').onclick = close;
+      var rm = pop.querySelector('[data-bd-remove]');
+      if (rm) rm.onclick = function () {
+        var i = st.index;
+        close();
+        opts.commit((opts.get() || []).filter(function (_, j) { return j !== i; }), { op: 'remove', index: i });
+      };
       pop.querySelector('[data-bd-save]').onclick = save;
     }
 
@@ -168,7 +175,23 @@
         opts.commit((opts.get() || []).filter(function (_, j) { return j !== i; }), { op: 'remove', index: i });
       };
     });
+    return { open: open, close: close };
   }
 
-  global.BlockedDates = { html: html, bind: bind };
+  /* #2325: open the popover for one existing range from a tag (no list markup on the page). */
+  function openFor(anchor, opts, index) {
+    var float = document.createElement('div');
+    float.className = 'bd-float';
+    float.innerHTML = '<div class="bd" data-bd><div class="bd-host" data-bd-host></div></div>';
+    document.body.appendChild(float);
+    var r = anchor.getBoundingClientRect();
+    float.style.cssText = 'position:absolute;z-index:60;top:' + Math.round(r.bottom + window.scrollY + 6) + 'px;left:' +
+      Math.max(8, Math.round(r.left + window.scrollX)) + 'px';
+    var userClose = opts.onClose;
+    var api = bind(float, Object.assign({}, opts, { onClose: function () { if (float.parentNode) float.parentNode.removeChild(float); if (userClose) userClose(); } }));
+    if (api) api.open(index);
+    return api;
+  }
+
+  global.BlockedDates = { html: html, bind: bind, openFor: openFor };
 })(window);

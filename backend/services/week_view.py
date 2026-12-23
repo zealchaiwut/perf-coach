@@ -63,6 +63,7 @@ def build_week_view(
     splits: Optional[dict] = None,
     logged_sets: Optional[dict] = None,
     race_cards: Optional[dict] = None,
+    run_ctx: Optional[dict] = None,
 ) -> dict[str, Any]:
     """Pure core: no DB access. ``planned_rows`` may include drafts (dropped).
 
@@ -143,7 +144,7 @@ def build_week_view(
                 }
             )
         cards = _day_cards(planned_items, done_items, by_wid, rows, d, today, wsplits, wsets)
-        items = _day_items(d, rows, wk, by_wid, cards["cards"], race_cards.get(d.isoformat()), estimate_tss, today)
+        items = _day_items(d, rows, wk, by_wid, cards["cards"], race_cards.get(d.isoformat()), estimate_tss, today, run_ctx)
         outstanding = [p for p in planned_items if p["status"] == "planned"]
         if not planned_items and not done_items and d in rest_dates:
             state = "rest"  # done on a rest day => unplanned, label goes away
@@ -655,7 +656,7 @@ def week_views(
                     phase_text=phase_text,
                 )
             )
-        return _attach_tss_delta_prev(_with_view(out, planned_rows, workouts, today, baseline, session=session, races=races))
+        return _attach_tss_delta_prev(_with_view(out, planned_rows, workouts, today, baseline, session=session, races=races, uid=uid))
     finally:
         if own:
             session.close()
@@ -694,7 +695,7 @@ def _load_detail(session, planned_rows, workouts):
     return splits, sets
 
 
-def _with_view(weeks, planned_rows, workouts, today, baseline=None, session=None, races=None):
+def _with_view(weeks, planned_rows, workouts, today, baseline=None, session=None, races=None, uid=None):
     """Merge the day/total view into each assembled week (done TSS = view's)."""
     from backend.services.training_load import estimate_planned_session_metrics
 
@@ -704,11 +705,13 @@ def _with_view(weeks, planned_rows, workouts, today, baseline=None, session=None
         return estimate_planned_session_metrics(baseline, r.session_type, r.structure).get("estimated_tss")
 
     splits, logged_sets = _load_detail(session, planned_rows, workouts)
+    from backend.services import run_derive
+    run_ctx = run_derive.load_ctx(session, uid) if session is not None and uid is not None else None
     for wk in weeks:
         ws = date.fromisoformat(wk["week_start"])
         v = build_week_view(
             planned_rows, workouts, ws, today, target_tss=wk.get("target_tss"), estimate_tss=_est,
-            splits=splits, logged_sets=logged_sets,
+            splits=splits, logged_sets=logged_sets, run_ctx=run_ctx,
             race_cards=race_cards_for(session, None, races or [], ws, ws + timedelta(days=6)) if session is not None else None,
         )
         v["totals"]["planned_tss"] = _tss_int(wk.get("planned_tss"))
@@ -841,7 +844,7 @@ def _race_card(rc: dict) -> dict[str, Any]:
     return {**rc}
 
 
-def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> list[dict[str, Any]]:
+def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today, run_ctx=None) -> list[dict[str, Any]]:
     """Every card on day ``d``, in render order: done, planned/missed/skipped, race."""
     from backend.services.plan_vs_done import day_label  # noqa: F401  (label shape lives there)
 
@@ -918,7 +921,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today) -> li
             "distance_km": float(dist) if dist is not None else None,
             "notes": getattr(r, "notes", None), "skip_reason": reason,
             "skip_label": _skip_label(reason) if skipped else None,
-            **card_lines(getattr(r, "session_v2", None) or struct, kind),
+            **card_lines(getattr(r, "session_v2", None) or struct, kind, run_ctx),
         })
     if race_card is not None and not linked_wid:
         items.append(dict(race_card))  # linked race: the done card replaces it
@@ -959,7 +962,7 @@ def race_cards_for(session, user_id, races, ws: date, we: date) -> dict[str, dic
     return out
 
 
-def _draft_item(session, r, today) -> dict[str, Any]:
+def _draft_item(session, r, today, run_ctx=None) -> dict[str, Any]:
     from backend.services.plan_match_payload import planned_tss_estimate
 
     struct = r.structure if isinstance(getattr(r, "structure", None), dict) else {}
@@ -978,7 +981,7 @@ def _draft_item(session, r, today) -> dict[str, Any]:
         "estimated_tss": est, "duration_min": struct.get("duration_minutes"),
         "distance_km": float(dist) if dist is not None else None, "notes": getattr(r, "notes", None),
         "skip_reason": None, "skip_label": None,
-        **card_lines(getattr(r, "session_v2", None) or struct, kind),
+        **card_lines(getattr(r, "session_v2", None) or struct, kind, run_ctx),
     }
 
 
@@ -1061,12 +1064,14 @@ def week_payload(
 
     draft_rows = draft_rows_for_week(session, user_id, ws, we)
     drafts, dropped = [], False
+    from backend.services import run_derive
+    run_ctx = run_derive.load_ctx(session, user_id)
     for r in draft_rows:
         if not draft_allowed(r, today):
             session.delete(r)  # #2079: past, rest and race drafts are dropped when the week opens
             dropped = True
             continue
-        drafts.append(_draft_item(session, r, today))
+        drafts.append(_draft_item(session, r, today, run_ctx))
     if dropped:
         session.commit()
 
@@ -1089,7 +1094,7 @@ def week_payload(
             d = ws + timedelta(days=k)
             for lo, hi, lab, mode in _blocked_ranges(rec_settings):
                 if lo <= d <= hi:
-                    blk_tags[d.isoformat()] = {"label": lab, "mode": mode, "text": lab + (" \u00b7 easy only" if mode == "easy" else " \u00b7 no training")}
+                    blk_tags[d.isoformat()] = {"label": lab, "mode": mode, "start": lo.isoformat(), "end": hi.isoformat(), "text": lab + (" \u00b7 easy only" if mode == "easy" else " \u00b7 no training")}
                     break
     except Exception:
         blk_tags = {}

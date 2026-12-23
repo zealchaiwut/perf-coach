@@ -17,6 +17,7 @@ from backend.services.lap_classify import classify_laps
 LADDER_SLOTS = ("threshold", "intervals", "race_pace")
 SOURCES = ("suggested", "confirmed", "auto")
 BREAK_DAYS = 10
+WORK_RATIO = 0.90  # a lap at or above the tempo band counts as a work rep
 # run_subtype -> ladder slot, for sessions with no planned link
 _SUBTYPE_SLOT = {"intervals": "intervals", "interval": "intervals", "hills": "intervals",
                  "tempo": "threshold", "threshold": "threshold", "race_pace": "race_pace"}
@@ -140,35 +141,78 @@ def match_step(slot: str, observed_seconds: float, thr_pace: Optional[float], ex
     return steps[covered]["id"]
 
 
+def detect_work_reps(splits, prefs: dict) -> Optional[dict]:
+    """Work-rep structure of one run from its laps: count, rep length, work seconds, intensity.
+
+    Matches by structure, never by the session name or an exact distance, so time-based and
+    incline reps count. A work lap is at or above the tempo band against the athlete's
+    thresholds. Continuous runs (work > 80% of the time) and runs with no work laps return None.
+    """
+    laps = list(splits or [])
+    if not laps:
+        return None
+    cls = classify_laps(laps, prefs)
+    work = [(sp, c["ratio"]) for sp, c in zip(laps, cls)
+            if c["ratio"] is not None and c["ratio"] >= WORK_RATIO and (sp.duration_seconds or 0) > 0]
+    if not work:
+        return None
+    total = sum((sp.duration_seconds or 0) for sp in laps)
+    secs = [float(sp.duration_seconds) for sp, _ in work]
+    if total <= 0 or sum(secs) / total > 0.8:
+        return None
+    ratio = statistics.median(r for _, r in work)
+    rep_s = statistics.median(secs)
+    dists = [float(sp.distance_km) * 1000 for sp, _ in work if getattr(sp, "distance_km", None)]
+    return {"reps": len(work), "rep_seconds": rep_s, "rep_meters": statistics.median(dists) if dists else None,
+            "work_seconds": sum(secs), "ratio": float(ratio)}
+
+
+def structure_slot(rep: dict) -> Optional[str]:
+    """Ladder slot of a detected structure from its work intensity and rep length."""
+    r = rep["ratio"]
+    if r >= 1.06 or (r >= 1.0 and rep["reps"] >= 4 and rep["rep_seconds"] <= 240):
+        return "intervals"
+    if r >= 1.0 or rep["reps"] >= 1:
+        return "threshold"
+    return None
+
+
+def _rep_text(rep: dict) -> str:
+    n = rep["reps"]
+    sec = rep["rep_seconds"]
+    return f"{n} × {round(sec / 60)} min" if sec >= 90 else f"{n} × {round(sec)} s"
+
+
 def starting_step_suggestion(session, user_id, today: date) -> dict[str, dict]:
-    """Per ladder: the suggested start from the last 8 weeks of quality sessions (3 queries)."""
+    """Per ladder: the suggested start from the last 8 weeks of runs, matched by rep structure (3 queries).
+
+    Any run counts, whatever its name or subtype, when its laps show work reps; a run tagged
+    race_pace keeps the race-pace ladder. ``sessions`` lists the matched runs for the banner.
+    """
     from backend.models import UserPreferences, Workout, WorkoutSplit
 
     since = today - timedelta(weeks=8)
-    prefs_row = session.query(UserPreferences).filter(UserPreferences.user_id == user_id).first()
-    prefs = _prefs_dict(prefs_row)
+    prefs = _prefs_dict(session.query(UserPreferences).filter(UserPreferences.user_id == user_id).first())
     thr = prefs.get("threshold_pace_seconds_per_km")
     ws = (session.query(Workout)
           .filter(Workout.user_id == user_id, Workout.workout_type == "run",
-                  Workout.workout_date >= since, Workout.workout_date <= today,
-                  Workout.run_subtype.in_(list(_SUBTYPE_SLOT)))
-          .all())
+                  Workout.workout_date >= since, Workout.workout_date <= today).all())
     splits: dict[Any, list] = {}
     if ws:
         for sp in (session.query(WorkoutSplit).filter(WorkoutSplit.workout_id.in_([w.id for w in ws]))
                    .order_by(WorkoutSplit.split_index).all()):
             splits.setdefault(sp.workout_id, []).append(sp)
-    observed: dict[str, list[tuple[float, Optional[float], str]]] = {s: [] for s in LADDER_SLOTS}
+    observed: dict[str, list[tuple[float, Optional[float], str, str, str]]] = {s: [] for s in LADDER_SLOTS}
     for w in ws:
-        slot = _SUBTYPE_SLOT[w.run_subtype]
-        zone = slot_catalog.get_slot(slot)["zone"]
-        ex = execution_score(splits.get(w.id, []), prefs, zone)
-        if ex is None or not ex["reps_total"]:
+        rep = detect_work_reps(splits.get(w.id, []), prefs)
+        if rep is None:
             continue
-        secs = sum((sp.duration_seconds or 0) for sp, r in zip(
-            splits[w.id], classify_laps(splits[w.id], prefs))
-            if r["ratio"] is not None and r["ratio"] >= _lo(zone) * 0.90)
-        observed[slot].append((float(secs), ex["execution_pct"], w.workout_date.isoformat()))
+        slot = "race_pace" if w.run_subtype == "race_pace" else structure_slot(rep)
+        if slot not in observed:
+            continue
+        ex = execution_score(splits[w.id], prefs, slot_catalog.get_slot(slot)["zone"])
+        observed[slot].append((rep["work_seconds"], ex["execution_pct"] if ex else None,
+                               w.workout_date.isoformat(), w.name or "Run", _rep_text(rep)))
     out: dict[str, dict] = {}
     for slot in LADDER_SLOTS:
         obs = observed[slot]
@@ -176,9 +220,12 @@ def starting_step_suggestion(session, user_id, today: date) -> dict[str, dict]:
             best = max(obs, key=lambda o: o[0])
             execs = [o[1] for o in obs if o[1] is not None]
             step = match_step(slot, best[0], thr, statistics.mean(execs) if execs else None)
-            out[slot] = {"slot": slot, "step": step, "basis": f"{len(obs)} quality sessions, best {best[2]}"}
+            out[slot] = {"slot": slot, "step": step, "basis": f"{len(obs)} quality sessions, best {best[2]}",
+                         "sessions": [{"date": o[2], "name": o[3], "reps": o[4]}
+                                      for o in sorted(obs, key=lambda o: o[2], reverse=True)[:3]]}
         else:
-            out[slot] = {"slot": slot, "step": step_ids(slot)[0], "basis": "no quality sessions in 8 weeks"}
+            out[slot] = {"slot": slot, "step": step_ids(slot)[0], "basis": "no quality sessions in 8 weeks",
+                         "sessions": []}
     return out
 
 
@@ -306,7 +353,7 @@ def _last_line(w, ex: dict) -> Optional[dict]:
             "execution_pct": round(ep) if ep is not None else None, "decision": _DECISION[rule["action"]]}
 
 
-def _step_words(step_id: str, thresholds: dict, zones: Optional[dict]) -> dict[str, Any]:
+def _step_words(step_id: str, thresholds: dict, zones: Optional[dict], goal_pace: Optional[dict] = None) -> dict[str, Any]:
     """One step as words: the session title, pace / power from the profile, and its full session lines.
 
     Built by session_builder.build_quality (the owner of pace, power and distance); nothing is computed here.
@@ -316,6 +363,11 @@ def _step_words(step_id: str, thresholds: dict, zones: Optional[dict]) -> dict[s
     step = slot_catalog.get_step(step_id)
     built = session_builder.build_quality(step, thresholds, zones)
     work = next((s for s in built["sections"] if s["type"] in ("interval", "run_main")), None)
+    if work is not None and step["slot"] == "race_pace":  # goal race pace of the next A race, never the tempo zone
+        from backend.services.run_derive import zone_view
+        zv = zone_view("race_pace", {"thresholds": thresholds, "zones": zones, "goal_pace": goal_pace})
+        work["target"] = {**work["target"], "zone": "race_pace", "pace": zv["pace"], "power": zv["power"],
+                          "pace_text": zv["pace_text"], "power_text": zv["power_text"]}
     tgt = (work or {}).get("target") or {}
     at = " · ".join(t for t in (tgt.get("pace_text"), tgt.get("power_text")) if t)
     lines = []
@@ -339,8 +391,52 @@ def _banner(session, user_id, today: date, state: dict) -> Optional[dict]:
         session.rollback()
         sources = []
     steps = " · ".join(state[s]["step"] for s in LADDER_SLOTS)
-    return {"steps": {s: state[s]["step"] for s in LADDER_SLOTS}, "sources": sources,
+    matched = {s: sugg[s].get("sessions", []) for s in LADDER_SLOTS} if sources else {}
+    return {"steps": {s: state[s]["step"] for s in LADDER_SLOTS}, "sources": sources, "sessions": matched,
             "text": f"We suggest {steps} from your last 8 weeks"}
+
+
+LADDER_TITLE = {"threshold": "Threshold", "intervals": "Intervals", "race_pace": "Race pace"}
+LADDER_DESC = {"threshold": "Tempo and threshold reps that build time at your threshold.",
+               "intervals": "Short fast reps that lift your top end.",
+               "race_pace": "Blocks at your goal race pace for the next A race."}
+def _short_label(step: dict) -> str:
+    """Board node label under a step: 20′, 2×12′, 6×800 (work_label is the owner of the work text)."""
+    from backend.services.week_slots import work_label
+
+    reps, unit = int(step["reps"]), step.get("work_unit") or "min"
+    work = work_label(step).replace(" min", "′").replace(" km", " km").replace(" m", "").replace(" s", "″")
+    return work if reps == 1 else f"{reps}×{work}"
+
+
+_CHIP = {"step up": ("↑", "stepped up"), "repeat": ("=", "repeat"), "step back": ("↓", "stepped back")}
+
+
+def _next_planned(session, user_id, today: date) -> dict[str, dict]:
+    """Per ladder: the next planned session (date label + state) from the plan, one query."""
+    from backend.models import PlannedSession
+
+    rows = (session.query(PlannedSession)
+            .filter(PlannedSession.user_id == user_id, PlannedSession.planned_date >= today)
+            .order_by(PlannedSession.planned_date.asc()).limit(60).all())
+    out: dict[str, dict] = {}
+    for r in rows:
+        v2 = getattr(r, "session_v2", None)
+        v2 = v2 if isinstance(v2, dict) else {}
+        slot = v2.get("slot") or (getattr(r, "structure", None) or {}).get("slot")
+        if slot in LADDER_SLOTS and slot not in out and getattr(r, "planned_date", None):
+            d = r.planned_date
+            out[slot] = {"date": d.isoformat(), "date_label": f"{_DAYS[d.weekday()]} {d.day} {_MONTHS[d.month - 1]}",
+                         "state": getattr(r, "status", None) or "planned"}
+    return out
+
+
+def decision_chip(last: Optional[dict]) -> dict[str, str]:
+    """Decision chip from the step-rule outcome of the last attempt; no attempt = waiting for phase."""
+    if not last or last.get("decision") not in _CHIP:
+        return {"symbol": "…", "text": "waiting for phase", "kind": "wait"}
+    sym, text = _CHIP[last["decision"]]
+    return {"symbol": sym, "text": text, "kind": last["decision"].replace(" ", "_")}
 
 
 def season_panel(session, user_id, today: date) -> dict[str, Any]:
@@ -360,21 +456,27 @@ def season_panel(session, user_id, today: date) -> dict[str, Any]:
         s = (w.execution or {}).get("slot")
         if s in LADDER_SLOTS and s not in last:
             last[s] = w
-    thresholds, zones = {}, None
+    thresholds, zones, goal_pace = {}, None, None
     try:
         from backend.services.athlete_profile import athlete_profile
         prof = athlete_profile(session, user_id, today)
-        thresholds, zones = prof["thresholds"], prof.get("zones")
+        thresholds, zones, goal_pace = prof["thresholds"], prof.get("zones"), prof.get("goal_pace")
     except Exception:  # noqa: BLE001
         session.rollback()
+    try:
+        planned = _next_planned(session, user_id, today)
+    except Exception:  # noqa: BLE001
+        session.rollback()
+        planned = {}
     out = []
     for slot in LADDER_SLOTS:
         ids = step_ids(slot)
         cur = state[slot]["step"]
         ci = ids.index(cur) if cur in ids else 0
         steps = [{"id": sid, "label": (slot_catalog.get_step(sid) or {}).get("label"),
-                  "detail": _step_words(sid, thresholds, zones),
-                  "status": "done" if i < ci else ("current" if i == ci else "next")}
+                  "short": _short_label(slot_catalog.get_step(sid)),
+                  "detail": _step_words(sid, thresholds, zones, goal_pace),
+                  "status": "done" if i < ci else ("current" if i == ci else ("next" if i == ci + 1 else "later"))}
                  for i, sid in enumerate(ids)]
         w = last.get(slot)
         out.append({"slot": slot, "current": ids[ci], "next": ids[ci + 1] if ci + 1 < len(ids) else None,
@@ -383,4 +485,9 @@ def season_panel(session, user_id, today: date) -> dict[str, Any]:
                     "now_text": f"{ids[ci]} · {steps[ci]['detail']['words']}",
                     "next_text": (f"{ids[ci + 1]} · {steps[ci + 1]['detail']['title']}" if ci + 1 < len(ids) else None),
                     "last": _last_line(w, w.execution) if w is not None else None})
+        out[-1]["decision_chip"] = decision_chip(out[-1]["last"])
+        out[-1]["next_planned"] = planned.get(slot)
+        out[-1]["not_planned_reason"] = None if planned.get(slot) else "Not in the plan this week"
+        out[-1]["description"] = LADDER_DESC[slot]
+        out[-1]["title"] = LADDER_TITLE[slot]
     return {"ladders": out, "rules": RULES_NOTE, "banner": _banner(session, user_id, today, state)}

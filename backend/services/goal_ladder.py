@@ -280,13 +280,15 @@ def _current_marathon_estimate(session, user_id, today: date) -> tuple[Optional[
 def ladder_payload(session, user, today: date) -> dict:
     g = get_goal(session, user.id)
     if g is None:
-        return {"goal": None, "bq_available": bool(user.birth_date and getattr(user, "athlete_category", None) in CATEGORIES)}
+        return {"goal": None, "bq_available": bool(user.birth_date and getattr(user, "athlete_category", None) in CATEGORIES),
+                "setup": setup_payload(session, user, today)}
     from backend.models import Race, WeightTarget
 
     try:
         res = resolve_goal(session, user, g)
     except BQUnavailable as e:
-        return {"goal": {"type": g.goal_type}, "error": str(e), "bq_available": False}
+        return {"goal": {"type": g.goal_type}, "error": str(e), "bq_available": False,
+                "setup": setup_payload(session, user, today)}
     dist, target = res["distance_km"], res["target_sec"]
     goal_marathon = riegel_project(target, dist, MARATHON_KM)
     est, _race = _current_marathon_estimate(session, user.id, today)
@@ -317,10 +319,39 @@ def ladder_payload(session, user, today: date) -> dict:
                           "met": sum(1 for x in status if x["met"]), "of": len(status), "state": "done" if done else "future"})
     if current_idx is not None:
         out_steps[current_idx]["state"] = "current"
-    return {"goal": {"type": g.goal_type, "distance_km": dist, "target_sec": target, "target_year": g.target_year,
-                     "marathon_target_sec": goal_marathon, "bq": res["bq"], "step_seconds": g.step_seconds or STEP_SEC},
-            "estimate_marathon_sec": est, "steps": out_steps, "race_history": history,
-            "history": checkpoint_history(history, series), "current_index": current_idx, "bq_available": True}
+    out = {"goal": {"type": g.goal_type, "distance_km": dist, "target_sec": target, "target_year": g.target_year,
+                    "marathon_target_sec": goal_marathon, "bq": res["bq"], "step_seconds": g.step_seconds or STEP_SEC},
+           "estimate_marathon_sec": est, "steps": out_steps, "race_history": history,
+           "history": checkpoint_history(history, series), "current_index": current_idx, "bq_available": True}
+    out["board"] = board_view(out, today)
+    out["setup"] = setup_payload(session, user, today)
+    return out
+
+
+def clock(sec: int) -> str:
+    """h:mm[:ss] marathon-style clock; seconds only when non-zero."""
+    sec = int(round(sec))
+    h, m, x = sec // 3600, (sec % 3600) // 60, sec % 60
+    return "%d:%02d" % (h, m) + (":%02d" % x if x else "")
+
+
+def parse_clock(text: Any) -> Optional[int]:
+    """'3:59:00' or '3:59' (h:mm) to seconds; None when not a time."""
+    try:
+        p = [int(x) for x in str(text).strip().split(":")]
+    except ValueError:
+        return None
+    if len(p) == 3 and 0 <= p[1] < 60 and 0 <= p[2] < 60 and p[0] >= 0:
+        return p[0] * 3600 + p[1] * 60 + p[2]
+    if len(p) == 2 and 0 <= p[1] < 60 and p[0] >= 0:
+        return p[0] * 3600 + p[1] * 60
+    return None
+
+
+def step_label(target_sec: int) -> str:
+    """"sub-4:00" label: the next whole minute above the target time."""
+    mins = -(-int(target_sec) // 60)
+    return "sub-%d:%02d" % (mins // 60, mins % 60)
 
 
 def home_line(payload: dict) -> Optional[dict]:
@@ -330,10 +361,144 @@ def home_line(payload: dict) -> Optional[dict]:
         return None
     s = payload["steps"][i]
     t = s["target_sec"]
-    # "sub-4:00" label: the next whole minute above the target time.
-    mins = -(-int(t) // 60)
-    label = "sub-%d:%02d" % (mins // 60, mins % 60)
-    return {"target_sec": t, "label": label, "race_name": s.get("race_name"), "met": s["met"], "of": s["of"]}
+    return {"target_sec": t, "label": step_label(t), "race_name": s.get("race_name"), "met": s["met"], "of": s["of"]}
+
+
+# ── Board 21b view model: every figure and label is built here, the page only paints it ──────────
+MARGIN_STEP_SEC = 30
+TIME_STEP_SEC = 60
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _month(iso: Optional[str]) -> Optional[str]:
+    try:
+        return _MONTHS[date.fromisoformat(str(iso)[:10]).month - 1]
+    except (ValueError, TypeError):
+        return None
+
+
+def _short_date(iso: str) -> str:
+    d = date.fromisoformat(str(iso)[:10])
+    return "%d %s" % (d.day, _MONTHS[d.month - 1])
+
+
+def _num(v: float) -> str:
+    return ("%g" % round(v, 1))
+
+
+def checkpoint_view(row: dict, cp: dict, step_date: Optional[str]) -> dict:
+    """One checkpoint as the board shows it: label, bar %, now → needed, status chip."""
+    key, have, need = row["key"], row["have"], row["need"]
+    if key == "half":
+        now_s = clock(have) if have is not None else "no data"
+        need_s = "≤ " + clock(need)
+        pct = min(100, round(100 * need / have)) if have else 0
+    elif key == "ctl":
+        now_s = _num(have) if have is not None else "no data"
+        need_s = "%d–%d" % (cp["ctl_min"], cp["ctl_max"]) if cp.get("ctl_min") is not None else "n/a"
+        pct = min(100, round(100 * have / need)) if have and need else 0
+    elif key == "weight":
+        now_s = (_num(have) + " kg") if have is not None else "no data"
+        need_s = "≤ %s kg" % _num(need)
+        pct = min(100, round(100 * need / have)) if have else 0
+    else:
+        now_s = (_num(have) + " km") if have is not None else "no data"
+        need_s = "%s km" % _num(need)
+        pct = min(100, round(100 * have / need)) if have and need else 0
+    if row["met"]:
+        pct, kind, text = 100, "met", "✓ met" + (" " + _short_date(row["met_on"]) if row.get("met_on") else "")
+    elif have is None or pct == 0:
+        kind, text = "idle", "not started"
+    elif key in ("longest", "mp") and _month(step_date):
+        kind, text = "by", "by " + _month(step_date)
+    else:
+        kind, text = "progress", "in progress"
+    return {"key": key, "label": row["label"], "now": now_s, "need": need_s, "pct": pct, "met": row["met"],
+            "status": {"kind": kind, "text": text}}
+
+
+def board_view(payload: dict, today: date) -> Optional[dict]:
+    """Milestone row (Now → goal) and the current step's checkpoint rows for the active state."""
+    goal, steps = payload.get("goal"), payload.get("steps") or []
+    if not goal or payload.get("error") or not steps:
+        return None
+    est = payload.get("estimate_marathon_sec")
+    last = len(steps) - 1
+    nodes = [{"kind": "now", "pill": clock(est) if est else "now", "title": "Now", "sub": "race estimate" if est else "no estimate yet"}]
+    cur = payload.get("current_index")
+    for i, s in enumerate(steps):
+        t = s["target_sec"]
+        is_goal = i == last
+        title = ("BQ " + clock(t)) if is_goal and goal.get("bq") else step_label(t).replace("sub-", "Sub-") if not is_goal else clock(t)
+        when = s.get("race_name")
+        if when and s.get("date"):
+            when += " · " + _short_date(s["date"])
+        elif s.get("date"):
+            when = str(s["date"])[:4]
+        elif is_goal and goal.get("target_year"):
+            when = ("Boston %d" if goal.get("bq") else "%d") % goal["target_year"]
+        nodes.append({"kind": "current" if i == cur else ("done" if s["state"] == "done" else "later"),
+                      "pill": step_label(t) if i == cur else clock(t), "title": title, "sub": when or "no date"})
+    out = {"nodes": nodes, "goal_title": ("Boston qualifier" if goal.get("bq") else {"marathon": "Marathon time", "custom": "Custom"}[goal["type"]])
+           + " (%s)" % clock(goal["marathon_target_sec"] if goal["type"] != "custom" else goal["target_sec"]),
+           "sub": "%d steps from your estimate · the current step’s checkpoints update from your data" % len(steps), "current": None}
+    if cur is not None:
+        s = steps[cur]
+        cps = [checkpoint_view(r, s["checkpoints"], s.get("date")) for r in s["status"]]
+        t = step_label(s["target_sec"]).replace("sub-", "Sub-")
+        out["current"] = {"title": t + (" at " + s["race_name"] if s.get("race_name") else "") + (" · " + _short_date(s["date"]) if s.get("date") else ""),
+                          "met": s["met"], "of": s["of"], "met_text": "%d of %d met" % (s["met"], s["of"]), "checkpoints": cps}
+    return out
+
+
+def bq_preview(session, user, year: int, margin_sec: Optional[int], today: date) -> dict:
+    """The aim chip for the setup card: standard, margin, aim and pace, all from bq_target."""
+    try:
+        b = bq_target(birth_date=user.birth_date, category=getattr(user, "athlete_category", None), year=year,
+                      margin_sec=margin_sec, standards=load_standards(session))
+    except BQUnavailable as e:
+        return {"available": False, "error": str(e), "year": year}
+    m = b["margin_sec"]
+    return {"available": True, "year": year, "age": b["age"], "age_group": b["age_group"], "category": b["category"],
+            "standard_sec": b["standard_sec"], "standard": clock(b["standard_sec"]), "margin_sec": m, "margin": clock_ms(m),
+            "margin_prev": max(0, m - MARGIN_STEP_SEC), "margin_next": min(3600, m + MARGIN_STEP_SEC),
+            "aim_sec": b["target_sec"], "aim": clock(b["target_sec"]), "pace": pace_text(b["target_sec"], MARATHON_KM),
+            "race_day": b["race_day"]}
+
+
+def clock_ms(sec: int) -> str:
+    return "%d:%02d" % (int(sec) // 60, int(sec) % 60)
+
+
+def pace_text(sec: int, km: float) -> str:
+    p = round(sec / km)
+    return "%d:%02d/km" % (p // 60, p % 60)
+
+
+def time_preview(text: Any, km: float = MARATHON_KM) -> dict:
+    """Time-input stepper state: parsed seconds, a clean clock, ±1 min neighbours and the pace."""
+    sec = parse_clock(text)
+    if sec is None or not 600 <= sec <= 100 * 3600:
+        return {"valid": False}
+    return {"valid": True, "sec": sec, "text": clock_hms(sec), "prev": clock_hms(max(600, sec - TIME_STEP_SEC)),
+            "next": clock_hms(sec + TIME_STEP_SEC), "pace": pace_text(sec, km)}
+
+
+def clock_hms(sec: int) -> str:
+    return "%d:%02d:%02d" % (int(sec) // 3600, (int(sec) % 3600) // 60, int(sec) % 60)
+
+
+def setup_payload(session, user, today: date) -> dict:
+    """Everything the empty-state card needs: years, the user's races, BQ profile + aim for the default year."""
+    from backend.models import Race
+
+    y0 = today_year(today)
+    races = (session.query(Race).filter(Race.user_id == user.id, Race.race_date >= today).order_by(Race.race_date).all())
+    year = y0
+    prev = bq_preview(session, user, year, None, today)
+    return {"years": [y0 + i for i in range(6)], "default_year": year,
+            "races": [{"id": str(r.id), "name": r.name, "date": r.race_date.isoformat()} for r in races],
+            "bq": prev, "time": time_preview("3:59:00"), "profile_link": "/settings"}
 
 
 def today_year(today: date) -> int:
