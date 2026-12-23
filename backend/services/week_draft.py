@@ -1912,6 +1912,18 @@ def discard_week_drafts(db: Session, user_id: uuid.UUID, week_start: date,
     return len(rows)
 
 
+def discard_one_draft(db: Session, user_id: uuid.UUID, draft_id: uuid.UUID) -> Optional[dict[str, Any]]:
+    """#2332 Discard one draft from the drawer. Returns its snapshot for Undo (restore_week_drafts), None if it
+    is not the user's open draft. The week is not marked discarded: the other drafts stay."""
+    row = db.get(PlannedSession, draft_id)
+    if row is None or row.user_id != user_id or row.plan_source != "draft" or row.status != "draft":
+        return None
+    snap = _snapshot(row)
+    db.delete(row)
+    db.flush()
+    return snap
+
+
 def restore_week_drafts(db: Session, user_id: uuid.UUID, week_start: date, drafts: list[dict[str, Any]]) -> int:
     """Undo for Discard drafts: re-create the discarded rows with their ids, day and content. Own week only;
     an id that already exists is left alone."""

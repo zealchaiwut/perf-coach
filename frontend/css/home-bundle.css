@@ -8433,6 +8433,18 @@ body.rv-page .sd-pills.rv-session-tags { justify-content: flex-start; max-width:
 .sd-sk *::after,.sd-sk>*::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.7) 50%,transparent 70%);animation:sd-shim 1.1s linear infinite}
 .sd-sk-tiles::after{display:none}
 @media (prefers-reduced-motion:reduce){.sd-sk *::after,.sd-sk>*::after{animation:none!important}}
+
+/* #2332 board 22a: one footer, all buttons one size; disabled header buttons; read-only values; design-system alerts */
+.sd-foot .sd-btn { min-width: 86px; min-height: 40px; text-align: center; }
+.sd-btn-red { background: #fff; color: #b91c1c; border-color: #b91c1c; }
+.sd-ibn:disabled, .sd-ibn[aria-disabled="true"] { background: #f2f4f9; border-color: #e6eaf3; color: #b6bfd1; opacity: 1; cursor: not-allowed; }
+.sd-dayval { font-size: 18px; font-weight: 800; color: #0b1530; }
+.sd-sum { font-weight: 600; color: #5b6784; text-transform: none; letter-spacing: 0; }
+.sd-changed { margin: 8px 0 0; font-size: 13px; color: #5b6784; }
+.ds-alert { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-radius: 10px; padding: 10px 14px; font-size: 13px; line-height: 1.45; border: 1px solid; margin: 10px 0; }
+.ds-alert a, .ds-alert .ds-alert-a { font-weight: 700; color: inherit; text-decoration: underline; }
+.ds-alert--red { background: #fde4e4; color: #8a1c1c; border-color: #f3b5b5; }
+.ds-alert--amber { background: #fff4d6; color: #7a5200; border-color: #f0d890; }
 /* --- /css/weekly-targets.css --- */
 /* V-3 Weekly targets card: Classic Blue #0F4C81, navy #0b1530, coral this-week #FF6F3C. */
 .wt-card { background: #fff; border: 1px solid #dfe5f1; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
