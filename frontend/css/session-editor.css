@@ -115,3 +115,8 @@ body.rv-page #v2-session-editor.rv-drawer.se-drawer { width: min(1120px, calc(10
 .se-card .sd-ex.is-hl { background: #fbffe3; box-shadow: inset 3px 0 0 #c9e500; }
 .se-card .sd-last { display: block; font-size: 11.5px; color: #7b869e; font-weight: 400; }
 .se-f-n { max-width: 84px; }
+
+/* #2348 worked-out value: grey, dashed, AUTO tag */
+.se-in-auto { border-style: dashed; color: #8a93a8; background: #f7f8fb; }
+.se-autotag { font-size: 11px; letter-spacing: .06em; font-weight: 700; color: #56627f; background: #eaeef6; border-radius: 4px; padding: 1px 5px; }
+.se-pacenote { flex-basis: 100%; }

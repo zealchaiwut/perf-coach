@@ -189,11 +189,11 @@ def validate_session(session: Any) -> list[dict[str, Any]]:
 
 # ── derivation ───────────────────────────────────────────────────────────────
 
-def _section_seconds(sec: dict, thr_pace: Optional[float] = None) -> float:
+def _section_seconds(sec: dict, thr_pace: Optional[float] = None, ctx: Optional[dict] = None) -> float:
     p = sec.get("params") or {}
     from backend.services import run_derive as rd
     if sec.get("kind") in rd.RUN_KINDS and sec.get("type") in rd.RUN_TYPES:
-        return rd.section_seconds(sec, thr_pace)  # #2322 lean run section
+        return rd.section_seconds(sec, thr_pace, ctx)  # #2322 lean run section
     if _is_num(p.get("minutes")):
         return p["minutes"] * 60.0
     if sec.get("type") == "run_main":
@@ -339,14 +339,14 @@ def strength_minutes(session: dict) -> Optional[int]:
     return max(1, int(round((implicit + sum(secs)) / 60.0)))
 
 
-def derive_duration_minutes(session: dict) -> int:
+def derive_duration_minutes(session: dict, ctx: Optional[dict] = None) -> int:
     if session.get("kind") == "strength":
         m = strength_minutes(session)
         if m is not None:
             return m
     if _is_num(session.get("duration_minutes")) and session["duration_minutes"] > 0:
         return int(round(session["duration_minutes"]))
-    secs = sum(_section_seconds(s) for s in session.get("sections") or [] if isinstance(s, dict))
+    secs = sum(_section_seconds(s, None, ctx) for s in session.get("sections") or [] if isinstance(s, dict))
     return int(round(secs / 60.0))
 
 
@@ -356,6 +356,7 @@ def derive_tss(
     duration_minutes: Optional[int] = None,
     threshold_pace_s_per_km: Optional[float] = None,
     ftp_w: Optional[float] = None,
+    ctx: Optional[dict] = None,
 ) -> int:
     """Integer TSS estimate.
 
@@ -371,7 +372,7 @@ def derive_tss(
     kind = session.get("kind") or "strength"
     if kind == "mobility":
         return 0
-    dur = duration_minutes if duration_minutes is not None else derive_duration_minutes(session)
+    dur = duration_minutes if duration_minutes is not None else derive_duration_minutes(session, ctx)
     rpe = session["target_rpe"] if _is_num(session.get("target_rpe")) else DEFAULT_RPE
 
     def rpe_tss(minutes: float) -> int:
@@ -382,7 +383,7 @@ def derive_tss(
         covered = 0.0
         for sec in session.get("sections") or []:
             p = sec.get("params") or {}
-            secs = _section_seconds(sec, threshold_pace_s_per_km)
+            secs = _section_seconds(sec, threshold_pace_s_per_km, ctx)
             if secs <= 0:
                 continue
             pace = _parse_pace(p.get("pace_target"))
@@ -410,6 +411,7 @@ def validate_and_derive(
     *,
     threshold_pace_s_per_km: Optional[float] = None,
     ftp_w: Optional[float] = None,
+    ctx: Optional[dict] = None,
 ) -> dict[str, Any]:
     errors = validate_session(session)
     if errors:
@@ -421,19 +423,19 @@ def validate_and_derive(
                 p = q if q != p else ""
             e["line"] = lines.get(p, 1)
         return {"ok": False, "errors": errors}
-    dur = derive_duration_minutes(session)
+    dur = derive_duration_minutes(session, ctx)
     tss = derive_tss(session, duration_minutes=dur,
-                     threshold_pace_s_per_km=threshold_pace_s_per_km, ftp_w=ftp_w)
+                     threshold_pace_s_per_km=threshold_pace_s_per_km, ftp_w=ftp_w, ctx=ctx)
     return {"ok": True, "errors": [], "duration_minutes": dur, "tss": tss,
             "schema_version": SCHEMA_VERSION,
-            "sections": derive_section_breakdown(session, dur, tss),
+            "sections": derive_section_breakdown(session, dur, tss, ctx),
             "method": ESTIMATE_METHOD}
 
 
 ESTIMATE_METHOD = "Time × RPE factor, plus per-exercise weight where set in admin."
 
 
-def derive_section_breakdown(session: dict, total_minutes: int, total_tss: int) -> list[dict]:
+def derive_section_breakdown(session: dict, total_minutes: int, total_tss: int, ctx: Optional[dict] = None) -> list[dict]:
     """Per-section minutes and TSS. Minutes and TSS are apportioned from the
     section seconds with largest-remainder rounding, so they always add up to
     the session's ``duration_minutes`` and ``tss`` (the one estimator)."""
@@ -441,7 +443,7 @@ def derive_section_breakdown(session: dict, total_minutes: int, total_tss: int) 
     if session.get("kind") == "strength" and strength_minutes(session) is not None:
         seconds = strength_section_seconds(session)[1]
     else:
-        seconds = [_section_seconds(s) for s in secs]
+        seconds = [_section_seconds(s, None, ctx) for s in secs]
     whole = sum(seconds)
 
     def split(total: int) -> list[int]:

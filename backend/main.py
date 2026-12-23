@@ -20601,7 +20601,7 @@ def post_validate_session(body: ValidateSessionBody, user: User = Depends(resolv
     with Session(engine) as session:
         ftp, _hr, tpace = get_user_thresholds(user.id, session)
         run_ctx = run_derive.load_ctx(session, user.id)
-    res = validate_and_derive(payload, threshold_pace_s_per_km=tpace, ftp_w=ftp)
+    res = validate_and_derive(payload, threshold_pace_s_per_km=tpace, ftp_w=ftp, ctx=run_ctx)
     if res.get("ok"):
         res["derived"] = run_derive.derive_session(payload, run_ctx)  # #2322 read-only pace / power / km
         from backend.services import session_cards

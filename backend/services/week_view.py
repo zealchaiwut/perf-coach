@@ -918,7 +918,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today, run_c
             "tss": None if skipped else (_tss_int(est) if est is not None else None),
             "logged_tss": None, "estimated_tss": None if skipped else (_tss_int(est) if est is not None else None),
             "duration_min": struct.get("duration_minutes"),
-            "distance_km": float(dist) if dist is not None else None,
+            "distance_km": _run_km(getattr(r, "session_v2", None), run_ctx, dist),
             "notes": getattr(r, "notes", None), "skip_reason": reason,
             "skip_label": _skip_label(reason) if skipped else None,
             **card_lines(getattr(r, "session_v2", None) or struct, kind, run_ctx),
@@ -962,6 +962,16 @@ def race_cards_for(session, user_id, races, ws: date, we: date) -> dict[str, dic
     return out
 
 
+def _run_km(v2, run_ctx, dist):
+    """#2348 Km of a planned / draft run from the one pace owner (run_derive); the stored km only as fallback."""
+    if run_ctx is not None and isinstance(v2, dict) and v2.get("kind") == "run":
+        from backend.services import run_derive
+        km = (run_derive.derive_session(v2, run_ctx) or {}).get("km")
+        if km is not None:
+            return float(km)
+    return float(dist) if dist is not None else None
+
+
 def _draft_item(session, r, today, run_ctx=None) -> dict[str, Any]:
     from backend.services.plan_match_payload import planned_tss_estimate
 
@@ -979,7 +989,7 @@ def _draft_item(session, r, today, run_ctx=None) -> dict[str, Any]:
         "plan_name": None, "plan_source": _plan_source(r), "source": _plan_source(r), "sources": [],
         "workout_source": None, "moved_from": None, "instead_of": None, "tss": est, "logged_tss": None,
         "estimated_tss": est, "duration_min": struct.get("duration_minutes"),
-        "distance_km": float(dist) if dist is not None else None, "notes": getattr(r, "notes", None),
+        "distance_km": _run_km(getattr(r, "session_v2", None), run_ctx, dist), "notes": getattr(r, "notes", None),
         "skip_reason": None, "skip_label": None,
         **card_lines(getattr(r, "session_v2", None) or struct, kind, run_ctx),
     }
