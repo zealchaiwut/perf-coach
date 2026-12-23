@@ -255,8 +255,8 @@
         '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted week by week. Press Draft the week to plan this one now.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
-        '<button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week">Draft the week</button>' +
-        (rfs && rfs.enabled ? '<label class="wk-ai"><input type="checkbox" id="v3-refine-check"' + (rfs.checked ? ' checked' : '') + '> Refine with AI</label>' : '') +
+        '<span class="wk-more gd-wrap"><button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week" aria-haspopup="menu" aria-expanded="false">Draft the week ▾</button>' +
+        (window.V3GuidedDraft ? window.V3GuidedDraft.menuHtml(rfs) : '') + '</span>' +
         '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
         '<div id="rf-notice-host">' + (window.RefineAI ? window.RefineAI.noticeHtml(rfs) : '') + '</div>' +
@@ -721,8 +721,8 @@
         });
       };
       var draftBtn = q('#v3-draft-week');
-      if (draftBtn) {
-        draftBtn.onclick = function () {
+      function quickDraft() {
+        {
           window.OptimisticUI.act(draftBtn, {
             failMsg: 'Could not draft the week.',
             request: function () {
@@ -742,8 +742,24 @@
               afterSave();
             }
           });
-        };
+        }
       }
+      if (draftBtn && window.V3GuidedDraft) {
+        window.V3GuidedDraft.bindMenu(headHost, {
+          quick: quickDraft,
+          guided: function () {
+            window.V3GuidedDraft.open({
+              week: data.week_start, weekLabel: fmtWeekOf(data.week_start, data.week_end),
+              refineEnabled: !!(rfState && rfState.enabled), refineChecked: !!(rfState && rfState.enabled && rfState.checked),
+              onCreated: function (res) {
+                state.reveal = 'ltr';
+                if (res.refine && window.RefineAI) window.RefineAI.startRefine(data.week_start).then(function () { loadProposal(data.week_start); });
+                afterSave();
+              }
+            });
+          }
+        });
+      } else if (draftBtn) draftBtn.onclick = quickDraft;
       var skTog = q('#v2-show-skipped');
       if (skTog) skTog.addEventListener('click', function () {
         if (window.V2TrainingPlan && window.V2TrainingPlan.setShowSkipped) window.V2TrainingPlan.setShowSkipped(skTog.getAttribute('aria-pressed') !== 'true');
