@@ -110,10 +110,28 @@ def _resolve_workout(
     return w, None
 
 
+def _has_completed_set(exercises: list) -> bool:
+    """A set counts when the phone ticked it: done_at, or any done_* value (timed and bodyweight sets included)."""
+    def sets_of(item):
+        if not isinstance(item, dict):
+            return
+        yield from (st for st in (item.get("sets") or []) if isinstance(st, dict))
+        for ex in item.get("exercises") or []:  # session_v2 sections
+            yield from sets_of(ex)
+
+    for item in exercises:
+        for st in sets_of(item):
+            if st.get("done_at") or any(st.get(k) for k in ("done_reps", "done_kg", "done_time_s")):
+                return True
+    return False
+
+
 def _apply_session_log(session: Session, user_id, payload: dict) -> dict[str, Any]:
     exercises = payload.get("exercises") or payload.get("sections") or []
     if not isinstance(exercises, list):
         raise ValueError("exercises must be a list")
+    if not _has_completed_set(exercises):
+        raise ValueError("No completed set in this session log, so nothing was saved. Tick at least one set.")
     section_errors = validate_sections(exercises)
     if section_errors:
         raise ValueError("; ".join(section_errors))

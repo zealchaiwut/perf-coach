@@ -105,11 +105,10 @@
       });
     }
     if (r === "gym") MGym.mount();
-    else if (global.MGym && MGym.offerResume && !global.__mResumeOffered) {
-      global.__mResumeOffered = true;
-      MGym.offerResume().then(function (shown) { if (!shown) mountTab(r); }, function () { mountTab(r); });
+    else {
+      mountTab(r);
+      if (global.MGym && MGym.offerResume) MGym.offerResume().catch(function () {});
     }
-    else mountTab(r);
     registerSw();
   }
 

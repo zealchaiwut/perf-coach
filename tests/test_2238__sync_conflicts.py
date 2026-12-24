@@ -60,10 +60,15 @@ def _op(op_type, payload, **kw):
     }
 
 
+# The phone never sends a log without a ticked set (#2363).
+DONE = {"name": "Back squat", "section_id": 1, "section_title": "Main", "section_format": "straight",
+        "sets": [{"reps": 5, "kg": 70, "done_reps": 5, "done_kg": 70, "done_at": "2026-12-21T01:00:00Z"}]}
+
+
 def _log(pid, **extra):
     return _op("session_log", {
         "session_id": pid, "name": "Light strength", "date": DAY.isoformat(),
-        "planned_date": DAY.isoformat(), "exercises": [], **extra,
+        "planned_date": DAY.isoformat(), "exercises": [DONE], **extra,
     })
 
 
