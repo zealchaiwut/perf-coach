@@ -41,6 +41,7 @@
 
   function persist() {
     ctx.state.active = true;
+    if (ctx.session && /^(tpl|free)-/.test(String(ctx.session.id))) ctx.state.session_def = ctx.session;
     if (global.MGymResume && ctx.session) MGymResume.snapshot(ctx.state, ctx.session, Date.now());
     return Promise.all([
       MStore.setSession(ctx.state),
@@ -483,62 +484,104 @@
     });
   }
 
+  function savedSession(bundle, saved) {
+    return findSession(bundle, saved.session_id) || saved.session_def || null;
+  }
+
+  function todayIso() {
+    return (window.AppCommon && window.AppCommon.todayISO) ? window.AppCommon.todayISO() : new Date().toISOString().slice(0, 10);
+  }
+
   function mount() {
     ctx.root = document.getElementById("m-main");
     var id = sessionIdFromPath();
-    MStore.getSession().then(function (saved) {
-      /* An unfinished session wins when the Gym tab is opened without an id. */
-      if (!id && saved && saved.active !== false && saved.screen !== "finish_saved") id = saved.session_id;
-      return MStore.getBundle();
-    }).then(function (row) {
+    /* Reading only: opening and leaving Gym writes nothing. */
+    Promise.all([MStore.getSession(), MStore.getBundle()]).then(function (r) {
+      var saved = r[0], row = r[1];
       ctx.bundle = (row && row.payload) || { sessions: [] };
-      ctx.session = id ? findSession(ctx.bundle, id) : null;
-      if (!ctx.session) {
-        var todayIso = (window.AppCommon && window.AppCommon.todayISO) ? window.AppCommon.todayISO() : "";
-        if (!id) ctx.session = MFormat.nextStrength(ctx.bundle, todayIso);
-        if (!ctx.session) {
-          ctx.root.innerHTML = '<p class="m-card">No strength session on this phone. Open Week and start one.</p>';
-          return;
-        }
-      }
-      return MStore.getSession().then(function (saved) {
-        var same = saved && saved.session_id === ctx.session.id && saved.active !== false;
-        if (same && saved.screen !== "finish_saved") {
-          ctx.state = saved;
+      var open = saved && saved.active !== false && saved.screen !== "finish_saved" ? saved : null;
+      if (open) {
+        ctx.session = savedSession(ctx.bundle, open);
+        if (ctx.session) {
+          ctx.state = open;
           ctx.state.results = ctx.state.results || {};
+          showPick(null);
           return showResume(true);
         }
-        return showStart();
-      });
+      }
+      return showPick(id);
     });
   }
 
-  /* ── start step (#2363): nothing is written to the phone until Start ───── */
-  function showStart() {
-    var sections = sectionsOf(ctx.session);
-    var sess = ctx.session;
-    var kinds = { warmup: "Warm-up", cooldown: "Cool-down" };
-    if (!sections.length) {
-      ctx.root.innerHTML = '<div class="mg mg-resume"><div class="m-kicker">GYM</div><h1>' + esc(sess.name || "Strength") + "</h1>" +
-        '<div class="m-card">This session has no exercises yet. <a href="/v2/training/plan">Add them in the web editor</a>.</div></div>';
-      return Promise.resolve();
+  /* ── pick (board 17e): nothing is written to the phone until a Start ───── */
+  function sessionLine(sess) {
+    var secs = sectionsOf(sess);
+    var parts = secs.map(function (sec) { return sec.title + ((sec.kind === "superset" || sec.kind === "circuit") && sec.rounds ? " × " + sec.rounds : ""); });
+    return parts.join(" · ") + (parts.length ? " · " : "") + "~" + S.estimateMinutes(sess) + " min";
+  }
+
+  function showPick(id) {
+    var b = ctx.bundle || {};
+    var today = todayIso();
+    var planned = (id && findSession(b, id)) || MFormat.nextStrength(b, today);
+    var tpls = ((b.gym && b.gym.templates) || b.templates || []).filter(function (t) { return sectionsOf(t).length; });
+    var last = MFormat.lastStrength(b, 3);
+    var html = '<div class="m-row"><span class="m-sub">works offline · keeps the screen on</span><span class="mp-ready">Offline ready ✓</span></div>';
+    if (planned && sectionsOf(planned).length) {
+      html += '<div class="m-card mp-card mp-planned"><div class="m-row"><span class="m-kicker">PLANNED</span><span class="m-muted">' +
+        esc(MFormat.prettyDay(planned.date || planned.planned_date)) + (planned.status === "draft" ? " · draft" : "") + '</span></div>' +
+        "<b class=\"mp-name\">" + esc(planned.name || "Strength") + '</b><span class="m-muted">' + esc(sessionLine(planned)) + "</span>" +
+        '<button type="button" class="m-primary" id="mp-start-planned">▶ Start</button></div>';
+    } else if (planned) {
+      html += '<div class="m-card mp-card"><b class="mp-name">' + esc(planned.name || "Strength") + '</b><span class="m-muted">This session has no exercises yet. <a href="/v2/training/plan">Add them in the web editor</a>.</span></div>';
     }
-    var mins = S.estimateMinutes(sess);
-    var rows = sections.map(function (sec) {
-      var n = sec.items.reduce(function (a, it, pos) { return a + S.setCount(sec, pos); }, 0);
-      var b = S.BADGES[sec.kind] || S.BADGES.straight;
-      return '<div class="mg-sech"><span class="mg-sect"><span class="mg-badge" style="background:' + b.bg + ";color:" + b.fg + '">' + b.text +
-        '</span><span class="mg-sn">' + esc(sec.title) + '</span></span><span class="mg-sp">' + sec.items.length + " ex · " + n + " sets</span></div>";
-    }).join("");
-    ctx.root.innerHTML = '<div class="mg mg-resume" id="mg-start"><div class="m-kicker">GYM</div><h1>' + esc(sess.name || "Strength") + "</h1>" +
-      '<div class="m-finish-tiles"><div><span>Minutes</span><b class="m-mono">' + mins + '</b></div><div><span>TSS</span><b class="m-mono">' +
-      (sess.estimated_tss != null ? esc(sess.estimated_tss) : "—") + '</b></div><div><span>Sections</span><b class="m-mono">' + sections.length +
-      '</b></div></div><div class="m-card">' + rows + '</div><button type="button" class="m-primary" id="mg-start-btn">Start</button></div>';
-    document.getElementById("mg-start-btn").addEventListener("click", function () {
-      ctx.state = emptyState(ctx.session);
-      begin();
+    if (tpls.length) {
+      html += '<div class="m-card mp-card"><span class="m-kicker m-kicker--on-ink">TEMPLATES</span>' + tpls.map(function (t, i) {
+        var n = sectionsOf(t).length;
+        return '<button type="button" class="mp-it" data-tpl="' + i + '"><span class="mp-n"><b>' + esc(t.name) + "</b><span>" + n + (n === 1 ? " section" : " sections") +
+          " · ~" + S.estimateMinutes(t) + " min" + (t.last_used_at ? " · last " + esc(MFormat.shortDay(t.last_used_at)) : "") + '</span></span><span class="mp-go">▶</span></button>';
+      }).join("") + "</div>";
+    }
+    html += '<div class="m-card mp-card"><span class="m-kicker m-kicker--on-ink">OR</span><div class="m-row"><button type="button" class="mp-btn" id="mp-free">+ Free session</button>' +
+      '<button type="button" class="mp-btn" id="mp-timer">40/20 timer</button></div></div>';
+    if (last.length) {
+      html += '<div class="m-card mp-card"><span class="m-kicker m-kicker--on-ink">LAST SESSIONS</span>' + last.map(function (e) {
+        var meta = [MFormat.shortDay(e.date), e.duration_seconds ? MFormat.minutes(e.duration_seconds) : "", e.tss != null ? Math.round(e.tss) + " TSS" : ""].filter(Boolean).join(" · ");
+        return '<div class="mp-it"><span class="mp-n"><b>' + esc(e.display_name || e.title || "Session") + "</b><span>" + esc(meta) + "</span></span></div>";
+      }).join("") + "</div>";
+    }
+    ctx.root.innerHTML = '<div class="mp" id="mp-pick">' + html + "</div>";
+    var sp = document.getElementById("mp-start-planned");
+    if (sp) sp.addEventListener("click", function () { startWith(planned); });
+    ctx.root.querySelectorAll("[data-tpl]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var t = tpls[+el.getAttribute("data-tpl")];
+        startWith({ id: "tpl-" + t.id, template_id: t.id, name: t.name, session_type: t.session_type, session_v2: t.session_v2,
+          estimated_tss: t.tss_estimate, date: todayIso() });
+      });
+    });
+    document.getElementById("mp-free").addEventListener("click", function () {
+      if (!global.MGymSwap) return;
+      MGymSwap.open(null, null, ctx.bundle, null, function (choice) {
+        if (!choice || !choice.to) return;
+        var set = { reps: 8 };
+        startWith({ id: "free-" + Date.now(), name: "Free session", date: todayIso(), session_v2: { sections: [
+          { type: "straight", name: "Free session", params: {}, exercises: [{ name: choice.to, sets: [set, set, set] }] }] } });
+      });
+    });
+    document.getElementById("mp-timer").addEventListener("click", function () {
+      startWith({ id: "free-" + Date.now(), name: "40/20 timer", date: todayIso(), session_v2: { sections: [
+        { type: "interval", name: "40/20", params: { work_s: 40, rest_s: 20, rounds: 8 }, exercises: [{ name: "Work", sets: [{ time_s: 40 }] }] }] } });
     });
     return Promise.resolve();
+  }
+
+  /** The one place a session begins: the first write happens here, on Start. */
+  function startWith(sess) {
+    ctx.session = sess;
+    ctx.state = emptyState(sess);
+    if (!findSession(ctx.bundle, sess.id)) ctx.state.session_def = sess;
+    begin();
   }
 
   function begin() {
@@ -581,26 +624,29 @@
     persist().then(paintPlay);
   }
 
-  /* ── resume sheet (board 17k) ───────────────────────────────────────────── */
+  /* ── resume sheet (board 17k): Gym only, over the pick screen ─────────── */
   function showResume(ownRoot) {
     var info = MGymResume.summary(ctx.state, ctx.session, Date.now());
-    var root = ctx.root;
-    root.innerHTML = '<div class="mg mg-resume" id="mg-resume" role="dialog" aria-label="Resume session">' +
-      '<div class="m-kicker">SESSION IN PROGRESS</div><h1>' + esc(info.name) + "</h1>" +
-      '<div class="m-card"><div>Paused <b class="m-mono" id="mg-r-paused">' + S.clock(info.paused_for_s) + '</b></div>' +
-      '<div>Elapsed <b class="m-mono" id="mg-r-elapsed">' + S.clock(info.elapsed_s) + '</b></div>' +
-      '<div>Sets saved <b class="m-mono" id="mg-r-sets">' + info.sets_saved + '</b></div>' +
-      '<div>Continues at <b id="mg-r-where">' + esc(info.continue_at) + "</b></div></div>" +
-      '<button type="button" class="m-primary" id="mg-r-resume">Resume</button>' +
-      (info.sets_saved ? "" : '<div class="m-muted" id="mg-r-why">Nothing is ticked yet, so there is nothing to save.</div>') +
-      '<button type="button" class="mg-btn" id="mg-r-finish"' + (info.sets_saved ? "" : " disabled") + '>Finish early</button>' +
-      '<div id="mg-r-discard-box"><button type="button" class="mg-btn" id="mg-r-discard">Discard</button></div></div>';
+    var old = document.getElementById("mp-resume");
+    if (old) old.remove();
+    var host = document.createElement("div");
+    host.id = "mp-resume";
+    host.innerHTML = '<div class="mp-scrim"></div><div class="mp-sheet" role="dialog" aria-label="Resume session"><span class="mp-grab"></span>' +
+      '<span class="m-kicker">UNFINISHED SESSION</span><b class="mp-q">Resume ' + esc(info.name) + "?</b>" +
+      '<span class="m-muted">Paused ' + esc(info.paused_clock) + " when the app closed · " + S.clock(info.elapsed_s) + " done · " + info.sets_saved +
+      " of " + info.total_sets + " sets saved on this phone</span>" +
+      '<div class="mp-where"><span class="mp-badge">' + esc(info.badge) + '</span><span class="mp-n"><b id="mg-r-where">' + esc(info.where_title) + "</b><span>" + esc(info.next_line) + "</span></span></div>" +
+      '<button type="button" class="m-primary" id="mg-r-resume">▶ Resume</button>' +
+      '<button type="button" class="mp-btn" id="mg-r-finish"' + (info.sets_saved ? "" : " disabled") + ">■ Finish early · save " + info.sets_saved + (info.sets_saved === 1 ? " set" : " sets") + "</button>" +
+      (info.sets_saved ? "" : '<span class="m-muted" id="mg-r-why">Nothing is ticked yet, so there is nothing to save.</span>') +
+      '<div id="mg-r-discard-box"><button type="button" class="mp-link" id="mg-r-discard">Discard session… <span>(asks again)</span></button></div></div>';
+    document.body.appendChild(host);
     document.getElementById("mg-r-resume").addEventListener("click", function () {
+      host.remove();
       if (ctx.state.paused_at) {
         ctx.state.pause_accum = (ctx.state.pause_accum || 0) + (Date.now() - ctx.state.paused_at);
         ctx.state.paused_at = null;
       }
-      if (!ownRoot) { location.href = "/m/gym/" + encodeURIComponent(ctx.session.id); return; }
       begin();
     });
     document.getElementById("mg-r-finish").addEventListener("click", function () {
@@ -608,12 +654,12 @@
       finishEarly().then(function () { location.href = "/m/today"; });
     });
     document.getElementById("mg-r-discard").addEventListener("click", function () {
-      document.getElementById("mg-r-discard-box").innerHTML = '<span>Discard this session? Sets saved so far are lost.</span> ' +
-        '<button type="button" class="mg-btn" id="mg-r-discard-yes">Yes, discard</button> ' +
-        '<button type="button" class="mg-btn" id="mg-r-discard-no">Keep</button>';
+      document.getElementById("mg-r-discard-box").innerHTML = '<span class="m-muted">Discard this session? Sets saved so far are lost.</span>' +
+        '<div class="m-row"><button type="button" class="mp-btn" id="mg-r-discard-no">Keep</button>' +
+        '<button type="button" class="mp-btn mp-danger" id="mg-r-discard-yes">Yes, discard</button></div>';
       document.getElementById("mg-r-discard-no").addEventListener("click", function () { showResume(ownRoot); });
       document.getElementById("mg-r-discard-yes").addEventListener("click", function () {
-        Promise.all([MStore.clearSession(), MStore.setMeta("session-active", false)]).then(function () { location.href = "/m/today"; });
+        Promise.all([MStore.clearSession(), MStore.setMeta("session-active", false)]).then(function () { location.href = "/m/gym"; });
       });
     });
     return Promise.resolve();
@@ -635,7 +681,7 @@
     return MStore.getSession().then(function (saved) {
       if (!saved || saved.active === false || saved.screen === "finish_saved") return false;
       return MStore.getBundle().then(function (row) {
-        var session = findSession(row && row.payload, saved.session_id);
+        var session = savedSession(row && row.payload, saved);
         if (!session) return false;
         var old = document.getElementById("m-resume-bar");
         if (old) old.remove();
