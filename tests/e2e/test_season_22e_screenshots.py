@@ -143,9 +143,12 @@ def test_history_upcoming_popover_added(browser, client, width):
         page.reload()
         page.wait_for_selector("#v3-races")
         assert page.locator('[data-race-tab="history"].is-on').count() == 1
-        # side by side under the races: ladders left, goal ladder right (one column under 1000)
+        # #2358 board 24d: quality ladders sit under the races (left column), the goal ladder under race detail (right column);
+        # one column under 1000 px
         q, g = page.locator("#v3-quality-ladders").bounding_box(), page.locator("#v3-goal-ladder").bounding_box()
-        assert (abs(q["y"] - g["y"]) < 4) == (width >= 1000)
+        r = page.locator("#v3-races").bounding_box()
+        assert (g["x"] > q["x"] + 100) == (width >= 1000)  # two columns: goal ladder right of the quality ladders
+        assert abs(q["x"] - r["x"]) < 2 and q["y"] > r["y"] + r["height"]  # quality ladders under the races, same left edge
         # popover
         page.click('[data-lq-add="intervals"]')
         page.wait_for_selector(".v3-ql-add-pop input[value=next]:checked")
