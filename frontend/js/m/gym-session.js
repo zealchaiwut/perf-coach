@@ -118,6 +118,7 @@
     var sections = [];
     var map = {};
     exercises.forEach(function (ex, idx) {
+      if (ex.skipped) return;  /* #2367: a skipped exercise leaves the walk; its index stays so results keep their keys */
       var sid = ex.section_id != null ? String(ex.section_id) : (ex.section_title ? String(ex.section_title) : "1");
       var cur = map[sid];
       if (!cur) {
@@ -159,6 +160,63 @@
       return c;
     }
     return plannedSets(sec.items[pos].ex).length;
+  }
+
+  /** #2367: the sets of a section in play order. Straight sets go exercise by exercise; a superset or circuit goes
+   *  round by round, so A1 leads to A2 and only then the rest. */
+  function walk(sec) {
+    var out = [];
+    var by = sec.kind === "superset" || sec.kind === "circuit";
+    if (by) {
+      for (var r = 0; r < (sec.rounds || 1); r++) {
+        for (var p = 0; p < sec.items.length; p++) out.push({ pos: p, set: r, key: resultKey(sec.items[p].index, r) });
+      }
+    } else {
+      sec.items.forEach(function (it, pos) {
+        for (var i = 0; i < setCount(sec, pos); i++) out.push({ pos: pos, set: i, key: resultKey(it.index, i) });
+      });
+    }
+    return out;
+  }
+
+  /** The set to log next, and the one after it (null when the section ends). */
+  function cursor(sec, results) {
+    var w = walk(sec);
+    for (var i = 0; i < w.length; i++) {
+      if (!results[w[i].key]) return { now: w[i], next: w[i + 1] || null, round: w[i].set, number: i + 1, total: w.length };
+    }
+    return null;
+  }
+
+  /** {done, total} sets of a section. */
+  function progress(sec, results) {
+    var w = walk(sec);
+    return { done: w.filter(function (x) { return results[x.key]; }).length, total: w.length };
+  }
+
+  /** #2367: every change the user makes in a session is one entry in `edits`. The session is rebuilt from the
+   *  planned one plus these entries, so a swap, an added set or a skip survives closing the app. */
+  function applyEdits(base, edits) {
+    var s = JSON.parse(JSON.stringify(base || {}));
+    s.exercises = JSON.parse(JSON.stringify(exercisesOf(base)));
+    (edits || []).forEach(function (e) {
+      var ex = s.exercises[e.i];
+      if (e.type === "swap" && ex) ex.name = e.to;
+      else if (e.type === "skip" && ex) ex.skipped = true;
+      else if (e.type === "add_set" && ex) {
+        var sets = plannedSets(ex);
+        ex.sets = sets.concat([JSON.parse(JSON.stringify(sets[sets.length - 1] || { reps: 8 }))]);
+        if (ex.section_kind === "superset" || ex.section_kind === "circuit" || ex.section_format === "superset") {
+          s.exercises.forEach(function (o) {
+            if (o.section_id === ex.section_id) o.section_rounds = (Number(o.section_rounds) || 3) + 1;
+          });
+        }
+      } else if (e.type === "add_exercise") {
+        s.exercises.push({ name: e.name, section_id: "added", section_title: "Added", section_format: "straight", section_kind: "straight",
+          sets: JSON.parse(JSON.stringify(e.sets || [{ reps: 8 }])) });
+      }
+    });
+    return s;
   }
 
   function resultKey(exIndex, setIdx) { return "e" + exIndex + ":" + setIdx; }
@@ -226,10 +284,49 @@
       }
       ex.sets = out;
     });
-    return exercises;
+    return exercises.filter(function (ex) { return !ex.skipped; });
+  }
+
+  /** Display tally of kg x reps over the sets that were done (the server owns the stored volume; same rule as strength_detail.set_volume). */
+  function volumeKg(exercises) {
+    var t = 0;
+    (exercises || []).forEach(function (ex) {
+      (ex.sets || []).forEach(function (st) {
+        if (st.done_at && st.type !== "warmup") t += (Number(st.done_kg != null ? st.done_kg : st.kg) || 0) * (Number(st.done_reps != null ? st.done_reps : st.reps) || 0);
+      });
+    });
+    return Math.round(t);
+  }
+
+  /** Planned seconds of a checklist section (warm-up, cool-down). */
+  function secondsOf(sec) {
+    return sec.items.reduce(function (a, it) {
+      return a + plannedSets(it.ex).reduce(function (b, st) { return b + (Number(st.time_s) || 0); }, 0);
+    }, 0);
+  }
+
+  /** One result line per section for the finish screen. */
+  function sectionResults(sections, results) {
+    return sections.map(function (sec) {
+      var p = progress(sec, results);
+      var line = sec.kind === "warmup" || sec.kind === "cooldown" ? (p.done === p.total ? "done ✓" : p.done + " of " + p.total + " done")
+        : sec.kind === "interval" || sec.kind === "emom" ? sec.rounds + (sec.kind === "emom" ? " min" : " rounds") + (p.done === p.total ? " ✓" : " · " + p.done + " of " + p.total)
+        : sec.kind === "superset" || sec.kind === "circuit" ? sec.rounds + " rounds · " + p.done + " of " + p.total + " sets"
+        : p.done + " of " + p.total + " sets";
+      var plain = sec.kind === "warmup" || sec.kind === "cooldown";
+      return { kind: sec.kind, title: plain ? sec.title : sec.items.map(function (x) { return x.ex.name; }).slice(0, 2).join(" · ") || sec.title, line: line,
+        secs: plain ? secondsOf(sec) : 0, complete: p.done === p.total };
+    });
   }
 
   return {
+    volumeKg: volumeKg,
+    secondsOf: secondsOf,
+    sectionResults: sectionResults,
+    walk: walk,
+    cursor: cursor,
+    progress: progress,
+    applyEdits: applyEdits,
     BADGES: BADGES,
     kindOf: kindOf,
     plannedSets: plannedSets,

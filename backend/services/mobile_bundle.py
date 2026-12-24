@@ -39,6 +39,8 @@ from backend.models import (
 )
 from backend.services.axis_strength import fetch_trend_mass, get_anchor_lifts, get_strength
 from backend.services.review_queue import review_queue
+from backend.services.lap_rows import lap_rows
+from backend.services.workout_merge import clean_hr
 from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok
 
@@ -52,7 +54,7 @@ _ROW_KEYS = (
     "id", "date", "type", "run_subtype", "title", "display_name", "race_id", "type_label", "kind_label", "detail_label", "type_state",
     "tss", "distance_km", "duration_seconds", "average_pace_seconds_per_km", "avg_hr", "plan_match",
     "notes", "source", "exercise_count", "sets_summary", "row_kind", "planned_id", "planned_status",
-    "skip_label", "start_time",
+    "skip_label", "start_time", "session_effort",
 )
 
 
@@ -216,6 +218,8 @@ def _log_section(session: Session, uid, today: date) -> dict[str, Any]:
     weeks = []
     for wk in res["weeks"]:
         rows = [{k: e[k] for k in _ROW_KEYS if k in e} for e in wk["entries"] if e.get("type") != "rest"]
+        for r in rows:
+            r["avg_hr"] = clean_hr(r.get("avg_hr"))  # not believable -> None; the phone shows a dash
         weeks.append({"week_start": wk["week_start"], "week_end": wk["week_end"], "label": wk["label"],
                       "summary": wk["summary"], "skipped_count": wk["skipped_count"], "entries": rows})
     return {"days": LOG_DAYS, "weeks": weeks}
@@ -265,11 +269,10 @@ def _session_detail(session: Session, uid, log: dict[str, Any]) -> dict[str, Any
         sp = splits.get(wid) or []
         entry: dict[str, Any] = {
             "tiles": {"duration_seconds": w.duration_seconds, "distance_km": e.get("distance_km"),
-                      "tss": e.get("tss"), "avg_hr": w.avg_hr, "pace_seconds_per_km": e.get("average_pace_seconds_per_km")},
+                      "tss": e.get("tss"), "avg_hr": clean_hr(w.avg_hr), "pace_seconds_per_km": e.get("average_pace_seconds_per_km")},
             "pills": {"type_label": e.get("type_label"), "kind_label": e.get("kind_label"), "detail_label": e.get("detail_label"), "type_state": e.get("type_state"), "source": e.get("source")},
             "plan_match": e.get("plan_match"),
-            "laps": [{"index": s.split_index, "distance_km": float(s.distance_km), "duration_seconds": s.duration_seconds,
-                      "avg_hr": s.avg_hr} for s in sp],
+            "laps": lap_rows(sp),
             "run_sections": pvd.run_drawer_sections(ps, sp) if (ps is not None and sp) else [],
         }
         if wid in canon_by:
@@ -385,12 +388,16 @@ def _gym(session: Session, uid, today: date) -> dict[str, Any]:
             for ex in (sec or {}).get("exercises") or []:
                 if isinstance(ex, dict) and ex.get("name"):
                     names.add(ex["name"])
+    from backend.services.plates import gym_extras
+
+    library = _library(session)
     return {
         "sessions": sessions,
         "templates": templates,
-        "library": _library(session),
+        "library": library,
         "swap_history": _swap_history(session, uid),
         "last_numbers": last_numbers_for(session, uid, sorted(names), as_of=today),
+        **gym_extras(names | {r["name"] for r in library}),
     }
 
 
@@ -409,7 +416,22 @@ def _body(session: Session, uid, today: date, checkin: dict[str, Any]) -> dict[s
         "last_weigh_in": {"date": days[0]["date"], "kg": days[0]["weight_kg"]} if days else None,
         "weigh_ins": [{"date": d["date"], "kg": d["weight_kg"]} for d in reversed(days)],
         "stats": checkin["today"].get("stats"),
+        "weeks8": _weight_weeks8(session, uid, today),
     }
+
+
+def _weight_weeks8(session: Session, uid, today: date) -> list[dict[str, Any]]:
+    """Eight weeks of weigh-ins with the server's own trend value on each (the phone only draws them)."""
+    from backend.services.weight_ewma import DEFAULT_SPAN, compute_ewma
+    from backend.services.body_log_store import _weight_rows
+
+    rows = sorted(_weight_rows(session, uid, today - timedelta(days=56 + 28), today), key=lambda r: r[0])
+    if not rows:
+        return []
+    ew = compute_ewma([{"date": d, "weight_kg": w} for d, w in rows], span=DEFAULT_SPAN)
+    start = today - timedelta(days=55)
+    return [{"date": d.isoformat(), "kg": round(w, 2), "trend_kg": round(float(t), 2)}
+            for (d, w), t in zip(rows, ew) if d >= start]
 
 
 def _sync(session: Session, uid) -> dict[str, Any]:

@@ -138,5 +138,17 @@ def revoke_device(session: Session, user_id, device_id) -> bool:
     return True
 
 
+def rename_device(session: Session, user_id, device_id, label: str) -> bool:
+    """Rename one of the user's own live devices (web Settings). False when it is not theirs."""
+    uid = user_id if isinstance(user_id, uuid.UUID) else uuid.UUID(str(user_id))
+    did = device_id if isinstance(device_id, uuid.UUID) else uuid.UUID(str(device_id))
+    row = session.get(DeviceSession, did)
+    if row is None or row.user_id != uid or row.revoked_at is not None:
+        return False
+    row.label = label.strip()[:100]
+    session.flush()
+    return True
+
+
 def user_for_device(session: Session, row: DeviceSession) -> Optional[User]:
     return session.get(User, row.user_id)

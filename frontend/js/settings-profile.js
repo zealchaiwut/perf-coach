@@ -256,6 +256,20 @@
                 fetch('/api/mobile/devices/' + encodeURIComponent(d.id), { method: 'DELETE' })
                   .then(function () { _loadDevices(); });
               });
+              var ren = document.createElement('button');
+              ren.type = 'button';
+              ren.className = 'rv-btn rv-btn--ghost';
+              ren.textContent = 'Rename';
+              ren.addEventListener('click', function () {
+                var name = window.prompt('Device name', d.label || 'Phone');
+                if (!name || !name.trim()) return;
+                var h = { 'Content-Type': 'application/json' };
+                var m = document.cookie.match(/(?:^|; )csrf-token=([^;]+)/);
+                if (m) h['X-CSRF-Token'] = decodeURIComponent(m[1]);
+                fetch('/api/mobile/devices/' + encodeURIComponent(d.id), { method: 'PATCH', headers: h, body: JSON.stringify({ label: name.trim() }) })
+                  .then(function () { _loadDevices(); });
+              });
+              row.appendChild(ren);
               row.appendChild(btn);
               box.appendChild(row);
             });

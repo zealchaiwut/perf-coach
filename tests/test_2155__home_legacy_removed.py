@@ -37,7 +37,8 @@ def test_no_remaining_page_loads_removed_modules():
     for page in (R / "frontend/pages").glob("*.html"):
         txt = page.read_text()
         for f in REMOVED_JS:
-            assert "/" + f not in txt and '"js/' + f not in txt, (page.name, f)
+            # The old files sat directly in js/; the phone app has its own js/m/home.js.
+            assert "/js/" + f not in txt and '"js/' + f not in txt, (page.name, f)
 
 
 def test_revamp_has_no_v3_switch():

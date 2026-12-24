@@ -21,14 +21,16 @@ def test_node_logic_tests_pass():
 
 def test_header_has_round_segment_bar_and_state_line():
     js = _r(M / "gym.js")
-    assert "mg-segs" in js and "mg-line" in js and '" of "' in js and "round " in js
+    # #2367 (board 17f): segment bar + "round N of M" label; the state line moved into the Outline sheet
+    assert "gs-segs" in js and '" of "' in js and "round " in js and "openOutline" in js
 
 
 def test_runners_per_section_type():
     js = _r(M / "gym.js")
-    for needle in ("supersetHtml", "checklistHtml", "clockHtml", "circuitHtml", "straightHtml",
-                   "MTimer.intervalSteps", "MTimer.emomSteps", "navigator.vibrate"):
+    for needle in ("logHtml", "checklistHtml", "clockHtml", "circuitHtml",
+                   "MTimer.intervalSteps", "MTimer.emomSteps", "switchCue"):
         assert needle in js, needle
+    assert "navigator.vibrate" in _r(M / "timer.js")  # #2368: the cue (vibrate + beep) lives in the timer engine
 
 
 def test_rest_timer_has_plus15_and_skip_and_lime():
@@ -40,7 +42,8 @@ def test_rest_timer_has_plus15_and_skip_and_lime():
 
 def test_next_preview_and_old_renderers_removed():
     js = _r(M / "gym.js")
-    assert "nextHtml" in js and ">Next<" in js
+    # #2367: the big tick names what comes next ("next A2 Calf raise"); the old Next card is gone
+    assert "nextTxt" in js and '"next "' in js and "nextHtml" not in js
     for dead in ("renderOverview", "paintStraight", "paintHold", "m-set-card"):
         assert dead not in js, dead
 

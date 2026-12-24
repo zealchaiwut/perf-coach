@@ -15,7 +15,7 @@ LOG_HTML = (REPO / "frontend/pages/v2-training-log.html").read_text()
 REVIEW_JS = (REPO / "frontend/js/v3-log-review.js").read_text()
 M_CSS = (REPO / "frontend/css/v3.css").read_text()
 SHELL = (REPO / "frontend/js/m/shell.js").read_text()
-WEEK_JS = (REPO / "frontend/js/m/week.js").read_text()
+WEEK_JS = (REPO / "frontend/js/m/home.js").read_text()
 PLAN_JS = (REPO / "frontend/js/v2-training-plan.js").read_text()
 CHECKLIST = (REPO / "docs/revamp/qa/v3-checklist.md").read_text()
 VISUAL = (REPO / "scripts/visual_check.mjs").read_text()
@@ -140,7 +140,7 @@ def test_r14_settings_opens_connections():
 
 def test_r15_pwa_fixed_bar():
     assert "position: fixed" in M_CSS
-    assert "MWeek.mount" in SHELL
+    assert "MHome.mount" in SHELL
     assert "/m/gym/" in WEEK_JS
 
 
@@ -224,9 +224,8 @@ def test_r2_14_settings_hermes_and_phone():
 
 def test_r2_15_phone_week_pretty_dates():
     assert "prettyDay" in WEEK_JS
-    assert "/api/plan/revamp-week" in WEEK_JS
-    assert "Draft this week" in WEEK_JS
-    body = (REPO / "frontend/js/m/body.js").read_text()
+    assert "fetch(" not in WEEK_JS  # #2364: Home reads the cached bundle only
+    body = (REPO / "frontend/js/m/more.js").read_text()  # #2369: body.js is gone; More owns the screen
     assert "m-page-head" not in body
 
 

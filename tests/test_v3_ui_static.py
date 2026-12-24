@@ -56,8 +56,8 @@ def test_training_week_label():
 
 
 def test_pwa_bottom_bar():
-    assert "Week" in MSHELL and "Gym" in MSHELL and "Log" in MSHELL and "Body" in MSHELL
-    assert "MWeek.mount" in SHELL
+    assert "Home" in MSHELL and "Gym" in MSHELL and "Log" in MSHELL and "More" in MSHELL  # #2364: four tabs
+    assert "MHome.mount" in SHELL
     assert "client_mutation_id" in (REPO / "frontend/js/m/store.js").read_text()
 
 
@@ -79,7 +79,7 @@ def test_no_dead_v2_season_road_route_file_served():
 
 def test_v3_modules_are_loaded_by_a_page():
     pages = "".join(p.read_text() for p in (REPO / "frontend/pages").glob("*.html"))
-    for name in ("v3-season.js", "home-v4.js", "v3-log-review.js", "m/week.js", "m/review.js"):
+    for name in ("v3-season.js", "home-v4.js", "v3-log-review.js", "m/home.js", "m/review.js"):
         assert name in pages, name
 
 

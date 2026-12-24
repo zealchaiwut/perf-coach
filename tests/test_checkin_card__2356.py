@@ -102,7 +102,7 @@ def test_page_still_wires_card():
 
 # AC: phone Home tiles, offline via the outbox, server accepts ticks in the check-in op
 def test_phone_tiles_and_sync_op():
-    m = Path("frontend/js/m/today.js").read_text()
+    m = Path("frontend/js/m/home.js").read_text()
     assert "data-m-tile" in m and "MSync.enqueue" in m and "ticks" in m
     assert "m-tiles" in Path("frontend/css/m.css").read_text()
     assert '"ticks"' in Path("backend/services/mobile_sync.py").read_text()

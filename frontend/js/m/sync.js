@@ -116,8 +116,8 @@
           var op = ops[i];
           if (!op) return;
           chain = chain.then(function () {
-            if (row.status === "applied" || row.status === "duplicate") {
-              return MStore.deleteOutbox(op.client_mutation_id);
+            if (row.status === "applied" || row.status === "duplicate" || row.status === "ok") {
+              return MStore.deleteOutbox(op.client_mutation_id).then(function () { return rememberSent(op); });
             }
             op.attempts = (op.attempts || 0) + 1;
             op.last_error = row.error || row.status;
@@ -146,6 +146,15 @@
     }).catch(function () {
       flushing = false;
     });
+  }
+
+  /** The Sync log's "Sent" list: the last few applied changes, kept on the phone only. */
+  function rememberSent(op) {
+    return MStore.getMeta("sent-log").then(function (list) {
+      list = (list || []).filter(function (r) { return r.id !== op.client_mutation_id; });
+      list.unshift({ id: op.client_mutation_id, op_type: op.op_type, payload: op.payload, at: Date.now() });
+      return MStore.setMeta("sent-log", list.slice(0, 10));
+    }).catch(function () {});
   }
 
   /** Resolve a conflict: the choice goes up as a NEW mutation; the old op is dropped. */

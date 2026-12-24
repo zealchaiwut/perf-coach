@@ -71,7 +71,7 @@ def test_sw_precache_and_strategies():
     sw = (REPO / "frontend" / "sw.js").read_text(encoding="utf-8")
     assert version in sw
     assert "pc-shell-" in sw
-    for path in ("/m/today", "/m/gym", "/m/body", "/css/m.css", "/js/m/store.js", "/manifest.webmanifest"):
+    for path in ("/m", "/m/gym", "/m/body", "/css/m.css", "/js/m/store.js", "/manifest.webmanifest"):
         assert path in sw
     assert "/api/mobile/bundle" in sw
     assert "4000" in sw

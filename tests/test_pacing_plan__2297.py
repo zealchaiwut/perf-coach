@@ -73,10 +73,10 @@ def test_validate():
 def test_bundle_carries_plan_and_phone_reads_cached_bundle():
     mb = (ROOT / "backend/services/mobile_bundle.py").read_text()
     assert '"pacing_plan_label": pacing_plan.label(race.pacing_plan)' in mb
-    js = (ROOT / "frontend/js/m/race.js").read_text()
+    js = (ROOT / "frontend/js/m/home.js").read_text()
     assert "MStore.getBundle()" in js and "pacing_plan_label" in js and "fetch(" not in js
-    assert "/js/m/race.js" in (ROOT / "frontend/sw.js").read_text()
-    assert "/js/m/race.js" in (ROOT / "frontend/pages/m-shell.html").read_text()
+    assert "/js/m/home.js" in (ROOT / "frontend/sw.js").read_text()
+    assert "/js/m/home.js" in (ROOT / "frontend/pages/m-shell.html").read_text()
 
 
 def test_model_and_migration():

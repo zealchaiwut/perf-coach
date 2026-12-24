@@ -81,10 +81,10 @@ def test_gym_shell_and_swap():
     swap = (REPO / "frontend" / "js" / "m" / "gym-swap.js").read_text(encoding="utf-8")
     html = (REPO / "frontend" / "pages" / "m-shell.html").read_text(encoding="utf-8")
     assert "Gym · " in gym and "elapsed" in gym  # #2107: header per the StrengthSession board
-    assert "SESSION DONE" in gym
+    assert "RPE_WORDS" in gym and '" done</h2>' in gym  # #2368: board 17h headline "<name> done"
     assert "session-active" in gym
     assert "apply_to_future" in gym
-    assert "USUAL" in swap
+    assert "swapped to this" in swap and "★" in swap  # #2367: board 17m marks the usual swap with a star row
     assert "gym-swap.js" in html
 
 

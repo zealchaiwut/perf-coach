@@ -56,6 +56,12 @@
     return Object.keys(results || {}).filter(function (k) { return /^e\d+:\d+$/.test(k); }).length;
   }
 
+  function totalSets(session) {
+    return S.buildSections(session).reduce(function (a, sec) {
+      return a + sec.items.reduce(function (b, it, pos) { return b + S.setCount(sec, pos); }, 0);
+    }, 0);
+  }
+
   /** Content of the resume sheet (board 17k). */
   function summary(state, session, now) {
     var pos = state.position || positionOf(session, state.results || {});
@@ -69,7 +75,17 @@
     }
     var pausedAt = state.paused_at || state.saved_at || now;
     var end = state.paused_at || now;
+    var F = (typeof module === "object" && module.exports) ? require("./format.js") : root.MFormat;
+    var ex = sec && sec.items[pos.exercise];
+    var head = sec ? sec.title : "Finish";
+    if (sec && (sec.kind === "superset" || sec.kind === "circuit")) head += " · round " + (pos.round + 1) + " of " + sec.rounds;
+    var m = sec && sec.title.match(/\b([A-Z])$/);
     return {
+      total_sets: totalSets(session),
+      paused_clock: F.timeOfDay(pausedAt),
+      badge: sec ? (m ? m[1] : sec.title.charAt(0).toUpperCase()) : "✓",
+      where_title: head,
+      next_line: ex ? "next: " + (ex.ex.pair_label ? ex.ex.pair_label + " " : "") + ex.ex.name + (/interval|emom/.test(sec.kind) ? "" : " · set " + (pos.set + 1)) : "",
       name: session.name || "Strength",
       paused_for_s: Math.max(0, Math.round((now - pausedAt) / 1000)),
       elapsed_s: Math.max(0, Math.round((end - state.started_at - (state.pause_accum || 0)) / 1000)),

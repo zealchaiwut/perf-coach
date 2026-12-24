@@ -7,11 +7,16 @@
     if (p.indexOf("/m/gym") === 0) return "gym";
     if (p.indexOf("/m/more") === 0) return "more";
     if (p.indexOf("/m/race") === 0) return "race";
-    if (p.indexOf("/m/body") === 0) return "body";
+    if (p.indexOf("/m/body") === 0) return "more";
     if (p.indexOf("/m/log") === 0) return "log";
-    if (p.indexOf("/m/week") === 0) return "week";
-    if (p === "/m" || p === "/m/" || p.indexOf("/m/today") === 0) return "week";
-    return "week";
+    return "home"; /* /m, /m/today and the old /m/week all open Home */
+  }
+
+  /* Old links keep working: /m/week -> Home, /m/body -> More. */
+  function redirectOld() {
+    var p = location.pathname || "";
+    var to = /^\/m\/body/.test(p) ? "/m/more" : /^\/m\/week\/?$/.test(p) || /^\/m\/today\/?$/.test(p) ? "/m" : null;
+    if (to) history.replaceState(null, "", to + (location.search || ""));
   }
 
   function showToast(text, action, onClick) {
@@ -70,16 +75,28 @@
     });
   }
 
+  /* The review count on the Log tab is the bundle's own (review.count). */
+  function paintBadge() {
+    MStore.getBundle().then(function (row) {
+      var n = row && row.payload && row.payload.review && row.payload.review.count;
+      var el = document.getElementById("m-badge-log");
+      if (!el) return;
+      el.hidden = !n;
+      el.textContent = n || "";
+    });
+  }
+
   function boot() {
     MStore.requestPersistence();
     window.addEventListener("online", paintOffline);
     window.addEventListener("offline", paintOffline);
     window.addEventListener("pc:sync", paintOffline);
     paintOffline();
+    redirectOld();
     var r = route();
     var title = document.getElementById("m-title");
     document.body.classList.toggle("m-app--gym", r === "gym");
-    if (title) title.textContent = r === "gym" ? "Gym" : r === "body" ? "Body" : r === "more" ? "More" : r === "race" ? "Race" : r === "log" ? "Log" : "Week";
+    if (title) title.textContent = r === "gym" ? "Gym" : r === "more" ? "More" : r === "race" ? "Race" : r === "log" ? "Log" : "Home";
     MStatus.bind();
     MStore.getMeta("device-remembered").then(function (done) {
       if (done) return;
@@ -92,18 +109,21 @@
           if (m) h["X-CSRF-Token"] = decodeURIComponent(m[1]);
           return h;
         })(),
-        body: JSON.stringify({ label: "Phone" })
+        body: JSON.stringify({ label: global.MDeviceName ? MDeviceName.deviceName(navigator.userAgent) : "Phone" })
       }).then(function (r) {
-        if (r.ok) return MStore.setMeta("device-remembered", true);
+        if (!r.ok) return null;
+        return r.json().then(function (d) { return MStore.setMeta("device-id", d && d.id); }).catch(function () {}).then(function () { return MStore.setMeta("device-remembered", true); });
       }).catch(function () {});
     });
     MSync.boot();
     var bar = document.getElementById("m-tabbar");
     if (bar) {
       bar.querySelectorAll("a").forEach(function (a) {
-        a.classList.toggle("on", a.getAttribute("data-tab") === (r === "race" ? "week" : r));
+        a.classList.toggle("on", a.getAttribute("data-tab") === (r === "race" ? "home" : r));
       });
     }
+    paintBadge();
+    window.addEventListener("pc:bundle", paintBadge);
     if (r === "gym") MGym.mount();
     else {
       mountTab(r);
@@ -113,13 +133,11 @@
   }
 
   function mountTab(r) {
-    if (r === "more" && /\/m\/more\/checkin/.test(location.pathname) && global.MBody) MBody.mount();
+    if (r === "more" && /\/m\/more\/sync/.test(location.pathname) && global.MSyncLog) MSyncLog.mount();
     else if (r === "more" && global.MMore) MMore.mount();
-    else if (r === "body" && global.MBody) MBody.mount();
-    else if (r === "race" && global.MRace) MRace.mount();
-    else if (r === "week" && global.MWeek) MWeek.mount();
+    else if (r === "race" && global.MHome) MHome.mountRace();
     else if (r === "log" && global.MReview) MReview.open(null);
-    else if (global.MToday) MToday.mount();
+    else if (global.MHome) MHome.mount();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
