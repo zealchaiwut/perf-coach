@@ -21,7 +21,7 @@
         return a + ((ex.sets && ex.sets.length) || 0);
       }, 0);
       var name = (op.payload && op.payload.name) || "Strength";
-      return name + " · " + n + " sets logged";
+      return name + " · " + n + (n === 1 ? " set" : " sets") + " logged";
     }
     if (op.op_type === "session_meta") return "Session notes";
     if (op.op_type === "check_in") return "Check-in";
@@ -118,6 +118,21 @@
     });
   }
 
+  /** One owner for a conflict choice (Sync log and the sheet): keep/use are local, any other id goes up as a new mutation. */
+  function choose(mid, cid) {
+    if (cid === "use_server") return MStore.deleteOutbox(mid).then(function () { return MSync.flush(); });
+    if (cid === "keep_phone") {
+      return MStore.listOutbox().then(function (ops) {
+        var op = ops.filter(function (o) { return o.client_mutation_id === mid; })[0];
+        if (!op) return null;
+        op.conflict = false;
+        op.base_version = op.server_version && op.server_version.version_id;
+        return MStore.putOutbox(op).then(function () { return MSync.flush(); });
+      });
+    }
+    return MSync.resolveConflict(mid, cid);
+  }
+
   function bind() {
     var pill = document.getElementById("m-pill");
     if (pill) pill.addEventListener("click", openSheet);
@@ -127,34 +142,8 @@
     if (backdrop) backdrop.addEventListener("click", closeSheet);
     document.addEventListener("click", function (e) {
       var choiceBtn = e.target.closest("[data-choice]");
-      if (choiceBtn) {
-        var cid = choiceBtn.getAttribute("data-choice");
-        var mid = choiceBtn.getAttribute("data-mid");
-        if (cid === "keep_phone" || cid === "use_server") {
-          choiceBtn.setAttribute(cid === "keep_phone" ? "data-keep" : "data-drop", mid);
-        } else {
-          MSync.resolveConflict(mid, cid).then(renderSheet);
-          return;
-        }
-      }
-      if (e.target.closest("#m-sync-now-btn")) { MSync.syncNow(); return; }
-      var keepBtn = e.target.closest("[data-keep]");
-      var dropBtn = e.target.closest("[data-drop]");
-      if (keepBtn) {
-        MStore.listOutbox().then(function (ops) {
-          var op = ops.filter(function (o) { return o.client_mutation_id === keepBtn.getAttribute("data-keep"); })[0];
-          if (!op) return;
-          op.conflict = false;
-          op.base_version = op.server_version && op.server_version.version_id;
-          return MStore.putOutbox(op).then(function () { MSync.flush(); renderSheet(); });
-        });
-      }
-      if (dropBtn) {
-        MStore.deleteOutbox(dropBtn.getAttribute("data-drop")).then(function () {
-          MSync.flush();
-          renderSheet();
-        });
-      }
+      if (choiceBtn && !choiceBtn.closest("[data-synclog]")) choose(choiceBtn.getAttribute("data-mid"), choiceBtn.getAttribute("data-choice")).then(renderSheet);
+      if (e.target.closest("#m-sync-now-btn")) MSync.syncNow();
     });
     global.addEventListener("pc:sync", function () {
       MStore.listOutbox().then(function (ops) {
@@ -166,5 +155,5 @@
     MStore.listOutbox().then(function (ops) { paintPill(ops, MSync.snapshot()); });
   }
 
-  global.MStatus = { bind: bind, paintPill: paintPill, openSheet: openSheet, closeSheet: closeSheet, opLabel: opLabel };
+  global.MStatus = { choose: choose, bind: bind, paintPill: paintPill, openSheet: openSheet, closeSheet: closeSheet, opLabel: opLabel };
 })(window);

@@ -58,8 +58,7 @@ def test_today_first_paint_from_store():
     assert "MHome.mount()" in shell
     gym = (REPO / "frontend" / "js" / "m" / "gym.js").read_text(encoding="utf-8")
     assert "sessionIdFromPath" in gym
-    body = (REPO / "frontend" / "js" / "m" / "body.js").read_text(encoding="utf-8")
-    assert "weigh-in" in body
+    assert not (REPO / "frontend" / "js" / "m" / "body.js").exists()  # #2369: More owns the weight trend
 
 
 # #2364: the Today variants harness went with today.js; Home is covered by tests/test_2364__week_rows_match_web_board.py

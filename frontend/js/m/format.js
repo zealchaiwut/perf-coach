@@ -202,6 +202,15 @@
     return n >= 1000 ? { value: (Math.round(n / 100) / 10).toString() + "k", unit: "kg" } : { value: String(Math.round(n)), unit: "kg" };
   }
 
-  return { volume: volume, kg: kg, repsKg: repsKg, lastLine: lastLine, prettyDay: prettyDay, shortDay: shortDay, weekRange: weekRange, pace: pace, clock: clock, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
+  /** "2026-12-18" -> "Fri" */
+  function weekday(iso) { var p = prettyDay(iso); return p ? p.split(" ")[0] : ""; }
+
+  /** kg with one decimal: 89.9; null -> "—" */
+  function weight(n) { return n == null || n === "" || isNaN(Number(n)) ? "\u2014" : Number(n).toFixed(1); }
+
+  /** bytes -> "4.2 MB" */
+  function megabytes(bytes) { return (Math.round((Number(bytes) || 0) / 104857.6) / 10).toFixed(1) + " MB"; }
+
+  return { weekday: weekday, weight: weight, megabytes: megabytes, volume: volume, kg: kg, repsKg: repsKg, lastLine: lastLine, prettyDay: prettyDay, shortDay: shortDay, weekRange: weekRange, pace: pace, clock: clock, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
            weekDays: weekDays, weekRows: weekRows, nextSession: nextSession, nextStrength: nextStrength, timeOfDay: timeOfDay, minutes: minutes, lastStrength: lastStrength, setSummary: setSummary };
 });
