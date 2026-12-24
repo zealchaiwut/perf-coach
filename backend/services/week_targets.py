@@ -76,6 +76,8 @@ def week_targets(*, items: list[dict], drafts: list[dict], planned_km: Optional[
     run_done, run_plan, run_draft = (sum(tss(i) for i in x) for x in (done_runs, open_runs, draft_runs))
     run_total = run_done + run_plan + run_draft
     s_done = [i for i in items if str(i.get("kind")) == "strength" and i.get("workout_id") and _live(i)]
+    s_planned = [i for i in items if str(i.get("kind")) == "strength" and not i.get("workout_id")
+                 and str(i.get("status") or "").lower() == "planned"]
     gym, estimated = 0.0, False
     for i in s_done:
         t, est = strength_tss_of(i)
@@ -86,9 +88,14 @@ def week_targets(*, items: list[dict], drafts: list[dict], planned_km: Optional[
         "run_tss": {"band": run_tss_band(planned_run_tss, pct), "target": planned_run_tss,
                     "done": round(run_done), "planned": round(run_plan), "draft": round(run_draft),
                     "check": run_tss_check(run_total, planned_run_tss, pct)},
-        "strength": {"target_count": strength_target, "done_count": len(s_done),
+        "strength": {"target_count": strength_target, "done_count": len(s_done), "planned_count": len(s_planned),
                      "gym_load": round(gym), "gym_load_estimated": estimated},
     }
+
+
+def strength_text(s: dict[str, Any]) -> str:
+    """The one strength-count line (done · planned · target); Week, the check line and the phone read it."""
+    return f"Strength {s['done_count']} done · {s.get('planned_count', 0)} planned · target {s['target_count']}"
 
 
 def _bar(done: float, planned: float, draft: float, target: Optional[float], unit: str, digits: int) -> dict[str, Any]:
@@ -134,7 +141,7 @@ def week_bars(targets: dict[str, Any]) -> dict[str, Any]:
     """Two bars (km first, then TSS) read from `week_targets` — the target owner, never last week's totals."""
     k, t, s = targets["run_km"], targets["run_tss"], targets["strength"]
     est = "~" if s.get("gym_load_estimated") else ""
-    strength = f"Strength {s['done_count']} of {s['target_count']} · gym load {est}{s['gym_load']}"
+    strength = strength_text(s) + f" · gym load {est}{s['gym_load']}"
     if s.get("gym_load_estimated"):
         strength += " (estimated)"
     return {

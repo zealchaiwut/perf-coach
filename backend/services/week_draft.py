@@ -1208,6 +1208,16 @@ def draft_week(
                 hard_idx.append(d)
             fallback_notes[:] = [n for n in fallback_notes if not n.startswith("Second quality became easy")]
 
+    # The notes describe the FINAL placement (never a quality that is drafted, never a drop that did not happen).
+    _why = f"no day is {hard_hours} h from the other hard days"
+    fallback_notes[:] = []
+    for k, d in enumerate(q_days):
+        if d is None:
+            fallback_notes.append(f"Quality dropped · {_why}" if not any(x is not None for x in q_days[:k]) and k == 0
+                                  else f"Second quality became easy + strides · {_why}")
+    if len(q_days) == 2 and q_days[0] is None and q_days[1] is None:
+        fallback_notes[:] = [fallback_notes[0]]
+
     for d in q_days:
         if d is not None and _role_for_day(roles, d) != "quality":
             fallback_notes_by_day[d] = f"Moved to {(ws + timedelta(days=d)).strftime('%a')} · {hard_hours} h between hard days"
