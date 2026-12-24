@@ -102,18 +102,19 @@
     function runDays() { return S.a.days.filter(function (v) { return v === 'run' || v === 'long'; }).length; }
     function blockedDay(i) { var b = S.d && S.d.blocked_days; return (b && b[i]) || null; }
     function keptDay(i) { return !!(S.prev && (S.prev.kept_sessions || []).some(function (k) { return k.planned_date === dayIso(i); })); }
+    function lockedDay(i) { var l = S.d && S.d.locked_days; return (l && l[i]) || null; }
     function dayIso(i) { var p = week.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + i)); return d.toISOString().slice(0, 10); }
     function setCount(n) {
       var a = S.a; a.run_count = n;
       var guard = 14;
-      while (runDays() < n && guard--) { var i = firstIdx(function (v, k) { return v === 'rest' && !keptDay(k) && !blockedDay(k); }); if (i < 0) break; a.days[i] = 'run'; }
-      while (runDays() > n && guard--) { var j = lastIdx(function (v, k) { return v === 'run' && !keptDay(k); }); if (j < 0) break; a.days[j] = 'rest'; }
+      while (runDays() < n && guard--) { var i = firstIdx(function (v, k) { return v === 'rest' && !keptDay(k) && !blockedDay(k) && !lockedDay(k); }); if (i < 0) break; a.days[i] = 'run'; }
+      while (runDays() > n && guard--) { var j = lastIdx(function (v, k) { return v === 'run' && !keptDay(k) && !lockedDay(k); }); if (j < 0) break; a.days[j] = 'rest'; }
       a.run_count = Math.min(6, runDays());
     }
     function firstIdx(fn) { for (var i = 0; i < 7; i++) if (fn(S.a.days[i], i)) return i; return -1; }
     function lastIdx(fn) { for (var i = 6; i >= 0; i--) if (fn(S.a.days[i], i)) return i; return -1; }
     function cycleDay(i) {
-      if (keptDay(i) || blockedDay(i)) return;
+      if (keptDay(i) || blockedDay(i) || lockedDay(i)) return;
       var a = S.a, cur = a.days[i], nxt = CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length];
       if (nxt === 'long') { for (var k = 0; k < 7; k++) if (a.days[k] === 'long' && k !== i) a.days[k] = 'run'; }
       a.days[i] = nxt;
@@ -141,8 +142,9 @@
       (P.sessions || []).forEach(function (s) { var k = String(s.planned_date).slice(0, 10); (by[k] = by[k] || []).push(s); });
       (P.kept_sessions || []).forEach(function (s) { var k = s.planned_date; (by[k] = by[k] || []).push({ name: s.name, session_type: s.session_type, kept: true, structure: { duration_minutes: s.minutes } }); });
       return DAY_NAMES.map(function (n, i) {
-        var list = (by[dayIso(i)] || []).filter(function (s) { return s.session_type !== 'rest'; });
-        var txt = list.length ? list.map(function (s) { return esc(s.name) + (s.kept ? ' <span class="gd-tag">kept</span>' : ''); }).join(' + ') : (S.a.days[i] === 'none' ? 'Can’t train' : 'Rest');
+        var list = (by[dayIso(i)] || []).filter(function (s) { return s.session_type !== 'rest'; }), lk = lockedDay(i);
+        if (lk) list = (lk.names || []).map(function (nm) { return { name: nm, structure: {} }; });
+        var txt = lk && !list.length ? 'Nothing done' : list.length ? list.map(function (s) { return esc(s.name) + (s.kept ? ' <span class="gd-tag">kept</span>' : lk ? ' <span class="gd-tag">done</span>' : ''); }).join(' + ') : (S.a.days[i] === 'none' ? 'Can’t train' : 'Rest');
         var mins = list.map(function (s) { return (s.structure || {}).duration_minutes; }).filter(Boolean).join(' + ');
         return '<div class="gd-pr"><b>' + n + '</b><span>' + txt + '</span><span class="gd-m">' + (mins && S.step > 0 ? esc(mins) + ' min' : '') + '</span></div>';
       }).join('');
@@ -156,8 +158,8 @@
       var a = S.a, d = S.d;
       return '<div class="gd-q"><div><div class="gd-ql">How many days do you want to run?</div>' + seg('count', [3, 4, 5, 6].map(function (n) { return [n, String(n)]; }), a.run_count, 'Runs per week') + '</div>' +
         '<div><div class="gd-ql">Which days? <span class="gd-sm">Tap a day to change it</span></div><div class="gd-d7">' + a.days.map(function (v, i) {
-          var kept = keptDay(i), blk = blockedDay(i), lock = kept || !!blk, txt = blk ? esc(blk) : DAY_LABEL[v];
-          return '<button type="button" class="gd-dy gd-dy--' + v + (kept ? ' is-kept' : '') + (blk ? ' is-blocked' : '') + '" data-day="' + i + '"' + (lock ? ' disabled aria-disabled="true"' : '') + ' aria-label="' + DAY_NAMES[i] + ': ' + (blk ? esc(blk) + ', blocked' : DAY_LABEL[v]) + (kept ? ', kept session' : '') + '"><small>' + DAY_NAMES[i] + '</small>' + txt + (kept ? '<em>kept</em>' : '') + '</button>';
+          var lk = lockedDay(i), kept = keptDay(i), blk = !lk && blockedDay(i), lock = kept || !!blk || !!lk, txt = lk ? (lk.names.length ? esc(lk.names[0]) : 'Rest') : blk ? esc(blk) : DAY_LABEL[v];
+          return '<button type="button" class="gd-dy gd-dy--' + v + (kept ? ' is-kept' : '') + (blk ? ' is-blocked' : '') + '" data-day="' + i + '"' + (lock ? ' disabled aria-disabled="true"' : '') + ' aria-label="' + DAY_NAMES[i] + ': ' + (blk ? esc(blk) + ', blocked' : DAY_LABEL[v]) + (kept ? ', kept session' : '') + (lk ? ', locked, ' + (lk.state === 'done' ? 'done' : 'past') : '') + '"><small>' + DAY_NAMES[i] + '</small>' + txt + (lk ? '<em>🔒 ' + (lk.state === 'done' ? 'Done' : 'Past') + '</em>' : kept ? '<em>kept</em>' : '') + '</button>';
         }).join('') + '</div><div class="gd-sm">Run → Long run → Rest → Can’t train</div></div>' +
         '<div class="gd-two"><div><div class="gd-ql">Strength sessions</div>' + seg('strength', [0, 1, 2].map(function (n) { return [n, String(n)]; }), a.strength_sessions, 'Strength sessions') + '</div>' +
         '<div><div class="gd-ql">Hours this week</div>' + (d.hours != null ? '<div class="gd-stp"><button type="button" data-hrs="-0.5" aria-label="Fewer hours">−</button><b aria-live="polite">' + esc(String(a.hours)) + ' h</b><button type="button" data-hrs="0.5" aria-label="More hours">+</button></div>' : '<div class="gd-sm">Set your weekly hours in Plan settings.</div>') + '</div></div></div>';
@@ -187,7 +189,8 @@
       (P.sessions || []).forEach(function (s) { var k = String(s.planned_date).slice(0, 10); (by[k] = by[k] || []).push(s); });
       (P.kept_sessions || []).forEach(function (s) { var k = s.planned_date; (by[k] = by[k] || []).push({ name: s.name, session_type: s.session_type, kept: true, structure: { duration_minutes: s.minutes } }); });
       var cards = DAY_NAMES.map(function (n, i) {
-        var iso = dayIso(i), list = (by[iso] || []).filter(function (s) { return s.session_type !== 'rest'; });
+        var iso = dayIso(i), list = (by[iso] || []).filter(function (s) { return s.session_type !== 'rest'; }), lk = lockedDay(i);
+        if (lk) list = (lk.names || []).map(function (nm, ix) { return { name: nm, session_type: (lk.types || [])[ix] || 'run', kept: true, structure: {} }; });
         return '<div class="gd-day"><b>' + n.toUpperCase() + ' ' + (+iso.slice(8)) + '</b>' + (list.length ? list.map(function (s) {
           var st = s.structure || {}, sub = st.run_subtype, cls = s.session_type === 'strength' ? 'str' : (s.session_type === 'plyo' ? 'ply' : (sub === 'longrun' ? 'long' : (sub && sub !== 'easy' ? 'thr' : 'easy')));
           return '<div class="gd-card' + (s.kept ? ' is-kept' : '') + '"><span class="gd-pillt gd-pillt--' + cls + '">' + esc(s.session_type === 'strength' ? 'Strength' : s.session_type === 'plyo' ? 'Plyo' : 'Run') + '</span>' + (s.kept ? ' <span class="gd-tag">kept</span>' : '') +

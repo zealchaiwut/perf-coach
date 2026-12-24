@@ -187,14 +187,23 @@ def defaults(db: Session, user_id: uuid.UUID, ws: date) -> dict[str, Any]:
 
     ws = wd.monday(ws)
     quick = wd.preview_week(db, user_id, ws)
+    today = today_bangkok()
+    fixed = wd.load_fixed_sessions(db, user_id, ws)
     cfg = merge_v3_settings(settings_from_row(db.get(RevampLoadSettings, user_id)))
     sessions = quick["sessions"]
     day_states: list[str] = []
+    locked: list[Optional[dict]] = []  # #2373: days before today: what was done, never offered for change
     day_blocked: list[Optional[str]] = []  # #2344: the blocked range's label on a blocked day, else None
     for i in range(7):
         d = ((quick.get("days") or [None] * 7)[i] or {}) if quick.get("days") else {}
         iso = (ws + timedelta(days=i)).isoformat()
         todays = [s for s in sessions if str(s["planned_date"])[:10] == iso]
+        fx_day = [f for f in fixed if f["planned_date"].isoformat() == iso and f["session_type"] != "rest"]
+        todays = todays + [{**f, "structure": f["structure"]} for f in fx_day]
+        past = ws + timedelta(days=i) < today
+        locked.append(({"state": "done" if fx_day else "past", "names": [f["name"] for f in fx_day if f.get("name")],
+                                           "types": [f["session_type"] for f in fx_day if f.get("name")]})
+                      if past else None)
         day_blocked.append((d.get("label") or "Blocked") if d.get("phase") == "blocked" else None)
         if d.get("phase") == "blocked":
             day_states.append("none")
@@ -205,6 +214,7 @@ def defaults(db: Session, user_id: uuid.UUID, ws: date) -> dict[str, Any]:
         else:
             day_states.append("rest")
     runs = [s for s in sessions if s["session_type"] == "run"]
+    n_runs_total = len(runs) + sum(1 for f in fixed if f["session_type"] == "run")  # #2373: done runs count
     long_s = next((s for s in runs if (s["structure"] or {}).get("run_subtype") == "longrun"), None)
     quality = [(s["structure"] or {}).get("slot") for s in sorted(runs, key=lambda x: str(x["planned_date"]))
                if (s["structure"] or {}).get("slot") in ladder_state.LADDER_SLOTS]
@@ -239,9 +249,9 @@ def defaults(db: Session, user_id: uuid.UUID, ws: date) -> dict[str, Any]:
     strength = sum(1 for s in sessions if s["session_type"] == "strength")
     return {
         "week_start": ws.isoformat(), "phase": quick["phase"],
-        "days": day_states, "blocked_days": day_blocked,
+        "days": day_states, "blocked_days": day_blocked, "locked_days": locked,
         # #2344: always the run and long-run days shown; below RUN_COUNT_MIN only when blocked days leave no room
-        "run_count": min(RUN_COUNT_MAX, sum(1 for d in day_states if d in ("run", "long"))),
+        "run_count": min(RUN_COUNT_MAX, max(n_runs_total, sum(1 for d in day_states if d in ("run", "long")))),
         "hours": float(cfg.get("hours_available") or 0) or None,
         "strength_sessions": min(STRENGTH_MAX, strength),
         "quality": quality, "max_quality": n_q_max,
