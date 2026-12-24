@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from decimal import ROUND_HALF_UP, Decimal
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -13,6 +14,7 @@ from backend.services.a_race_readiness_checklist import _fuel_run_ok, _run_worko
 from backend.services.body_log import seven_day_avg, weekly_rate_kg
 from backend.services.body_log_store import body_log_week_rollup, _weight_rows
 from backend.services.checkpoint_detector import is_run_workout
+from backend.services.score_format import format_duration_hms, format_duration_min
 from backend.services.perf_a_race import next_a_race
 from backend.services.checkin_changes import PROMPT_VERSION_WEEKLY, changes_to_raw_text, parse_changes_block
 from backend.services.race_roles import compute_role_result, race_role
@@ -28,10 +30,39 @@ _LINE = re.compile(r"^\s*([A-Za-z]+)\s*:\s*(.+)\S\s*$")
 _CHANGE_TYPES = frozenset({"lessons", "skeleton", "goal", "review", "habits", "prefs"})
 
 
-def na_val(value: Any, *, unit: str | None = None) -> dict[str, Any]:
+def na_val(value: Any, *, unit: str | None = None, display: str | None = None) -> dict[str, Any]:
+    """``display`` is the ready-to-print text (#2371); the page prints it and never formats the raw value."""
     if value is None:
-        return {"status": NA, "value": None, "unit": unit}
-    return {"status": "ok", "value": value, "unit": unit}
+        return {"status": NA, "value": None, "unit": unit, "display": None}
+    return {"status": "ok", "value": value, "unit": unit, "display": display}
+
+
+def display_weight_kg(kg: Any) -> Optional[str]:
+    """One decimal: 90.07 -> '90.1 kg'."""
+    if kg is None:
+        return None
+    return f"{Decimal(str(kg)).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)} kg"
+
+
+def display_sessions(done: Any, planned: Any) -> Optional[str]:
+    """3, 1 -> '3 done · 1 planned'. Either number missing -> None (the page shows a dash)."""
+    if done is None or planned is None:
+        return None
+    return f"{int(done)} done · {int(planned)} planned"
+
+
+# Step names match the cards on the page; the stepper shows the same words.
+STEP_NAMES = {1: "Last week's changes", 2: "Check the week", 3: "Three quick scores", 4: "Copy · talk · paste back"}
+
+
+def current_step(carried: list[dict[str, Any]], self_report: dict[str, Any], completed: bool = False) -> int:
+    """The first step that is not done. Step 2 is filled in by the app, so it is done by itself.
+    Step 3 is done when feet, bed bucket and motivation are all answered. Step 4 is the last."""
+    if any((c.get("status") or "not_yet") == "not_yet" for c in carried or []):
+        return 1
+    if any(self_report.get(k) in (None, "") for k in ("feet", "bed_bucket", "motivation")):
+        return 3
+    return 4
 
 
 def target_checkin_week_start(today: date) -> date:
@@ -80,7 +111,7 @@ def _nights_before_half_past_midnight(session: Session, user_id: uuid.UUID, ws: 
 def _weight_block(session: Session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]:
     rows = _weight_rows(session, user_id, as_of - timedelta(days=21), as_of)
     return {
-        "avg_7d_kg": na_val(seven_day_avg(rows, as_of), unit="kg"),
+        "avg_7d_kg": na_val(avg7 := seven_day_avg(rows, as_of), unit="kg", display=display_weight_kg(avg7)),
         "weekly_rate_kg": na_val(weekly_rate_kg(rows, as_of), unit="kg"),
     }
 
@@ -120,8 +151,8 @@ def _longest_run(session: Session, user_id: uuid.UUID, ws: date, we: date) -> di
             sec = int(float(dur) * 60)
             target_sec = sec if target_sec is None or sec > target_sec else target_sec
     return {
-        "longest_run_seconds": na_val(best_sec, unit="seconds"),
-        "longest_run_target_seconds": na_val(target_sec, unit="seconds"),
+        "longest_run_seconds": na_val(best_sec, unit="seconds", display=format_duration_hms(best_sec)),
+        "longest_run_target_seconds": na_val(target_sec, unit="seconds", display=format_duration_min(target_sec)),
     }
 
 
@@ -200,7 +231,7 @@ def build_week_snapshot(session: Session, user_id: uuid.UUID, week_start: date, 
     return {
         "week_start": ws.isoformat(),
         "week_end": we.isoformat(),
-        "sessions_done": na_val(int(rollup.get("session_count") or 0)),
+        "sessions_done": na_val(int(rollup.get("session_count") or 0), display=display_sessions(int(rollup.get("session_count") or 0), planned_count)),
         "sessions_planned": na_val(planned_count),
         "week_tss": na_val(rollup.get("tss_total")),
         **_longest_run(session, user_id, ws, we),
@@ -295,24 +326,32 @@ def checkin_payload(session: Session, row: WeeklyCheckIn, meta: dict[str, Any], 
     bed_field = snap.get("bed_nights_prefill")
     if isinstance(bed_field, dict) and bed_field.get("status") == "ok" and bed_field.get("value") is not None:
         prefill_bed = _bed_bucket_from_count(int(bed_field["value"]))
+    self_report = {
+        "feet": row.feet,
+        "bed_bucket": row.bed_bucket or prefill_bed,
+        "motivation": row.motivation,
+        "note": row.note,
+    }
     return {
         **meta,
         "id": str(row.id),
         "snapshot": snap,
         "carried_changes": carried,
-        "self_report": {
-            "feet": row.feet,
-            "bed_bucket": row.bed_bucket or prefill_bed,
-            "motivation": row.motivation,
-            "note": row.note,
-        },
-        "next_week": _next_week_payload(session, row),
+        "self_report": self_report,
+        "current_step": current_step(carried, self_report, row.completed_at is not None),
+        "step_names": {str(k): v for k, v in STEP_NAMES.items()},
+        "next_week": _next_week_payload(session, row, today),
         "prompt_preview": build_prompt_preview_stub(session, row.user_id, snap, carried, row, today),
         "paste_back_href": "/coach#paste",
     }
 
 
-def _next_week_payload(session: Session, row: WeeklyCheckIn) -> dict[str, Any]:
+def next_week_title(week_start: date, today: date) -> str:
+    """'This week' once the week being drafted has started (a late check-in), else 'Next week'."""
+    return "This week" if week_start <= today else "Next week"
+
+
+def _next_week_payload(session: Session, row: WeeklyCheckIn, today: date) -> dict[str, Any]:
     from backend.models import RevampLoadSettings
     from backend.services.checkin_next_week import AREAS, inputs_from_row, next_week_start
     from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
@@ -323,6 +362,7 @@ def _next_week_payload(session: Session, row: WeeklyCheckIn) -> dict[str, Any]:
     return {
         "week_start": nws.isoformat(),
         "week_end": (nws + timedelta(days=6)).isoformat(),
+        "title": next_week_title(nws, today),
         "blocked": ci["blocked"],
         "hours": ci["hours"],
         "hours_default": base.get("hours_available"),
@@ -348,7 +388,7 @@ def build_prompt_preview_stub(
     lines.append(f"  TSS: {tss.get('value')}" if tss.get("status") == "ok" else "  TSS: not_available")
     sd, sp = snapshot.get("sessions_done", {}), snapshot.get("sessions_planned", {})
     if sd.get("status") == "ok" and sp.get("status") == "ok":
-        lines.append(f"  Sessions: {sd.get('value')} / {sp.get('value')}")
+        lines.append(f"  Sessions: {display_sessions(sd.get('value'), sp.get('value'))}")
     if carried:
         lines.extend(["", "LAST WEEK'S CHANGES"])
         for c in carried:

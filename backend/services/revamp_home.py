@@ -370,17 +370,7 @@ def week_planned_over_ceiling(session: Session, user_id: uuid.UUID, today: date)
     }
 
 
-from backend.services.score_format import display_tss, format_duration_min, short_race_name  # noqa: E402
-
-
-def format_duration_hms(seconds: Optional[int]) -> Optional[str]:
-    if seconds is None or seconds <= 0:
-        return None
-    h, rem = divmod(int(seconds), 3600)
-    m, s = divmod(rem, 60)
-    if h:
-        return f"{h}:{m:02d}:{s:02d}"
-    return f"{m}:{s:02d}"
+from backend.services.score_format import display_tss, format_duration_hms, format_duration_min, short_race_name  # noqa: E402
 
 
 def format_race_time(seconds: Optional[int]) -> Optional[str]:

@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const WF = createRequire(import.meta.url)("../../frontend/js/lib/wci-format.js");
+const ok = (v, d) => ({ status: "ok", value: v, unit: "seconds", display: d });
+const na = { status: "not_available", value: null, unit: null, display: null };
+
+assert.equal(WF.fieldText(ok(8416, "2:20:16")), "2:20:16");
+assert.equal(WF.fieldText(ok(8416, "2:20:16")).includes("seconds"), false);
+assert.equal(WF.fieldText(na), "—");
+assert.equal(WF.fieldText(undefined), "—");
+assert.equal(WF.longestRunText(ok(8416, "2:20:16"), ok(2100, "35 min")), "2:20:16 / 35 min");
+assert.equal(WF.longestRunText(ok(8416, "2:20:16"), na), "2:20:16");
+assert.equal(WF.longestRunText(na, ok(2100, "35 min")), "—");
+assert.equal(WF.sessionsText({ status: "ok", value: 3, display: "3 done · 1 planned" }, { status: "ok", value: 1 }), "3 done · 1 planned");
+assert.equal(WF.sessionsText({ status: "ok", value: 3, display: "x" }, na), "—");
+assert.equal(WF.sessionsText(na, na), "—");
+assert.equal(WF.currentStep({ current_step: 3 }), 3);
+assert.equal(WF.currentStep({}), 1);
+assert.equal(WF.currentStep(null), 1);
+assert.equal(WF.currentStep({ current_step: 9 }), 1);
+console.log("ok");
