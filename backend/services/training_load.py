@@ -54,7 +54,7 @@ ATL_DAYS: int = 7
 # row whose formula_version doesn't match is treated as a cache miss and
 # recomputed, so a formula change can't silently keep serving stale rows.
 # See docs/calculations/training-load.md.
-_FORMULA_VERSION: str = "2026-07-10.1"
+_FORMULA_VERSION: str = "2026-12-24.1"
 
 # Window length (days) for the ACWR figure stored on each snapshot — matches
 # acwr.compute_acwr's own acute(7d)+chronic(4x7d prior) requirement.
@@ -176,6 +176,7 @@ def _tss_rows(user_id: str, from_date: date, to_date: date) -> dict[date, int]:
         SELECT workout_date, COALESCE(SUM(tss), 0)::int AS total_tss
         FROM workouts
         WHERE user_id = :user_id
+          AND hidden_at IS NULL
           AND workout_date BETWEEN :from_date AND :to_date
           AND tss IS NOT NULL
         GROUP BY workout_date
@@ -430,6 +431,22 @@ def _workout_signatures_for_range(
     return out
 
 
+def _canonical_series_start(user_id: str, fallback: date) -> date:
+    """One start date for every CTL/ATL computation of a user: their first TSS workout.
+
+    #2354: each writer used its own 180-day warm-up, so rows written at different times (or by
+    daily_update vs get_snapshot_series) disagreed by several points. A single start means the
+    stored value for a day equals compute_load_curves over the whole daily_tss_series.
+    """
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT MIN(workout_date) FROM workouts WHERE user_id = :uid AND hidden_at IS NULL AND tss IS NOT NULL"),
+            {"uid": str(user_id)},
+        ).first()
+    first = row[0] if row and row[0] else None
+    return min(first, fallback) if first else fallback
+
+
 def daily_update(
     user_id: str,
     target_date: Optional[date] = None,
@@ -460,7 +477,7 @@ def daily_update(
         ctl_days = ctl_days if ctl_days is not None else default_ctl
         atl_days = atl_days if atl_days is not None else default_atl
 
-    start = target - timedelta(days=180)
+    start = _canonical_series_start(user_id, target - timedelta(days=180))
     series = daily_tss_series(user_id, start, target)
     curves = compute_load_curves(series, ctl_days=ctl_days, atl_days=atl_days)
     last = curves[-1]
@@ -554,7 +571,7 @@ def get_snapshot_series(
         # _ACWR_WINDOW_DAYS-1 days of lookback so the FIRST requested day
         # also gets a real ACWR window, not just days _ACWR_WINDOW_DAYS+
         # after from_date.
-        warmup_start = from_date - timedelta(days=180)
+        warmup_start = _canonical_series_start(user_id, from_date - timedelta(days=180))
         acwr_lookback_start = from_date - timedelta(days=_ACWR_WINDOW_DAYS - 1)
         series_start = min(warmup_start, acwr_lookback_start)
         series = daily_tss_series(user_id, series_start, to_date)
@@ -605,6 +622,11 @@ def get_snapshot_series(
         # the last 4 weeks had tss_for_day stuck at 0 despite real workouts).
         or existing[d].workout_signature != current_signatures.get(d, _NO_WORKOUTS_SIGNATURE)
     }
+
+    # #2354: EWMA carries forward, so one stale day makes every later day stale too.
+    if stale_or_missing:
+        first_stale = min(stale_or_missing)
+        stale_or_missing = {d for d in all_dates if d >= first_stale}
 
     computed_by_date: dict = {}
     if stale_or_missing:
@@ -672,7 +694,7 @@ def recompute_user_snapshots(user_id: str) -> int:
         row = conn.execute(
             text(
                 "SELECT MIN(workout_date) FROM workouts "
-                "WHERE user_id = :uid AND tss IS NOT NULL"
+                "WHERE user_id = :uid AND hidden_at IS NULL AND tss IS NOT NULL"
             ),
             {"uid": str(user_id)},
         ).first()

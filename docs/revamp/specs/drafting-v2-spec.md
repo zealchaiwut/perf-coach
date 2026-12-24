@@ -440,3 +440,11 @@ The editor for run, strength and plyo sessions has one header, footer, dialog an
 - Type and plan chips are 36 px high with one radius and text size. RPE squares are 32 px; the chosen one is navy with lime text. The right column is 160 px: Save full width (36 px), Skip and Note two equal 32 px buttons below.
 - Saving a type, RPE, note or plan link fires one `review:changed` window event with `{id, source, field, ...server values}`. `source` is `card` or `row`. The Log list updates that row and its week header in place with a short highlight (no month reload); Home and the Week board reload on the same event; the card follows a row change for the same session.
 - A failed save puts the old value back and shows a red message with Retry. The entrance class is `lr-entering` (the Enter key label is `lr-key`).
+
+## Duplicate runs and the fitness series (#2354)
+
+- A pair is two runs of one user on one day from different sources. **Likely**: duration and distance both within 10 %. **Possible**: both within 30 %, or (when a metric is missing) overlapping in time. Nothing merges without the user; Keep both is stored in `workout_dedupe_decisions`.
+- Merge keeps one run with the best data of both and moves splits, plan/race/review links to it; TSS counts once. The other row gets `workouts.hidden_at` (never deleted). `workout_merges.undo_json` restores the exact original rows on Undo.
+- Every reader of `workouts` skips `hidden_at IS NOT NULL` (ORM filter in `models.py`; raw SQL carries the clause).
+- reconcile.py falls back to the same likely rule when start times are missing or more than 5 minutes apart.
+- Fitness: every CTL/ATL computation starts at the user's first TSS workout (`_canonical_series_start`), and a stale day makes all later days in the range stale. Stored series equals `compute_load_curves(daily_tss_series)` within 0.1.

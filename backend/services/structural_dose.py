@@ -151,7 +151,7 @@ def compute_structural_dose(
                 UNION
                 SELECT workout_date AS d
                   FROM workouts
-                 WHERE user_id = :uid AND LOWER(workout_type) = LOWER(:strength_type)
+                 WHERE user_id = :uid AND hidden_at IS NULL AND LOWER(workout_type) = LOWER(:strength_type)
                    AND workout_date >= :ws AND workout_date <= :we
             ) AS combined
         """),
@@ -166,7 +166,7 @@ def compute_structural_dose(
                 SELECT MAX(session_date) AS d FROM strength_sessions WHERE user_id = :uid
                 UNION ALL
                 SELECT MAX(workout_date) AS d FROM workouts
-                 WHERE user_id = :uid AND LOWER(workout_type) = LOWER(:strength_type)
+                 WHERE user_id = :uid AND hidden_at IS NULL AND LOWER(workout_type) = LOWER(:strength_type)
             ) AS combined
             WHERE d IS NOT NULL
             ORDER BY d DESC

@@ -497,6 +497,31 @@ def _find_workout_for_activity(act, source_type: str, existing_workouts: list):
     return None
 
 
+def _find_duplicate_by_shape(act, source_type: str, existing_workouts: list):
+    """#2354: same run saved by the other source when start times are missing or >5 min apart.
+
+    Same day, other source only, duration AND distance within 10 % (dedupe.activity_matches_workout).
+    Never matches a workout already linked to this source, and hidden runs are not in the list.
+    """
+    from backend.services.dedupe import activity_matches_workout, sources_of
+
+    if act.start_time is None:
+        return None
+    day = to_bangkok(act.start_time).date()
+    best = None
+    for w in existing_workouts:
+        if w.workout_date != day or getattr(w, "hidden_at", None) is not None:
+            continue
+        if w.workout_type not in ("run", "running", "race"):
+            continue
+        have = sources_of(w)
+        if source_type in have or not have or "manual" in have:
+            continue
+        if activity_matches_workout(act.start_time, act.distance_km, act.duration_seconds, w):
+            best = w if best is None else best
+    return best
+
+
 def _merge_source(current: str | None, new_source: str) -> str:
     if not current or current == new_source:
         return new_source
@@ -700,6 +725,8 @@ def reconcile_workouts(
                 matched = _find_stryd_partner_via_strava(
                     act, existing_workouts, strava_by_id, _TOLERANCE,
                 )
+            if matched is None:
+                matched = _find_duplicate_by_shape(act, source_type, existing_workouts)
             if matched is not None and matched.start_time is None and act.start_time is not None:
                 matched.start_time = act.start_time
                 workout_index.setdefault(act.start_time.date(), []).append(matched)

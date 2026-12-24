@@ -428,3 +428,11 @@ main {
     max-width: 180px;
   }
 }
+
+/* #2354 Settings → Duplicate runs */
+.dup-section { margin-bottom: 20px; }
+.dup-h { font-size: 15px; margin: 0 0 8px; }
+.dup-pair { padding: 12px 14px; margin-bottom: 8px; }
+.dup-date { font-size: 12px; color: var(--text-muted, #666); margin-bottom: 6px; }
+.dup-run { font-size: 14px; margin-bottom: 2px; }
+.dup-actions { display: flex; gap: 8px; margin-top: 10px; }

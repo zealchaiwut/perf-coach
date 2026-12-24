@@ -1,5 +1,5 @@
 (function () {
-  var VALID_SECTIONS = ['profile', 'thresholds', 'personal-records', 'integrations', 'queue', 'about'];
+  var VALID_SECTIONS = ['profile', 'thresholds', 'personal-records', 'integrations', 'duplicates', 'queue', 'about'];
   var DEFAULT_SECTION = 'profile';
 
   // ── Queue tab (Phase 3): the signed-in user's background jobs ──────────────
@@ -102,6 +102,7 @@
     }
 
     // Lazy-load the queue the first time its tab is opened.
+    if (sectionId === 'duplicates' && window.PCDuplicates) { window.PCDuplicates.load(); }
     if (sectionId === 'queue' && !queueLoaded) {
       loadQueue();
     }
