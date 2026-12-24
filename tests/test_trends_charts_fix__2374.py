@@ -67,3 +67,8 @@ def test_axis_text_not_scaled_below_12px():
 def test_trends_top_bar_has_sync_toolbar_like_week_and_log():
     assert 'id="v2-sync-toolbar"' in HTML
     assert "/js/lib/v2-sync-toolbar.js" in HTML
+
+
+def test_sparkline_y_rounding_keeps_points_inside_viewbox():
+    # precedence bug guard: the *10 must wrap the whole expression
+    assert "Math.round(((H - 6) - (v - min) / span * (H - 12)) * 10) / 10" in JS

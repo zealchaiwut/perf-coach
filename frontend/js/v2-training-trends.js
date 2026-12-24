@@ -94,12 +94,23 @@
     return out;
   }
 
+  /* Inner width of a chart card, measured from a real card so 1 viewBox unit = 1 screen px. */
+  var innerW = 0;
+  function measureInner() {
+    var c = document.querySelector("#v2-trends-host .rv-card");
+    if (!c) return 0;
+    var cs = getComputedStyle(c);
+    return Math.round(c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+  }
   function cardWidth(half) {
-    var host = document.getElementById("v2-trends-host");
-    var w = host ? host.clientWidth : 0;
-    if (!w) w = 1000;
-    if (half && w > 900) w = w / 2;
-    return Math.max(300, Math.round(w - 40));
+    var w = innerW || 0;
+    if (!w) { var host = document.getElementById("v2-trends-host"); w = (host ? host.clientWidth : 0) - 40 || 960; }
+    if (half) {
+      var mid = document.querySelector("#v2-trends-host .rv-trends-mid");
+      var cols = mid ? getComputedStyle(mid).gridTemplateColumns.split(" ").length : 1;
+      if (cols > 1 && !mid.classList.contains("rv-trends-mid--single")) w = Math.round((w + 40 - 16 * (cols - 1)) / cols - 40);
+    }
+    return Math.max(200, w);
   }
 
   function renderFitnessCard(fit) {
@@ -277,7 +288,7 @@
     var span = max - min || 1;
     var pts = vals.map(function (v, i) {
       var x = Math.round(i / (vals.length - 1) * W * 10) / 10;
-      var y = Math.round((H - 6) - (v - min) / span * (H - 12) * 10) / 10;
+      var y = Math.round(((H - 6) - (v - min) / span * (H - 12)) * 10) / 10;
       return x + "," + y;
     }).join(" ");
     var f = fmt || String;
@@ -479,6 +490,7 @@
   }
 
   function render(host, data) {
+    if (!innerW) { host.innerHTML = '<section class="rv-card"></section>'; innerW = measureInner(); }
     host.innerHTML =
       renderFitnessCard(data.fitness || {}) +
       '<div class="rv-trends-mid' + (((data.decoupling || {}).points || []).length ? '' : ' rv-trends-mid--single') + '">' + renderWeeklyLoad(data.weekly_load || {}, data.decoupling || {}) +
@@ -522,7 +534,7 @@
     rt = setTimeout(function () {
       var h = document.getElementById("v2-trends-host");
       var w = h ? h.clientWidth : 0;
-      if (w && w !== lastW && lastData) { lastW = w; render(h, lastData); }
+      if (w && w !== lastW && lastData) { lastW = w; innerW = 0; render(h, lastData); }
     }, 150);
   });
 })();
