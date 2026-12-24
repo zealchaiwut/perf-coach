@@ -1449,6 +1449,10 @@ def create_weight_target(body: WeightTargetCreateIn, user: User = Depends(resolv
         raise HTTPException(status_code=422, detail="target_date cannot be more than 5 years after start_date")
 
     with Session(engine) as session:
+        from backend.services.weight_plan import goal_floor_error as _floor_err
+        _msg = _floor_err(getattr(session.get(User, uid), "height_cm", None), body.target_weight_kg)
+        if _msg:
+            raise HTTPException(status_code=422, detail=_msg)
         existing_active = (
             session.query(WeightTarget)
             .filter(WeightTarget.user_id == uid, WeightTarget.status == "active")
@@ -1672,6 +1676,10 @@ def patch_weight_target(target_id: str, body: WeightTargetPatchIn, user: User = 
         if "target_weight_kg" in body.model_fields_set and body.target_weight_kg is not None:
             if not (20 <= body.target_weight_kg <= 300):
                 raise HTTPException(status_code=422, detail="target_weight_kg must be between 20 and 300")
+            from backend.services.weight_plan import goal_floor_error as _floor_err
+            _msg = _floor_err(getattr(session.get(User, user.id), "height_cm", None), body.target_weight_kg)
+            if _msg:
+                raise HTTPException(status_code=422, detail=_msg)
             target.target_weight_kg = body.target_weight_kg
 
         if "target_date" in body.model_fields_set and body.target_date is not None:
@@ -8848,6 +8856,9 @@ class BodyLogPatchIn(BaseModel):
     lunch_rule: Optional[bool] = None  # accepted for old clients; stored, never read into a payload
     feet: Optional[int] = None
     steps: Optional[int] = None
+    ticks: Optional[dict[str, bool]] = None  # #2355: {"exercise": true}
+    checkin_items: Optional[list[str]] = None  # #2355: up to 4 from the fixed list
+    weight_plan_speed_kg_wk: Optional[float] = None  # #2355: 0.25 | 0.4 | 0.5
 
 
 def _validate_body_log_fields(
@@ -8865,6 +8876,25 @@ def _validate_body_log_fields(
         raise HTTPException(status_code=422, detail={"field": "feet", "error": "feet must be between 0 and 3"})
     if steps is not None and steps < 0:
         raise HTTPException(status_code=422, detail={"field": "steps", "error": "steps must be a non-negative integer"})
+
+
+def _validate_checkin_fields(body: "BodyLogPatchIn") -> None:
+    from backend.services import checkin_checklist as _cc
+    from backend.services import weight_plan as _wp
+
+    fs = body.model_fields_set
+    if "checkin_items" in fs:
+        err = _cc.validate_items(body.checkin_items)
+        if err:
+            raise HTTPException(status_code=422, detail={"field": "checkin_items", "error": err})
+    if "ticks" in fs:
+        bad = [k for k in (body.ticks or {}) if k not in _cc.ITEMS]
+        if bad:
+            raise HTTPException(status_code=422, detail={"field": "ticks", "error": f"Unknown checklist item: {bad[0]}"})
+    if "weight_plan_speed_kg_wk" in fs and not any(
+        body.weight_plan_speed_kg_wk is not None and abs(body.weight_plan_speed_kg_wk - x) < 1e-9 for x in _wp.SPEEDS
+    ):
+        raise HTTPException(status_code=422, detail={"field": "weight_plan_speed_kg_wk", "error": "Speed must be 0.25, 0.4 or 0.5 kg a week"})
 
 
 @app.get("/api/body-log")
@@ -8909,6 +8939,7 @@ def patch_body_log(
         feet=body.feet if "feet" in body.model_fields_set else None,
         steps=body.steps if "steps" in body.model_fields_set else None,
     )
+    _validate_checkin_fields(body)
     with Session(engine) as session:
         payload = _patch_body_log(
             session,
@@ -8918,6 +8949,9 @@ def patch_body_log(
             lunch_rule=body.lunch_rule if "lunch_rule" in body.model_fields_set else None,
             feet=body.feet if "feet" in body.model_fields_set else None,
             steps=body.steps if "steps" in body.model_fields_set else None,
+            ticks=body.ticks if "ticks" in body.model_fields_set else None,
+            checkin_items=body.checkin_items if "checkin_items" in body.model_fields_set else None,
+            weight_plan_speed_kg_wk=body.weight_plan_speed_kg_wk if "weight_plan_speed_kg_wk" in body.model_fields_set else None,
         )
     if "weight_kg" in body.model_fields_set:
         _recompute_weigh_in_autofill(user.id, md)

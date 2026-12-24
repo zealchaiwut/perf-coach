@@ -15,7 +15,10 @@ from typing import Any, Optional
 
 # Rate bands, % of body weight lost per week: (lower edge, upper edge).
 DEFAULT_BANDS: dict[str, tuple[float, float]] = {"base": (0.5, 0.8), "build": (0.25, 0.4), "maintenance": (0.0, 0.0)}
-MAINTENANCE_PHASES = ("peak", "taper", "race_week")
+# #2355: peak weeks before the taper are Lose (as on board 24a); only taper and race week are Hold.
+MAINTENANCE_PHASES = ("taper", "race_week")
+# #2355: day/week phases that are Hold in the weight plan. weight_plan and the guard share hold_phase().
+HOLD_PHASES = ("blocked", "recovery", "taper", "race_week")
 BASE_PHASES = ("base",)
 HR_RISE_BPM = 3.0  # HR at the easy reference up by this much vs the earlier weeks = "rising"
 SUGGEST = "Eat at maintenance for 3–4 days."
@@ -25,6 +28,11 @@ SLEEP_BAD_BUCKET = "0-2"
 
 
 # ── pure rules ───────────────────────────────────────────────────────────────
+
+def hold_phase(phase: Optional[str]) -> bool:
+    """The one Hold/Lose rule (#2355): travel/blocked, recovery, taper and race week hold; every other phase loses."""
+    return phase in HOLD_PHASES
+
 
 def week_type(phase: Optional[str]) -> str:
     if phase in MAINTENANCE_PHASES:

@@ -207,7 +207,7 @@ class Habit(Base):
             name="ck_habits_schedule_type_values",
         ),
         CheckConstraint(
-            "section IN ('training', 'general')",
+            "section IN ('training', 'general', 'checkin')",
             name="ck_habits_section_values",
         ),
         CheckConstraint(
@@ -1178,6 +1178,9 @@ class UserPreferences(Base):
     weight_guard_enabled = Column(Boolean, nullable=False, server_default=text("true"))
     weight_guard_sleep = Column(Boolean, nullable=False, server_default=text("false"))
     weight_guard_bands = Column(JSONB, nullable=True)
+    # #2355: weight-plan speed (0.25 | 0.4 | 0.5 kg/wk, default 0.4) and the daily checklist items (max 4).
+    weight_plan_speed_kg_wk = Column(Float, nullable=True)
+    checkin_items = Column(JSONB, nullable=True)
     ctl_days = Column(Integer, nullable=True)
     atl_days = Column(Integer, nullable=True)
     scale_constant = Column(Float, nullable=True)
