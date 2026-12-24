@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>26e · Weekly check-in · one step at a time</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.bd{background:radial-gradient(ellipse at top left,#5a8dee 0%,#1f3b8a 75%);padding:30px 36px 40px;font-family:'Inter Tight',system-ui,sans-serif;color:#0b1530;letter-spacing:-0.01em;min-height:100vh}
+.cap{color:#e4ff52;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.ct{color:#fff;font-size:24px;font-weight:800;margin:4px 0}
+.cd{color:#dbe5ff;font-size:14px;margin-bottom:18px;max-width:1300px;line-height:1.5}
+.mono{font-family:'JetBrains Mono',monospace;letter-spacing:-0.04em}
+.sm{font-size:12.5px;color:#5f6b84}
+.xs{font-size:11.5px;color:#5f6b84}
+.card{background:#fff;border-radius:18px;padding:18px 22px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.lab{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#5f6b84;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:10px}
+.btn{font:inherit;font-weight:700;font-size:14px;border-radius:11px;min-height:40px;padding:8px 14px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.pri{background:#e4ff52;border-color:#e4ff52}
+.btn.dark{background:#0b1530;border-color:#0b1530;color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:#56627f}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap;display:inline-block}
+.p-easy{background:#e3f6dc;color:#2d5e10}
+.p-q{background:#fde4e4;color:#8a1c1c}
+.p-thr{background:#fdeedd;color:#8a4a0c}
+.p-long{background:#e1ecfb;color:#16407a}
+.p-str{background:#efe7ff;color:#5b21b6}
+.p-ply{background:#f6e8ff;color:#7a2a9a}
+.p-race{background:#f4ffb8;color:#4a5a00}
+.p-step{background:#0b1530;color:#e4ff52;font-family:'JetBrains Mono',monospace}
+.p-src{background:#eef2fb;color:#33405e}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9d2e3;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;white-space:nowrap}
+.chip.on{background:#0b1530;color:#fff;border-color:#0b1530}
+.chip.lime{background:#e4ff52;border-color:#e4ff52;color:#0b1530}
+.ai{display:inline-flex;gap:6px;align-items:center;background:#f3f0ff;color:#4c1d95;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600}
+.why{display:inline-flex;gap:6px;align-items:flex-start;background:#f2f5fb;color:#33405e;border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.35}
+.stp{display:inline-flex;align-items:center;border:1px solid #c9d2e3;border-radius:12px;overflow:hidden;background:#fff}
+.stp b{min-width:64px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:15px;padding:0 8px}
+.stp i{font-style:normal;width:34px;height:36px;display:flex;align-items:center;justify-content:center;background:#eef2fb;font-weight:800}
+.seg{display:inline-flex;border:1px solid #c9d2e3;border-radius:11px;overflow:hidden}
+.seg span{padding:7px 12px;font-size:13px;font-weight:600;border-right:1px solid #e3e8f2}
+.seg span:last-child{border-right:none}
+.seg .on{background:#0b1530;color:#fff}
+.tgl{width:40px;height:22px;border-radius:999px;background:#c9d2e3;position:relative;display:inline-block;flex:none}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tgl.on{background:#2d8a3e}.tgl.on::after{left:21px}
+.cb{width:18px;height:18px;border-radius:5px;border:2px solid #0b1530;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.cb.on{background:#0b1530;color:#e4ff52}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.navp{display:inline-flex;background:rgba(11,21,48,.55);border-radius:14px;padding:4px;gap:2px}
+.navp span{color:#cfd9f5;font-weight:700;font-size:14px;padding:7px 14px;border-radius:10px}
+.navp .on{background:#fff;color:#0b1530}
+.sub{display:inline-flex;background:#eef2fb;border-radius:12px;padding:4px;gap:2px}
+.sub span{font-weight:700;font-size:14px;padding:7px 14px;border-radius:9px;color:#33405e}
+.sub .on{background:#0b1530;color:#fff}
+.new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#e4ff52;color:#0b1530;border-radius:5px;padding:1px 5px;vertical-align:middle}
+.ann{color:#dbe5ff;font-size:13px;line-height:1.55;margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ann div{background:rgba(11,21,48,.35);border-radius:12px;padding:10px 14px}.ann b{color:#e4ff52}
+
+.bd{padding:30px 36px 40px}.cap{font-size:12px}.cd{font-size:16px;max-width:1500px}
+.hd{color:#fff;font-size:16px;font-weight:700;margin:0 0 4px 2px}.hs{color:#dbe5ff;font-size:14px;margin:0 0 10px 2px;line-height:1.45}
+.t12{font-size:12px;color:#5c6886}.t14{font-size:14px}.t16{font-size:16px;font-weight:700}.t20{font-size:20px;font-weight:700;letter-spacing:-.02em}.t26{font-size:26px;font-weight:800;letter-spacing:-.03em}
+.mu{color:#5c6886}.m{font-family:'JetBrains Mono',monospace;letter-spacing:-.05em}.b{font-weight:700}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 12px rgba(13,30,67,.10)}
+.k{font-size:12px;font-weight:700;color:#5c6886}
+.sp{display:flex;justify-content:space-between;align-items:center;gap:10px}.rw{display:flex;align-items:center;gap:8px}.st{display:flex;flex-direction:column}.g4{gap:4px}.g8{gap:8px}.g12{gap:12px}.g16{gap:16px}
+.bt{font-size:14px;font-weight:700;border-radius:10px;height:40px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;background:#fff;border:1px solid #c9d2e3;color:#0b1530}
+.bt.p{background:#0b1530;border-color:#0b1530;color:#fff}.bt.lime{background:#e4ff52;border-color:#e4ff52}.bt.t{background:none;border:0;padding:0;color:#1f3b8a;height:32px}.bt.s{height:32px;padding:0 10px}.bt.i{width:40px;padding:0}.bt.f{flex:1}.bt.off{background:#eef1f7;border-color:#eef1f7;color:#7a859e}.bt.bad{background:none;border:0;padding:0;color:#a11616;height:32px}
+.ty{font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;display:inline-block}
+.easy{background:#dff5d6;color:#2d5e10}.qual{background:#ffe3e0;color:#8a1c1c}.long{background:#dfeafb;color:#16407a}.str{background:#ebe3ff;color:#4c1d95}.race{background:#e9f7a8;color:#3e4c00}.dr{background:#fff;border:1px dashed #5c6886;color:#33405e;padding:2px 7px}.gy{background:#eef2fb;color:#33405e}.ok{background:#dff5d6;color:#2d5e10}.am{background:#fff0c4;color:#6b4408}.rd{background:#ffd9d9;color:#7a1a1a}
+.sg{display:inline-flex;background:#eef2fb;border-radius:10px;padding:3px}.sg span{font-size:14px;font-weight:700;color:#33405e;padding:7px 12px;border-radius:8px;white-space:nowrap}.sg .on{background:#0b1530;color:#fff}.sg.f{display:flex}.sg.f span{flex:1;text-align:center}
+.fc{font-size:14px;font-weight:600;border:1px solid #c9d2e3;border-radius:999px;height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;background:#fff;white-space:nowrap}.fc.on{background:#0b1530;border-color:#0b1530;color:#fff}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.tl{background:#f4f7fd;border-radius:10px;padding:10px 12px}.tl .v{font:700 20px 'JetBrains Mono',monospace;letter-spacing:-.06em;color:#0b1530;white-space:nowrap}.tl .v small{font:500 12px 'Inter Tight';letter-spacing:0;color:#5c6886}
+.ln{border-top:1px solid #e6ebf5}.br{height:8px;border-radius:9px;background:#e6ebf5;overflow:hidden;display:flex}.br i{display:block;height:100%}
+.bg{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#fff;background:#0f766e;flex:none}.bg.A{background:#0b1530;color:#e4ff52}.bg.B{background:#b45309}
+.ph .card{padding:12px}.bt.i,.fc,.ty{flex:none}.ph{width:366px;background:linear-gradient(160deg,#4a7ce0 0,#1f3b8a 420px);border-radius:28px;border:8px solid #0b1530;box-sizing:content-box;padding:14px 12px 18px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.pn{display:flex;background:rgba(11,21,48,.5);border-radius:12px;padding:4px;align-items:center}.pn span{color:#e3eaff;font-weight:700;font-size:14px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:9px;flex:1}.pn .on{background:#fff;color:#0b1530}.pn .g{flex:0 0 44px}
+.tab{background:linear-gradient(160deg,#4a7ce0 0,#1f3b8a 500px);border-radius:20px;border:8px solid #0b1530;box-sizing:border-box;padding:20px 24px 24px;display:flex;flex-direction:column;gap:16px}
+.dsk{display:flex;flex-direction:column;gap:16px}
+.fl{height:40px;border:1px solid #c9d2e3;border-radius:10px;padding:0 12px;display:flex;align-items:center;font-size:16px;background:#fff;justify-content:space-between}
+.nt{background:rgba(11,21,48,.4);border-radius:14px;padding:16px 18px;color:#e6edff;font-size:14px;line-height:1.55}.nt b{color:#e4ff52}.nt ul{margin:6px 0 0;padding-left:18px}
+.fd{outline:2px dashed #ff7a45;outline-offset:3px}
+</style>
+</helmet>
+<div class="bd"><div class="cap">26e</div><div class="ct">Weekly check-in · one step at a time</div><div class="cd">One step is open, and there is one main button. A finished step closes to one line and can be opened again.</div><div class="rw" style="gap:28px;align-items:flex-start"><div style="width:560px"><div><div class="hd">Step 1</div><div class="hs">Only numbers that need a look are marked.</div><div class="dsk"><div class="sp"><div style="color:#fff"><div class="t26">Weekly check-in</div><div class="t14" style="color:#dbe5ff">Week 14 – 20 Dec · about 5 minutes</div></div></div><div class="rw"><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:#e4ff52;margin-bottom:6px"></div><span class="t14" style="font-weight:700">1 Look back</span></div><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin-bottom:6px"></div><span class="t14" style="font-weight:500">2 Three scores</span></div><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin-bottom:6px"></div><span class="t14" style="font-weight:500">3 Next week</span></div></div><div class="card st g12" style="padding:18px 20px"><b class="t20">Look back</b><div class="t16" style="font-weight:500;line-height:1.45">A race week: 287 TSS, with Bangsaen21 as the long run. Foot work was missed.</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div class="tl"><div class="k">Sessions</div><div class="v" style="color:#0b1530">3 <small>done</small></div><div class="t12">1 planned</div></div><div class="tl"><div class="k">Load</div><div class="v" style="color:#0b1530">287 <small>TSS</small></div><div class="t12">plan 286</div></div><div class="tl"><div class="k">Longest run</div><div class="v" style="color:#0b1530">2:20:16 <small></small></div><div class="t12">plan 35 min</div></div><div class="tl"><div class="k">Weight</div><div class="v" style="color:#0b1530">90.1 <small>kg</small></div><div class="t12">average to 20 Dec</div></div><div class="tl" style="background:#fff0c4"><div class="k">Foot work</div><div class="v" style="color:#0b1530">0 <small>of 3</small></div><div class="t12">none done</div></div><div class="tl" style="background:#fff0c4"><div class="k">Fuel practice</div><div class="v" style="color:#0b1530">0 <small>of 2</small></div><div class="t12">none done</div></div></div><div class="t14 mu">Two things need a look. The rest is fine.</div><div class="sp"><span></span><span class="bt p">Next: three scores</span></div></div><div class="card sp" style="padding:14px 18px;opacity:1;background:#e9effb"><div class="rw"><b class=t16>2</b><b class="t16">Three scores</b><span class="t14 mu">feet, sleep, motivation</span></div></div><div class="card sp" style="padding:14px 18px;opacity:1;background:#e9effb"><div class="rw"><b class=t16>3</b><b class="t16">Next week</b><span class="t14 mu">draft it, or discuss it</span></div></div></div></div></div><div style="width:560px"><div><div class="hd">Step 2</div><div class="hs">Every choice has its meaning.</div><div class="dsk"><div class="sp"><div style="color:#fff"><div class="t26">Weekly check-in</div><div class="t14" style="color:#dbe5ff">Week 14 – 20 Dec · about 5 minutes</div></div></div><div class="rw"><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:#7be08a;margin-bottom:6px"></div><span class="t14" style="font-weight:500">1 Look back</span></div><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:#e4ff52;margin-bottom:6px"></div><span class="t14" style="font-weight:700">2 Three scores</span></div><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin-bottom:6px"></div><span class="t14" style="font-weight:500">3 Next week</span></div></div><div class="card sp" style="padding:14px 18px;"><div class="rw"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2d7a1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;display:block" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b class="t16">Look back</b><span class="t14 mu">287 TSS · 2 things to look at</span></div><span class='bt t'>Change</span></div><div class="card" style="padding:18px 20px"><b class="t20">Three scores</b><div class="t14 mu" style="margin-bottom:12px">Only what the app cannot see.</div><div class="ln" style="padding:14px 0"><b class="t16">Feet</b><div class="t14 mu">0 fine · 3 pain or numbness</div><div class="rw" style="margin-top:8px"><span class="bt f ">0</span><span class="bt f p">1</span><span class="bt f ">2</span><span class="bt f ">3</span></div></div><div class="ln" style="padding:14px 0"><b class="t16">Sleep</b><div class="t14 mu">How many nights were you in bed before 12:30?</div><div class="rw" style="margin-top:8px"><span class="bt f ">0–2</span><span class="bt f p">3–4</span><span class="bt f ">5–7</span></div></div><div class="ln" style="padding:14px 0"><b class="t16">Motivation</b><div class="t14 mu">How training felt this week</div><div class="rw" style="margin-top:8px"><span class="bt f ">Low</span><span class="bt f p">OK</span><span class="bt f ">High</span></div></div><div class="ln" style="padding-top:14px"><b class="t14">Anything else <span class="mu" style="font-weight:500">(optional)</span></b><div class="fl" style="margin-top:6px;color:#5c6886">For example, travel next week</div></div><div class="sp" style="margin-top:14px"><span class="t14 mu">Saved as you go</span><span class="bt p">Next: next week</span></div></div><div class="card sp" style="padding:14px 18px;opacity:1;background:#e9effb"><div class="rw"><b class=t16>3</b><b class="t16">Next week</b><span class="t14 mu">draft it, or discuss it</span></div></div></div></div></div><div style="width:560px"><div><div class="hd">Step 3</div><div class="hs">Draft here, or discuss first.</div><div class="dsk"><div class="sp"><div style="color:#fff"><div class="t26">Weekly check-in</div><div class="t14" style="color:#dbe5ff">Week 14 – 20 Dec · about 5 minutes</div></div></div><div class="rw"><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:#7be08a;margin-bottom:6px"></div><span class="t14" style="font-weight:500">1 Look back</span></div><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:#7be08a;margin-bottom:6px"></div><span class="t14" style="font-weight:500">2 Three scores</span></div><div style="flex:1;color:#fff"><div style="height:5px;border-radius:9px;background:#e4ff52;margin-bottom:6px"></div><span class="t14" style="font-weight:700">3 Next week</span></div></div><div class="card sp" style="padding:14px 18px;"><div class="rw"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2d7a1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;display:block" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b class="t16">Look back</b><span class="t14 mu">287 TSS · 2 things to look at</span></div><span class='bt t'>Change</span></div><div class="card sp" style="padding:14px 18px;"><div class="rw"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2d7a1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;display:block" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b class="t16">Three scores</b><span class="t14 mu">feet 1 · sleep 3–4 · motivation OK</span></div><span class='bt t'>Change</span></div><div class="card" style="padding:18px 20px"><b class="t20">Next week</b><div class="t14 mu" style="margin-bottom:12px">21 – 27 Dec has already started. Done sessions stay.</div><div class="ln" style="padding:12px 0"><div class="sp"><b class="t14">Days I can’t train</b><span class="t12">tap again for easy only</span></div><div class="rw" style="margin-top:8px;gap:6px"><span class="bt f s " style="padding:0">Mon</span><span class="bt f s " style="padding:0">Tue</span><span class="bt f s " style="padding:0">Wed</span><span class="bt f s " style="padding:0">Thu</span><span class="bt f s " style="padding:0">Fri</span><span class="bt f s " style="padding:0">Sat</span><span class="bt f s p" style="padding:0">Sun</span></div></div><div class="ln" style="padding:12px 0"><div class="sp"><b class="t14">Hours</b><span class="t12">8 h in Plan settings</span></div><div class="rw" style="margin-top:8px;gap:6px"><span class="bt i s" style="width:40px">−</span><b class="m t16" style="width:56px;text-align:center">8 h</b><span class="bt i s" style="width:40px">+</span></div></div><div class="ln" style="padding:12px 0"><div class="sp"><b class="t14">Soreness</b><span class="t12">tap an area</span></div><div class="rw" style="margin-top:8px;gap:6px"><span class="bt f s " style="padding:0">Feet</span><span class="bt f s " style="padding:0">Calf</span><span class="bt f s " style="padding:0">Knee</span><span class="bt f s " style="padding:0">Hip</span><span class="bt f s p" style="padding:0">None</span></div></div><div class="ln" style="padding:12px 0"><div class="sp"><b class="t14">Focus</b><span class="t12"></span></div><div class="rw" style="margin-top:8px;gap:6px"><span class="bt f s " style="padding:0">Easier week</span><span class="bt f s p" style="padding:0">Normal</span><span class="bt f s " style="padding:0">Push a bit</span></div></div><div class="tl" style="margin:4px 0 14px"><b class="t14">What this changes in the draft</b><div class="t14 mu">No training on Sunday. Foot work is added to easy days.</div></div><div class="sp"><span class="bt">Discuss with AI first</span><span class="bt p">Finish and draft the week</span></div></div><div class="card" style="padding:18px 20px"><div class="sp"><b class="t16">Discuss with AI</b><span class="t12">opens only from its button</span></div><div class="st g8" style="margin-top:10px"><div class="sp"><span class="t14"><b>1</b>&nbsp; Copy the week into your AI chat</span><span class="bt s">Copy</span></div><div class="fl" style="color:#5c6886;height:56px">2 &nbsp;Paste the answer here</div><div class="sp"><span class="bt t">Show the text <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;display:block" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span><span class="bt off">Preview changes</span></div></div></div></div></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1808,"height":1239}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
