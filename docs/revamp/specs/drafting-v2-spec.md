@@ -448,3 +448,12 @@ The editor for run, strength and plyo sessions has one header, footer, dialog an
 - Every reader of `workouts` skips `hidden_at IS NOT NULL` (ORM filter in `models.py`; raw SQL carries the clause).
 - reconcile.py falls back to the same likely rule when start times are missing or more than 5 minutes apart.
 - Fitness: every CTL/ATL computation starts at the user's first TSS workout (`_canonical_series_start`), and a stale day makes all later days in the range stale. Stored series equals `compute_load_curves(daily_tss_series)` within 0.1.
+
+## Season layout, board 24d (#2358)
+
+- Below the season chart (unchanged): two columns, 5 : 7. Left: Races above Quality ladders. Right: race detail above Goal ladder. Under 1000 px: one column in the order races, race detail, quality ladders, goal ladder.
+- Both columns end on the same line (2 px at most). The gap-to-goal chart takes the spare height, between 220 and 420 px, measured in `fitColumns` (`v3-season.js`). If the left column is the shorter one, the ladder rows and the goal-ladder checkpoint grid share the space evenly. It runs after every render, on resize and on "How steps move".
+- One 16 px gap between all cards. Quality ladder rows are compact: step boxes fill the full width, status or Add to plan sits right of the current session, How steps move is top right. Goal ladder: steps left, checkpoints in a two by two grid right; Edit steps and Change goal stay on one line. Goal check is one line with Keep and Set.
+- Race detail leaves its readiness row place between the figures and the gap chart (BB-6 fills it; layout needs no change then because the chart absorbs the height).
+- Home: Daily check-in, Fitness signal and Load balance have equal heights and fill their cards (radar and load trend take the spare height). Rules for all pages: DESIGN.md "Page layout rules".
+

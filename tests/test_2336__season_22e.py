@@ -64,9 +64,13 @@ def test_c_targets_switch_label_is_visible():
 # ---- Layout -----------------------------------------------------------------------------------------------------
 def test_layout_order_and_one_column_under_1000():
     body = JS.split("function renderSeason")[1].split("function renderPlanWarnings")[0]
-    assert body.index("renderPlanCard") < body.index("renderRaceList()") < body.index("renderRaceDetail(sel)") < body.index("renderQualityLadders()") < body.index('id="v3-goal-ladder"')
-    assert "v3-v4-split--even" in body
-    assert re.search(r"@media \(max-width: 1000px\) \{ body\.rv-page \.v3-v4-split--even \{ grid-template-columns: 1fr", CSS)
+    # #2358 board 24d: left column races + quality ladders, right column race detail + goal ladder
+    assert body.index("renderPlanCard") < body.index("renderRaceList()") < body.index("renderQualityLadders()") < body.index("renderRaceDetail(sel)") < body.index('id="v3-goal-ladder"')
+    assert "v3-v4-cols" in body
+    mob = CSS[CSS.index("#2358 Season board 24d"):]
+    assert "@media (max-width: 1000px)" in mob and "display: contents" in mob
+    for sel, n in ((".v3-v4-races", 1), (".v3-v4-race-panel", 2), ("#v3-quality-ladders", 3), ("#v3-goal-ladder", 4)):
+        assert re.search(re.escape(sel) + r" \{ order: %d; \}" % n, mob)  # races, race detail, quality ladders, goal ladder
 
 
 def test_no_banned_phrases_in_app():

@@ -234,16 +234,16 @@
     root.innerHTML =
       '<div class="v3-v4">' +
       renderPlanCard(weeks, range, applied) +
-      '<div class="v3-v4-split">' +
-      renderRaceList() +
-      '<div class="v3-v4-right">' + renderRaceDetail(sel) + "</div>" +
-      "</div>" +
-      '<div class="v3-v4-split v3-v4-split--even">' + renderQualityLadders() +
-      '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-label">Goal ladder</span><p class="v3-sm">Loading\u2026</p></section></div></div>';
+      '<div class="v3-v4-cols" id="v3-v4-cols">' +
+      '<div class="v3-v4-col v3-v4-col--l">' + renderRaceList() + renderQualityLadders() + "</div>" +
+      '<div class="v3-v4-col v3-v4-col--r">' + renderRaceDetail(sel) +
+      '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-label">Goal ladder</span><p class="v3-sm">Loading\u2026</p></section></div>' +
+      "</div></div>";
     bindV4();
     loadGoalLadder();
     wireQualityLadders();
     syncRaceCardHeight();
+    fitColumns();
   }
 
   // X-8: one collapsed chip ("⚠ 2 checks ›") instead of a banner per week. Text comes from the backend.
@@ -449,7 +449,7 @@
     if (p.status === "priority") {
       return '<span class="v3-ql-status is-prio">\u2713 First in next draft</span><button type="button" class="v3-lk" data-lq-undo>Undo</button>';
     }
-    return '<button type="button" class="rv-btn v3-ql-add" data-lq-add="' + esc(l.slot) + '" data-step="' + esc(cur) + '" aria-haspopup="dialog">+ Add to plan</button>';
+    return '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm v3-ql-add" data-lq-add="' + esc(l.slot) + '" data-step="' + esc(cur) + '" aria-haspopup="dialog">+ Add to plan</button>';
   }
 
   function ladderRowHtml(l) {
@@ -462,15 +462,15 @@
     return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '">' +
       '<div class="v3-ql-name"><b>' + esc(l.title || l.slot) + "</b><span>" + esc(ladderLastText(l)) + "</span></div>" +
       '<div class="v3-ql-track">' + nodes + "</div>" +
-      '<div class="v3-ql-cur-line"><b>' + esc(d.title || l.now_text) + "</b>" + (d.at ? '<span class="v3-mono">' + esc(d.at) + "</span>" : "") + "</div>" +
-      '<div class="v3-ql-stat">' + ladderStatusHtml(l) + "</div>" +
+      '<div class="v3-ql-foot"><div class="v3-ql-cur-line"><b>' + esc(d.title || l.now_text) + "</b>" + (d.at ? '<span class="v3-mono">' + esc(d.at) + "</span>" : "") + "</div>" +
+      '<div class="v3-ql-stat">' + ladderStatusHtml(l) + "</div></div>" +
       '<div class="v3-ql-detail" role="dialog" hidden></div></div>';
   }
 
   function ladderSummaryHtml(q) {
     if (!q || !(q.ladders || []).length) return "";
     return (q.banner ? ladderBannerHtml(q.banner) : "") + q.ladders.map(ladderRowHtml).join("") +
-      '<details class="v3-ql-how"><summary>How steps move ›</summary><p class="v3-ql-rules">' + esc(q.rules || "") + "</p></details>";
+      '<p class="v3-ql-rules" id="v3-ql-rules" hidden>' + esc(q.rules || "") + "</p>";
   }
 
   // Add to plan (#2336): Next draft (default) or This week. What This week replaces and why it is off come from the API.
@@ -553,8 +553,8 @@
   function renderQualityLadders() {
     var q = ov().quality_ladders || {};
     if (!(q.ladders || []).length) return "";
-    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
-      '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + ladderSummaryHtml(q) +
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><div class="v3-ql-hd"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-ql-how" aria-expanded="false" aria-controls="v3-ql-rules">How steps move</button></div>' + ladderSummaryHtml(q) +
       '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
 
@@ -562,6 +562,10 @@
     var root = document.getElementById("v3-quality-ladders");
     if (!root) return;
     ladderWire(root, ov().quality_ladders, function () { return load(); });
+    var how = root.querySelector("#v3-ql-how"), rules = root.querySelector("#v3-ql-rules");
+    if (how && rules) how.onclick = function () {
+      rules.hidden = !rules.hidden; how.setAttribute("aria-expanded", rules.hidden ? "false" : "true"); fitColumns();
+    };
   }
 
   function renderRaceList() {
@@ -664,6 +668,35 @@
       '<span id="v3-past-slot"></span></div></div>';
   }
 
+  // #2358: both columns end on one line. The gap-to-goal chart takes the spare height (220-420 px); layout only, no domain maths.
+  var GAP_MIN = 220, GAP_MAX = 420, fitBusy = false;
+  function fitColumns(pass) {
+    var cols = document.getElementById("v3-v4-cols");
+    var body = cols && cols.querySelector(".v3-gap-body");
+    var svg = body && body.querySelector("svg.v3-gap-svg");
+    var sel = selectedRace();
+    if (!cols || !svg || !sel || fitBusy || window.innerWidth <= 1000) return;
+    var l = cols.querySelector(".v3-v4-col--l"), r = cols.querySelector(".v3-v4-col--r");
+    cols.classList.add("is-measuring");
+    var diff = l.offsetHeight - r.offsetHeight, h0 = svg.getBoundingClientRect().height;
+    cols.classList.remove("is-measuring");
+    var w = svg.getBoundingClientRect().width, vb = svg.viewBox.baseVal;
+    if (!h0 || !w || !vb || !vb.width) return;
+    var scale = w / vb.width, target = Math.max(GAP_MIN, Math.min(GAP_MAX, h0 + diff));
+    if (Math.abs(target - h0) < 3) return;
+    var cur = state.gapPlotH || GAP_PLOT_H;
+    state.gapPlotH = Math.max(80, cur + (target - h0) / scale);
+    fitBusy = true;
+    body.innerHTML = renderEstimateChart(sel, true);
+    fitBusy = false;
+    if (!pass) fitColumns(1);
+  }
+  var fitTimer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(function () { state.gapPlotH = null; var b = document.querySelector("#v3-v4-cols .v3-gap-body"); var sel = selectedRace(); if (b && sel) { b.innerHTML = renderEstimateChart(sel, true); fitColumns(); } }, 150);
+  });
+
   function syncRaceCardHeight() {
     var card = document.querySelector(".v3-v4-races");
     if (!card) return;
@@ -723,7 +756,7 @@
       '<div class="v3-race-name"><span class="v3-race-title">' + esc(r.name) + '</span><span class="v3-rm v3-race-meta">' + esc(meta) + "</span></div></div>" +
       '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
       ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate" style="min-height:36px">Recalibrate</button>' : "") +
-      "</span></div>" + tiles + chart + goalCheck +
+      "</span></div>" + tiles + '<div class="v3-readiness-slot" data-readiness-slot></div>' + chart + goalCheck +
       (done && r.id ? '<section class="v3-pacing-check" hidden data-pacing-url="/api/races/' + encodeURIComponent(r.id) + '/pacing-check"></section>' : "") + "</section>";
   }
 
@@ -745,7 +778,8 @@
     }).join("") + "</span>";
   }
 
-  function renderEstimateChart(r) {
+  var GAP_PLOT_H = 280;
+  function renderEstimateChart(r, onlySvg) {
     var G = global.SeasonGapChart || {};
     var proj = ((ov().projections || []).filter(function (p) { return p.race_id === r.id; })[0]) || {};
     var series = proj.series || [];
@@ -784,7 +818,7 @@
     var ticks = G.gapTicks(gmin, gmax);
     gmin = ticks[0];
     gmax = ticks[ticks.length - 1];
-    var plotTop = 48, plotH = 280, plotBot = plotTop + plotH, x0 = 88, x1 = 1148, svgW = 1400, plotW = x1 - x0;
+    var plotTop = 48, plotH = state.gapPlotH || GAP_PLOT_H, plotBot = plotTop + plotH, x0 = 88, x1 = 1148, svgW = 1400, plotW = x1 - x0;
     function x(iso) { return G.xForDate(iso, start, end, x0, x1, todayIso, 0.1); }
     function y(gap) {
       return plotTop + ((gmax - gap) / Math.max(1e-6, gmax - gmin)) * plotH;
@@ -793,7 +827,7 @@
     var nx = todayIso ? x(todayIso) : x0;
     var pastW = Math.max(0, Math.min(plotW, nx - x0));
     var futW = Math.max(0, x1 - nx);
-    var svg = title + '<div class="v3-chart-scroll v3-gap-scroll"><svg class="v3-svg v3-gap-svg" viewBox="0 0 ' + svgW + ' @@H@@" role="img" aria-label="Gap to goal">';
+    var svg = '<div class="v3-chart-scroll v3-gap-scroll"><svg class="v3-svg v3-gap-svg" viewBox="0 0 ' + svgW + ' @@H@@" role="img" aria-label="Gap to goal">';
     svg += '<defs><clipPath id="v3-gap-plot"><rect x="' + x0 + '" y="' + plotTop + '" width="' + plotW + '" height="' + plotH + '"></rect></clipPath></defs>';
     svg += '<rect x="' + x0 + '" y="' + plotTop + '" width="' + pastW + '" height="' + Math.max(0, y0 - plotTop) +
       '" fill="#ececec"></rect>';
@@ -925,7 +959,7 @@
     if (series.length < 2 || (proj.history_start && proj.history_start > start)) {
       svg += '<span class="rv-subtitle">Estimate history starts ' + esc(fmtDay(proj.history_start || (series[0] && series[0].date) || todayIso)) + "</span>";
     }
-    return svg;
+    return onlySvg ? svg : title + '<div class="v3-gap-body">' + svg + "</div>";
   }
 
   function goalCheckFor(r) {
@@ -940,15 +974,11 @@
   function renderGoalCheck(r) {
     var gc = goalCheckFor(r);
     if (!gc) return "";
-    return '<div class="v3-gc" id="v3-goal-check"><div class="v3-gc-h"><span class="rv-label">' +
-      esc(gc.name) + " · goal check</span>" +
-      '<span class="v3-chip-bad">+' + esc(clock(gc.gap_sec)) + "</span></div>" +
-      '<span class="v3-rm">Goal ' + esc(clock(gc.goal_sec)) + " · Estimate <b style=\"color:#b91c1c\">" + esc(clock(gc.estimate_sec)) +
-      "</b> · RPE " + esc(String(gc.rpe)) + " · TSS " + esc(String(gc.tss || "—")) + " · " + esc(gc.taper_note || "") + "</span>" +
-      '<div class="v3-gc-body"><span style="font-size:13px;line-height:1.5">' + esc(gc.reason) + "</span>" +
-      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-keep-goal">Keep ' +
-      esc(clock(gc.goal_sec).replace(/:00$/, "").replace(/^(\d+:\d+):\d+$/, "$1")) + "</button>" +
-      '<button type="button" class="rv-btn rv-btn--primary" id="v3-set-goal">Set goal ' + esc(clock(gc.suggested_sec)) + "</button></span></div></div>";
+    var keep = clock(gc.goal_sec).replace(/:00$/, "").replace(/^(\d+:\d+):\d+$/, "$1");
+    return '<div class="v3-gc" id="v3-goal-check" title="' + esc(gc.name) + " \u00b7 goal check \u00b7 " + esc(clock(gc.goal_sec)) + " goal, " + esc(clock(gc.estimate_sec)) + ' estimate">' +
+      '<span class="v3-gc-text">' + esc(gc.reason) + "</span>" +
+      '<span class="v3-gc-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-keep-goal">Keep ' + esc(keep) + "</button>" +
+      '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm" id="v3-set-goal">Set ' + esc(clock(gc.suggested_sec)) + "</button></span></div>";
   }
 
   function renderCalibratePopover() {
@@ -1688,6 +1718,7 @@
     if (!box) return;
     var q = state.ladderPanel;
     box.innerHTML = ladderSummaryHtml(q) + '<span class="v3-xs v3-ql-msg" role="status"></span>';
+    var ru = box.querySelector("#v3-ql-rules"); if (ru) ru.hidden = false;
     ladderWire(box, q, loadLadders);
   }
 
@@ -1783,7 +1814,7 @@
   function glNode(n, i) {
     var st = n.kind === "now" ? "now" : (n.met || n.kind === "done" ? "met" : n.kind);
     var mark = n.kind === "now" ? "\u2713" : (st === "met" ? "\u2713" : String(n.step + 1));
-    var pick = n.kind !== "now" && n.needs_race ? '<button type="button" class="rv-btn v3-gl-pick" data-gl-pick="' + esc(String(n.step)) + '">Pick a race</button>' : "";
+    var pick = n.kind !== "now" && n.needs_race ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm v3-gl-pick" data-gl-pick="' + esc(String(n.step)) + '">Pick a race</button>' : "";
     return '<li class="v3-gl-node ' + esc(st) + '"' + (n.kind === "current" ? ' aria-current="step"' : "") + '><i class="v3-mono">' + esc(mark) + '</i>' +
       '<span class="v3-gl-nt"><b class="v3-mono">' + esc(n.pill) + "</b><span>" + esc(n.kind === "now" ? "estimate today" : n.sub) + "</span></span>" +
       (n.kind === "now" ? '<em class="v3-gl-tag">Now</em>' : (n.met ? '<em class="v3-gl-tag">Met</em>' : "")) + pick + "</li>";
@@ -1796,9 +1827,9 @@
     var b = d.board, cur = b.current;
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · ' + esc(b.goal_title) + '</span><div class="v3-sm">' + esc(b.sub) + "</div></div>" +
       '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-edit">Edit steps</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-change">Change goal</button></span></div>' +
-      '<ol class="v3-gl-nodes">' + b.nodes.map(glNode).join("") + "</ol>" +
+      '<div class="v3-gl-body"><ol class="v3-gl-nodes">' + b.nodes.map(glNode).join("") + "</ol>" +
       (cur ? '<div class="v3-gl-cur"><div class="v3-gl-curh"><div><span class="rv-label">To reach</span> <b>' + esc(cur.title) + '</b></div><span class="v3-mono">' + esc(cur.met_text) + "</span></div>" +
-        cur.checkpoints.map(glCheck).join("") + "</div>" : '<p class="v3-sm">Every step is met.</p>');
+        '<div class="v3-gl-cks">' + cur.checkpoints.map(glCheck).join("") + "</div></div>" : '<p class="v3-sm">Every step is met.</p>') + "</div>";
     host.querySelectorAll("[data-gl-pick]").forEach(function (pb) { pb.onclick = function () { gl.editing = true; glStart(host); }; });
     host.querySelector("#v3-gl-change").onclick = function () { gl.editing = true; glStart(host); };
     host.querySelector("#v3-gl-edit").onclick = function () { gl.editing = true; glStart(host); };
@@ -1826,6 +1857,7 @@
       else if (d.goal && !d.board) host.innerHTML = '<span class="rv-label">Goal ladder</span><p class="v3-sm">' + esc(d.error || "No steps yet.") + '</p><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-change">Change goal</button>';
       else if (d.setup || gl.setup) { if (!d.setup) d.setup = gl.setup; glStart(host); }
       var ch = host.querySelector("#v3-gl-change"); if (ch && !d.board) ch.onclick = function () { gl.editing = true; loadGoalLadder(); };
+      fitColumns();
     }).catch(function () {});
   }
 

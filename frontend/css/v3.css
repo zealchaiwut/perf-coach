@@ -1047,3 +1047,52 @@ body.rv-page .v3-gl .v3-gl-bar { grid-column: 1 / -1; }
 #v3-week-strip { min-height: 176px; }
 body.rv-page .v3-warn--red { background: #fef2f2; }
 body.rv-page .v3-warn--red .v3-chip-check { background: #b91c1c; }
+
+/* #2358 Season board 24d: two independent fixed-width columns that end on one line. 16 px between every card. */
+body.rv-page .v3-v4-cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: stretch; }
+body.rv-page .v3-v4-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+body.rv-page .v3-v4-col > .v3-card, body.rv-page .v3-v4-col > .v3-v4-races { margin: 0; }
+body.rv-page .v3-v4-col--l > #v3-quality-ladders, body.rv-page .v3-v4-col--r > #v3-goal-ladder { flex: 1 1 auto; display: flex; flex-direction: column; }
+@media (max-width: 1000px) {
+  body.rv-page .v3-v4-cols { display: flex; flex-direction: column; gap: 16px; }
+  body.rv-page .v3-v4-col { display: contents; }
+  body.rv-page .v3-v4-col--l > .v3-v4-races { order: 1; }
+  body.rv-page .v3-v4-col--r > .v3-v4-race-panel { order: 2; }
+  body.rv-page .v3-v4-col--l > #v3-quality-ladders { order: 3; }
+  body.rv-page .v3-v4-col--r > #v3-goal-ladder { order: 4; }
+}
+/* Quality ladders: compact rows, step boxes fill the width, status on the right of the current session */
+body.rv-page .v3-ql-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+body.rv-page .v3-ql-hd .rv-btn { min-height: 32px; }
+body.rv-page #v3-quality-ladders .v3-ql-row { grid-template-columns: 1fr; gap: 8px; padding: 12px 14px; margin: 0; border-radius: 14px; flex: 1 1 auto; }
+body.rv-page #v3-quality-ladders { gap: 10px; }
+body.rv-page #v3-quality-ladders .v3-ql-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+body.rv-page #v3-quality-ladders .v3-ql-name b { font-size: 15px; }
+body.rv-page #v3-quality-ladders .v3-ql-track { display: flex; gap: 5px; min-height: 0; padding: 0; overflow: visible; }
+body.rv-page #v3-quality-ladders .v3-ql-track::before { content: none; }
+body.rv-page #v3-quality-ladders button.v3-ql-step { flex: 1 1 0; min-width: 0; }
+body.rv-page #v3-quality-ladders .v3-ql-step i { width: 100%; height: 26px; border-radius: 7px; border-width: 0; background: #f0f3f9; color: #6b7690; font-size: 11.5px; }
+body.rv-page #v3-quality-ladders .v3-ql-step.done i { background: #0b1530; color: #e4ff52; }
+body.rv-page #v3-quality-ladders .v3-ql-step.current i, body.rv-page #v3-quality-ladders .v3-ql-step.next i { width: 100%; height: 26px; margin: 0; border: 0; border-radius: 7px; background: #e4ff52; color: #0b1530; box-shadow: inset 0 0 0 2px #0b1530; }
+body.rv-page .v3-ql-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+body.rv-page .v3-ql-foot .v3-ql-stat { flex-wrap: nowrap; flex: 0 0 auto; }
+body.rv-page .v3-ql-rules[hidden] { display: none; }
+body.rv-page #v3-quality-ladders .v3-ql-detail { left: 14px; right: 14px; width: auto; }
+/* Race detail: gap chart body takes the spare height; goal check on one line */
+body.rv-page .v3-gap-body { min-width: 0; }
+body.rv-page .v3-v4-cols.is-measuring { align-items: start; }
+body.rv-page .v3-v4-cols.is-measuring .v3-v4-col > * { flex: 0 0 auto !important; }
+body.rv-page .v3-gc { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; background: #f5f7fd; border: 0; border-radius: 13px; padding: 11px 14px; margin-top: 10px; }
+body.rv-page .v3-gc-text { font-size: 13.5px; line-height: 1.4; min-width: 0; flex: 1 1 auto; }
+body.rv-page .v3-gc-btns { display: flex; gap: 8px; flex: 0 0 auto; white-space: nowrap; }
+/* Goal ladder: steps left, checkpoints in a two by two grid right */
+body.rv-page #v3-goal-ladder .v3-gl-top { flex-wrap: nowrap; }
+body.rv-page #v3-goal-ladder .v3-gl-btns { flex: 0 0 auto; white-space: nowrap; }
+body.rv-page #v3-goal-ladder .v3-gl-btns .rv-btn { white-space: nowrap; }
+body.rv-page .v3-gl-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; margin-top: 12px; flex: 1 1 auto; }
+body.rv-page .v3-gl-body .v3-gl-nodes { margin: 0; justify-content: space-between; height: 100%; }
+body.rv-page .v3-gl-body .v3-gl-cur { margin: 0; display: flex; flex-direction: column; }
+body.rv-page .v3-gl-cks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; margin-top: 10px; flex: 1 1 auto; grid-auto-rows: 1fr; align-content: stretch; }
+body.rv-page .v3-gl-body .v3-gl-ck { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 0; border: 0; }
+body.rv-page .v3-gl-body .v3-gl-ck .v3-gl-st { align-self: flex-start; }
+@media (max-width: 1250px) { body.rv-page .v3-gl-body { grid-template-columns: 1fr; } }
