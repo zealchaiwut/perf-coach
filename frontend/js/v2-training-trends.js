@@ -76,6 +76,24 @@
     return { ticks: out, top: Math.ceil(hi / step) * step };
   }
 
+  /* Charts are drawn with viewBox width == rendered width, so 1 unit = 1 screen px and 12 is 12 px at any width. */
+  function fontPx() { return 12; }
+
+  /* 3-5 round axis values spanning lo..hi. Layout only. */
+  function axisTicks(lo, hi) {
+    var span = hi - lo || 1;
+    var mags = [1, 2, 2.5, 5, 10];
+    var base = Math.pow(10, Math.floor(Math.log(span / 4) / Math.LN10));
+    var step = span;
+    for (var i = 0; i < mags.length * 3; i++) {
+      var cand = mags[i % 5] * base * (i >= 5 ? Math.pow(10, Math.floor(i / 5)) : 1);
+      if (span / cand <= 4) { step = cand; break; }
+    }
+    var first = Math.ceil(lo / step - 1e-9) * step, out = [];
+    for (var v = first; v <= hi + 1e-9; v += step) out.push(Math.round(v * 1000) / 1000);
+    return out;
+  }
+
   function cardWidth(half) {
     var host = document.getElementById("v2-trends-host");
     var w = host ? host.clientWidth : 0;
@@ -87,7 +105,7 @@
   function renderFitnessCard(fit) {
     var curves = fit.curves || [];
     var cur = fit.current || {};
-    var W = 1000, top = 18, bottom = 200, left = 28;
+    var W = cardWidth(false), top = 18, bottom = 200, left = 38;
     var plotW = W - left;
     var tsbColor = (cur.tsb != null && cur.tsb >= 0) ? "#15803d" : "#0b1530";
     var tiles =
@@ -123,7 +141,7 @@
     nt.ticks.forEach(function (t) {
       if (t === 0) return;
       parts.push('<line x1="' + left + '" y1="' + Y(t) + '" x2="' + W + '" y2="' + Y(t) + '" stroke="#eef1f7" stroke-dasharray="4 5"/>');
-      parts.push('<text x="4" y="' + (Y(t) + 4) + '" font-size="11" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(t) + "</text>");
+      parts.push('<text x="2" y="' + (Y(t) + 4) + '" font-size="12" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(t) + "</text>");
     });
     var hasTaper = false;
 
@@ -136,7 +154,7 @@
       var fill = sp.phase === "race_week" ? "#fff1f2" : "#fbffe0";
       var labelColor = sp.phase === "race_week" ? "#9f1239" : "#6b4408";
       parts.push('<rect data-phase="' + esc(sp.phase) + '" x="' + x0 + '" y="' + top + '" width="' + Math.max(x1 - x0, 2) + '" height="' + (bottom - top) + '" fill="' + fill + '"/>');
-      parts.push('<text x="' + (x0 + 6) + '" y="' + (top + 14) + '" font-size="11" fill="' + labelColor + '" font-weight="700">' + esc(sp.label) + "</text>");
+      parts.push('<text x="' + (x0 + 6) + '" y="' + (top + 14) + '" font-size="12" fill="' + labelColor + '" font-weight="700">' + esc(sp.label) + "</text>");
     });
 
     var atlPts = curves.map(function (c, i) { return X(i) + "," + Y(c.atl || 0); }).join(" ");
@@ -162,16 +180,16 @@
       var anchor = rx > W - 90 ? "end" : "start";
       var tx = anchor === "end" ? rx - 4 : rx + 4;
       if (Math.abs(rx - lastLabelX) > 110) {
-        parts.push('<text x="' + tx + '" y="' + (bottom - 6) + '" font-size="11" fill="#9f1239" font-weight="700" text-anchor="' + anchor + '">' + esc(r.name) + "</text>");
+        parts.push('<text x="' + tx + '" y="' + (bottom - 6) + '" font-size="12" fill="#9f1239" font-weight="700" text-anchor="' + anchor + '">' + esc(r.name) + "</text>");
         lastLabelX = rx;
       }
     });
-    parts.push('<text x="' + left + '" y="216" font-size="11" fill="#56627f">' + esc(fmtShortDate(curves[0].date)) + "</text>");
-    parts.push('<text x="' + (left + plotW / 2) + '" y="216" font-size="11" fill="#56627f" text-anchor="middle">' +
+    parts.push('<text x="' + left + '" y="216" font-size="12" fill="#56627f">' + esc(fmtShortDate(curves[0].date)) + "</text>");
+    parts.push('<text x="' + (left + plotW / 2) + '" y="216" font-size="12" fill="#56627f" text-anchor="middle">' +
       esc(fmtShortDate(curves[Math.floor(n / 2)].date)) + "</text>");
-    parts.push('<text x="' + W + '" y="216" font-size="11" fill="#56627f" text-anchor="end">' + esc(fmtShortDate(curves[n - 1].date)) + "</text>");
+    parts.push('<text x="' + W + '" y="216" font-size="12" fill="#56627f" text-anchor="end">' + esc(fmtShortDate(curves[n - 1].date)) + "</text>");
 
-    var aria = "CTL and ATL from " + curves[0].date + " to " + curves[n - 1].date;
+    var aria = "CTL and ATL from " + curves[0].date + " to " + curves[n - 1].date + ". CTL " + curves[0].ctl + " to " + last.ctl + ", ATL " + curves[0].atl + " to " + last.atl + ".";
     var svg = '<svg viewBox="0 0 ' + W + ' 220" class="rv-trends-svg" role="img" aria-label="' + esc(aria) + '" data-fitness-chart>' + parts.join("") + "</svg>";
     var keys =
       '<div class="rv-trends-keys">' +
@@ -220,10 +238,10 @@
         parts.push('<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + Math.max(h, 2) + '" rx="4" fill="' + fill + '"' +
           (w.planned_down_week ? ' data-down-week="1"' : "") + "/>");
       }
-      parts.push('<text x="' + (x + barW / 2) + '" y="' + (y - 4) + '" font-size="11" fill="#0b1530" text-anchor="middle" font-family="JetBrains Mono, monospace">' +
+      parts.push('<text x="' + (x + barW / 2) + '" y="' + (y - 4) + '" font-size="12" fill="#0b1530" text-anchor="middle" font-family="JetBrains Mono, monospace">' +
         esc(Math.round(w.tss_total || 0)) + "</text>");
       if (hasKm) {
-        parts.push('<text x="' + (x + barW / 2) + '" y="' + (bottom + 16) + '" font-size="11" fill="#56627f" text-anchor="middle">' +
+        parts.push('<text x="' + (x + barW / 2) + '" y="' + (bottom + 16) + '" font-size="12" fill="#56627f" text-anchor="middle">' +
           esc(Math.round(w.distance_km) + " km") + "</text>");
       }
       if (w.target_tss) {
@@ -236,9 +254,9 @@
     weeks.forEach(function (w, i) {
       if (i % labelEvery !== 0) return;
       var lx = 10 + i * (barW + gap);
-      parts.push('<text x="' + lx + '" y="' + (bottom + 32) + '" font-size="11" fill="#56627f">' + esc(fmtShortDate(w.week_start)) + "</text>");
+      parts.push('<text x="' + lx + '" y="' + (bottom + 32) + '" font-size="12" fill="#56627f">' + esc(fmtShortDate(w.week_start)) + "</text>");
     });
-    var svg = '<svg viewBox="0 0 ' + W + ' 180" class="rv-trends-svg" role="img" aria-label="Weekly TSS bars" data-weekly-load-chart>' + parts.join("") + "</svg>";
+    var svg = '<svg viewBox="0 0 ' + W + ' 180" class="rv-trends-svg" role="img" aria-label="' + esc("Weekly TSS, " + weeks.length + " weeks, from " + Math.round(weeks[0].tss_total || 0) + " to " + Math.round(weeks[weeks.length - 1].tss_total || 0) + ".") + '" data-weekly-load-chart>' + parts.join("") + "</svg>";
     var foot =
       '<div class="rv-row rv-trends-load-foot"><span class="rv-subtitle">Average across the block</span>' +
       '<span class="rv-mono" style="font-size:15px;font-weight:600">' + esc(Math.round(avg.tss_total || 0)) + " TSS · " +
@@ -250,9 +268,10 @@
         ? '<p class="rv-subtitle" data-trends-decoupling-note style="margin:0">Decoupling: no long runs of 15 km or 90 min with a value in this range.</p>' : "") + "</section>";
   }
 
-  function miniSparkline(vals, stroke) {
+  /* Fills its card at any width; non-scaling-stroke keeps the line thickness even. */
+  function miniSparkline(vals, stroke, fmt) {
     if (!vals || vals.length < 2) return "";
-    var W = Math.max(120, cardWidth(false) / 3 - 30), H = 40;
+    var W = 100, H = 40;
     var min = Math.min.apply(null, vals);
     var max = Math.max.apply(null, vals);
     var span = max - min || 1;
@@ -261,8 +280,12 @@
       var y = Math.round((H - 6) - (v - min) / span * (H - 12) * 10) / 10;
       return x + "," + y;
     }).join(" ");
-    return '<svg viewBox="0 0 ' + W + " " + H + '" class="rv-trends-spark-mini" preserveAspectRatio="none" aria-hidden="true">' +
-      '<polyline points="' + pts + '" fill="none" stroke="' + stroke + '" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+    var f = fmt || String;
+    var first = f(vals[0]), last = f(vals[vals.length - 1]);
+    return '<svg viewBox="0 0 ' + W + " " + H + '" class="rv-trends-spark-mini" preserveAspectRatio="none" role="img" aria-label="' +
+      esc("Trend from " + first + " to " + last) + '">' +
+      '<polyline points="' + pts + '" fill="none" stroke="' + stroke + '" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>' +
+      '<div class="rv-row rv-subtitle"><span data-spark-first>' + esc(first) + '</span><span data-spark-last>' + esc(last) + "</span></div>";
   }
 
   function deltaChip(d, tone) {
@@ -273,7 +296,7 @@
 
   function renderDecoupling(dc) {
     var pts = (dc && dc.points) || [];
-    var W = 1000, bottom = 150, top = 10;
+    var W = cardWidth(true), bottom = 150, top = 10;
     if (!pts.length) {
       return '<section class="rv-card rv-stack" data-trends-decoupling><span class="rv-label">Decoupling per long run</span>' +
         '<p class="rv-subtitle">No long runs of 15 km or 90 min with a decoupling value in this range.</p></section>';
@@ -286,54 +309,77 @@
     if (dc.reference_pct != null) {
       var ry = Y(dc.reference_pct);
       parts.push('<line x1="0" y1="' + ry + '" x2="' + W + '" y2="' + ry + '" stroke="#15803d" stroke-width="1.5" stroke-dasharray="5 5"/>');
-      parts.push('<text x="' + (W - 4) + '" y="' + (ry - 4) + '" font-size="11" fill="#15803d" text-anchor="end" font-weight="700">' +
+      parts.push('<text x="' + (W - 4) + '" y="' + (ry - 4) + '" font-size="12" fill="#15803d" text-anchor="end" font-weight="700">' +
         esc(dc.reference_pct) + '% · well-fuelled, well-paced</text>');
     }
     if (dc.median_last_4_pct != null) {
       var my = Y(dc.median_last_4_pct);
       parts.push('<line x1="' + (W * 0.65) + '" y1="' + my + '" x2="' + W + '" y2="' + my + '" stroke="#0b1530" stroke-width="2"/>');
-      parts.push('<text x="' + (W - 4) + '" y="' + (my - 4) + '" font-size="11" fill="#0b1530" text-anchor="end" font-weight="700">median of last 4 · ' +
+      parts.push('<text x="' + (W - 4) + '" y="' + (my - 4) + '" font-size="12" fill="#0b1530" text-anchor="end" font-weight="700">median of last 4 · ' +
         esc(dc.median_last_4_pct) + '%</text>');
     }
     pts.forEach(function (p, i) {
       var hot = dc.median_last_4_pct != null && p.decoupling_percent >= 2 * dc.median_last_4_pct;
       parts.push('<circle cx="' + X(i) + '" cy="' + Y(p.decoupling_percent) + '" r="7" fill="' + (hot ? "#b45309" : "#1f3b8a") + '"/>');
     });
-    var svg = '<svg viewBox="0 0 ' + W + ' 170" class="rv-trends-svg" data-decoupling-chart>' + parts.join("") + "</svg>";
+    var svg = '<svg viewBox="0 0 ' + W + ' 170" class="rv-trends-svg" role="img" aria-label="' + esc("Decoupling per long run: " + pts.length + " runs, from " + pts[0].decoupling_percent + "% to " + pts[pts.length - 1].decoupling_percent + "%.") + '" data-decoupling-chart>' + parts.join("") + "</svg>";
     var note = dc.note ? '<p class="rv-subtitle" style="margin:0;line-height:1.5">' + esc(dc.note) + "</p>" : "";
     return '<section class="rv-card rv-stack" data-trends-decoupling><div><span class="rv-label">Decoupling per long run</span>' +
       '<p class="rv-subtitle">Lower is better · this is what the durability score reads</p></div>' + svg + note + "</section>";
   }
 
-  /* SVG line chart: series = [{name,color,pts:[{x:iso,y:number}]}]. Layout only; values come from the API. */
+  /* SVG line chart: series = [{name,color,pts:[{x:iso,y:number,outlier?,note?}]}]. Layout only; values and
+     outlier flags come from the API. Outliers are left out of the line and the scale and drawn hollow on the plot edge. */
   function aeChart(series, attr, aria, fmtY) {
-    var W = 640, H = 150, padL = 40, padR = 10, padT = 10, padB = 22;
+    var W = cardWidth(false), H = 160, padL = 44, padR = 10, padT = 12, padB = 26;
     var all = [];
-    series.forEach(function (s) { s.pts.forEach(function (p) { all.push(p); }); });
+    series.forEach(function (s) { s.pts.forEach(function (p) { if (!p.outlier) all.push(p); }); });
     if (!all.length) return "";
     var xs = all.map(function (p) { return new Date(p.x).getTime(); });
     var ys = all.map(function (p) { return p.y; });
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
     var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
     if (y1 === y0) { y0 -= 1; y1 += 1; }
+    var ticks = axisTicks(y0, y1);
+    if (ticks.length) { y0 = Math.min(y0, ticks[0]); y1 = Math.max(y1, ticks[ticks.length - 1]); }
     function X(t) { return padL + (x1 === x0 ? (W - padL - padR) / 2 : (t - x0) / (x1 - x0) * (W - padL - padR)); }
     function Y(v) { return padT + (y1 - v) / (y1 - y0) * (H - padT - padB); }
-    var parts = [
-      '<text x="4" y="' + (padT + 8) + '" font-size="11" fill="#5b6785">' + esc(fmtY(y1)) + "</text>",
-      '<text x="4" y="' + (H - padB) + '" font-size="11" fill="#5b6785">' + esc(fmtY(y0)) + "</text>",
-      '<text x="' + padL + '" y="' + (H - 6) + '" font-size="11" fill="#5b6785">' + esc(fmtShortDate(new Date(x0).toISOString().slice(0, 10))) + "</text>",
-      '<text x="' + (W - padR) + '" y="' + (H - 6) + '" font-size="11" text-anchor="end" fill="#5b6785">' + esc(fmtShortDate(new Date(x1).toISOString().slice(0, 10))) + "</text>"
-    ];
+    var parts = [];
+    ticks.forEach(function (t) {
+      parts.push('<line x1="' + padL + '" y1="' + Y(t).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(t).toFixed(1) + '" stroke="#eef1f7"/>');
+      parts.push('<text x="' + (padL - 6) + '" y="' + (Y(t) + 4).toFixed(1) + '" font-size="12" text-anchor="end" fill="#5b6785">' + esc(Math.round(t * 100) / 100) + "</text>");
+    });
+    parts.push('<text x="' + padL + '" y="' + (H - 6) + '" font-size="12" fill="#5b6785">' + esc(fmtShortDate(new Date(x0).toISOString().slice(0, 10))) + "</text>");
+    parts.push('<text x="' + (W - padR) + '" y="' + (H - 6) + '" font-size="12" text-anchor="end" fill="#5b6785">' + esc(fmtShortDate(new Date(x1).toISOString().slice(0, 10))) + "</text>");
     series.forEach(function (s) {
-      if (!s.pts.length) return;
-      var pts = s.pts.map(function (p) { return X(new Date(p.x).getTime()).toFixed(1) + "," + Y(p.y).toFixed(1); });
-      parts.push('<polyline data-ae-line="' + esc(s.name) + '" points="' + pts.join(" ") + '" fill="none" stroke="' + s.color + '" stroke-width="2.5" stroke-linejoin="round"/>');
+      var good = s.pts.filter(function (p) { return !p.outlier; });
+      if (good.length) {
+        var pts = good.map(function (p) { return X(new Date(p.x).getTime()).toFixed(1) + "," + Y(p.y).toFixed(1); });
+        parts.push('<polyline data-ae-line="' + esc(s.name) + '" points="' + pts.join(" ") + '" fill="none" stroke="' + s.color + '" stroke-width="2.5" stroke-linejoin="round"/>');
+      }
       s.pts.forEach(function (p) {
-        parts.push('<circle cx="' + X(new Date(p.x).getTime()).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="3" fill="' + s.color + '"><title>' +
+        var t = new Date(p.x).getTime();
+        var cx = Math.min(Math.max(X(t), padL), W - padR).toFixed(1);
+        if (p.outlier) {
+          var cy = (p.y > y1 ? padT : H - padB).toFixed(1);
+          parts.push('<circle data-ae-outlier cx="' + cx + '" cy="' + cy + '" r="4" fill="#fff" stroke="' + s.color + '" stroke-width="2"><title>' +
+            esc(s.name + " · " + fmtShortDate(p.x) + " · " + fmtY(p.y) + " · " + (p.note || "outside the usual range")) + "</title></circle>");
+          return;
+        }
+        parts.push('<circle cx="' + cx + '" cy="' + Y(p.y).toFixed(1) + '" r="3" fill="' + s.color + '"><title>' +
           esc(s.name + " · " + fmtShortDate(p.x) + " · " + fmtY(p.y)) + "</title></circle>");
       });
     });
-    return '<svg viewBox="0 0 ' + W + " " + H + '" class="rv-trends-svg" role="img" aria-label="' + esc(aria) + '" ' + attr + ">" + parts.join("") + "</svg>";
+    var yr = fmtY(Math.min.apply(null, ys)) + " to " + fmtY(Math.max.apply(null, ys));
+    var label = aria + ": " + all.length + " weekly points from " + fmtShortDate(new Date(x0).toISOString().slice(0, 10)) +
+      " to " + fmtShortDate(new Date(x1).toISOString().slice(0, 10)) + ", " + yr + ".";
+    return '<svg viewBox="0 0 ' + W + " " + H + '" class="rv-trends-svg" role="img" aria-label="' + esc(label) + '" ' + attr + ">" + parts.join("") + "</svg>";
+  }
+
+  function aeOutlierNotes(series) {
+    var notes = [];
+    series.forEach(function (s) { s.pts.forEach(function (p) { if (p.outlier && p.note) notes.push(fmtShortDate(p.x) + " (" + s.name + "): " + p.note); }); });
+    return notes.length ? '<p class="rv-subtitle" data-ae-outlier-note>Hollow point: ' + esc(notes.join(" · ")) + "</p>" : "";
   }
 
   function aeKeys(series) {
@@ -351,7 +397,7 @@
     var refTxt = ref.power_w ? Math.round(ref.power_w) + " W" : (ref.pace_s_per_km ? Math.floor(ref.pace_s_per_km / 60) + ":" + ("0" + Math.round(ref.pace_s_per_km % 60)).slice(-2) + "/km" : "");
     function mk(field) {
       return env.map(function (s) {
-        return { name: s[0], color: s[1], pts: (ae[s[0]] || []).filter(function (p) { return p[field] != null; }).map(function (p) { return { x: p.week_start, y: p[field] }; }) };
+        return { name: s[0], color: s[1], pts: (ae[s[0]] || []).filter(function (p) { return p[field] != null; }).map(function (p) { return { x: p.week_start, y: p[field], outlier: field === "efficiency_factor" && !!p.ef_outlier, note: p.ef_note }; }) };
       });
     }
     var hr = mk("hr_at_reference"), ef = mk("efficiency_factor");
@@ -363,7 +409,7 @@
     return '<section class="rv-card rv-stack" data-trends-aerobic-efficiency><div><span class="rv-label">Aerobic efficiency</span>' +
       '<p class="rv-subtitle">HR at ' + esc(refTxt || "your easy reference") + ' and efficiency factor, weekly median · lower HR is better</p></div>' +
       (hrChart ? '<span class="rv-label">HR at reference</span>' + hrChart : "") +
-      (efChart ? '<span class="rv-label">Efficiency factor</span>' + efChart : "") +
+      (efChart ? '<span class="rv-label">Efficiency factor</span>' + efChart + aeOutlierNotes(ef) : "") +
       aeKeys(hr) +
       (driftChart ? '<span class="rv-label">Long-run drift</span>' + driftChart + '<p class="rv-subtitle">Second half vs first half · lower is better</p>' : "") +
       "</section>";
@@ -383,7 +429,7 @@
       return '<div class="rv-trends-form-tile' + (t.economy_focus ? " rv-trends-form-tile--economy" : "") + '">' +
         '<div class="rv-row"><span style="font-size:14px;font-weight:600">' + esc(t.label) + "</span>" + deltaChip(t.delta_28d, t.delta_tone) + "</div>" +
         '<span class="rv-mono" style="font-size:22px;font-weight:600">' + esc(val) + "</span>" + why +
-        '<div style="width:100%">' + miniSparkline(vals, stroke) + "</div></div>";
+        '<div style="width:100%">' + miniSparkline(vals, stroke, function (v) { return fmtMetric(v, suffix); }) + "</div></div>";
     }).join("");
     return '<section class="rv-card rv-stack" data-trends-form><div class="rv-row" style="align-items:flex-start">' +
       '<div><span class="rv-label">Stryd form metrics</span><p class="rv-subtitle">Easy runs only · 28-day change</p></div></div>' +
@@ -442,6 +488,7 @@
       renderZoneMix(data.zone_mix || {});
   }
 
+  var lastData = null;
   function load() {
     var host = document.getElementById("v2-trends-host");
     if (!host) return;
@@ -457,7 +504,7 @@
       }
     }, 8000);
     fetchJSON("/api/trends?range=" + encodeURIComponent(state.range))
-      .then(function (data) { clearTimeout(fail); render(host, data); })
+      .then(function (data) { clearTimeout(fail); lastData = data; lastW = host.clientWidth; render(host, data); })
       .catch(function () {
         clearTimeout(fail);
         host.innerHTML = '<p class="rv-section-state" role="alert">Could not load trends. <button type="button" class="rv-btn" id="v3-trends-retry">Retry</button></p>';
@@ -469,4 +516,13 @@
   readQuery();
   renderRangeButtons();
   load();
+  var lastW = 0, rt = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () {
+      var h = document.getElementById("v2-trends-host");
+      var w = h ? h.clientWidth : 0;
+      if (w && w !== lastW && lastData) { lastW = w; render(h, lastData); }
+    }, 150);
+  });
 })();
