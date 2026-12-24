@@ -151,7 +151,7 @@
       if (p.ui_action === "reauth" || p.ui_action === "reconnect" ||
           (key === "stryd" && global.StrydState && global.StrydState.isReauth(p))) {
         right = '<a class="rv-sync-pop__action" href="/v2/settings#integrations">' +
-          esc(p.ui_label || (p.ui_action === "reauth" ? "Sign in again" : "Reconnect")) + "</a>";
+          esc(p.sync_word || p.ui_label || "Sign in again") + "</a>";
       } else if (p.ui_action === "retry") {
         right = '<button type="button" class="rv-sync-pop__action rv-sync-pop__action-btn" data-sync-retry="' +
           key + '">' + esc(p.ui_label || "Retry") + "</button>";

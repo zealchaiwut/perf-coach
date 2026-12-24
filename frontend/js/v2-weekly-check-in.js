@@ -156,7 +156,7 @@
       tile("Sessions", WF.sessionsText(snap.sessions_done, snap.sessions_planned), "", "", naTitle(snap.sessions_done)) +
       tile("Load", tss.missing ? "—" : tss.text, tss.missing ? "" : " TSS", "", naTitle(snap.week_tss)) +
       tile("Longest run", WF.longestRunText(snap.longest_run_seconds, snap.longest_run_target_seconds), "", "", naTitle(snap.longest_run_seconds)) +
-      tile("Weight · 7-day avg", wt.text, "", wtCls, naTitle(snap.avg_7d_kg)) +
+      tile("Weight · 7-day average", wt.text, "", wtCls, naTitle(snap.avg_7d_kg)) +
       tile("Steps · avg", steps.text, "", stepsCls, naTitle(snap.steps_avg)) +
       tile("Foot blocks", feetB.missing || runs.missing ? "—" : feetB.text + " / " + runs.text + " runs", "", "", naTitle(snap.foot_blocks_done)) +
       tile("Fuel rehearsals", fuel.missing || fuelDue.missing ? "—" : fuel.text + " / " + fuelDue.text, "", "", naTitle(snap.fuel_rehearsals_done)) +

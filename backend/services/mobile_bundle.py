@@ -40,7 +40,7 @@ from backend.models import (
 from backend.services.axis_strength import fetch_trend_mass, get_anchor_lifts, get_strength
 from backend.services.review_queue import review_queue
 from backend.services.lap_rows import lap_rows
-from backend.services.workout_merge import clean_hr
+from backend.services.workout_merge import clean_avg_hr, clean_hr
 from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok
 
@@ -219,7 +219,7 @@ def _log_section(session: Session, uid, today: date) -> dict[str, Any]:
     for wk in res["weeks"]:
         rows = [{k: e[k] for k in _ROW_KEYS if k in e} for e in wk["entries"] if e.get("type") != "rest"]
         for r in rows:
-            r["avg_hr"] = clean_hr(r.get("avg_hr"))  # not believable -> None; the phone shows a dash
+            r["avg_hr"] = clean_avg_hr(r.get("avg_hr"))  # not believable -> None; the phone shows a dash
         weeks.append({"week_start": wk["week_start"], "week_end": wk["week_end"], "label": wk["label"],
                       "summary": wk["summary"], "skipped_count": wk["skipped_count"], "entries": rows})
     return {"days": LOG_DAYS, "weeks": weeks}
@@ -269,7 +269,7 @@ def _session_detail(session: Session, uid, log: dict[str, Any]) -> dict[str, Any
         sp = splits.get(wid) or []
         entry: dict[str, Any] = {
             "tiles": {"duration_seconds": w.duration_seconds, "distance_km": e.get("distance_km"),
-                      "tss": e.get("tss"), "avg_hr": clean_hr(w.avg_hr), "pace_seconds_per_km": e.get("average_pace_seconds_per_km")},
+                      "tss": e.get("tss"), "avg_hr": clean_avg_hr(w.avg_hr), "pace_seconds_per_km": e.get("average_pace_seconds_per_km")},
             "pills": {"type_label": e.get("type_label"), "kind_label": e.get("kind_label"), "detail_label": e.get("detail_label"), "type_state": e.get("type_state"), "source": e.get("source")},
             "plan_match": e.get("plan_match"),
             "laps": lap_rows(sp),
@@ -407,12 +407,16 @@ def _checkin(session: Session, uid, today: date) -> dict[str, Any]:
     return {"today": body_log_day_payload(session, uid, today), "days": body_log_recent_days(session, uid, today, 7)}
 
 
+from backend.services.weight_numbers import weight_numbers
+
+
 def _body(session: Session, uid, today: date, checkin: dict[str, Any]) -> dict[str, Any]:
     """Weight facts for the Body card: owners only (axis_strength trend, body_log stats)."""
     trend, _days = fetch_trend_mass(session, uid, today)
     days = [d for d in checkin["days"] if d.get("weight_kg") is not None]
     return {
         "trend_kg": round(float(trend), 2) if trend is not None else None,
+        "numbers": weight_numbers(session, uid, today),
         "last_weigh_in": {"date": days[0]["date"], "kg": days[0]["weight_kg"]} if days else None,
         "weigh_ins": [{"date": d["date"], "kg": d["weight_kg"]} for d in reversed(days)],
         "stats": checkin["today"].get("stats"),
@@ -435,9 +439,10 @@ def _weight_weeks8(session: Session, uid, today: date) -> list[dict[str, Any]]:
 
 
 def _sync(session: Session, uid) -> dict[str, Any]:
-    from backend.services.sync_provider_status import build_providers
+    from backend.services.sync_provider_status import annotate_provider, build_providers
 
-    return build_providers(session, uid)
+    # #2375: every provider carries sync_word_state / sync_word, the same words as Home, Training and Settings.
+    return {k: annotate_provider(v) if isinstance(v, dict) else v for k, v in build_providers(session, uid).items()}
 
 
 def _guard(name: str, fn: Callable[[], Any], default: Any, session: Optional[Session] = None) -> tuple[Any, float]:

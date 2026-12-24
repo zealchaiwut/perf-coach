@@ -72,7 +72,7 @@
           return r.ok ? r.json() : null;
         });
     me.then(function (u) {
-      if (u && u.is_admin) tab.hidden = false;
+      if (u && u.can_open_admin) tab.hidden = false;
     }).catch(function () {});
   }
 

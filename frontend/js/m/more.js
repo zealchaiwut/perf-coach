@@ -84,7 +84,7 @@
     if (!svg) return "";
     var b = bundle.body;
     return '<div class="m-card"><div class="m-row"><span class="m-kicker m-kicker--grey">WEIGHT TREND</span><span class="m-muted">8 weeks</span></div>' +
-      (b.trend_kg != null ? '<div class="m-mono m-lg">' + MFormat.weight(b.trend_kg) + ' kg</div>' : "") + svg +
+      (b.trend_kg != null ? '<div class="m-mono m-lg">' + MFormat.weight(b.trend_kg) + ' kg</div><span class="m-muted">' + ((b.numbers && b.numbers.trend && b.numbers.trend.label) || "Trend") + '</span>' : "") + svg +
       '<span class="m-muted">Dots are weigh-ins; the line is the smoothed trend.</span></div>';
   }
 

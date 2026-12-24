@@ -57,7 +57,7 @@ from backend.services.race_roles import (
     race_role as _race_role,
     try_auto_link_addon as _try_auto_link_addon,
 )
-from backend.services.workout_merge import compute_best_values
+from backend.services.workout_merge import clean_avg_hr, compute_best_values
 from backend.services.workout_types import WORKOUT_TYPE_RUN, WORKOUT_TYPE_STRENGTH
 from backend.services.tss import compute_running_tss as _compute_running_tss
 from backend.services.tss import compute_strength_tss as _compute_strength_tss
@@ -701,6 +701,8 @@ def _user_dict(user: User) -> dict:
         "is_admin": bool(user.is_admin),
         # #2346: who may tag their own workout templates (the tag endpoint is gated by require_user_admin)
         "can_tag_templates": bool(user.is_admin),
+        # #2375: the Admin link shows only when /v2/training/admin will actually open for this user
+        "can_open_admin": bool(user.is_admin) and _revamp_ui_enabled(),
         "has_active_weight_target": has_active,
     }
 
@@ -5219,7 +5221,7 @@ def _workout_signal_scores(session, workout, exercises=None) -> dict:
                     "laps": laps,
                     "decoupling_pct": dpct,
                     "avg_power": wk.avg_power,
-                    "avg_hr": wk.avg_hr,
+                    "avg_hr": clean_avg_hr(wk.avg_hr),
                     "distance_km": float(wk.distance_km) if wk.distance_km is not None else None,
                     "duration_seconds": wk.duration_seconds,
                     "speed_signal": wk.speed_signal,
@@ -5407,7 +5409,7 @@ def _athlete_scores_as_of(session, user_id, as_of_date) -> dict:
                 "laps": laps,
                 "decoupling_pct": dpct,
                 "avg_power": wk.avg_power,
-                "avg_hr": wk.avg_hr,
+                "avg_hr": clean_avg_hr(wk.avg_hr),
                 "distance_km": float(wk.distance_km) if wk.distance_km is not None else None,
                 "duration_seconds": wk.duration_seconds,
                 "speed_signal": wk.speed_signal,

@@ -15,6 +15,8 @@ import logging
 
 from sqlalchemy import text
 
+from backend.services.workout_merge import clean_avg_hr
+
 THRESHOLD_PACE_SEC_PER_KM = 270  # ~4:30/km
 THRESHOLD_HR = 170
 FTP_W = 280
@@ -156,7 +158,7 @@ def compute_running_tss(workout, splits, prefs) -> dict:
     threshold_pace = _g(prefs, "threshold_pace_seconds_per_km")
     threshold_hr = _g(prefs, "threshold_hr")
     np_val = _g(workout, "np")
-    avg_hr = _g(workout, "avg_hr")
+    avg_hr = clean_avg_hr(_g(workout, "avg_hr"))
     distance_km = _g(workout, "distance_km")
     split_list = list(splits) if splits else []
 
@@ -527,7 +529,7 @@ def calculate_hr_tss(
             }
 
     # Fallback: workout-level avg_hr
-    effective_avg_hr = avg_hr
+    effective_avg_hr = clean_avg_hr(avg_hr)
 
     # Missing or zero HR — cannot compute TSS
     if not effective_avg_hr:
@@ -704,7 +706,7 @@ def estimate_tss_for_workout(workout, user_id=None, db=None) -> tuple:
     duration = getattr(workout, "duration_seconds", None) or 0
     avg_power = getattr(workout, "avg_power_w", None)
     avg_pace = getattr(workout, "avg_pace_seconds_per_km", None)
-    avg_hr = getattr(workout, "avg_hr", None)
+    avg_hr = clean_avg_hr(getattr(workout, "avg_hr", None))
     distance_km = getattr(workout, "distance_km", None)
 
     if avg_pace is None and duration and distance_km:

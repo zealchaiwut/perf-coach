@@ -54,7 +54,9 @@ def kpi_lines(k: dict[str, Any]) -> dict[str, Any]:
                        "pct": max(0, min(100, round(100 * (V4_RACE_BAR_DAYS - d) / V4_RACE_BAR_DAYS))) if d is not None else 0}
     w = k.get("weight") or {}
     rate = w.get("weekly_rate_kg")
-    out["weight"] = {"value": w.get("seven_day_avg_kg"),
+    from backend.services.weight_numbers import avg_7d_number
+    n7 = avg_7d_number(w.get("seven_day_avg_kg"))
+    out["weight"] = {"value": n7["display"], "label": n7["label"],
                      "sub": f"{signed(rate, 1)} kg this week".replace("+0.0", "0.0") if rate is not None else None,
                      "trend": [p for p in (w.get("sparkline_6w") or []) if p.get("value") is not None]}
     return out

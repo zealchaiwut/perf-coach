@@ -76,7 +76,7 @@
       }
       window.fetchCurrentUser()
         .then(function (u) {
-          if (u && u.is_admin) adminTab.hidden = false;
+          if (u && u.can_open_admin) adminTab.hidden = false;
         })
         .catch(function () {});
     }
