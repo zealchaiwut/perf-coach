@@ -8,6 +8,7 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Revamp components – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css?v=b135e5bf">
   <link rel="stylesheet" href="/css/revamp.css?v=0eb50e23">
 </head>
 <body class="rv-page">
@@ -41,6 +42,68 @@
       <div class="rv-session rv-session--rest">Rest day</div>
       <div class="rv-session rv-session--missed">Missed tempo</div>
     </section>
+<section class="rv-card rv-stack" style="margin-top:16px" id="tokens">
+<span class="rv-label">Text scale</span>
+<div style="font-size:var(--fs-12)">--fs-12 12px — The quick brown fox</div>
+<div style="font-size:var(--fs-14)">--fs-14 14px — The quick brown fox</div>
+<div style="font-size:var(--fs-16)">--fs-16 16px — The quick brown fox</div>
+<div style="font-size:var(--fs-20)">--fs-20 20px — The quick brown fox</div>
+<div style="font-size:var(--fs-26)">--fs-26 26px — The quick brown fox</div>
+<div style="font-size:var(--fs-34)">--fs-34 34px — The quick brown fox</div>
+<span class="rv-label">Good / wrong: text</span>
+<div style="font-size:var(--fs-14)">Good: 14px body from <code>var(--fs-14)</code>.</div>
+<div style="font-size:var(--fs-12)">Wrong: <code>font-size&#58; 11.5px</code> or an off-scale size — the check fails it.</div>
+<span class="rv-label">Colours</span>
+<div class="rv-row" style="flex-wrap:wrap">
+<div class="rv-metric" style="background:var(--c-text);color:#0b1530;min-width:150px"><span class="rv-label">--c-text</span><br>#0b1530</div>
+<div class="rv-metric" style="background:var(--c-text-muted);color:#0b1530;min-width:150px"><span class="rv-label">--c-text-muted</span><br>#56627f</div>
+<div class="rv-metric" style="background:var(--c-text-label);color:#0b1530;min-width:150px"><span class="rv-label">--c-text-label</span><br>#5f6b84</div>
+<div class="rv-metric" style="background:var(--c-text-on-navy);color:#0b1530;min-width:150px"><span class="rv-label">--c-text-on-navy</span><br>#ffffff</div>
+<div class="rv-metric" style="background:var(--c-line);color:#0b1530;min-width:150px"><span class="rv-label">--c-line</span><br>#eef1f7</div>
+<div class="rv-metric" style="background:var(--c-line-strong);color:#0b1530;min-width:150px"><span class="rv-label">--c-line-strong</span><br>#c9d2e3</div>
+<div class="rv-metric" style="background:var(--c-surface);color:#0b1530;min-width:150px"><span class="rv-label">--c-surface</span><br>#ffffff</div>
+<div class="rv-metric" style="background:var(--c-surface-tile);color:#0b1530;min-width:150px"><span class="rv-label">--c-surface-tile</span><br>#f7f9fd</div>
+<div class="rv-metric" style="background:var(--c-surface-panel);color:#0b1530;min-width:150px"><span class="rv-label">--c-surface-panel</span><br>#e3eaf8</div>
+<div class="rv-metric" style="background:var(--c-navy);color:#0b1530;min-width:150px"><span class="rv-label">--c-navy</span><br>#1f3b8a</div>
+<div class="rv-metric" style="background:var(--c-accent);color:#0b1530;min-width:150px"><span class="rv-label">--c-accent</span><br>#e4ff52</div>
+<div class="rv-metric" style="background:var(--c-focus);color:#0b1530;min-width:150px"><span class="rv-label">--c-focus</span><br>#b45309</div>
+<div class="rv-metric" style="background:var(--c-good);color:#0b1530;min-width:150px"><span class="rv-label">--c-good</span><br>#2d5e10</div>
+<div class="rv-metric" style="background:var(--c-good-num);color:#0b1530;min-width:150px"><span class="rv-label">--c-good-num</span><br>#15803d</div>
+<div class="rv-metric" style="background:var(--c-good-bg);color:#0b1530;min-width:150px"><span class="rv-label">--c-good-bg</span><br>#dff5d6</div>
+<div class="rv-metric" style="background:var(--c-watch);color:#0b1530;min-width:150px"><span class="rv-label">--c-watch</span><br>#6b4408</div>
+<div class="rv-metric" style="background:var(--c-watch-bg);color:#0b1530;min-width:150px"><span class="rv-label">--c-watch-bg</span><br>#fff4d8</div>
+<div class="rv-metric" style="background:var(--c-bad);color:#0b1530;min-width:150px"><span class="rv-label">--c-bad</span><br>#7a1a1a</div>
+<div class="rv-metric" style="background:var(--c-bad-bg);color:#0b1530;min-width:150px"><span class="rv-label">--c-bad-bg</span><br>#fde8e8</div>
+<div class="rv-metric" style="background:var(--c-info);color:#0b1530;min-width:150px"><span class="rv-label">--c-info</span><br>#1f3b8a</div>
+<div class="rv-metric" style="background:var(--c-info-bg);color:#0b1530;min-width:150px"><span class="rv-label">--c-info-bg</span><br>#eef2fb</div>
+<div class="rv-metric" style="background:var(--c-bad-on-navy);color:#0b1530;min-width:150px"><span class="rv-label">--c-bad-on-navy</span><br>#ffb4b4</div>
+<div class="rv-metric" style="background:var(--c-watch-on-navy);color:#0b1530;min-width:150px"><span class="rv-label">--c-watch-on-navy</span><br>#ffd98a</div>
+<div class="rv-metric" style="background:var(--c-session-run);color:#0b1530;min-width:150px"><span class="rv-label">--c-session-run</span><br>#bfdbfe</div>
+<div class="rv-metric" style="background:var(--c-session-support);color:#0b1530;min-width:150px"><span class="rv-label">--c-session-support</span><br>#bbf7d0</div>
+<div class="rv-metric" style="background:var(--c-session-rest);color:#0b1530;min-width:150px"><span class="rv-label">--c-session-rest</span><br>#e2e8f0</div>
+<div class="rv-metric" style="background:var(--c-session-missed);color:#0b1530;min-width:150px"><span class="rv-label">--c-session-missed</span><br>#fca5a5</div>
+<div class="rv-metric" style="background:var(--c-series-1);color:#0b1530;min-width:150px"><span class="rv-label">--c-series-1</span><br>#3a6ad4</div>
+<div class="rv-metric" style="background:var(--c-series-2);color:#0b1530;min-width:150px"><span class="rv-label">--c-series-2</span><br>#15803d</div>
+<div class="rv-metric" style="background:var(--c-series-3);color:#0b1530;min-width:150px"><span class="rv-label">--c-series-3</span><br>#b45309</div>
+<div class="rv-metric" style="background:var(--c-series-4);color:#0b1530;min-width:150px"><span class="rv-label">--c-series-4</span><br>#7a1a1a</div>
+</div>
+<span class="rv-label">Good / wrong: colour</span>
+<div style="font-size:var(--fs-14)"><span style="color:var(--c-good)">Good: <code>color: var(--c-good)</code></span> · <span style="color:var(--c-bad)">Wrong: a new hex such as <code>&#35;12ab34</code> in a v2/v3/m file.</span></div>
+<span class="rv-label">Spacing</span>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-1)"></span> --sp-1 4px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-2)"></span> --sp-2 8px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-3)"></span> --sp-3 12px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-4)"></span> --sp-4 16px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-5)"></span> --sp-5 24px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-6)"></span> --sp-6 32px</div>
+<span class="rv-label">Corners</span>
+<div class="rv-row">
+<div style="border:1px solid var(--c-line-strong);padding:var(--sp-3);border-radius:var(--r-card);font-size:var(--fs-12)">--r-card 14px</div>
+<div style="border:1px solid var(--c-line-strong);padding:var(--sp-3);border-radius:var(--r-control);font-size:var(--fs-12)">--r-control 10px</div>
+<div style="border:1px solid var(--c-line-strong);padding:var(--sp-3);border-radius:var(--r-small);font-size:var(--fs-12)">--r-small 6px</div>
+<div style="border:1px solid var(--c-line-strong);padding:var(--sp-3);border-radius:var(--r-pill);font-size:var(--fs-12)">--r-pill 999px</div>
+</div>
+</section>
   </div>
   <div class="rv-drawer-backdrop" id="rv-drawer-backdrop" aria-hidden="true"></div>
   <aside class="rv-drawer" id="rv-drawer" aria-hidden="true" aria-label="Example drawer">
