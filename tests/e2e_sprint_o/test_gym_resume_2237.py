@@ -56,6 +56,7 @@ def _outbox(page):
 def test_reload_after_each_tick_keeps_every_tick_and_shows_exact_position(phone):
     page, dialogs = phone
     page.goto(H.ORIGIN + "/m/gym/s1")
+    page.click("#mg-start-btn")                          # #2363: Gym opens on a Start step
     page.wait_for_selector("[data-check]")
     page.click("[data-check='0']")                       # tick warm-up
     page.wait_for_selector(".mg-ex")                     # now in the superset
@@ -77,16 +78,20 @@ def test_reload_after_each_tick_keeps_every_tick_and_shows_exact_position(phone)
 def test_resume_offered_from_another_tab(phone):
     page, _ = phone
     page.goto(H.ORIGIN + "/m/gym/s1")
+    page.click("#mg-start-btn")                          # #2363: Gym opens on a Start step
     page.wait_for_selector("[data-check]")
     page.click("[data-check='0']")
     page.wait_for_function("MStore.getSession().then(s => Object.keys(s.results).length === 1)")
     page.goto(H.ORIGIN + "/m/today")
-    page.wait_for_selector("#mg-resume")
+    page.wait_for_selector("#m-resume-bar")             # #2363: a one-line bar, not the resume screen
+    assert page.query_selector("#mg-resume") is None
+    assert "in progress" in page.inner_text("#m-resume-bar")
 
 
 def test_finish_early_matches_normal_log_for_sets_done(phone):
     page, _ = phone
     page.goto(H.ORIGIN + "/m/gym/s1")
+    page.click("#mg-start-btn")                          # #2363: Gym opens on a Start step
     page.wait_for_selector("[data-check]")
     page.click("[data-check='0']")
     page.wait_for_function("MStore.getSession().then(s => Object.keys(s.results).length === 1)")
@@ -109,6 +114,7 @@ def test_finish_early_matches_normal_log_for_sets_done(phone):
 def test_discard_is_inline_two_step_and_clears_the_session(phone):
     page, dialogs = phone
     page.goto(H.ORIGIN + "/m/gym/s1")
+    page.click("#mg-start-btn")                          # #2363: Gym opens on a Start step
     page.wait_for_selector("[data-check]")
     page.click("[data-check='0']")
     page.wait_for_function("MStore.getSession().then(s => Object.keys(s.results).length === 1)")
@@ -125,6 +131,7 @@ def test_discard_is_inline_two_step_and_clears_the_session(phone):
 def test_timers_correct_after_five_minutes_in_background(phone):
     page, _ = phone
     page.goto(H.ORIGIN + "/m/gym/s1")
+    page.click("#mg-start-btn")                          # #2363: Gym opens on a Start step
     page.wait_for_selector("[data-check]")
     page.click("[data-check='0']")
     page.wait_for_selector("[data-tick='1:0']")
@@ -140,3 +147,60 @@ def test_timers_correct_after_five_minutes_in_background(phone):
     page.click("#mg-r-resume")
     page.wait_for_selector(".mg-ex")
     assert page.query_selector("#mg-rest-t") is None     # rest elapsed while away
+
+
+def test_start_step_writes_nothing_until_start_2363(phone):
+    page, _ = phone
+    page.goto(H.ORIGIN + "/m/gym/s1")
+    page.wait_for_selector("#mg-start-btn")
+    assert "Light strength" in page.inner_text("#mg-start")
+    assert page.evaluate("MStore.getSession().then(s => !s)")
+    page.goto(H.ORIGIN + "/m/today")
+    page.wait_for_selector("#m-main *")
+    assert page.evaluate("MStore.getSession().then(s => !s)")
+    assert page.query_selector("#m-resume-bar") is None
+
+
+def test_finish_early_disabled_with_zero_sets_2363(phone):
+    page, _ = phone
+    page.goto(H.ORIGIN + "/m/gym/s1")
+    page.click("#mg-start-btn")
+    page.wait_for_selector("[data-check]")
+    page.goto(H.ORIGIN + "/m/gym")
+    page.wait_for_selector("#mg-resume")
+    assert page.is_disabled("#mg-r-finish")
+    assert page.query_selector("#mg-r-why") is not None
+    assert not page.is_disabled("#mg-r-discard")
+
+
+V2_BUNDLE = {"sessions": [{"id": "p1", "name": "Strength A", "date": "2026-12-24", "estimated_tss": 41, "session_v2": {"schema_version": 2, "kind": "strength", "sections": [
+    {"type": "straight", "name": "Main", "params": {"rest_s": 0}, "exercises": [
+        {"name": "Back squat", "sets": [{"reps": 5, "kg": 70}] * 3},
+        {"name": "Romanian deadlift", "sets": [{"reps": 6, "kg": 60}] * 3},
+        {"name": "Plank", "sets": [{"time_s": 40}] * 3}]}]}}]}
+
+
+def test_v2_start_tick_all_finish_queues_log_2363(phone, tmp_path):
+    page, _ = phone
+    page.evaluate("""async (b) => { await MStore.setBundle(b, 'e2'); }""", V2_BUNDLE)
+    page.goto(H.ORIGIN + "/m/gym/p1")
+    page.wait_for_selector("#mg-start-btn")
+    assert "Strength A" in page.inner_text("#mg-start") and "9 sets" in page.inner_text("#mg-start")
+    page.screenshot(path="/tmp/2363-start.png")
+    assert page.evaluate("MStore.getSession().then(s => !s)")
+    page.click("#mg-start-btn")
+    page.wait_for_selector("[data-tick]")
+    page.screenshot(path="/tmp/2363-set.png")
+    for _ in range(9):
+        page.click(".mg-tick:not(.on)")
+        page.wait_for_timeout(80)
+    page.wait_for_selector("#m-done")
+    assert not page.is_disabled("#m-done")
+    page.screenshot(path="/tmp/2363-finish.png")
+    page.click("#m-done")
+    page.wait_for_url("**/m/today")
+    page.wait_for_function("MStore.listOutbox().then(o => o.length === 1)")
+    ex = _outbox(page)[0]["payload"]["exercises"]
+    assert [len(e["sets"]) for e in ex] == [3, 3, 3]
+    assert ex[0]["sets"][0]["done_reps"] == 5 and ex[0]["sets"][0]["done_kg"] == 70
+    assert ex[2]["sets"][0]["done_time_s"] == 40

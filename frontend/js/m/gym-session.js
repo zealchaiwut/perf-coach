@@ -30,7 +30,7 @@
   function plannedSets(ex) {
     if (Array.isArray(ex.sets) && ex.sets.length) {
       return ex.sets.map(function (s) {
-        return { kg: s.kg || 0, reps: s.reps || 0, time_s: s.time_s, side: s.side };
+        return { kg: s.kg || 0, reps: s.reps || 0, time_s: s.time_s, side: s.side, rpe: s.rpe, hint: s.hint };
       });
     }
     var n = Number(ex.sets) || 3;
@@ -39,9 +39,82 @@
     return out;
   }
 
+  var V2_FORMAT = { warmup: "straight", cooldown: "straight", run_main: "straight", straight: "straight",
+    superset: "superset", circuit: "circuit", interval: "interval", emom: "emom" };
+  var V2_TITLE = { warmup: "Warm-up", cooldown: "Cool-down", run_main: "Main", straight: "Straight sets",
+    superset: "Superset", circuit: "Circuit", interval: "Interval", emom: "EMOM" };
+
+  /** #2363: session_v2.sections[].exercises[] -> the flat exercise list the player runs (and mobile_sync accepts). */
+  function fromSessionV2(v2) {
+    var out = [];
+    var supersets = 0;
+    ((v2 && v2.sections) || []).forEach(function (sec, si) {
+      if (!sec) return;
+      var type = V2_FORMAT[sec.type] ? sec.type : "straight";
+      var fmt = V2_FORMAT[type];
+      var p = sec.params || {};
+      var exs = (sec.exercises || []).filter(function (e) { return e && e.name; });
+      var title = sec.name || V2_TITLE[type];
+      var maxSets = exs.reduce(function (a, e) { return Math.max(a, (e.sets || []).length); }, 0);
+      var letter = type === "superset" ? String.fromCharCode(65 + supersets++) : "";
+      exs.forEach(function (e, ei) {
+        var ex = {
+          name: e.name, section_id: si + 1, section_title: title, section_format: fmt, section_kind: type,
+          v2_section: si, v2_ex: ei,
+          sets: (e.sets || []).map(function (s) {
+            var o = {};
+            ["reps", "kg", "time_s", "side", "rpe", "hint"].forEach(function (k) { if (s[k] != null) o[k] = s[k]; });
+            return o;
+          })
+        };
+        if (e.notes) ex.notes = e.notes;
+        if (p.rest_s != null) ex.rest_after_seconds = Number(p.rest_s);
+        if (type === "superset" || type === "circuit") ex.section_rounds = Number(p.rounds) || maxSets || 3;
+        if (type === "superset") ex.pair_label = letter + (ei + 1);
+        if (type === "interval") {
+          ex.interval = { work_seconds: Number(p.work_s) || 40, rest_seconds: p.rest_s != null ? Number(p.rest_s) : 20,
+            intervals: Number(p.rounds) || 6 };
+          delete ex.rest_after_seconds;
+        }
+        if (type === "emom") {
+          ex.emom = { minutes: Number(p.minutes) || Number(p.rounds) || 8,
+            minute_rule: exs.length === 2 ? (ei === 0 ? "odd" : "even") : "every" };
+          delete ex.rest_after_seconds;
+        }
+        out.push(ex);
+      });
+    });
+    return out;
+  }
+
+  /** The exercise list for a session: the old `exercises` shape wins when present, else session_v2 (cached on the session). */
+  function exercisesOf(session) {
+    if (!session) return [];
+    if (Array.isArray(session.exercises) && session.exercises.length) return session.exercises;
+    var v2 = session.session_v2;
+    if (v2 && Array.isArray(v2.sections)) { session.exercises = fromSessionV2(v2); return session.exercises; }
+    return session.exercises || [];
+  }
+
+  /** Rough minutes for the Start step: server value when sent, else set work + rest. */
+  function estimateMinutes(session) {
+    var v2 = session && session.session_v2;
+    var given = (session && session.duration_minutes) || (v2 && v2.duration_minutes);
+    if (given) return Math.round(given);
+    var secs = 0;
+    buildSections(session).forEach(function (sec) {
+      sec.items.forEach(function (it, pos) {
+        plannedSets(it.ex).slice(0, setCount(sec, pos)).forEach(function (st) {
+          secs += (st.time_s || (st.reps || 8) * 3) + (sec.kind === "warmup" || sec.kind === "cooldown" ? 15 : (sec.restS || 60));
+        });
+      });
+    });
+    return Math.max(1, Math.round(secs / 60));
+  }
+
   /** Group the flat exercise list into sections (order kept) with a runner kind each. */
   function buildSections(session) {
-    var exercises = (session && session.exercises) || [];
+    var exercises = exercisesOf(session);
     var sections = [];
     var map = {};
     exercises.forEach(function (ex, idx) {
@@ -50,7 +123,7 @@
       if (!cur) {
         var title = ex.section_title || ex.block || ("Section " + (sections.length + 1));
         var fmt = ex.section_format || "straight";
-        cur = { id: sid, title: title, format: fmt, kind: kindOf(title, fmt), items: [], rounds: null, restS: null };
+        cur = { id: sid, title: title, format: fmt, kind: ex.section_kind && BADGES[ex.section_kind] ? ex.section_kind : kindOf(title, fmt), items: [], rounds: null, restS: null };
         map[sid] = cur;
         sections.push(cur);
       }
@@ -119,7 +192,7 @@
   function recordSet(results, exIndex, setIdx, vals, now) {
     var rec = { done_at: new Date(now == null ? Date.now() : now).toISOString() };
     if (vals.reps != null) { rec.done_reps = Number(vals.reps) || 0; rec.reps = rec.done_reps; }
-    if (vals.kg != null) { rec.done_kg = Number(vals.kg) || 0; rec.kg = rec.done_kg; }
+    if (vals.kg != null && vals.kg !== "") { rec.done_kg = Number(vals.kg) || 0; rec.kg = rec.done_kg; }
     if (vals.time_s != null) { rec.done_time_s = Number(vals.time_s) || 0; }
     results[resultKey(exIndex, setIdx)] = rec;
     return rec;
@@ -127,7 +200,7 @@
 
   /** The session JSON as logged: every ticked set carries done_reps / done_kg / done_at. */
   function loggedExercises(session, results) {
-    var exercises = JSON.parse(JSON.stringify((session && session.exercises) || []));
+    var exercises = JSON.parse(JSON.stringify(exercisesOf(session)));
     var secs = buildSections({ exercises: exercises });
     var counts = {};
     secs.forEach(function (sec) {
@@ -141,7 +214,7 @@
         var plan = base[i] || base[base.length - 1] || { kg: 0, reps: 0 };
         var r = results[resultKey(idx, i)];
         var set = {};
-        ["kg", "reps", "time_s", "side"].forEach(function (k) { if (plan[k] != null && plan[k] !== 0) set[k] = plan[k]; });
+        ["kg", "reps", "time_s", "side", "rpe"].forEach(function (k) { if (plan[k] != null && plan[k] !== 0) set[k] = plan[k]; });
         if (r) {
           if (r.done_reps != null) { set.done_reps = r.done_reps; set.reps = r.done_reps; }
           if (r.done_kg != null) { set.done_kg = r.done_kg; set.kg = r.done_kg; }
@@ -161,6 +234,9 @@
     kindOf: kindOf,
     plannedSets: plannedSets,
     buildSections: buildSections,
+    fromSessionV2: fromSessionV2,
+    exercisesOf: exercisesOf,
+    estimateMinutes: estimateMinutes,
     ownerOf: ownerOf,
     setCount: setCount,
     resultKey: resultKey,
