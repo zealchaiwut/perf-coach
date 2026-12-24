@@ -146,6 +146,17 @@
         "</div></div>";
     }
 
+    var cl = bundle.checkin && bundle.checkin.today && bundle.checkin.today.checklist;
+    var tilesHtml = "";
+    if (cl && cl.items && cl.items.length) {
+      tilesHtml = '<div class="m-card" id="m-checklist"><span class="m-kicker m-kicker--grey">DAILY CHECKLIST</span><div class="m-tiles">' +
+        cl.items.map(function (it) {
+          return '<button type="button" class="m-tile' + (it.done ? " is-on" : "") + '" data-m-tile="' + esc(it.key) + '" aria-pressed="' + (it.done ? "true" : "false") + '"' +
+            (it.auto ? " disabled" : "") + "><b>" + esc(it.text || it.label) + "</b><em>" + esc(it.note || "") + '</em><span class="m-bars">' +
+            (it.week || []).map(function (w) { return "<i" + (w.done ? ' class="on"' : "") + "></i>"; }).join("") + "</span></button>";
+        }).join("") + "</div></div>";
+    }
+
     var byDate = {};
     (bundle.sessions || []).forEach(function (s) { byDate[s.date] = s; });
     var nextHtml = '<div class="m-card m-card--glass"><span class="m-kicker m-kicker--on-ink">NEXT DAYS</span>';
@@ -163,7 +174,16 @@
     }
     nextHtml += "</div>";
 
-    root.innerHTML = hero + runHtml + bodyHtml + nextHtml;
+    root.innerHTML = hero + runHtml + bodyHtml + tilesHtml + nextHtml;
+    var tl = tilesHtml && root.querySelector ? root.querySelector("#m-checklist") : null;
+    if (tl) tl.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-m-tile]");
+      if (!b || b.disabled) return;
+      var on = b.getAttribute("aria-pressed") !== "true", key = b.getAttribute("data-m-tile");
+      b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+      var t = {}; t[key] = on;
+      MSync.enqueue(MStore.newOp("check_in", { date: (bundle.today && bundle.today.date) || undefined, ticks: t }));
+    });
   }
 
   function mount() {
