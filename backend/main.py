@@ -15936,8 +15936,14 @@ def race_warnings_check(body: _RaceWarnCheckBody, user: User = Depends(resolve_u
         cand = {"id": body.id, "name": body.name or "This race", "race_date": _date.fromisoformat(d) if isinstance(d, str) else d,
                 "distance_km": body.distance_km, "priority": body.priority, "planned_rpe": body.planned_rpe,
                 "goal_time_seconds": body.goal_time_seconds, "actual_time_seconds": None, "status": "planned"}
-        warns = _rw.warnings_for(cand, _rw.load_races(session, user.id), _recovery_settings(session, user.id))
-        return JSONResponse({"warnings": warns, "level": _rw.worst_level(warns)})
+        races = _rw.load_races(session, user.id)
+        warns = _rw.warnings_for(cand, races, _recovery_settings(session, user.id))
+        from backend.services import race_warning_actions as _rwa
+
+        # Choices only matter for an A race; the ids of a new race are None, so the timeline puts it last by date.
+        return JSONResponse({"warnings": warns, "level": _rw.worst_level(warns),
+                             "timeline": _rwa.timeline(cand, warns, races) if warns else [],
+                             "choices": _rwa.choices_for(cand, warns, races) if warns and body.priority == "A" else None})
 
 
 @app.get("/api/race-warnings")
@@ -15970,7 +15976,11 @@ def get_race_readiness_record(race_id: str, user: User = Depends(resolve_user)):
         if rec is None:
             rec = _rr.save_record(session, user.id, race, _today_bkk(), source=_rr.LATER)
             session.commit()
-        return JSONResponse(_rr.record_dict(rec, race))
+        from backend.services import race_warning_actions as _rwa
+
+        out = _rr.record_dict(rec, race)
+        out["ask_temperature"] = _rwa.ask_temperature(session, user.id, race, rec.result)
+        return JSONResponse(out)
 
 
 @app.get("/api/races/{race_id}/compare")
@@ -15991,8 +16001,96 @@ def compare_race_records(race_id: str, other: Optional[str] = None, user: User =
         out = _rr.compare(session, user.id, race, other, _today_bkk())
         if out.get("error"):
             raise HTTPException(status_code=404, detail=out["error"])
+        from backend.services import race_warnings as _rw2
+
+        out["options"] = [{"id": r["id"], "name": r["name"], "date": _rw2._d(r["race_date"]).isoformat()}
+                          for r in reversed(_rw2.load_races(session, user.id)) if r["id"] != str(race.id)]
         session.commit()
         return JSONResponse(out)
+
+
+def _nearby_race_or_404(session, race_id: str, user):
+    try:
+        rid = _uuid.UUID(race_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid race id")
+    race = session.get(Race, rid)
+    if race is None or race.user_id != user.id:
+        raise HTTPException(status_code=404, detail="race not found")
+    return race
+
+
+@app.get("/api/races/{race_id}/nearby")
+def race_nearby_card(race_id: str, user: User = Depends(resolve_user)):
+    """BB-6: the Races nearby card of an existing A race (None when absent or dismissed)."""
+    from backend.services import race_warning_actions as _rwa
+
+    with Session(engine) as session:
+        race = _nearby_race_or_404(session, race_id, user)
+        return JSONResponse({"card": _rwa.nearby_card(session, user.id, race, _recovery_settings(session, user.id))})
+
+
+@app.post("/api/races/{race_id}/nearby/set-all")
+def race_nearby_set_all(race_id: str, user: User = Depends(resolve_user)):
+    """BB-6: Set all to RPE 6. Only planned C races near this A race change; Undo restores them."""
+    from backend.services import race_warning_actions as _rwa
+
+    with Session(engine) as session:
+        race = _nearby_race_or_404(session, race_id, user)
+        out = _rwa.set_all_easy(session, user.id, race, _recovery_settings(session, user.id))
+        session.commit()
+        return JSONResponse(out)
+
+
+@app.post("/api/races/{race_id}/nearby/undo")
+def race_nearby_undo(race_id: str, user: User = Depends(resolve_user)):
+    from backend.services import race_warning_actions as _rwa
+
+    with Session(engine) as session:
+        race = _nearby_race_or_404(session, race_id, user)
+        out = _rwa.undo_set_all(session, user.id, race)
+        session.commit()
+        return JSONResponse(out)
+
+
+@app.post("/api/races/{race_id}/nearby/dismiss")
+def race_nearby_dismiss(race_id: str, user: User = Depends(resolve_user)):
+    """BB-6: Dismiss is remembered until the A race or a race near it changes."""
+    from backend.services import race_warning_actions as _rwa
+
+    with Session(engine) as session:
+        race = _nearby_race_or_404(session, race_id, user)
+        out = _rwa.dismiss_nearby(session, user.id, race, _recovery_settings(session, user.id))
+        session.commit()
+        return JSONResponse(out)
+
+
+class _RaceTempBody(BaseModel):
+    temperature_c: Optional[float] = Field(default=None, ge=-30, le=60)
+    skip: bool = False
+
+
+@app.post("/api/races/{race_id}/result-temperature")
+def race_result_temperature(race_id: str, body: _RaceTempBody, user: User = Depends(resolve_user)):
+    """BB-6: the temperature asked once after a race. Skip is remembered; a value rebuilds the saved result."""
+    from backend.services import race_readiness_records as _rr
+    from backend.services import race_warning_actions as _rwa
+
+    if body.temperature_c is None and not body.skip:
+        raise HTTPException(status_code=422, detail={"field": "temperature_c", "error": "give a temperature or skip"})
+    with Session(engine) as session:
+        race = _nearby_race_or_404(session, race_id, user)
+        if body.temperature_c is not None:
+            race.result_temperature_c = body.temperature_c
+            from backend.models import RaceReadinessRecord
+
+            rec = session.query(RaceReadinessRecord).filter(RaceReadinessRecord.race_id == race.id).first()
+            if rec is not None:
+                rec.result = _rr.result_for(session, race)
+        else:
+            _rwa.skip_temperature(session, user.id, race)
+        session.commit()
+        return JSONResponse({"ok": True})
 
 
 @app.get("/api/races/{race_id}/readiness")
@@ -16460,6 +16558,10 @@ def _race_readiness_impl(
         with Session(engine) as _db4:
             _r4 = _db4.get(Race, race.id)
             response["readiness"] = _bb4_readiness(_db4, user.id, _r4, today)
+            from backend.services import race_warning_actions as _bb6
+            from backend.services import race_warnings as _bb6rw
+
+            response["readiness"]["window"] = _bb6.readiness_window(_bb6rw.race_dict(_r4), today)
             # Saved on the day before the race (idempotent: only when no record exists yet).
             from backend.services.race_readiness_records import save_due_records as _bb4_save
 

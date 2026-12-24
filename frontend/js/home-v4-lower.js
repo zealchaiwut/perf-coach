@@ -66,9 +66,20 @@
       '<div class="h4-gauge"><i class="h4-g1" style="width:' + (sg ? sg.low : 0) + '%"></i><i class="h4-g2" style="left:' + (sg ? sg.low : 0) + "%;width:" + (sg ? sg.safe_to - sg.low : 0) + '%"></i><i class="h4-g3" style="left:' +
       (sg ? sg.safe_to : 0) + "%;width:" + (sg ? 100 - sg.safe_to : 0) + '%"></i>' + (l.marker_pct != null ? '<b class="h4-mk" style="left:' + l.marker_pct + '%"></b>' : "") + "</div>" +
       '<div class="h4-hrow h4-sm"><span>' + esc(sc[0]) + "</span><span>" + esc(sc[1]) + "</span><span>" + esc(sc[2]) + "</span></div>" +
-      '<div class="h4-fill"><span class="h4-sm">last 8 weeks</span>' + line(l.trend, "#1f3b8a", 260, 60, 6, 1) + "</div>" +
-      '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span> " : "") +
-      (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>";
+      (l.ready ? ready(l.ready) :
+        '<div class="h4-fill"><span class="h4-sm">last 8 weeks</span>' + line(l.trend, "#1f3b8a", 260, 60, 6, 1) + "</div>" +
+        '<div class="h4-foot h4-fcol">' + (l.runs_label ? "<span><b>Runs, last 14 days:</b> " + esc(l.runs_label) + "</span> " : "") +
+        (l.advice ? '<span class="h4-sm">' + esc(l.advice) + "</span>" : "") + "</div>");
+  }
+  // #2359 (board 24b part 3): inside a race's readiness window, the five checks replace the trend line and the 14-day text.
+  var MARK = { ready: "✓", watch: "!", not_ready: "✕", neutral: "–" };
+  function ready(r) {
+    return '<a class="h4-rdy" href="' + esc(r.href) + '" aria-label="Race readiness for ' + esc(r.race_name) + '">' +
+      '<span class="h4-rdy-h"><b class="h4-t13">Ready for ' + esc(r.race_name) + '?</b><span class="h4-rdy-v h4-rdy-v--' + esc(r.verdict_key) + '">' + esc(MARK[r.verdict_key] || "") + " " + esc(r.verdict) + "</span></span>" +
+      '<ul class="h4-rdy-l">' + (r.checks || []).map(function (c) {
+        return '<li class="h4-rdy-c h4-rdy-c--' + esc(c.status) + '"><i aria-hidden="true">' + esc(MARK[c.status] || "") + "</i><span>" + esc(c.label) + "</span></li>";
+      }).join("") + "</ul>" +
+      (r.next_step ? '<span class="h4-sm h4-rdy-n"><b>Next:</b> ' + esc(r.next_step) + "</span>" : "") + "</a>";
   }
   function bars(rows, rc, pct, lab) { // fixed 8-column grid: same slot width and x in both charts
     return '<div class="h4-bars">' + (pct != null ? '<i class="h4-avg" style="bottom:' + pct + '%">' + esc(lab) + "</i>" : "") + rows.map(function (b, i) {

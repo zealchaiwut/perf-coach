@@ -193,7 +193,7 @@ def signal_card(radar: dict, focus: dict, session_rows: list, past: dict) -> dic
             "moved": [{"label": a["label"], "delta": a["moved"]} for a in axes if a["moved"]]}
 
 
-def load_card(lb: dict, trend: list, mix: dict, race_name: Optional[str]) -> dict:
+def load_card(lb: dict, trend: list, mix: dict, race_name: Optional[str], ready: Optional[dict] = None) -> dict:
     ratio = (lb or {}).get("ratio")
     dbg = (lb or {}).get("debug") or {}
     lo, up, hi = dbg.get("lower_bound"), dbg.get("upper_bound"), dbg.get("high_bound")
@@ -211,7 +211,9 @@ def load_card(lb: dict, trend: list, mix: dict, race_name: Optional[str]) -> dic
             "trend": [t["ratio"] for t in trend or [] if t.get("ratio") is not None],
             "guidance": (lb or {}).get("guidance"),
             "runs_label": f"{easy} easy · {quality} quality" if (mix or {}).get("by_subtype") is not None else None,
-            "advice": advice}
+            "advice": advice,
+            # BB-6: inside a race's readiness window this replaces the 8-week line and the 14-day text.
+            "ready": ready}
 
 
 def _week_label(iso: str) -> str:

@@ -1444,7 +1444,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
 
     def t_lower(s, dep):
         def _lower_cards():
-            from backend.services import axis_snapshot, home_kpi_lines as hk
+            from backend.services import axis_snapshot, home_kpi_lines as hk, race_warning_actions
             from backend.services.radar_payload import PERFORMANCE_AXES
 
             sig = dep("signal")["signal"] or {}
@@ -1456,7 +1456,8 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
             return {
                 "signal": hk.signal_card(sig.get("radar") or {}, sig.get("focus") or {}, sig.get("axes") or [], past),
                 "load": hk.load_card(dep("load")["load_balance"] or {}, dep("load")["load_balance_trend"] or [],
-                                     dep("run_mix")["run_mix"] or {}, nr.get("name")),
+                                     dep("run_mix")["run_mix"] or {}, nr.get("name"),
+                                     _safe("ready_block", uid, lambda: race_warning_actions.home_ready_block(s, uid, today), None)),
                 "trend": hk.trend_card((tr.get("range") or {}).get("weekly_load"), tr.get("long_run_ladder"), totals),
                 "anchors": hk.anchors_card(dep("anchors")["anchors"] or {}, today),
                 "results": hk.results_card(dep("results")["results"] or [], nr),
