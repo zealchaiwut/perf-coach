@@ -52,6 +52,13 @@
         done: d.done || []
       };
     });
+    [week.this_week, week.next_week].forEach(function (b) {
+      ((b && b.drafts) || []).forEach(function (x) {
+        var date = x.planned_date;
+        if (!date || date < today || !byDate[date]) return;
+        if (!byDate[date].planned.some(function (p) { return String(p.id) === String(x.id); })) byDate[date].planned.push(Object.assign({}, x));
+      });
+    });
     var sess = payload.week_sessions || payload.sessions || [];
     sess.forEach(function (s) {
       var date = s.date || s.planned_date;
@@ -62,6 +69,38 @@
       else day.planned = day.planned.map(function (p) { return String(p.id) === String(s.id) ? Object.assign({}, p, s) : p; });
     });
     return Object.keys(byDate).sort().map(function (k) { return byDate[k]; });
+  }
+
+  function addIso(iso, n) {
+    var p = iso.split("-");
+    return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)).toISOString().slice(0, 10);
+  }
+
+  /** #2364: seven rows from today, the same sessions the web Week board shows for each day:
+   *  the day's items, then the week's drafts for that date, then ghosts. The title is the server's
+   *  (`day.title`); nothing is worked out here. */
+  function weekRows(payload, today) {
+    var week = (payload && payload.week) || {};
+    var blocks = [week.this_week, week.next_week].filter(Boolean);
+    var byDate = {};
+    blocks.forEach(function (b) {
+      var drafts = b.drafts || [];
+      (b.days || []).forEach(function (d) {
+        var date = d.date;
+        if (!date) return;
+        var live = (d.items || []).map(function (it) { return Object.assign({ planned_date: date }, it); });
+        var dr = drafts.filter(function (x) { return x.planned_date === date; })
+          .map(function (x) { return Object.assign({}, x, { draft: true }); });
+        byDate[date] = { date: date, title: d.title || "", tag: (d.blocked && (d.blocked.text || d.blocked.label)) || "",
+          sessions: live.concat(dr), ghosts: d.ghosts || [] };
+      });
+    });
+    var out = [];
+    for (var i = 0; i < 7; i++) {
+      var iso = addIso(today, i);
+      out.push(byDate[iso] || { date: iso, title: "", tag: "", sessions: [], ghosts: [] });
+    }
+    return out;
   }
 
   /** Next = the next undone session on or after today (sprint A rule); past days never count. */
@@ -94,5 +133,5 @@
   }
 
   return { prettyDay: prettyDay, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
-           weekDays: weekDays, nextSession: nextSession, nextStrength: nextStrength, setSummary: setSummary };
+           weekDays: weekDays, weekRows: weekRows, nextSession: nextSession, nextStrength: nextStrength, setSummary: setSummary };
 });

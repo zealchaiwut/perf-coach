@@ -28,25 +28,13 @@ def test_weigh_in_uses_upsert():
 
 def test_body_and_today_surfaces():
     body = (REPO / "frontend" / "js" / "m" / "body.js").read_text(encoding="utf-8")
-    today = (REPO / "frontend" / "js" / "m" / "today.js").read_text(encoding="utf-8")
     settings = (REPO / "frontend" / "js" / "settings-profile.js").read_text(encoding="utf-8")
     html = (REPO / "frontend" / "pages" / "v2-settings.html").read_text(encoding="utf-8")
     assert "Save weigh-in" in body
     assert "weigh_ins" in body
     assert "ZONE 2" in body
     assert "m-z2-bar--planned" in body
-    assert "hasWeight" in today
-    assert "/m/body/weigh-in" in today
     assert "weekly_zone2_target_min" in settings
     assert "profile-zone2-target" in html
 
 
-def test_today_harness_hides_empty_body():
-    proc = subprocess.run(
-        ["node", "--test", str(REPO / "tests" / "js" / "test_m_today.mjs")],
-        cwd=str(REPO),
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr

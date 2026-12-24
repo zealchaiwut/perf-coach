@@ -1,8 +1,7 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0-r7";
+var CACHE = "pc-shell-v0.2.0-r8";
 var PRECACHE = [
-  "/m/week",
-  "/m/today",
+  "/m",
   "/m/gym",
   "/m/log",
   "/m/body",
@@ -16,17 +15,15 @@ var PRECACHE = [
   "/js/m/store.js",
   "/js/m/sync.js",
   "/js/m/status.js",
-  "/js/m/today.js",
   "/js/m/gym-session.js",
   "/js/m/gym-resume.js",
   "/js/m/gym.js",
   "/js/m/gym-swap.js",
   "/js/m/timer.js",
   "/js/m/body.js",
-  "/js/m/week.js",
   "/js/m/review.js",
+  "/js/m/home.js",
   "/js/m/more.js",
-  "/js/m/race.js",
   "/js/m/shell.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -120,7 +117,7 @@ self.addEventListener("fetch", function (event) {
     caches.match(req, MATCH).then(function (hit) {
       if (hit) return hit;
       if (url.pathname.indexOf("/m/") === 0 || url.pathname === "/m") {
-        return caches.match("/m/week", MATCH).then(function (shell) {
+        return caches.match("/m", MATCH).then(function (shell) {
           return shell || fetch(req);
         });
       }
@@ -146,12 +143,12 @@ self.addEventListener("push", function (event) {
   event.waitUntil(self.registration.showNotification(d.title || "perf-coach", {
     body: d.body || "",
     icon: "/icons/icon-192.png",
-    data: { url: d.url || "/m/week" }
+    data: { url: d.url || "/m" }
   }));
 });
 
 self.addEventListener("notificationclick", function (event) {
   event.notification.close();
-  var url = (event.notification.data && event.notification.data.url) || "/m/week";
+  var url = (event.notification.data && event.notification.data.url) || "/m";
   event.waitUntil(self.clients.openWindow(url));
 });

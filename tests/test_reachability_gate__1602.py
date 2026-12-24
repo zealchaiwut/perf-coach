@@ -411,6 +411,10 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
+    "/api/mobile/today-link": (
+        "#2364 external caller: the Hermes agent reads it with an API token (docs/pwa/hermes.md). "
+        "The phone Home no longer pings it; it reads the cached bundle only."
+    ),
     "/api/race-warnings": (
         "#2357 BB-4 backend owner of the add-race form check (POST, unsaved race). The form UI is a separate issue (board 24c)."
     ),

@@ -73,3 +73,28 @@ body.m-app .m-skel { height: 64px; border-radius: 14px; background: linear-gradi
 .sc--lifted{transform:rotate(-2deg);box-shadow:0 16px 36px rgba(11,21,48,.35);border:2px solid #1f3b8a}
 .sc[draggable="true"]{cursor:grab}
 .sc:hover .wk-cm-t,.sc:focus-within .wk-cm-t,.wk-cm-t:focus-visible{display:flex}
+/* #2364 four-tab bar with icons, review badge, Home rows */
+body.m-app .m-tabbar a { flex-direction: column; gap: 2px; position: relative; min-height: 54px; }
+body.m-app .m-tab-ic { display: block; }
+body.m-app .m-badge { position: absolute; top: 4px; left: calc(50% + 6px); background: #e4ff52; color: #0b1530; font-size: 12px; border-radius: 999px; padding: 0 6px; min-width: 18px; line-height: 18px; }
+body.m-app .m-tiles--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
+body.m-app .m-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0; }
+body.m-app .m-tiles--3 .m-card, body.m-app .m-tiles--3 .m-tile, body.m-app .m-tiles--4 .m-tile { min-height: 44px; }
+body.m-app .m-day { display: grid; grid-template-columns: 82px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid #e6ebf5; min-height: 44px; }
+body.m-app .m-day .m-week-card { margin-bottom: 6px; }
+body.m-app a.m-next, body.m-app a.m-row { color: inherit; text-decoration: none; min-height: 44px; }
+/* #2364 board 17a/17b/17n fit: 12px floor, 44px taps, lime What now, flat Then rows, row-direction race row */
+body.m-app .m-kicker, body.m-app .m-offline-mark, body.m-app .m-kicker span { font-size: 12px; }
+body.m-app .m-pill { min-height: 44px; padding: 8px 14px; }
+body.m-app #m-what-now { background: var(--lime); color: #0b1530; }
+body.m-app #m-what-now .m-kicker, body.m-app #m-what-now .m-muted { color: #3a4a00; }
+body.m-app #m-what-now .m-primary { background: #0b1530; color: #fff; }
+body.m-app #m-then .m-next { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 0; border-radius: 12px; background: #f3f6fc; padding: 10px 12px; margin-top: 8px; }
+body.m-app #m-race-row { flex-direction: row; }
+body.m-app #m-race-row b { text-align: right; }
+body.m-app .m-tiles--3 .m-muted { font-size: 12px; }
+body.m-app #m-race-card .m-tile { background: #16224a; border-color: #16224a; color: #fff; }
+body.m-app #m-race-card .m-tile .m-muted { color: #c9d5ef; }
+body.m-app #m-race-card .m-lg, body.m-app #m-race-row .m-lg { white-space: nowrap; }
+body.m-app .m-chip, body.m-app .m-tile .m-muted { font-size: 12px; white-space: nowrap; }
+body.m-app #m-race-card .m-lg { text-align: right; }
