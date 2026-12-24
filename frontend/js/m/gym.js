@@ -98,20 +98,31 @@
   }
 
   /* ── section runners ────────────────────────────────────────────────────── */
+  function setVals(st) {
+    return st.time_s && !st.reps ? { time_s: st.time_s, kg: st.kg || null } : { reps: st.reps, kg: st.kg || null };
+  }
+
   function labelOf(it, pos) { return it.ex.pair_label || String(pos + 1); }
 
   function setRow(it, label, setIdx, plan, opts) {
     var key = S.resultKey(it.index, setIdx);
     var rec = ctx.state.results[key];
+    var timed = plan.time_s && !plan.reps;
     var reps = rec && rec.done_reps != null ? rec.done_reps : plan.reps;
     var kg = rec && rec.done_kg != null ? rec.done_kg : plan.kg;
+    if (!kg) kg = "";  /* never show 0 kg: an RPE-only set has a target, not a load */
+    var target = !plan.kg && (plan.rpe != null || plan.hint) ?
+      '<div class="mg-sp mg-target">' + (plan.rpe != null ? "RPE " + esc(plan.rpe) : "") + (plan.rpe != null && plan.hint ? " · " : "") + esc(plan.hint || "") + "</div>" : "";
+    var repsField = timed ?
+      '<input class="mg-in mg-mono" inputmode="numeric" data-f="time_s" value="' + esc(rec && rec.done_time_s != null ? rec.done_time_s : plan.time_s) + '"><span class="mg-sp">s' + side + "</span>" :
+      '<input class="mg-in mg-mono" inputmode="numeric" data-f="reps" value="' + esc(reps) + '"><span class="mg-sp">reps' + side + "</span>";
     var side = plan.side === "each" || it.ex.side === "each" ? " /side" : "";
     var tick = '<button type="button" class="mg-tick' + (rec ? " on" : "") + '" data-tick="' + it.index + ":" + setIdx +
       '" aria-label="Tick set">✓</button>';
     return '<div class="mg-ex' + (opts && opts.now ? " now" : "") + '" data-key="' + key + '"><span class="mg-lab">' + esc(label) + "</span><div>" +
       '<div class="mg-en">' + esc(it.ex.name) + (opts && opts.setLabel ? ' <span class="mg-sp">' + opts.setLabel + "</span>" : "") + "</div>" +
-      '<div class="mg-fields"><input class="mg-in mg-mono" inputmode="numeric" data-f="reps" value="' + esc(reps) + '"><span class="mg-sp">reps' + side +
-      '</span><input class="mg-in mg-mono" inputmode="decimal" data-f="kg" value="' + esc(kg) + '"><span class="mg-sp">kg</span>' + tick + "</div></div></div>";
+      target + '<div class="mg-fields">' + repsField +
+      '<input class="mg-in mg-mono" inputmode="decimal" data-f="kg" value="' + esc(kg) + '"' + (kg === "" && plan.hint ? ' placeholder="kg"' : "") + '><span class="mg-sp">kg</span>' + tick + "</div></div></div>";
   }
 
   function straightHtml(sec) {
@@ -232,10 +243,11 @@
           return persist().then(paintPlay);
         }
         var row = b.closest(".mg-ex");
-        var vals = {
-          reps: row.querySelector('[data-f="reps"]').value,
-          kg: row.querySelector('[data-f="kg"]').value
-        };
+        var vals = { kg: row.querySelector('[data-f="kg"]').value };
+        var repsEl = row.querySelector('[data-f="reps"]');
+        var timeEl = row.querySelector('[data-f="time_s"]');
+        if (repsEl) vals.reps = repsEl.value;
+        if (timeEl) vals.time_s = timeEl.value;
         S.recordSet(ctx.state.results, exIndex, setIdx, vals);
         startRestAfter(sec, exIndex, setIdx);
         persist().then(paintPlay);
@@ -249,7 +261,7 @@
         sets.forEach(function (st, i) {
           var key = S.resultKey(it.index, i);
           if (on) delete ctx.state.results[key];
-          else S.recordSet(ctx.state.results, it.index, i, { reps: st.reps, kg: st.kg });
+          else S.recordSet(ctx.state.results, it.index, i, setVals(st));
         });
         persist().then(paintPlay);
       });
@@ -259,7 +271,7 @@
       var r = Math.min(currentRound(sec), sec.rounds - 1);
       sec.items.forEach(function (it) {
         var st = plannedSets(it.ex)[r] || plannedSets(it.ex)[0] || {};
-        S.recordSet(ctx.state.results, it.index, r, { reps: st.reps, kg: st.kg });
+        S.recordSet(ctx.state.results, it.index, r, setVals(st));
       });
       ctx.state.rest_until = Date.now() + (sec.restS || 60) * 1000;
       ctx.state.rest_label = "REST AFTER ROUND";
@@ -383,7 +395,7 @@
       '<div class="m-finish-tiles"><div><span>Time</span><b class="m-mono">' + mins +
       ' min</b></div><div><span>Sets</span><b class="m-mono">' + doneSets + "/" + planned +
       '</b></div><div><span>TSS est.</span><b class="m-mono">' + (est.tss != null ? est.tss : "—") + "</b></div></div>" +
-      '<div class="m-rpe">' + [6, 7, 8, 9, 10].map(function (n) {
+      '<span class="m-kicker m-kicker--grey">HOW HARD WAS IT? (RPE 1–10)</span><div class="m-rpe">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
         return '<button type="button" data-srpe="' + n + '"' + (ctx.state.session_rpe === n ? ' class="on"' : "") + ">" + n + "</button>";
       }).join("") + "</div>" +
       '<div class="m-card"><span class="m-kicker m-kicker--grey">CHANGED FROM THE PLAN</span>' +
@@ -392,14 +404,23 @@
       }).join("") : "<div class=\"m-muted\">No changes.</div>") +
       '<label class="m-check"><input type="checkbox" id="m-future" ' + (ctx.state.apply_to_future ? "checked" : "") +
       "> Use these in future sessions</label></div>" +
-      '<div class="m-sync-bar">Saved on this phone · syncs when the server is up <button type="button" id="m-sync-now">Sync now</button></div>' +
-      '<button type="button" class="m-primary" id="m-done">Done</button>';
+      '<div class="m-sync-bar" id="m-sync-line" hidden>Waiting to sync · <button type="button" id="m-sync-now">Sync now</button></div>' +
+      (doneSets ? "" : '<div class="m-muted" id="m-empty-why">Tick at least one set to save this session.</div>') +
+      '<button type="button" class="m-primary" id="m-done"' + (doneSets ? "" : " disabled") + ">Done</button>" +
+      '<button type="button" class="mg-btn" id="m-discard">Discard</button>';
     ctx.root.innerHTML = html;
     ctx.root.querySelectorAll("[data-srpe]").forEach(function (b) {
       b.addEventListener("click", function () {
         ctx.state.session_rpe = Number(b.getAttribute("data-srpe"));
         persist().then(renderFinish);
       });
+    });
+    MStore.listOutbox().then(function (ops) {
+      var line = document.getElementById("m-sync-line");
+      if (line && ops && ops.length) line.hidden = false;
+    }, function () {});
+    document.getElementById("m-discard").addEventListener("click", function () {
+      Promise.all([MStore.clearSession(), MStore.setMeta("session-active", false)]).then(function () { location.href = "/m/today"; });
     });
     document.getElementById("m-future").addEventListener("change", function (e) {
       ctx.state.apply_to_future = e.target.checked;
@@ -428,9 +449,10 @@
       ]);
     }
     document.getElementById("m-sync-now").addEventListener("click", function () {
-      queue().then(function () { return MSync.flush(); });
+      MSync.flush();
     });
     document.getElementById("m-done").addEventListener("click", function () {
+      if (!doneSets) return;
       queue().then(function () { location.href = "/m/today"; });
     });
   }
@@ -486,10 +508,37 @@
           ctx.state.results = ctx.state.results || {};
           return showResume(true);
         }
-        ctx.state = emptyState(ctx.session);
-        return begin();
+        return showStart();
       });
     });
+  }
+
+  /* ── start step (#2363): nothing is written to the phone until Start ───── */
+  function showStart() {
+    var sections = sectionsOf(ctx.session);
+    var sess = ctx.session;
+    var kinds = { warmup: "Warm-up", cooldown: "Cool-down" };
+    if (!sections.length) {
+      ctx.root.innerHTML = '<div class="mg mg-resume"><div class="m-kicker">GYM</div><h1>' + esc(sess.name || "Strength") + "</h1>" +
+        '<div class="m-card">This session has no exercises yet. <a href="/v2/training/plan">Add them in the web editor</a>.</div></div>';
+      return Promise.resolve();
+    }
+    var mins = S.estimateMinutes(sess);
+    var rows = sections.map(function (sec) {
+      var n = sec.items.reduce(function (a, it, pos) { return a + S.setCount(sec, pos); }, 0);
+      var b = S.BADGES[sec.kind] || S.BADGES.straight;
+      return '<div class="mg-sech"><span class="mg-sect"><span class="mg-badge" style="background:' + b.bg + ";color:" + b.fg + '">' + b.text +
+        '</span><span class="mg-sn">' + esc(sec.title) + '</span></span><span class="mg-sp">' + sec.items.length + " ex · " + n + " sets</span></div>";
+    }).join("");
+    ctx.root.innerHTML = '<div class="mg mg-resume" id="mg-start"><div class="m-kicker">GYM</div><h1>' + esc(sess.name || "Strength") + "</h1>" +
+      '<div class="m-finish-tiles"><div><span>Minutes</span><b class="m-mono">' + mins + '</b></div><div><span>TSS</span><b class="m-mono">' +
+      (sess.estimated_tss != null ? esc(sess.estimated_tss) : "—") + '</b></div><div><span>Sections</span><b class="m-mono">' + sections.length +
+      '</b></div></div><div class="m-card">' + rows + '</div><button type="button" class="m-primary" id="mg-start-btn">Start</button></div>';
+    document.getElementById("mg-start-btn").addEventListener("click", function () {
+      ctx.state = emptyState(ctx.session);
+      begin();
+    });
+    return Promise.resolve();
   }
 
   function begin() {
@@ -543,7 +592,8 @@
       '<div>Sets saved <b class="m-mono" id="mg-r-sets">' + info.sets_saved + '</b></div>' +
       '<div>Continues at <b id="mg-r-where">' + esc(info.continue_at) + "</b></div></div>" +
       '<button type="button" class="m-primary" id="mg-r-resume">Resume</button>' +
-      '<button type="button" class="mg-btn" id="mg-r-finish">Finish early</button>' +
+      (info.sets_saved ? "" : '<div class="m-muted" id="mg-r-why">Nothing is ticked yet, so there is nothing to save.</div>') +
+      '<button type="button" class="mg-btn" id="mg-r-finish"' + (info.sets_saved ? "" : " disabled") + '>Finish early</button>' +
       '<div id="mg-r-discard-box"><button type="button" class="mg-btn" id="mg-r-discard">Discard</button></div></div>';
     document.getElementById("mg-r-resume").addEventListener("click", function () {
       if (ctx.state.paused_at) {
@@ -554,6 +604,7 @@
       begin();
     });
     document.getElementById("mg-r-finish").addEventListener("click", function () {
+      if (!info.sets_saved) return;
       finishEarly().then(function () { location.href = "/m/today"; });
     });
     document.getElementById("mg-r-discard").addEventListener("click", function () {
@@ -579,16 +630,22 @@
     return Promise.all([MSync.enqueue(op), MStore.setSession(ctx.state), MStore.setMeta("session-active", false)]);
   }
 
-  /** App open on any tab with an unfinished session: offer the resume sheet. */
+  /** Any other tab with an unfinished session: a one-line bar above the tab; the full resume screen is Gym-only. */
   function offerResume() {
     return MStore.getSession().then(function (saved) {
       if (!saved || saved.active === false || saved.screen === "finish_saved") return false;
       return MStore.getBundle().then(function (row) {
         var session = findSession(row && row.payload, saved.session_id);
         if (!session) return false;
-        ctx.bundle = row.payload; ctx.session = session; ctx.state = saved;
-        ctx.root = document.getElementById("m-main");
-        showResume(false);
+        var old = document.getElementById("m-resume-bar");
+        if (old) old.remove();
+        var bar = document.createElement("div");
+        bar.id = "m-resume-bar";
+        bar.className = "m-sync-bar";
+        bar.innerHTML = esc(session.name || "Strength") + " · in progress · " +
+          '<a href="/m/gym/' + encodeURIComponent(session.id) + '">Resume</a>';
+        var main = document.getElementById("m-main");
+        main.parentNode.insertBefore(bar, main);
         return true;
       });
     });

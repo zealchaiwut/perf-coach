@@ -43,3 +43,7 @@
 .mg-badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: 0.02em; }
 .mg-sn { font-size: 14px; font-weight: 700; }
 .mg .m-card, .mg .m-primary { margin: 12px; }
+.mg-resume { padding: 20px 16px; gap: 12px; }
+.mg-target { margin-top: 2px; }
+#m-resume-bar { margin: 0 16px 8px; }
+#m-resume-bar a { color: #fbbf24; font-weight: 700; margin-left: auto; min-height: 40px; display: inline-flex; align-items: center; }
