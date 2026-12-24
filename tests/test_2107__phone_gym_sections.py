@@ -28,8 +28,9 @@ def test_header_has_round_segment_bar_and_state_line():
 def test_runners_per_section_type():
     js = _r(M / "gym.js")
     for needle in ("logHtml", "checklistHtml", "clockHtml", "circuitHtml",
-                   "MTimer.intervalSteps", "MTimer.emomSteps", "navigator.vibrate"):
+                   "MTimer.intervalSteps", "MTimer.emomSteps", "switchCue"):
         assert needle in js, needle
+    assert "navigator.vibrate" in _r(M / "timer.js")  # #2368: the cue (vibrate + beep) lives in the timer engine
 
 
 def test_rest_timer_has_plus15_and_skip_and_lime():

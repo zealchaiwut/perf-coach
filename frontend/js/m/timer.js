@@ -80,6 +80,17 @@
     if (this.onStep) this.onStep(this.steps[this.i], this.i);
   };
 
+  /** Jump to the start of step i: the anchor moves, so the remaining time stays derived from timestamps. */
+  Engine.prototype.seek = function (i) {
+    i = Math.max(0, Math.min(i, this.steps.length - 1));
+    var acc = 0;
+    for (var k = 0; k < i; k++) acc += this.steps[k].seconds * 1000;
+    this.startedAt = (this.pausedAt || this.now()) - acc - this.pauseAccum;
+    this.i = i;
+    this._cued = {};
+    if (this.onStep) this.onStep(this.steps[i], i);
+  };
+
   Engine.prototype.tick = function () {
     if (this.pausedAt) return;
     var rem = this.stepRemaining();
@@ -90,9 +101,11 @@
       this._cue();
       if (this.onCue) this.onCue(this.i);
     }
-    if (rem <= 0 && this.i < this.steps.length - 1) {
+    /* A locked screen skips frames: walk every step that ended meanwhile, each from the timestamps (no drift). */
+    while (rem <= 0 && this.i < this.steps.length - 1) {
       this.i += 1;
       if (this.onStep) this.onStep(this.steps[this.i], this.i);
+      rem = this.stepRemaining();
     }
   };
 
@@ -107,22 +120,28 @@
     frame();
   };
 
-  Engine.prototype._cue = function () {
+  /** Switch cue: vibrate (Android) and, unless muted, a beep. `hz` tells work (high) from rest (low). */
+  Engine.prototype._cue = function (hz, ms) {
+    try {
+      if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(ms || 40);
+    } catch (e) { /* ignore */ }
     if (this.muted) return;
     try {
-      if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(40);
-      if (typeof AudioContext === "undefined" && typeof webkitAudioContext === "undefined") return;
-      var Ctx = AudioContext || webkitAudioContext;
+      var Ctx = typeof AudioContext !== "undefined" ? AudioContext : typeof webkitAudioContext !== "undefined" ? webkitAudioContext : null;
+      if (!Ctx) return;
       var ctx = new Ctx();
       var o = ctx.createOscillator();
       var g = ctx.createGain();
-      o.frequency.value = 880;
+      o.frequency.value = hz || 880;
       o.connect(g);
       g.connect(ctx.destination);
       o.start();
-      o.stop(ctx.currentTime + 0.08);
+      o.stop(ctx.currentTime + 0.12);
     } catch (e) { /* ignore */ }
   };
+
+  /** Public cue for a screen that is not driven by an engine (the rest-end screen). */
+  Engine.prototype.cue = function (hz, ms) { this._cue(hz, ms); };
 
   Engine.prototype._wake = function () {
     if (typeof navigator !== "undefined" && navigator.wakeLock && navigator.wakeLock.request) {
@@ -160,7 +179,9 @@
 
   global.MTimer = {
     Engine: Engine,
+    cue: function (muted, hz, ms) { var e = new Engine([]); e.muted = !!muted; e._cue(hz, ms); },
     emomSteps: emomSteps,
     intervalSteps: intervalSteps
   };
+  if (typeof module === "object" && module.exports) module.exports = global.MTimer;
 })(typeof window !== "undefined" ? window : globalThis);

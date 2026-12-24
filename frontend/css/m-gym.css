@@ -31,12 +31,10 @@
 .mg-rcol { display: flex; flex-direction: column; gap: 2px; }
 .mg-rlbl { font-size: 11px; color: #c9d2e3; letter-spacing: 0.08em; text-transform: uppercase; }
 .mg-big { font-size: 30px; font-weight: 700; color: #e4ff52; }
-.mg-rbtns, .mg-clock-btns { display: flex; gap: 6px; }
+.mg-rbtns { display: flex; gap: 6px; }
 .mg-btn { appearance: none; font: inherit; font-size: 13px; font-weight: 700; border-radius: 10px; min-height: 44px; padding: 7px 12px; background: #fff; color: #0b1530; border: 1px solid #c9d2e3; cursor: pointer; }
 .mg-btng { background: transparent; color: #fff; border-color: #5b6787; }
 .mg-btnp { background: #0b1530; color: #fff; border-color: #0b1530; margin: 10px 12px; }
-.mg-clock { background: #0b1530; color: #fff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.mg-clock--rest .mg-big { color: #c9d2e3; }
 .mg-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #5f6b84; text-transform: uppercase; }
 .mg-sech { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #eef1f7; }
 .mg-sect { display: flex; align-items: center; gap: 8px; }
