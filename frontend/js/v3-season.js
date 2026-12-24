@@ -176,22 +176,21 @@
     );
   }
 
-  function crowdingWarning(races) {
-    var upcoming = (races || []).filter(function (r) { return !r.done; });
-    upcoming.sort(function (a, b) { return String(a.race_date) < String(b.race_date) ? -1 : 1; });
-    var hit = false;
-    for (var i = 0; i < upcoming.length; i++) {
-      var t0 = new Date(upcoming[i].race_date + "T00:00:00").getTime();
-      var n = 1;
-      for (var j = i + 1; j < upcoming.length; j++) {
-        var t1 = new Date(upcoming[j].race_date + "T00:00:00").getTime();
-        if ((t1 - t0) / 86400000 <= 49) n += 1;
-      }
-      if (n >= 3) { hit = true; break; }
-    }
-    if (!hit) return "";
-    return '<div class="v3-warn"><span class="v3-chip-check">check</span>' +
-      "<span>Four halves in seven weeks. Keep C races at RPE 5–7 so they stay long runs.</span></div>";
+  // BB-4: warnings come from the backend (race_warnings owner); this only draws them.
+  function raceWarningsHtml() {
+    var by = ov().race_warnings || {};
+    var items = [];
+    Object.keys(by).forEach(function (id) {
+      (by[id].warnings || []).forEach(function (w) { items.push(w); });
+    });
+    if (!items.length) return "";
+    var seen = {};
+    return items.filter(function (w) { var k = w.rule + "|" + (w.earlier_id || "") + "|" + (w.later_id || ""); if (seen[k]) return false; seen[k] = 1; return true; })
+      .sort(function (x, y) { return (x.level === "red" ? 0 : 1) - (y.level === "red" ? 0 : 1); })
+      .map(function (w) {
+        return '<div class="v3-warn v3-warn--' + esc(w.level) + '" data-race-warning="' + esc(w.rule) + '"><span class="v3-chip-check">' +
+          (w.level === "red" ? "check" : "watch") + "</span><span>" + esc(w.text) + "</span></div>";
+      }).join("");
   }
 
   // V-3: habit targets of a base week, as given by the overview (owner: base_targets).
@@ -204,6 +203,12 @@
   }
 
   function ov() { return state.overview || {}; }
+  (function () { try { var q = new URLSearchParams(location.search).get("race"); if (q) state.selectedRaceId = q; } catch (e) { /* no URL params */ } })();
+  // BB-6: the backend's warning level for a race (race_warnings owner), drawn as a mark with an icon and a word.
+  function warnMark(id) {
+    var w = (ov().race_warnings || {})[id];
+    return w && w.level && global.SeasonReadiness ? global.SeasonReadiness.levelMark(w.level) : "";
+  }
 
   function listedRaces() {
     return (ov().races || collectSeasonRaces());
@@ -235,16 +240,17 @@
     root.innerHTML =
       '<div class="v3-v4">' +
       renderPlanCard(weeks, range, applied) +
-      '<div class="v3-v4-split">' +
-      renderRaceList() +
-      '<div class="v3-v4-right">' + renderRaceDetail(sel) + "</div>" +
-      "</div>" +
-      '<div class="v3-v4-split v3-v4-split--even">' + renderQualityLadders() +
-      '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-label">Goal ladder</span><p class="v3-sm">Loading\u2026</p></section></div></div>';
+      '<div class="v3-v4-cols" id="v3-v4-cols">' +
+      '<div class="v3-v4-col v3-v4-col--l">' + renderRaceList() + renderQualityLadders() + "</div>" +
+      '<div class="v3-v4-col v3-v4-col--r">' + renderRaceDetail(sel) +
+      '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-label">Goal ladder</span><p class="v3-sm">Loading\u2026</p></section></div>' +
+      "</div></div>";
     bindV4();
+    if (global.SeasonReadiness && sel) global.SeasonReadiness.mount(sel, { reload: function () { return load(); } });
     loadGoalLadder();
     wireQualityLadders();
     syncRaceCardHeight();
+    fitColumns();
   }
 
   // X-8: one collapsed chip ("⚠ 2 checks ›") instead of a banner per week. Text comes from the backend.
@@ -361,7 +367,7 @@
     var err = r.estimate_error_pct != null ? esc(errPct(r.estimate_error_pct)) : "\u2014";
     return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" role="button" tabindex="0">' +
       '<span class="v3-hs-date v3-mono">' + esc(r.date_label || fmtDay(r.date || r.race_date)) + "</span>" +
-      '<span class="v3-rl-name"><b title="' + esc(r.name) + '">' + esc(r.name) + '</b><span class="v3-rm v3-rl-meta">' + esc(kmLabel(r.distance_km)) + "</span></span>" +
+      '<span class="v3-rl-name"><b title="' + esc(r.name) + '">' + esc(r.name) + '</b><span class="v3-rm v3-rl-meta">' + esc(kmLabel(r.distance_km)) + ' · <button type="button" class="v3-link v3-hist-cmp" data-compare-race="' + esc(r.id) + '" aria-label="Compare ' + esc(r.name) + ' with another race">Compare</button></span></span>' +
       '<span class="v3-mono v3-rl-result">' + chip + "</span>" +
       '<span class="v3-mono v3-hs-est">' + est + "</span>" +
       '<b class="v3-hist-err v3-mono">' + err + "</b>" +
@@ -400,7 +406,7 @@
     var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km);
     return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" data-edit-race="1" role="button" tabindex="0" title="' + esc(r.name) + '">' +
       '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(pri, done) +
-      "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b></span>" +
+      "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b>" + warnMark(r.id) + "</span>" +
       '<span class="v3-rm v3-rl-meta">' + esc(meta) + " · " + rpe + "</span></span>" +
       '<span class="v3-rl-time">' + time + "</span>" +
       '<span class="v3-rl-est">' + estInner + "</span>" +
@@ -450,7 +456,7 @@
     if (p.status === "priority") {
       return '<span class="v3-ql-status is-prio">\u2713 First in next draft</span><button type="button" class="v3-lk" data-lq-undo>Undo</button>';
     }
-    return '<button type="button" class="rv-btn v3-ql-add" data-lq-add="' + esc(l.slot) + '" data-step="' + esc(cur) + '" aria-haspopup="dialog">+ Add to plan</button>';
+    return '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm v3-ql-add" data-lq-add="' + esc(l.slot) + '" data-step="' + esc(cur) + '" aria-haspopup="dialog">+ Add to plan</button>';
   }
 
   function ladderRowHtml(l) {
@@ -463,15 +469,15 @@
     return '<div class="v3-ql-row" data-slot="' + esc(l.slot) + '">' +
       '<div class="v3-ql-name"><b>' + esc(l.title || l.slot) + "</b><span>" + esc(ladderLastText(l)) + "</span></div>" +
       '<div class="v3-ql-track">' + nodes + "</div>" +
-      '<div class="v3-ql-cur-line"><b>' + esc(d.title || l.now_text) + "</b>" + (d.at ? '<span class="v3-mono">' + esc(d.at) + "</span>" : "") + "</div>" +
-      '<div class="v3-ql-stat">' + ladderStatusHtml(l) + "</div>" +
+      '<div class="v3-ql-foot"><div class="v3-ql-cur-line"><b>' + esc(d.title || l.now_text) + "</b>" + (d.at ? '<span class="v3-mono">' + esc(d.at) + "</span>" : "") + "</div>" +
+      '<div class="v3-ql-stat">' + ladderStatusHtml(l) + "</div></div>" +
       '<div class="v3-ql-detail" role="dialog" hidden></div></div>';
   }
 
   function ladderSummaryHtml(q) {
     if (!q || !(q.ladders || []).length) return "";
     return (q.banner ? ladderBannerHtml(q.banner) : "") + q.ladders.map(ladderRowHtml).join("") +
-      '<details class="v3-ql-how"><summary>How steps move ›</summary><p class="v3-ql-rules">' + esc(q.rules || "") + "</p></details>";
+      '<p class="v3-ql-rules" id="v3-ql-rules" hidden>' + esc(q.rules || "") + "</p>";
   }
 
   // Add to plan (#2336): Next draft (default) or This week. What This week replaces and why it is off come from the API.
@@ -554,8 +560,8 @@
   function renderQualityLadders() {
     var q = ov().quality_ladders || {};
     if (!(q.ladders || []).length) return "";
-    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
-      '<p class="rv-subtitle">Where each slot is now · moves with RPE and reps on target</p>' + ladderSummaryHtml(q) +
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><div class="v3-ql-hd"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-ql-how" aria-expanded="false" aria-controls="v3-ql-rules">How steps move</button></div>' + ladderSummaryHtml(q) +
       '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
 
@@ -563,6 +569,10 @@
     var root = document.getElementById("v3-quality-ladders");
     if (!root) return;
     ladderWire(root, ov().quality_ladders, function () { return load(); });
+    var how = root.querySelector("#v3-ql-how"), rules = root.querySelector("#v3-ql-rules");
+    if (how && rules) how.onclick = function () {
+      rules.hidden = !rules.hidden; how.setAttribute("aria-expanded", rules.hidden ? "false" : "true"); fitColumns();
+    };
   }
 
   function renderRaceList() {
@@ -621,7 +631,7 @@
         '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span><span class="v3-tgl-t">C-race targets</span></button></div>' : "") +
       head + '<div class="v3-rl-scroll">' + body + "</div>" + foot +
       '<div class="v3-rl-bottom">' +
-      (tab === "upcoming" ? crowdingWarning(all) : "") +
+      (tab === "upcoming" ? raceWarningsHtml() : "") +
       raceTssKey() +
       '<button type="button" class="v3-k-tip v3-tss-tip" tabindex="0" aria-label="How race time and TSS are counted" data-tip="Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours \u00d7 IF\u00b2 \u00d7 100. IF from planned RPE: 5 \u00b7 0.72 \u00b7 6 \u00b7 0.76 \u00b7 7 \u00b7 0.80 \u00b7 8 \u00b7 0.80 \u00b7 9 \u00b7 0.90. Real TSS replaces the estimate after the race.">?</button></div></div></section>';
   }
@@ -664,6 +674,36 @@
       '<div class="v3-past-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate-past" style="min-height:36px">Recalibrate</button>' + excl +
       '<span id="v3-past-slot"></span></div></div>';
   }
+
+  // #2358: both columns end on one line. The gap-to-goal chart takes the spare height (220-420 px); layout only, no domain maths.
+  var GAP_MIN = 220, GAP_MAX = 420, fitBusy = false;
+  function fitColumns(pass) {
+    var cols = document.getElementById("v3-v4-cols");
+    var body = cols && cols.querySelector(".v3-gap-body");
+    var svg = body && body.querySelector("svg.v3-gap-svg");
+    var sel = selectedRace();
+    if (!cols || !svg || !sel || fitBusy || window.innerWidth <= 1000) return;
+    var l = cols.querySelector(".v3-v4-col--l"), r = cols.querySelector(".v3-v4-col--r");
+    cols.classList.add("is-measuring");
+    var diff = l.offsetHeight - r.offsetHeight, h0 = svg.getBoundingClientRect().height;
+    cols.classList.remove("is-measuring");
+    var w = svg.getBoundingClientRect().width, vb = svg.viewBox.baseVal;
+    if (!h0 || !w || !vb || !vb.width) return;
+    var scale = w / vb.width, target = Math.max(GAP_MIN, Math.min(GAP_MAX, h0 + diff));
+    if (Math.abs(target - h0) < 3) return;
+    var cur = state.gapPlotH || GAP_PLOT_H;
+    state.gapPlotH = Math.max(80, cur + (target - h0) / scale);
+    fitBusy = true;
+    body.innerHTML = renderEstimateChart(sel, true);
+    fitBusy = false;
+    if (!pass) fitColumns(1);
+  }
+  document.addEventListener("v3:relayout", function () { state.gapPlotH = null; fitColumns(); });
+  var fitTimer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(function () { state.gapPlotH = null; var b = document.querySelector("#v3-v4-cols .v3-gap-body"); var sel = selectedRace(); if (b && sel) { b.innerHTML = renderEstimateChart(sel, true); fitColumns(); } }, 150);
+  });
 
   function syncRaceCardHeight() {
     var card = document.querySelector(".v3-v4-races");
@@ -724,7 +764,7 @@
       '<div class="v3-race-name"><span class="v3-race-title">' + esc(r.name) + '</span><span class="v3-rm v3-race-meta">' + esc(meta) + "</span></div></div>" +
       '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
       ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate" style="min-height:36px">Recalibrate</button>' : "") +
-      "</span></div>" + tiles + chart + goalCheck +
+      "</span></div>" + tiles + '<div class="v3-readiness-slot" data-readiness-slot></div>' + chart + goalCheck +
       (done && r.id ? '<section class="v3-pacing-check" hidden data-pacing-url="/api/races/' + encodeURIComponent(r.id) + '/pacing-check"></section>' : "") + "</section>";
   }
 
@@ -746,7 +786,8 @@
     }).join("") + "</span>";
   }
 
-  function renderEstimateChart(r) {
+  var GAP_PLOT_H = 280;
+  function renderEstimateChart(r, onlySvg) {
     var G = global.SeasonGapChart || {};
     var proj = ((ov().projections || []).filter(function (p) { return p.race_id === r.id; })[0]) || {};
     var series = proj.series || [];
@@ -785,7 +826,7 @@
     var ticks = G.gapTicks(gmin, gmax);
     gmin = ticks[0];
     gmax = ticks[ticks.length - 1];
-    var plotTop = 48, plotH = 280, plotBot = plotTop + plotH, x0 = 88, x1 = 1148, svgW = 1400, plotW = x1 - x0;
+    var plotTop = 48, plotH = state.gapPlotH || GAP_PLOT_H, plotBot = plotTop + plotH, x0 = 88, x1 = 1148, svgW = 1400, plotW = x1 - x0;
     function x(iso) { return G.xForDate(iso, start, end, x0, x1, todayIso, 0.1); }
     function y(gap) {
       return plotTop + ((gmax - gap) / Math.max(1e-6, gmax - gmin)) * plotH;
@@ -794,7 +835,7 @@
     var nx = todayIso ? x(todayIso) : x0;
     var pastW = Math.max(0, Math.min(plotW, nx - x0));
     var futW = Math.max(0, x1 - nx);
-    var svg = title + '<div class="v3-chart-scroll v3-gap-scroll"><svg class="v3-svg v3-gap-svg" viewBox="0 0 ' + svgW + ' @@H@@" role="img" aria-label="Gap to goal">';
+    var svg = '<div class="v3-chart-scroll v3-gap-scroll"><svg class="v3-svg v3-gap-svg" viewBox="0 0 ' + svgW + ' @@H@@" role="img" aria-label="Gap to goal">';
     svg += '<defs><clipPath id="v3-gap-plot"><rect x="' + x0 + '" y="' + plotTop + '" width="' + plotW + '" height="' + plotH + '"></rect></clipPath></defs>';
     svg += '<rect x="' + x0 + '" y="' + plotTop + '" width="' + pastW + '" height="' + Math.max(0, y0 - plotTop) +
       '" fill="#ececec"></rect>';
@@ -926,7 +967,7 @@
     if (series.length < 2 || (proj.history_start && proj.history_start > start)) {
       svg += '<span class="rv-subtitle">Estimate history starts ' + esc(fmtDay(proj.history_start || (series[0] && series[0].date) || todayIso)) + "</span>";
     }
-    return svg;
+    return onlySvg ? svg : title + '<div class="v3-gap-body">' + svg + "</div>";
   }
 
   function goalCheckFor(r) {
@@ -941,15 +982,11 @@
   function renderGoalCheck(r) {
     var gc = goalCheckFor(r);
     if (!gc) return "";
-    return '<div class="v3-gc" id="v3-goal-check"><div class="v3-gc-h"><span class="rv-label">' +
-      esc(gc.name) + " · goal check</span>" +
-      '<span class="v3-chip-bad">+' + esc(clock(gc.gap_sec)) + "</span></div>" +
-      '<span class="v3-rm">Goal ' + esc(clock(gc.goal_sec)) + " · Estimate <b style=\"color:#b91c1c\">" + esc(clock(gc.estimate_sec)) +
-      "</b> · RPE " + esc(String(gc.rpe)) + " · TSS " + esc(String(gc.tss || "—")) + " · " + esc(gc.taper_note || "") + "</span>" +
-      '<div class="v3-gc-body"><span style="font-size:13px;line-height:1.5">' + esc(gc.reason) + "</span>" +
-      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-keep-goal">Keep ' +
-      esc(clock(gc.goal_sec).replace(/:00$/, "").replace(/^(\d+:\d+):\d+$/, "$1")) + "</button>" +
-      '<button type="button" class="rv-btn rv-btn--primary" id="v3-set-goal">Set goal ' + esc(clock(gc.suggested_sec)) + "</button></span></div></div>";
+    var keep = clock(gc.goal_sec).replace(/:00$/, "").replace(/^(\d+:\d+):\d+$/, "$1");
+    return '<div class="v3-gc" id="v3-goal-check" title="' + esc(gc.name) + " \u00b7 goal check \u00b7 " + esc(clock(gc.goal_sec)) + " goal, " + esc(clock(gc.estimate_sec)) + ' estimate">' +
+      '<span class="v3-gc-text">' + esc(gc.reason) + "</span>" +
+      '<span class="v3-gc-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-keep-goal">Keep ' + esc(keep) + "</button>" +
+      '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm" id="v3-set-goal">Set ' + esc(clock(gc.suggested_sec)) + "</button></span></div>";
   }
 
   function renderCalibratePopover() {
@@ -1065,6 +1102,14 @@
         renderSeason();
       });
     };
+    document.querySelectorAll("[data-compare-race]").forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        var rid = b.getAttribute("data-compare-race"), r = listedRaces().filter(function (x) { return String(x.id) === rid; })[0];
+        if (r && global.SeasonReadiness) global.SeasonReadiness.compare(r);
+      };
+      b.onkeydown = function (e) { e.stopPropagation(); };
+    });
     document.querySelectorAll("[data-race-tab]").forEach(function (b) {
       b.onclick = function () { setRaceTab(b.getAttribute("data-race-tab")); renderSeason(); };
     });
@@ -1659,8 +1704,23 @@
       }).join("") + "</div></div>" +
       '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Ladder starting steps</b><span>Suggested from your last 8 weeks · change if wrong</span></div>' +
       '<div id="v3-ladders"><span class="rv-subtitle">Checking your recent sessions</span></div></div>' +
+      warnStepperRows(s) +
       switchRow("Refine drafts with AI", "Web only · max 4 a week · Python draft stays until you accept", "ai_refine_enabled", s.ai_refine_enabled) +
       switchRow("Let AI read my notes", "Review and check-in notes are sent to the configured model", "ai_read_notes", s.ai_read_notes) + "</div>";
+  }
+
+  var WARN_STEPS = [
+    ["v3-warn-marathon", "warn_marathon_weeks", 8, 1, 26, "Marathon before an A race", "Weeks before an A race when a marathon, or a race over 4 hours, shows red"],
+    ["v3-warn-a", "warn_a_weeks", 4, 1, 26, "A race before an A race", "Weeks before an A race when another A race shows red"],
+    ["v3-warn-half", "warn_half_weeks", 3, 1, 26, "Hard half marathon", "Weeks after a half marathon raced hard (A, B or RPE 7+) that show amber"],
+    ["v3-warn-many", "warn_many_weeks", 8, 1, 26, "Many races window", "Weeks counted for the many-races warning"],
+    ["v3-warn-count", "warn_many_count", 3, 2, 20, "Many races count", "Races inside that window that show amber"]
+  ];
+  function warnStepperRows(s) {
+    return WARN_STEPS.map(function (w) {
+      var v = s[w[1]] == null ? w[2] : s[w[1]];
+      return stepperRow(w[5], w[6], w[0], v + (w[1] === "warn_many_count" ? " races" : " wk"));
+    }).join("");
   }
 
   function switchRow(title, sub, key, on) {
@@ -1674,6 +1734,7 @@
     if (!box) return;
     var q = state.ladderPanel;
     box.innerHTML = ladderSummaryHtml(q) + '<span class="v3-xs v3-ql-msg" role="status"></span>';
+    var ru = box.querySelector("#v3-ql-rules"); if (ru) ru.hidden = false;
     ladderWire(box, q, loadLadders);
   }
 
@@ -1769,7 +1830,7 @@
   function glNode(n, i) {
     var st = n.kind === "now" ? "now" : (n.met || n.kind === "done" ? "met" : n.kind);
     var mark = n.kind === "now" ? "\u2713" : (st === "met" ? "\u2713" : String(n.step + 1));
-    var pick = n.kind !== "now" && n.needs_race ? '<button type="button" class="rv-btn v3-gl-pick" data-gl-pick="' + esc(String(n.step)) + '">Pick a race</button>' : "";
+    var pick = n.kind !== "now" && n.needs_race ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm v3-gl-pick" data-gl-pick="' + esc(String(n.step)) + '">Pick a race</button>' : "";
     return '<li class="v3-gl-node ' + esc(st) + '"' + (n.kind === "current" ? ' aria-current="step"' : "") + '><i class="v3-mono">' + esc(mark) + '</i>' +
       '<span class="v3-gl-nt"><b class="v3-mono">' + esc(n.pill) + "</b><span>" + esc(n.kind === "now" ? "estimate today" : n.sub) + "</span></span>" +
       (n.kind === "now" ? '<em class="v3-gl-tag">Now</em>' : (n.met ? '<em class="v3-gl-tag">Met</em>' : "")) + pick + "</li>";
@@ -1782,9 +1843,9 @@
     var b = d.board, cur = b.current;
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · ' + esc(b.goal_title) + '</span><div class="v3-sm">' + esc(b.sub) + "</div></div>" +
       '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-edit">Edit steps</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-change">Change goal</button></span></div>' +
-      '<ol class="v3-gl-nodes">' + b.nodes.map(glNode).join("") + "</ol>" +
+      '<div class="v3-gl-body"><ol class="v3-gl-nodes">' + b.nodes.map(glNode).join("") + "</ol>" +
       (cur ? '<div class="v3-gl-cur"><div class="v3-gl-curh"><div><span class="rv-label">To reach</span> <b>' + esc(cur.title) + '</b></div><span class="v3-mono">' + esc(cur.met_text) + "</span></div>" +
-        cur.checkpoints.map(glCheck).join("") + "</div>" : '<p class="v3-sm">Every step is met.</p>');
+        '<div class="v3-gl-cks">' + cur.checkpoints.map(glCheck).join("") + "</div></div>" : '<p class="v3-sm">Every step is met.</p>') + "</div>";
     host.querySelectorAll("[data-gl-pick]").forEach(function (pb) { pb.onclick = function () { gl.editing = true; glStart(host); }; });
     host.querySelector("#v3-gl-change").onclick = function () { gl.editing = true; glStart(host); };
     host.querySelector("#v3-gl-edit").onclick = function () { gl.editing = true; glStart(host); };
@@ -1812,6 +1873,7 @@
       else if (d.goal && !d.board) host.innerHTML = '<span class="rv-label">Goal ladder</span><p class="v3-sm">' + esc(d.error || "No steps yet.") + '</p><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-change">Change goal</button>';
       else if (d.setup || gl.setup) { if (!d.setup) d.setup = gl.setup; glStart(host); }
       var ch = host.querySelector("#v3-gl-change"); if (ch && !d.board) ch.onclick = function () { gl.editing = true; loadGoalLadder(); };
+      fitColumns();
     }).catch(function () {});
   }
 
@@ -2003,6 +2065,9 @@
   }
 
   function stepSetting(s, id, dir) {
+    WARN_STEPS.forEach(function (w) {
+      if (id === w[0]) s[w[1]] = Math.max(w[3], Math.min(w[4], (s[w[1]] == null ? w[2] : s[w[1]]) + dir));
+    });
     if (id === "v3-hours") s.hours_available = Math.max(4, (s.hours_available || 8) + dir);
     if (id === "v3-minrun") s.min_run_days = Math.max(1, Math.min(7, (s.min_run_days == null ? 4 : s.min_run_days) + dir));
     if (id === "v3-str") s.strength_count = Math.max(0, Math.min(5, (s.strength_count == null ? 2 : s.strength_count) + dir));
@@ -2028,6 +2093,9 @@
   }
 
   function paintSettingsLabels(s) {
+    WARN_STEPS.forEach(function (w) {
+      setLab(w[0] + "-lab", (s[w[1]] == null ? w[2] : s[w[1]]) + (w[1] === "warn_many_count" ? " races" : " wk"));
+    });
     setLab("v3-hours-lab", (s.hours_available || 8) + " h");
     setLab("v3-minrun-lab", (s.min_run_days == null ? 4 : s.min_run_days) + " days");
     setLab("v3-str-lab", (s.strength_count == null ? 2 : s.strength_count) + " a week");
@@ -2144,6 +2212,23 @@
     return monthsBeforeISO(raceDate, 6);
   }
 
+  // BB-6: the add/edit warning. Shown when date, distance or priority changed (always for a new race).
+  function warnCheck(host, d) {
+    if (!global.SeasonReadiness) return;
+    var o = d.orig;
+    var changed = !o || o.race_date !== d.race_date || Number(o.distance_km) !== Number(d.distance_km) || o.priority !== d.priority;
+    var box = host.querySelector("#v3-r-warn");
+    if (!box) return;
+    if (d.repaintKeepWarn && d.warnRes) { // a choice was just made: keep the warning and the choice on screen
+      d.repaintKeepWarn = false;
+      box.innerHTML = global.SeasonReadiness.warnHtml(d.warnRes, d);
+      global.SeasonReadiness.wireChoices(host, d, clock);
+      return;
+    }
+    if (!changed) { box.innerHTML = ""; return; }
+    global.SeasonReadiness.checkForm(host, d, clock);
+  }
+
   function openRaceModal(id) {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
@@ -2166,7 +2251,8 @@
       recovery_days: r.recovery_days != null ? r.recovery_days : null,
       recovery_days_default: r.recovery_days_default != null ? r.recovery_days_default : null,
       recovery_days_effective: r.recovery_days_effective != null ? r.recovery_days_effective : null,
-      recovery_orig: r.recovery_days_effective != null ? r.recovery_days_effective : null
+      recovery_orig: r.recovery_days_effective != null ? r.recovery_days_effective : null,
+      orig: existing ? { race_date: String(r.race_date || r.date || "").slice(0, 10), distance_km: r.distance_km, priority: r.priority } : null
     };
     paintRaceModal(host, existing);
   }
@@ -2283,6 +2369,7 @@
           esc(d.season_start_custom ? (d.season_start || "") : suggestSeasonStart(d.race_date, d.id)) + '">' +
           '<span class="rv-subtitle">6 months before this race, or the day after the previous A race. Change the date to set it yourself.</span></label>'
         : "") +
+      '<div id="v3-r-warn" class="v3-wl-slot" aria-live="polite"></div>' +
       '<div class="v3-grid-2b"><label class="v3-f">Target time<input class="v3-in v3-mono" id="v3-r-goal" value="' +
       esc(d.goal_time_seconds ? clock(d.goal_time_seconds) : "") + '" placeholder="h:mm:ss" style="font-size:18px;font-weight:700">' +
       '<span class="rv-subtitle" id="v3-r-pace"></span></label>' +
@@ -2320,6 +2407,7 @@
         if (startEl) startEl.value = suggestSeasonStart(d.race_date, d.id);
       }
       debouncePreview();
+      d.warnChoice = ""; warnCheck(host, d);
     };
     var seasonStartEl = document.getElementById("v3-r-season-start");
     if (seasonStartEl) seasonStartEl.oninput = function (e) {
@@ -2333,6 +2421,8 @@
     };
     document.getElementById("v3-r-notes").oninput = function (e) { d.notes = e.target.value; };
     loadPacing(d, host, existing);
+    d.repaint = function () { paintRaceModal(host, existing); };
+    warnCheck(host, d);
     function pacingRead() {
       var type = document.getElementById("v3-p-type").value;
       var cap = document.getElementById("v3-p-cap").value, then = document.getElementById("v3-p-then").value;
@@ -2377,7 +2467,7 @@
       if (v > 0) { d.distance_km = v; debouncePreview(); }
     };
     host.querySelectorAll("[data-pri]").forEach(function (btn) {
-      btn.onclick = function () { d.priority = btn.getAttribute("data-pri"); paintRaceModal(host, existing); debouncePreview(); };
+      btn.onclick = function () { d.priority = btn.getAttribute("data-pri"); d.warnChoice = ""; paintRaceModal(host, existing); debouncePreview(); };
     });
     host.querySelectorAll("[data-rpe]").forEach(function (btn) {
       btn.onclick = function () { d.planned_rpe = parseInt(btn.getAttribute("data-rpe"), 10); paintRaceModal(host, existing); debouncePreview(); };
@@ -2531,6 +2621,9 @@
           var msg = typeof det === "string" ? det : (det && (det.message || det.error)) || "Could not save the race.";
           throw new Error(msg);
         });
+      })
+      .then(function (saved) {
+        return (global.SeasonReadiness ? global.SeasonReadiness.afterSave(d) : Promise.resolve()).then(function () { return saved; });
       })
       .then(function (saved) {
         return csrfFetch(OVERVIEW_API).then(function (r) { return r.json(); }).then(function (ov) { return { ov: ov, saved: saved }; });

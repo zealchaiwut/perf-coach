@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+from datetime import timedelta
 from decimal import Decimal
 from typing import Optional
 
@@ -838,3 +839,329 @@ def _snap_to_month_start(d: datetime.date) -> datetime.date:
     days_to_next = abs((first_next - d).days)
 
     return first_this if days_to_this <= days_to_next else first_next
+
+
+# ═══ #2355 Weight plan that follows the season ═══════════════════════════════
+# One owner for phases, speed, healthy floor, next step and the one-line message. Hold/Lose comes from
+# weight_guard.hold_phase (shared with the guard). No food, calories or grams are stored or computed.
+
+MIN_PHASE_DAYS = 14
+SPEEDS = (0.25, 0.4, 0.5)
+DEFAULT_SPEED = 0.4
+HEALTHY_BMI_FLOOR = 18.5
+GUARD_HOLD_DAYS = 4
+RISE_EXPLAIN_KG = 0.4
+HOLD_SUCCESS_KG = 1.0
+_PROTECTED = ("taper", "race_week")  # never absorbed into a neighbour
+_CAPPED = ("build", "peak")  # speed never above the upper guard band here
+
+
+def healthy_min_kg(height_cm) -> Optional[float]:
+    if not height_cm:
+        return None
+    m = float(height_cm) / 100.0
+    return round(HEALTHY_BMI_FLOOR * m * m, 1)
+
+
+def goal_floor_error(height_cm, goal_kg) -> Optional[str]:
+    """Plain refusal text when a goal is below a healthy weight for the height; None when fine or height unknown."""
+    floor = healthy_min_kg(height_cm)
+    if floor is None or goal_kg is None or float(goal_kg) >= floor:
+        return None
+    return (f"{float(goal_kg):g} kg is below a healthy weight for your height (at least {floor:g} kg). "
+            f"Pick a goal of {floor:g} kg or more.")
+
+
+def resolve_speed(value) -> float:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return DEFAULT_SPEED
+    return v if any(abs(v - s) < 1e-9 for s in SPEEDS) else DEFAULT_SPEED
+
+
+def segments_from_days(days: list, min_days: int = MIN_PHASE_DAYS) -> list[dict]:
+    """days: [(date, phase)] in order. Hold/Lose runs from weight_guard.hold_phase; runs under ``min_days``
+    join their neighbour (the previous one, else the next). Taper / race-week runs are never absorbed."""
+    from backend.services.weight_guard import hold_phase
+
+    runs: list[dict] = []
+    for d, ph in sorted(days, key=lambda x: x[0]):
+        kind = "Hold" if hold_phase(ph) else "Lose"
+        prot = ph in _PROTECTED
+        if runs and runs[-1]["kind"] == kind and (d - runs[-1]["end"]).days == 1:
+            runs[-1]["end"] = d
+            runs[-1]["protected"] = runs[-1]["protected"] or prot
+        else:
+            runs.append({"kind": kind, "start": d, "end": d, "protected": prot})
+
+    def _len(r):
+        return (r["end"] - r["start"]).days + 1
+
+    changed = True
+    while changed and len(runs) > 1:
+        changed = False
+        for i, r in enumerate(runs):
+            if _len(r) >= min_days or r["protected"]:
+                continue
+            j = i - 1 if i > 0 else i + 1
+            n = runs[j]
+            n["start"], n["end"] = min(n["start"], r["start"]), max(n["end"], r["end"])
+            del runs[i]
+            k = 0
+            while k < len(runs) - 1:  # merge equal neighbours
+                if runs[k]["kind"] == runs[k + 1]["kind"]:
+                    runs[k]["end"] = runs[k + 1]["end"]
+                    runs[k]["protected"] = runs[k]["protected"] or runs[k + 1]["protected"]
+                    del runs[k + 1]
+                else:
+                    k += 1
+            changed = True
+            break
+    return runs
+
+
+def project_phases(segments: list, day_phase: dict, start_kg: Optional[float], goal_kg: Optional[float], today,
+                   speed: float, build_hi_pct: float, guard_warning: Optional[dict] = None) -> list[dict]:
+    """Phases from today on with targets worked out from the speed. The goal date is a result, not an input."""
+    out: list[dict] = []
+    w = start_kg
+    reached = False
+    pieces: list[dict] = []
+    for s in segments:
+        if s["end"] < today:
+            continue
+        a = max(s["start"], today)
+        if guard_warning and s["kind"] == "Lose" and a == today:
+            hold_end = min(s["end"], today + timedelta(days=GUARD_HOLD_DAYS - 1))
+            pieces.append({"kind": "Hold", "start": a, "end": hold_end, "reason": guard_warning.get("reason") or "Deficit guard",
+                           "guard": True})
+            if hold_end < s["end"]:
+                pieces.append({"kind": "Lose", "start": hold_end + timedelta(days=1), "end": s["end"]})
+            continue
+        pieces.append({"kind": s["kind"], "start": a, "end": s["end"]})
+    for p in pieces:
+        row = {"kind": p["kind"], "start": p["start"].isoformat(), "end": p["end"].isoformat(),
+               "start_kg": None if w is None else round(w, 1), "target_kg": None if w is None else round(w, 1),
+               "speed_kg_wk": None, "speed_capped": False, "reason": p.get("reason")}
+        if p["kind"] == "Lose" and w is not None:
+            if reached or (goal_kg is not None and w <= goal_kg):
+                row.update(kind="Hold", reason="Goal reached", target_kg=round(w, 1))
+            else:
+                d, capped = p["start"], False
+                while d <= p["end"]:
+                    ph = day_phase.get(d)
+                    rate = speed
+                    if ph in _CAPPED:
+                        cap = build_hi_pct / 100.0 * w
+                        if rate > cap:
+                            rate, capped = cap, True
+                    w2 = w - rate / 7.0
+                    if goal_kg is not None and w2 <= goal_kg:
+                        w, reached = goal_kg, True
+                        break
+                    w = w2
+                    d += timedelta(days=1)
+                row.update(target_kg=round(w, 1), speed_kg_wk=speed, speed_capped=capped)
+        out.append(row)
+    return out
+
+
+def plan_message(*, avg_7d: Optional[float], prev_avg_7d: Optional[float], today_kg: Optional[float],
+                 yesterday_kg: Optional[float], kind: Optional[str], target_kg: Optional[float],
+                 speed: float, explain: Optional[str] = None) -> Optional[str]:
+    """One line. A one-day rise of 0.4 kg+ after a long run, hard day or travel is explained as normal; the
+    7-day average decides the state, never one day. On Hold, within 1 kg of the target is the success state."""
+    if avg_7d is None:
+        return None
+    if today_kg is not None and yesterday_kg is not None and today_kg - yesterday_kg >= RISE_EXPLAIN_KG and explain:
+        return f"Up {today_kg - yesterday_kg:.1f} kg after {explain} — normal water and fuel, it settles in a few days."
+    if kind == "Hold" and target_kg is not None:
+        if abs(avg_7d - target_kg) <= HOLD_SUCCESS_KG:
+            return f"Holding: your 7-day average is within 1 kg of {target_kg:g} kg. That is the goal right now."
+        side = "above" if avg_7d > target_kg else "below"
+        return f"7-day average is {abs(avg_7d - target_kg):.1f} kg {side} the {target_kg:g} kg hold. Keep eating enough."
+    if kind == "Lose" and prev_avg_7d is not None:
+        lost = prev_avg_7d - avg_7d
+        if lost >= 0.5 * speed:
+            return f"On track: 7-day average down {lost:.1f} kg this week."
+        if lost < 0:
+            return "7-day average is flat or up this week. One week is noise; the trend decides."
+        return f"Slower than plan: 7-day average down {lost:.1f} kg this week."
+    return f"7-day average is {avg_7d:.1f} kg."
+
+
+def _day_phase_map(plan: dict) -> dict:
+    out = {}
+    for w in plan.get("weeks") or []:
+        for d in w.get("days") or []:
+            try:
+                out[datetime.date.fromisoformat(str(d["date"])[:10])] = d["phase"]
+            except (KeyError, ValueError):
+                continue
+    return out
+
+
+def weight_plan_payload(session, user_id, today: datetime.date, *, plan: Optional[dict] = None,
+                        guard_warning: Optional[dict] = None, with_guard: bool = True) -> Optional[dict]:
+    """The weight plan, or None when the user has no active long goal (the plan is optional)."""
+    from backend.models import User, UserPreferences, WeightTarget
+    from backend.services import weight_guard as wg
+
+    tgt = session.query(WeightTarget).filter(WeightTarget.user_id == user_id, WeightTarget.status == "active").first()
+    if tgt is None:
+        return None
+    user = session.get(User, user_id)
+    height = getattr(user, "height_cm", None)
+    prefs = session.query(UserPreferences).filter(UserPreferences.user_id == user_id).first()
+    speed = resolve_speed(getattr(prefs, "weight_plan_speed_kg_wk", None))
+    saved = getattr(prefs, "weight_plan_speed_kg_wk", None) is not None
+    goal = float(tgt.target_weight_kg)
+    trend = wg.weight_trend(session, user_id, today)
+    avg = None if trend is None else trend["avg_7d_kg"]
+    if plan is None:
+        from backend.services.v3_load_plan import plan_from_user
+        plan = plan_from_user(session, user_id, today=today)
+    dmap = _day_phase_map(plan)
+    segs = segments_from_days(list(dmap.items()))
+    if guard_warning is None and with_guard:
+        try:
+            card = wg.weight_guard_card(session, user_id, today)
+            guard_warning = (card or {}).get("warning")
+        except Exception:
+            guard_warning = None
+    bands = wg.settings(session, user_id)["_bands"]
+    phases = project_phases(segs, dmap, avg, goal, today, speed, bands["build"][1], guard_warning)
+    has_lose = any(p["kind"] == "Lose" for p in phases)
+    needs_height = bool(has_lose and not height)
+    cur = next((p for p in phases if p["start"] <= today.isoformat() <= p["end"]), None)
+    lose = next((p for p in phases if p["kind"] == "Lose" and p["end"] >= today.isoformat()), None)
+    next_step = None
+    if lose is not None and avg is not None:
+        t = lose["target_kg"]
+        next_step = {"target_kg": t, "start": lose["start"], "end": lose["end"],
+                     "kg_done": round(max(0.0, float(tgt.start_weight_kg) - avg), 1),
+                     "kg_to_go": round(max(0.0, avg - t), 1), "kg_to_goal": round(max(0.0, avg - goal), 1),
+                     "race_effect": (wg.weight_guard_card(session, user_id, today) or {}).get("race_effect") if with_guard else None}
+    floor = healthy_min_kg(height)
+    reach = {}
+    for sp in SPEEDS:  # the edit panel shows the date each speed reaches the goal (a result, not an input)
+        alt = project_phases(segs, dmap, avg, goal, today, sp, bands["build"][1], guard_warning)
+        reach[f"{sp:g}"] = goal_reach_date({"long_goal_kg": goal, "phases": alt})
+    reach_labels = {k: (None if v is None else _fmt_long(v)) for k, v in reach.items()}
+    return {"target_id": str(tgt.id), "reach_by_speed": reach, "reach_labels": reach_labels, "long_goal_kg": goal, "working_goal_kg": None if lose is None else lose["target_kg"],
+            "speed_kg_wk": speed, "speeds": list(SPEEDS), "saved": saved, "phases": phases,
+            "current_kind": None if cur is None else cur["kind"], "next_step": next_step,
+            "needs_height": needs_height, "healthy_min_kg": floor,
+            "refused": goal_floor_error(height, goal), "guard_warning": guard_warning}
+
+
+# ── #2356 card view: the one owner of what the Home check-in card shows (no maths in JS) ──────────────────────
+CHART_DAYS = 14
+CHART_W, CHART_H = 560, 74
+MIN_CHART_WEIGHTS = 3
+
+
+def _fmt_day(iso: str) -> str:
+    d = datetime.date.fromisoformat(iso)
+    return f"{d.day} {d.strftime('%b')}"
+
+
+def _fmt_long(iso: str) -> str:
+    d = datetime.date.fromisoformat(iso)
+    return f"{d.day} {d.strftime('%b %Y')}"
+
+
+def goal_reach_date(plan: Optional[dict]) -> Optional[str]:
+    """First day of the plan on which the long goal is reached (the end of the Lose phase that gets there)."""
+    if not plan:
+        return None
+    goal = plan.get("long_goal_kg")
+    for p in plan.get("phases") or []:
+        if p["kind"] == "Lose" and goal is not None and p["target_kg"] is not None and p["target_kg"] <= goal + 0.05:
+            return p["end"]
+    return None
+
+
+def card_view(plan: Optional[dict], wrows: list, today: datetime.date, avg_fn) -> dict:
+    """Everything the card draws: title, phase bar with today's marker, the 14-day chart in pixel coordinates.
+    ``avg_fn(rows, day)`` is body_log.seven_day_avg. Returns chart=None-like ``few`` state when < 3 weights."""
+    start = today - datetime.timedelta(days=CHART_DAYS - 1)
+    byd = {d: float(w) for d, w in wrows if start <= d <= today}
+    few = len(byd) < MIN_CHART_WEIGHTS
+    out: dict = {"few_weights": few, "weights_in_14": len(byd), "title": None, "subtitle": None, "phases": [],
+                 "marker_pct": None, "chart": None, "goal_reach_date": None, "goal_reach_label": None}
+    if plan:
+        phases = plan.get("phases") or []
+        total = sum((datetime.date.fromisoformat(p["end"]) - datetime.date.fromisoformat(p["start"])).days + 1 for p in phases) or 1
+        run = 0
+        cur_iso = today.isoformat()
+        for p in phases:
+            n = (datetime.date.fromisoformat(p["end"]) - datetime.date.fromisoformat(p["start"])).days + 1
+            row = {"kind": p["kind"], "label": p["kind"], "until": "to " + _fmt_day(p["end"]), "days": n,
+                   "reason": p.get("reason"), "start": p["start"], "end": p["end"],
+                   "start_kg": p.get("start_kg"), "target_kg": p.get("target_kg"),
+                   "now": p["start"] <= cur_iso <= p["end"]}
+            if row["now"]:
+                span = max(n, 1)
+                done = (today - datetime.date.fromisoformat(p["start"])).days
+                out["marker_pct"] = round(100.0 * (run + done) / total, 1)
+                row["marker_in_pct"] = round(100.0 * done / span, 1)
+            run += n
+            out["phases"].append(row)
+        cur = next((r for r in out["phases"] if r["now"]), None)
+        nxt = plan.get("next_step")
+        if cur and cur["kind"] == "Hold":
+            tgt = cur["target_kg"]
+            out["title"] = f"Hold at about {tgt:g} kg" if tgt is not None else "Hold"
+            after = next((r for r in out["phases"] if r["start"] > cur["end"]), None)
+            out["subtitle"] = (f"Until {_fmt_day(cur['end'])}, then " + ("lose slowly" if after and after["kind"] == "Lose" else "hold")
+                               ) if after else f"Until {_fmt_day(cur['end'])}"
+            if cur.get("reason"):
+                out["subtitle"] = cur["reason"] + ". " + out["subtitle"]
+        elif nxt:
+            out["title"] = f"Next step: {nxt['target_kg']:g} kg by {_fmt_day(nxt['end'])}"
+            out["subtitle"] = f"{nxt['kg_done']:g} of {nxt['kg_done'] + nxt['kg_to_go']:g} kg done · {nxt['kg_to_go']:g} kg to go"
+        r = goal_reach_date(plan)
+        out["goal_reach_date"] = r
+        out["goal_reach_label"] = _fmt_day(r) if r else None
+    if byd:
+        vals = list(byd.values())
+        avgs = {}
+        for i in range(CHART_DAYS):
+            d = start + datetime.timedelta(days=i)
+            a = None if few else avg_fn(wrows, d)  # a line needs enough days; dots alone are honest
+            if a is not None:
+                avgs[d] = a
+        band = {}
+        cur = None if few else next((p for p in (plan or {}).get("phases") or [] if p["start"] <= today.isoformat() <= p["end"]), None)
+        if cur and cur.get("target_kg") is not None:
+            lo_c = cur.get("start_kg") if cur["kind"] == "Lose" else cur["target_kg"]
+            for i in range(CHART_DAYS):
+                d = start + datetime.timedelta(days=i)
+                if cur["kind"] == "Lose":
+                    a0, a1 = datetime.date.fromisoformat(cur["start"]), datetime.date.fromisoformat(cur["end"])
+                    t = min(1.0, max(0.0, (d - a0).days / max((a1 - a0).days, 1)))
+                    c = lo_c + (cur["target_kg"] - lo_c) * t
+                    band[d] = (c - 0.5, c + 0.5)
+                else:
+                    band[d] = (cur["target_kg"] - HOLD_SUCCESS_KG, cur["target_kg"] + HOLD_SUCCESS_KG)
+        pool = vals + [x for a in avgs.values() for x in (a,)] + [x for b in band.values() for x in b]
+        lo, hi = min(pool), max(pool)
+        lo, hi = float(int(lo)) , float(int(hi) + 1)
+        if hi - lo < 2:
+            hi = lo + 2
+        def X(i): return round(CHART_W * i / (CHART_DAYS - 1), 1)
+        def Y(v): return round(8 + (CHART_H - 16) * (1 - (v - lo) / (hi - lo)), 1)
+        days = [start + datetime.timedelta(days=i) for i in range(CHART_DAYS)]
+        out["chart"] = {
+            "width": CHART_W, "height": CHART_H + 18,
+            "grid": [{"y": Y(v), "label": f"{v:g}"} for v in (lo, (lo + hi) / 2, hi)],
+            "dots": [{"x": X(i), "y": Y(byd[d]), "kg": round(byd[d], 1), "date": d.isoformat()} for i, d in enumerate(days) if d in byd],
+            "line": [[X(i), Y(avgs[d])] for i, d in enumerate(days) if d in avgs],
+            "band": [[X(i), Y(band[d][1]), Y(band[d][0])] for i, d in enumerate(days) if d in band],
+            "last": None,
+        }
+        if out["chart"]["line"]:
+            out["chart"]["last"] = out["chart"]["line"][-1]
+    return out

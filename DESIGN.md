@@ -124,6 +124,20 @@ Muted instrument labels use `--text-sub` (`#6b7280`, AA at 4.9:1). The earlier
 | `32px` | xl — page section gap |
 | `48px` | 2xl — major section break |
 
+## Page layout rules (board 24d, #2358)
+
+Apply to every page that stacks cards (Season, Home, and any new page).
+
+1. **Two columns keep their width from top to bottom.** Below a full-width card, use two independent flex columns with fixed fractions (about 5 : 7), never a new grid row per pair of cards.
+2. **Cards stack inside their own column.** A short card never leaves a hole beside a tall one, because the neighbour is a column, not a row.
+3. **One element grows so both columns end on the same line.** Pick a chart (clamped, for example 220 to 420 px) or a list whose rows share the spare height; the bottom edges differ by 2 px at most. Layout code only measures and sets height; it never computes a domain number.
+4. **A card uses its full width.** Step boxes fill the row, status or action sits on the right of its line, and buttons stay on one line (`white-space: nowrap`).
+5. **One gap size: 16 px** between all cards, in rows and in columns.
+6. **Under 1000 px: one column**, in reading order (Season: races, race detail, quality ladders, goal ladder).
+7. **A row of cards has equal heights and every card fills its height.** No card has an empty area taller than 40 px at 1440 px; the flexible part (chart, radar, list) takes the spare height instead of leaving a hole. Home: Daily check-in, Fitness signal and Load balance.
+8. **Buttons use the design-system classes** (`rv-btn`, `rv-btn--primary`, `rv-btn--secondary`, `rv-btn--sm`), never the browser's default grey button.
+9. **No text under 11 px.**
+
 ## Layout
 
 - **Page max-width**: 1280px, centred

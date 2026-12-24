@@ -101,7 +101,7 @@ def _gather_intensity_4w(db, user_id: uuid.UUID, today: datetime.date) -> dict |
             SELECT ws.duration_seconds, ws.intensity_band
             FROM workout_splits ws
             JOIN workouts w ON ws.workout_id = w.id
-            WHERE w.user_id = :uid
+            WHERE w.user_id = :uid AND w.hidden_at IS NULL
               AND w.workout_date >= :from_date
               AND w.workout_date <= :today
               AND lower(w.workout_type) LIKE '%run%'
@@ -154,7 +154,7 @@ def _gather_long_run_decoupling_4w(db, user_id: uuid.UUID, today: datetime.date)
         text(f"""
             SELECT decoupling_percent
             FROM workouts
-            WHERE user_id = :uid
+            WHERE user_id = :uid AND hidden_at IS NULL
               AND workout_date >= :from_date
               AND workout_date <= :today
               AND {_RUN_FILTER}
@@ -239,7 +239,7 @@ def _gather_quality_sessions_3w(db, user_id: uuid.UUID, today: datetime.date) ->
         text(f"""
             SELECT COUNT(*)
             FROM workouts
-            WHERE user_id = :uid
+            WHERE user_id = :uid AND hidden_at IS NULL
               AND workout_date >= :from_date
               AND workout_date <= :today
               AND {_RUN_FILTER}
@@ -322,7 +322,7 @@ def _gather_easy_runs_3w(db, user_id: uuid.UUID, today: datetime.date) -> dict:
         text(f"""
             SELECT COUNT(*)
             FROM workouts
-            WHERE user_id = :uid
+            WHERE user_id = :uid AND hidden_at IS NULL
               AND workout_date >= :from_date
               AND workout_date <= :today
               AND {_RUN_FILTER}
@@ -469,7 +469,7 @@ def _gather_training_load(db, user_id: uuid.UUID, today: datetime.date) -> dict:
                 DATE_TRUNC('week', workout_date)::date AS week_start,
                 SUM(COALESCE(tss, 0)) AS running_tss
             FROM workouts
-            WHERE user_id = :uid
+            WHERE user_id = :uid AND hidden_at IS NULL
               AND {_RUN_FILTER}
               AND workout_date >= :cutoff
             GROUP BY DATE_TRUNC('week', workout_date)::date

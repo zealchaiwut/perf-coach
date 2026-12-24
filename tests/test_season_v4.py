@@ -85,7 +85,7 @@ def test_load_plan_labels_and_timeline():
 def test_goal_check_rule():
     assert "goal_checks" in SEASON_JS
     assert "Keep " in SEASON_JS
-    assert "Set goal " in SEASON_JS
+    assert '">Set ' in SEASON_JS  # board 24d: "Keep 4:30" / "Set 4:36"
     race = _race(
         name="Bangsaen21",
         priority="B",

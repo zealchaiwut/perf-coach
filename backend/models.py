@@ -207,7 +207,7 @@ class Habit(Base):
             name="ck_habits_schedule_type_values",
         ),
         CheckConstraint(
-            "section IN ('training', 'general')",
+            "section IN ('training', 'general', 'checkin')",
             name="ck_habits_section_values",
         ),
         CheckConstraint(
@@ -384,6 +384,9 @@ class Workout(Base):
     feeling = Column(String(10), nullable=True)
     exercises_json = Column(JSONB, nullable=True)
     recompute_pending = Column(DateTime(timezone=True), nullable=True)
+    # #2354: set when this run was merged into another (a soft hide so Undo works).
+    # Every ORM query and every load/TSS read skips rows where this is set.
+    hidden_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
     # Column already exists in the DB; map it so edits can stamp it and the
     # summary/performance cache signature can include MAX(updated_at).
@@ -432,6 +435,37 @@ class Workout(Base):
         "StrydActivity",
         foreign_keys="[Workout.stryd_activity_pk]",
         lazy="select",
+    )
+
+
+class WorkoutMerge(Base):
+    """#2354: one merge of a duplicate run into a kept run, with what Undo needs."""
+
+    __tablename__ = "workout_merges"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    primary_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    secondary_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    undo_json = Column(JSONB, nullable=False)
+    merged_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+    undone_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class WorkoutDedupeDecision(Base):
+    """#2354: a pair the user chose to keep as two runs ('keep_both'); never suggested again."""
+
+    __tablename__ = "workout_dedupe_decisions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    workout_a_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    workout_b_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    decision = Column(String(20), nullable=False, server_default=text("'keep_both'"))
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "workout_a_id", "workout_b_id", name="uq_workout_dedupe_pair"),
     )
 
 
@@ -488,6 +522,32 @@ class SessionVersion(Base):
 
     __table_args__ = (
         Index("ix_session_versions_workout_saved", "workout_id", saved_at.desc()),
+    )
+
+
+class RaceReadinessRecord(Base):
+    """#2357: one record per race. Saved live on the day before (source 'live') or calculated later from history.
+
+    checks = the five readiness checks; metrics = fitness, freshness, 4-week average load, longest run, races in
+    the last 8 weeks, longest effort in the last 10 days; result = after the race. Owner: race_readiness_records.
+    """
+
+    __tablename__ = "race_readiness_records"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    race_id = Column(UUID(as_uuid=True), ForeignKey("races.id", ondelete="CASCADE"), nullable=False)
+    source = Column(String(20), nullable=False, server_default=text("'live'"))
+    as_of = Column(Date, nullable=False)
+    checks = Column(JSONB, nullable=False)
+    metrics = Column(JSONB, nullable=False)
+    result = Column(JSONB, nullable=True)
+    saved_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("race_id", name="uq_race_readiness_records_race"),
+        Index("ix_race_readiness_records_user", "user_id"),
+        CheckConstraint("source IN ('live', 'calculated_later')", name="ck_race_readiness_records_source"),
     )
 
 
@@ -1144,6 +1204,9 @@ class UserPreferences(Base):
     weight_guard_enabled = Column(Boolean, nullable=False, server_default=text("true"))
     weight_guard_sleep = Column(Boolean, nullable=False, server_default=text("false"))
     weight_guard_bands = Column(JSONB, nullable=True)
+    # #2355: weight-plan speed (0.25 | 0.4 | 0.5 kg/wk, default 0.4) and the daily checklist items (max 4).
+    weight_plan_speed_kg_wk = Column(Float, nullable=True)
+    checkin_items = Column(JSONB, nullable=True)
     ctl_days = Column(Integer, nullable=True)
     atl_days = Column(Integer, nullable=True)
     scale_constant = Column(Float, nullable=True)
@@ -1432,6 +1495,10 @@ class Race(Base):
     """Days of recovery after this race (0-28). Null uses the priority default (season.recovery_days_for)."""
     notes = Column(Text, nullable=True)
     toilet_plan_done = Column(Boolean, nullable=False, server_default=text("false"))
+    expected_weather = Column(String(10), nullable=True)
+    """#2357: expected race-day weather, 'cool' | 'mild' | 'hot'; NULL = not set (neutral, not counted)."""
+    result_temperature_c = Column(Float, nullable=True)
+    """#2357: temperature the user filled in after the race when the activity has none."""
     marathon_equiv_seconds = Column(Integer, nullable=True)
     """#2300: finished time as a marathon equivalent; set from actual_time_seconds via riegel.riegel_project (see _race_stamp_equivalent)."""
     pacing_plan = Column(JSONB, nullable=True)
@@ -2930,3 +2997,19 @@ from sqlalchemy import event as _sa_event  # noqa: E402
 
 _sa_event.listen(Race, "before_insert", _race_stamp_equivalent)
 _sa_event.listen(Race, "before_update", _race_stamp_equivalent)
+
+
+# #2354: merged (hidden) runs are invisible to every ORM read of Workout. Code that
+# must see them (dedupe, undo) passes execution_options(include_hidden=True).
+from sqlalchemy.orm import with_loader_criteria as _with_loader_criteria  # noqa: E402
+
+
+@_sa_event.listens_for(__import__("sqlalchemy.orm", fromlist=["Session"]).Session, "do_orm_execute")
+def _hide_merged_workouts(state):
+    if state.is_select and not state.execution_options.get("include_hidden", False):
+        state.statement = state.statement.options(
+            _with_loader_criteria(
+                Workout, lambda cls: cls.hidden_at.is_(None),
+                include_aliases=True, track_closure_variables=False,
+            )
+        )

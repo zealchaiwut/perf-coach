@@ -440,3 +440,20 @@ The editor for run, strength and plyo sessions has one header, footer, dialog an
 - Type and plan chips are 36 px high with one radius and text size. RPE squares are 32 px; the chosen one is navy with lime text. The right column is 160 px: Save full width (36 px), Skip and Note two equal 32 px buttons below.
 - Saving a type, RPE, note or plan link fires one `review:changed` window event with `{id, source, field, ...server values}`. `source` is `card` or `row`. The Log list updates that row and its week header in place with a short highlight (no month reload); Home and the Week board reload on the same event; the card follows a row change for the same session.
 - A failed save puts the old value back and shows a red message with Retry. The entrance class is `lr-entering` (the Enter key label is `lr-key`).
+
+## Duplicate runs and the fitness series (#2354)
+
+- A pair is two runs of one user on one day from different sources. **Likely**: duration and distance both within 10 %. **Possible**: both within 30 %, or (when a metric is missing) overlapping in time. Nothing merges without the user; Keep both is stored in `workout_dedupe_decisions`.
+- Merge keeps one run with the best data of both and moves splits, plan/race/review links to it; TSS counts once. The other row gets `workouts.hidden_at` (never deleted). `workout_merges.undo_json` restores the exact original rows on Undo.
+- Every reader of `workouts` skips `hidden_at IS NOT NULL` (ORM filter in `models.py`; raw SQL carries the clause).
+- reconcile.py falls back to the same likely rule when start times are missing or more than 5 minutes apart.
+- Fitness: every CTL/ATL computation starts at the user's first TSS workout (`_canonical_series_start`), and a stale day makes all later days in the range stale. Stored series equals `compute_load_curves(daily_tss_series)` within 0.1.
+
+## Season layout, board 24d (#2358)
+
+- Below the season chart (unchanged): two columns, 5 : 7. Left: Races above Quality ladders. Right: race detail above Goal ladder. Under 1000 px: one column in the order races, race detail, quality ladders, goal ladder.
+- Both columns end on the same line (2 px at most). The gap-to-goal chart takes the spare height, between 220 and 420 px, measured in `fitColumns` (`v3-season.js`). If the left column is the shorter one, the ladder rows and the goal-ladder checkpoint grid share the space evenly. It runs after every render, on resize and on "How steps move".
+- One 16 px gap between all cards. Quality ladder rows are compact: step boxes fill the full width, status or Add to plan sits right of the current session, How steps move is top right. Goal ladder: steps left, checkpoints in a two by two grid right; Edit steps and Change goal stay on one line. Goal check is one line with Keep and Set.
+- Race detail leaves its readiness row place between the figures and the gap chart (BB-6 fills it; layout needs no change then because the chart absorbs the height).
+- Home: Daily check-in, Fitness signal and Load balance have equal heights and fill their cards (radar and load trend take the spare height). Rules for all pages: DESIGN.md "Page layout rules".
+

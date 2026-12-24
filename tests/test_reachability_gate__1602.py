@@ -411,6 +411,15 @@ _PERMANENT_EXEMPT_PAGES: dict[str, str] = {
 }
 
 _PERMANENT_EXEMPT_API: dict[str, str] = {
+    "/api/race-warnings": (
+        "#2357 BB-4 backend owner of the add-race form check (POST, unsaved race). The form UI is a separate issue (board 24c)."
+    ),
+    "/api/races/{race_id}/compare": (
+        "#2357 BB-4 backend for the two-race comparison. The screen is a separate issue (board 24b)."
+    ),
+    "/api/races/{race_id}/readiness-record": (
+        "#2357 BB-4 backend for the saved readiness record. The screen is a separate issue (board 24b)."
+    ),
     "/api/plan/session-priority": (
         "#2334 backend for Add to plan (POST) and its Undo (DELETE). Board 22e's buttons are a separate UI issue."
     ),
@@ -678,7 +687,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     # migrate tests then delete.
     "/api/races/{race_id}/checkpoints": "Same flat-races family as /api/races above — no caller.",
     "/api/races/{race_id}/checkpoints/{checkpoint_id}": "Same flat-races family as /api/races above — no caller.",
-    "/api/races/{race_id}/readiness": "training-performance.js's own comment (line 1374): 'the tab needs no separate /api/races/{id}/readiness call' — deliberately unused.",
 
     "/api/stats/active-streak": "No frontend caller anywhere.",
 

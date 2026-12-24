@@ -644,8 +644,33 @@ def _check_load_plan_consistency_safe() -> None:
         logger.warning("load plan consistency check failed", exc_info=True)
 
 
+def _save_race_readiness_records_safe() -> None:
+    """BB-4 (#2357): save each race's readiness record the day before it, and add results after it."""
+    try:
+        from sqlalchemy.orm import Session
+
+        from backend.db import engine
+        from backend.models import User
+        from backend.services.race_readiness_records import save_due_records
+        from backend.utils.time import today_bangkok
+
+        today = today_bangkok()
+        with Session(engine) as s:
+            ids = [r[0] for r in s.query(User.id).filter(User.is_active.is_(True)).all()]
+        for uid in ids:
+            try:
+                with Session(engine) as s:
+                    save_due_records(s, uid, today)
+                    s.commit()
+            except Exception:
+                logger.warning("race readiness records failed for %s", uid, exc_info=True)
+    except Exception:
+        logger.warning("race readiness records batch failed", exc_info=True)
+
+
 def _h_precompute_nightly(p: dict) -> None:
     _run_precompute_nightly_batch()
+    _save_race_readiness_records_safe()
     _check_load_plan_consistency_safe()
     _prune_finished_jobs_safe()
 

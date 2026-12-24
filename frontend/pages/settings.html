@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Settings – perf-coach</title>
-  <link rel="stylesheet" href="/css/styles.css?v=4e788d19">
+  <link rel="stylesheet" href="/css/styles.css?v=3d6803c0">
   <style>
     @media (prefers-reduced-motion: reduce) {
       * { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
@@ -1228,6 +1228,7 @@
         <button class="settings-nav-item" role="tab" id="tab-device-zones" aria-controls="section-device-zones" data-section="device-zones" hidden style="display:none">Zones</button>
         <button class="settings-nav-item" role="tab" id="tab-personal-records" aria-controls="section-personal-records" data-section="personal-records" hidden style="display:none">Personal Records</button>
         <button class="settings-nav-item" role="tab" id="tab-integrations" aria-controls="section-integrations" data-section="integrations">Integrations</button>
+        <button class="settings-nav-item" role="tab" id="tab-duplicates" aria-controls="section-duplicates" data-section="duplicates">Duplicates</button>
         <button class="settings-nav-item" role="tab" id="tab-queue" aria-controls="section-queue" data-section="queue">Queue</button>
         <button class="settings-nav-item" role="tab" id="tab-about" aria-controls="section-about" data-section="about">About</button>
       </nav>
@@ -1726,6 +1727,12 @@
             <span class="integration-coming-soon">Sleep import — coming soon</span>
           </div>
         </div>
+      </div>
+
+      <div id="section-duplicates" class="settings-section" role="tabpanel" aria-labelledby="tab-duplicates" tabindex="0">
+        <h1>Duplicate runs</h1>
+        <p class="queue-intro">The same run saved by Strava and by Stryd counts its load twice. Nothing is merged until you choose Merge. Undo brings the original runs back.</p>
+        <div id="dup-body" class="dup-body"><p class="queue-empty">Loading…</p></div>
       </div>
 
       <div id="section-queue" class="settings-section" role="tabpanel" aria-labelledby="tab-queue" tabindex="0">
@@ -4204,6 +4211,7 @@
       _loadAbout();
     }());
   </script>
-  <script src="/js/settings.js?v=ac1e9551"></script>
+  <script src="/js/settings-duplicates.js?v=bca62cd8"></script>
+  <script src="/js/settings.js?v=adad6bd6"></script>
 </body>
 </html>

@@ -474,6 +474,12 @@ def _checkin(session: Session, user_id, payload: dict, when: datetime) -> dict[s
         raise _Rejected("steps must be >= 0", "steps")
     if "weight_kg" in kwargs and kwargs["weight_kg"] <= 0:
         raise _Rejected("weight_kg must be > 0", "weight_kg")
+    ticks = payload.get("ticks")
+    if ticks is not None:
+        from backend.services import checkin_checklist as _cc
+        if not isinstance(ticks, dict) or any(k not in _cc.ITEMS for k in ticks):
+            raise _Rejected("unknown checklist item", "ticks")
+        kwargs["ticks"] = {k: bool(v) for k, v in ticks.items()}
     if not kwargs and not any(payload.get(k) is not None for k in CHECK_IN_FIELDS):
         raise _Rejected("nothing to set", "weight_kg")
     out: dict[str, Any] = {"date": day.isoformat(), **kwargs}

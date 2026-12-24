@@ -650,6 +650,15 @@ def strip_from_overview(overview: dict, week_start: date, opened: dict) -> dict:
             "viewed_week": iso, "season_url": "/v2/performance?tab=season"}
 
 
+def _race_warnings_out(session: Session, user_id, settings: dict[str, Any]) -> dict[str, Any]:
+    """BB-4: the warnings of every upcoming race, from the one owner (race_warnings). No rule lives in JS."""
+    from backend.services import race_warnings as rw
+
+    races = rw.load_races(session, user_id)
+    by = rw.all_warnings(races, settings)
+    return {k: {"level": rw.worst_level(v), "warnings": v} for k, v in by.items() if v}
+
+
 def _race_tss_totals(race_rows: list[dict]) -> dict[str, int]:
     """Season race TSS: real (done) vs still-estimated (upcoming), from the
     same rows the list shows — the footer key reads this, no maths in JS."""
@@ -911,6 +920,7 @@ def build_overview(
         "seasons": seasons_out,
         "current": current,
         "races": race_rows,
+        "race_warnings": _race_warnings_out(session, user_id, settings),
         "race_tss_totals": _race_tss_totals(race_rows),
         "weeks": weeks_out,
         "current_week": current_week,

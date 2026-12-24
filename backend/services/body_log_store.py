@@ -64,11 +64,69 @@ def _weight_for_date(session: Session, user_id: uuid.UUID, metric_date: date) ->
     return round(float(row.weight_kg), 2) if row else None
 
 
+def _rise_reason(session: Session, user_id, day: date) -> Optional[str]:
+    """What explains a one-day rise: a long run, a hard day or travel the day before (or that day)."""
+    from backend.services import checkin_checklist as cc
+
+    for d in (day - timedelta(days=1), day):
+        load = cc._day_load(session, user_id, d)
+        if load == "long":
+            return "a long run"
+        if load in ("quality", "race"):
+            return "a hard day"
+    from backend.services.v3_load_plan import weekly_target  # travel = a blocked phase on the week
+    wt = weekly_target(session, user_id, day - timedelta(days=day.weekday()))
+    if wt and wt.get("phase") == "blocked":
+        return "travel"
+    return None
+
+
+def plan_and_checklist(session: Session, user_id: uuid.UUID, metric_date: date, today: date, wrows) -> dict[str, Any]:
+    """#2355: weight plan (None when the user has no long goal), next step, one-line message and the checklist."""
+    from backend.services import checkin_checklist as cc
+    from backend.services import weight_plan as wp
+
+    plan = None
+    try:
+        plan = wp.weight_plan_payload(session, user_id, today)
+    except Exception:  # the plan is optional; the check-in must still open
+        plan = None
+    kind = None
+    target = None
+    if plan:
+        day_iso = metric_date.isoformat()
+        cur = next((p for p in plan["phases"] if p["start"] <= day_iso <= p["end"]), None)
+        kind = (cur or {}).get("kind")
+        target = (cur or {}).get("target_kg")
+    byd = {d: w for d, w in wrows}
+    avg = seven_day_avg(wrows, metric_date)
+    prev = seven_day_avg(wrows, metric_date - timedelta(days=7))
+    msg = None
+    if plan:
+        reason = None
+        t, y = byd.get(metric_date), byd.get(metric_date - timedelta(days=1))
+        if t is not None and y is not None and t - y >= wp.RISE_EXPLAIN_KG:
+            reason = _rise_reason(session, user_id, metric_date)
+        msg = wp.plan_message(avg_7d=avg, prev_avg_7d=prev, today_kg=t, yesterday_kg=y, kind=kind,
+                              target_kg=target, speed=plan["speed_kg_wk"], explain=reason)
+    checklist = cc.checklist_payload(session, user_id, metric_date, today, kind=kind)
+    view = wp.card_view(plan, wrows, today, seven_day_avg)
+    view["avg_7d_kg"] = avg
+    view["done_count"] = sum(1 for i in checklist["items"] if i["done"])
+    view["item_count"] = len(checklist["items"])
+    return {"weight_plan": plan, "next_step": (plan or {}).get("next_step"), "message": msg,
+            "checklist": checklist, "card_view": view}
+
+
 def body_log_day_payload(session: Session, user_id: uuid.UUID, metric_date: date) -> dict[str, Any]:
+    from backend.utils.time import today_bangkok
+
     dm = _daily_row(session, user_id, metric_date)
     lookback_start = metric_date - timedelta(days=120)
     wrows = _weight_rows(session, user_id, lookback_start, metric_date)
+    extra = plan_and_checklist(session, user_id, metric_date, today_bangkok(), wrows)
     return {
+        **extra,
         "date": metric_date.isoformat(),
         "weight_kg": _weight_for_date(session, user_id, metric_date),
         "feet": dm.feet if dm else None,
@@ -91,7 +149,25 @@ def patch_body_log(
     lunch_rule: Optional[bool] = None,
     feet: Optional[int] = None,
     steps: Optional[int] = None,
+    ticks: Optional[dict[str, bool]] = None,
+    checkin_items: Optional[list[str]] = None,
+    weight_plan_speed_kg_wk: Optional[float] = None,
 ) -> dict[str, Any]:
+    from backend.models import UserPreferences
+    from backend.services import checkin_checklist as cc
+
+    if checkin_items is not None or weight_plan_speed_kg_wk is not None:
+        prefs = session.query(UserPreferences).filter(UserPreferences.user_id == user_id).first()
+        if prefs is None:
+            prefs = UserPreferences(user_id=user_id)
+            session.add(prefs)
+        if checkin_items is not None:
+            prefs.checkin_items = cc.resolve_items(checkin_items)
+        if weight_plan_speed_kg_wk is not None:
+            prefs.weight_plan_speed_kg_wk = weight_plan_speed_kg_wk
+        session.flush()
+    for key, done in (ticks or {}).items():
+        cc.set_tick(session, user_id, key, metric_date, bool(done))
     if weight_kg is not None:
         stmt = (
             pg_insert(WeightEntry)

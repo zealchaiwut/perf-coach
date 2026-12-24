@@ -138,10 +138,11 @@ def _series(session, user_id, since: date, today: date) -> dict:
            .filter(TrainingLoadSnapshot.user_id == user_id, TrainingLoadSnapshot.snapshot_date >= since,
                    TrainingLoadSnapshot.snapshot_date <= today, TrainingLoadSnapshot.ctl.isnot(None))
            .order_by(TrainingLoadSnapshot.snapshot_date).all()]
-    runs = [(d, float(k)) for d, k in session.query(Workout.workout_date, Workout.distance_km)
-            .filter(Workout.user_id == user_id, Workout.workout_date >= since, Workout.workout_date <= today,
-                    Workout.workout_type.ilike("%run%"), Workout.distance_km.isnot(None))
-            .order_by(Workout.workout_date).all()]
+    # BB-4: one long-run rule (race_readiness_checks.run_km_rows): a race counts only when run easy at RPE 6 or lower,
+    # and merged duplicates are counted once.
+    from backend.services.race_readiness_checks import run_km_rows
+
+    runs = run_km_rows(session, user_id, since, today)
     weights = [(d, float(w)) for d, w in session.query(WeightEntry.entry_date, WeightEntry.weight_kg)
                .filter(WeightEntry.user_id == user_id, WeightEntry.entry_date >= since, WeightEntry.entry_date <= today)
                .order_by(WeightEntry.entry_date).all()]
