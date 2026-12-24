@@ -48,17 +48,18 @@ def env(as_user):
 
 
 def _post(client, pid, exercises):
-    op = {"client_mutation_id": str(uuid.uuid4()), "kind": "session_log", "base_version": None,
+    op = {"client_mutation_id": str(uuid.uuid4()), "op_type": "session_log",
           "created_at": datetime.now(timezone.utc).isoformat(),
           "payload": {"session_id": str(pid), "name": "Strength A", "date": DAY.isoformat(), "exercises": exercises}}
-    return client.post("/api/mobile/sync", json={"mutations": [op]})
+    return client.post("/api/mobile/sync", json={"ops": [op]})
 
 
 def test_empty_log_rejected_and_plan_unchanged(env):
     uid, pid, client = env
     r = _post(client, pid, _ex([{"reps": 5, "kg": 70}]))
     assert r.status_code == 200, r.text
-    assert "No completed set" in r.text
+    row = r.json()["ops"][0]
+    assert row["status"] == "invalid" and "No completed set" in row["error"]
     with Session(engine) as s:
         assert s.get(PlannedSession, pid).status == "planned"
         assert s.query(Workout).filter(Workout.user_id == uid).count() == 0
