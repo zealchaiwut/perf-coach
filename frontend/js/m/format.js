@@ -180,6 +180,22 @@
     return n + " × " + reps + (kg ? " @ " + kg + " kg" : "");
   }
 
-  return { prettyDay: prettyDay, shortDay: shortDay, weekRange: weekRange, pace: pace, clock: clock, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
+  /** 22.5 -> "22.5", 20 -> "20", 0 / null -> "" (never "0 kg"). */
+  function kg(n) { return n == null || n === "" || Number(n) === 0 || isNaN(Number(n)) ? "" : String(Math.round(Number(n) * 100) / 100); }
+
+  /** "6 /side · 22.5 kg"; an RPE-only set reads "8 · RPE 7". */
+  function repsKg(reps, load, side, rpe) {
+    var a = (reps != null && reps !== "" ? reps : "") + (side ? " /side" : "");
+    var k = kg(load);
+    return k ? a + " · " + k + " kg" : a + (rpe != null ? " · RPE " + rpe : "");
+  }
+
+  /** last_numbers row -> "6 @ 20 kg" */
+  function lastLine(row) {
+    if (!row || (!row.reps && !row.kg)) return "";
+    return (row.reps || "") + (kg(row.kg) ? " @ " + kg(row.kg) + " kg" : "");
+  }
+
+  return { kg: kg, repsKg: repsKg, lastLine: lastLine, prettyDay: prettyDay, shortDay: shortDay, weekRange: weekRange, pace: pace, clock: clock, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
            weekDays: weekDays, weekRows: weekRows, nextSession: nextSession, nextStrength: nextStrength, timeOfDay: timeOfDay, minutes: minutes, lastStrength: lastStrength, setSummary: setSummary };
 });

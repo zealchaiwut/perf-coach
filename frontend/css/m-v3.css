@@ -166,3 +166,51 @@ body.m-app .mp-planned { box-shadow: 0 0 0 1.5px #e4ff52; }
 .mp-link span { color: #9fb0d6; }
 .mp-sheet .m-primary { min-height: 56px; }
 .mp-sheet .m-row { gap: 8px; }
+/* #2367 Gym set logging (17f), outline (17l), swap (17m) */
+body.m-play .m-head { display: none; }
+body.m-play .m-main { padding: 6px 14px 0; }
+.gs { display: flex; flex-direction: column; gap: 10px; min-height: calc(100dvh - 84px); color: #fff; }
+.gs-top, .gs-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.gs-clock { font-weight: 700; font-size: 16px; }
+.gs-chip { appearance: none; font: inherit; font-size: 12px; font-weight: 700; min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: #16234a; color: #fff; cursor: pointer; }
+.gs-early { color: #fdba74; }
+.gs-chip:disabled, .gs-undo:disabled { opacity: .45; }
+.gs-segs { display: flex; gap: 4px; }
+.gs-seg { flex: 1; height: 5px; border-radius: 3px; background: #24345f; }
+.gs-seg.d { background: #e4ff52; }
+.gs-seg.c { background: #5a8dee; }
+.gs-lbl { font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #c9d2e3; }
+.gs-title h2 { margin: 4px 0 2px; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.gs-sm { font-size: 12px; color: #9fb0d6; }
+.gs-card { background: #0f1a36; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 0 0 1px rgba(160,185,255,.12); }
+.gs-it { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 12px; background: #16234a; }
+.gs-n { color: #e4ff52; font-weight: 700; }
+.gs-nn { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.gs-nn b { font-size: 14px; }
+.gs-nn span { font-size: 12px; color: #9fb0d6; }
+.gs-ok { color: #e4ff52; }
+.gs-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.gs-undo { appearance: none; font: inherit; font-size: 12px; color: #fff; background: none; border: 0; min-height: 44px; min-width: 44px; cursor: pointer; }
+.gs-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gs-steps.one { grid-template-columns: 1fr; }
+.gs-st { height: 54px; border-radius: 10px; background: #16234a; display: flex; align-items: center; justify-content: space-between; font-size: 20px; font-weight: 700; }
+.gs-sb { appearance: none; border: 0; background: none; color: #7f8fb5; font: inherit; font-size: 22px; min-width: 54px; height: 54px; cursor: pointer; }
+.gs-go { appearance: none; font: inherit; font-weight: 700; font-size: 17px; min-height: 54px; border-radius: 16px; border: 0; background: #e4ff52; color: #0b1530; cursor: pointer; padding: 0 12px; }
+.gs-ol { appearance: none; font: inherit; color: #e6edff; border: 0; text-align: left; width: 100%; min-height: 54px; display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 12px; background: #16234a; font-size: 13.5px; }
+.gs-s { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; flex: none; border: 2px solid #3a4a78; color: #7f8fb5; }
+.gs-ol.d .gs-s { background: #e4ff52; color: #0b1530; border-color: #e4ff52; }
+.gs-ol.c { outline: 2px solid #e4ff52; }
+.gs-ol.c .gs-s { background: #5a8dee; color: #fff; border-color: #5a8dee; }
+.gs-ol.usual { outline: 2px solid #e4ff52; }
+.gs-ol.usual .gs-s { background: #e4ff52; color: #0b1530; border-color: #e4ff52; }
+.gs-chip2 { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: #16234a; color: #c7d3f2; }
+.gs-ol.c .gs-chip2 { background: #0f1a36; }
+.gs-h { font-size: 18px; }
+.gs-acts { display: flex; gap: 8px; }
+.gs-acts .mp-btn { font-size: 13px; padding: 0 6px; }
+.gs-search { min-height: 44px; border-radius: 12px; border: 1px solid #2c3e6e; background: #16234a; color: #fff; padding: 0 12px; font: inherit; font-size: 14px; }
+.gs-only { appearance: none; font: inherit; font-size: 12px; color: #9fb0d6; background: none; border: 0; min-height: 44px; text-align: center; cursor: pointer; }
+.gs .mg-body { padding: 0; }
+.gs .mg-card, .gs .mg-sec { background: #0f1a36; border-color: #24345f; color: #e6edff; }
+.gs .mg-check { grid-template-columns: 34px minmax(0, 1fr) auto auto; }
+.gs .mg-btn { min-height: 54px; }

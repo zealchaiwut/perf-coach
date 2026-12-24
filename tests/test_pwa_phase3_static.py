@@ -84,7 +84,7 @@ def test_gym_shell_and_swap():
     assert "SESSION DONE" in gym
     assert "session-active" in gym
     assert "apply_to_future" in gym
-    assert "USUAL" in swap
+    assert "swapped to this" in swap and "★" in swap  # #2367: board 17m marks the usual swap with a star row
     assert "gym-swap.js" in html
 
 

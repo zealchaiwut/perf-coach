@@ -388,12 +388,16 @@ def _gym(session: Session, uid, today: date) -> dict[str, Any]:
             for ex in (sec or {}).get("exercises") or []:
                 if isinstance(ex, dict) and ex.get("name"):
                     names.add(ex["name"])
+    from backend.services.plates import gym_extras
+
+    library = _library(session)
     return {
         "sessions": sessions,
         "templates": templates,
-        "library": _library(session),
+        "library": library,
         "swap_history": _swap_history(session, uid),
         "last_numbers": last_numbers_for(session, uid, sorted(names), as_of=today),
+        **gym_extras(names | {r["name"] for r in library}),
     }
 
 
