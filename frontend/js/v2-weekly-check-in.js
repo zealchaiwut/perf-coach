@@ -50,12 +50,10 @@
       " · 5 minutes, then copy to Claude";
   }
 
-  function fmtNA(field, suffix) {
-    if (!field || field.status === "not_available" || field.value == null) {
-      return { text: "—", missing: true };
-    }
-    var unit = suffix != null ? suffix : (field.unit ? " " + field.unit : "");
-    return { text: String(field.value) + unit, missing: false };
+  var WF = window.WciFormat;
+
+  function fmtNA(field) {
+    return { text: WF.fieldText(field), missing: WF.missing(field) };
   }
 
   function naTitle(field) {
@@ -139,11 +137,7 @@
 
   function renderSnapshot(snap) {
     snap = snap || {};
-    var sessions = fmtNA(snap.sessions_done);
-    var planned = fmtNA(snap.sessions_planned);
     var tss = fmtNA(snap.week_tss);
-    var long = fmtNA(snap.longest_run_seconds);
-    var longT = fmtNA(snap.longest_run_target_seconds);
     var wt = fmtNA(snap.avg_7d_kg);
     var steps = fmtNA(snap.steps_avg);
     var feetB = fmtNA(snap.foot_blocks_done);
@@ -159,21 +153,15 @@
     if (rate && rate.status === "ok" && rate.value != null && Number(rate.value) < 0) wtCls = "is-good";
     var stepsCls = "";
     return '<div class="wci-snap-grid">' +
-      tile("Sessions", sessions.missing || planned.missing ? "—" : sessions.text + " / " + planned.text + " planned", "", "", naTitle(snap.sessions_done)) +
+      tile("Sessions", WF.sessionsText(snap.sessions_done, snap.sessions_planned), "", "", naTitle(snap.sessions_done)) +
       tile("Load", tss.missing ? "—" : tss.text, tss.missing ? "" : " TSS", "", naTitle(snap.week_tss)) +
-      tile("Longest run", long.text, longT.missing ? "" : " / " + longT.text, "", naTitle(snap.longest_run_seconds)) +
+      tile("Longest run", WF.longestRunText(snap.longest_run_seconds, snap.longest_run_target_seconds), "", "", naTitle(snap.longest_run_seconds)) +
       tile("Weight · 7-day avg", wt.text, "", wtCls, naTitle(snap.avg_7d_kg)) +
       tile("Steps · avg", steps.text, "", stepsCls, naTitle(snap.steps_avg)) +
       tile("Foot blocks", feetB.missing || runs.missing ? "—" : feetB.text + " / " + runs.text + " runs", "", "", naTitle(snap.foot_blocks_done)) +
       tile("Fuel rehearsals", fuel.missing || fuelDue.missing ? "—" : fuel.text + " / " + fuelDue.text, "", "", naTitle(snap.fuel_rehearsals_done)) +
       tile("Races", raceText, "") +
       "</div>";
-  }
-
-  function promptVersion(data) {
-    if (data.prompt_version) return data.prompt_version;
-    var m = String(data.prompt_preview || "").match(/prompt_version:\s*(\S+)/);
-    return m ? m[1] : "";
   }
 
   function renderError() {
@@ -187,30 +175,16 @@
     if (btn) btn.addEventListener("click", load);
   }
 
-  function bindStepper() {
-    var links = document.querySelectorAll(".wci-step[href^='#step-']");
-    if (!links.length || !window.IntersectionObserver) return;
-    var map = {};
-    links.forEach(function (a) {
-      var id = (a.getAttribute("href") || "").slice(1);
-      if (id) map[id] = a;
-    });
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        links.forEach(function (a) { a.removeAttribute("aria-current"); a.classList.remove("is-on"); });
-        var a = map[en.target.id];
-        if (a) {
-          a.setAttribute("aria-current", "step");
-          a.classList.add("is-on");
-        }
-      });
-    }, { rootMargin: "-20% 0px -60% 0px", threshold: 0.2 });
-    ["step-1", "step-2", "step-3", "step-4"].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el) io.observe(el);
+  // The current step is the first one not done (backend `current_step`), not whichever card was scrolled to.
+  function markCurrentStep(n) {
+    document.querySelectorAll(".wci-step[href^='#step-']").forEach(function (a) {
+      var on = a.getAttribute("href") === "#step-" + n;
+      a.classList.toggle("is-on", on);
+      if (on) a.setAttribute("aria-current", "step"); else a.removeAttribute("aria-current");
     });
   }
+
+  function bindStepper() {}
 
   function render(data) {
     state = data;
@@ -226,7 +200,6 @@
     var self = data.self_report || {};
     if (noteKeep) self.note = noteKeep;
     var streak = data.streak_days_to_a_race;
-    var ver = promptVersion(data);
     var raceName = (snap.races && snap.races[0] && snap.races[0].name) || "";
     var step1Sub = raceName ? "from the " + raceName + " debrief" : "";
     var streakHtml = '<section class="rv-card rv-card--soft rv-stack wci-streak-card">' +
@@ -251,7 +224,7 @@
       (step1Sub ? '<span class="rv-subtitle">' + esc(step1Sub) + "</span>" : "") + "</div>" +
       renderChanges(data.carried_changes) + "</section>" +
       '<section class="rv-card rv-stack" id="step-2" data-checkin-step="2">' +
-      '<div class="rv-row"><h2 class="rv-label">2 · The week, filled in for you</h2>' +
+      '<div class="rv-row"><h2 class="rv-label">2 · Check the week</h2>' +
       '<a href="/v2/training/log">Training log</a></div>' +
       '<div class="rv-row"><button type="button" class="rv-btn rv-btn--secondary" id="wci-refresh">Refresh</button></div>' +
       renderSnapshot(snap) + "</section>" +
@@ -278,10 +251,10 @@
       '<section class="rv-card rv-stack" id="wci-effects" aria-live="polite"><h2 class="rv-label">What this check-in changes in next week\'s draft</h2>' +
       '<div id="wci-effects-body"><p class="rv-subtitle">Loading…</p></div></section>' +
       '<section class="rv-card rv-stack wci-prompt-card" id="step-4" data-checkin-step="4">' +
-      '<div class="rv-row"><h2 class="rv-label wci-prompt-lbl">4 · PROMPT PREVIEW</h2>' +
-      (ver ? '<span class="rv-mono wci-prompt-ver">' + esc(ver) + "</span>" : "") + "</div>" +
-      '<pre class="wci-preview" id="wci-preview" tabindex="0" aria-label="Prompt preview">' +
-      esc(data.prompt_preview || "") + "</pre>" +
+      '<div class="rv-row"><h2 class="rv-label wci-prompt-lbl">4 · Copy · talk · paste back</h2></div>' +
+      '<details class="wci-prompt-text"><summary>Show the text</summary>' +
+      '<pre class="wci-preview" id="wci-preview" tabindex="0" aria-label="Text to copy">' +
+      esc(data.prompt_preview || "") + "</pre></details>" +
       '<button type="button" class="rv-btn rv-btn--accent" id="wci-copy">Copy for Claude</button></section>' +
       '<section class="rv-card rv-stack">' +
       '<div class="rv-row"><h2 class="rv-label">Paste the reply</h2>' +
@@ -298,6 +271,7 @@
       '<p class="rv-subtitle">Next Sunday opens on step 1 with these three, so nothing gets lost between weeks.</p>' +
       "</section>" + streakHtml + "</div>";
 
+    markCurrentStep(WF.currentStep(data));
     bindStepper();
     bindCardEvents();
     bindNextWeek();
@@ -316,7 +290,7 @@
     (nw.soreness || []).forEach(function (x) { sore[x.area] = x.severity; });
     var hours = nw.hours != null ? nw.hours : nw.hours_default;
     var h = '<section class="rv-card rv-stack" id="wci-next" data-checkin-step="next">' +
-      '<div class="rv-row"><h2 class="rv-label">Next week · ' + esc(rangeLabel(nw.week_start, nw.week_end)) + '</h2>' +
+      '<div class="rv-row"><h2 class="rv-label">' + esc(nw.title || "Next week") + ' · ' + esc(rangeLabel(nw.week_start, nw.week_end)) + '</h2>' +
       '<span class="rv-subtitle">drafts next week when you complete</span></div>' +
       '<div class="wci-score-row"><div><p class="wci-score-title">Days I can\'t train</p>' +
       '<p class="rv-subtitle">Tap to block a day, tap again for Easy only, again to clear</p></div>' +
