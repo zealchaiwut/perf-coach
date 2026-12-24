@@ -525,6 +525,32 @@ class SessionVersion(Base):
     )
 
 
+class RaceReadinessRecord(Base):
+    """#2357: one record per race. Saved live on the day before (source 'live') or calculated later from history.
+
+    checks = the five readiness checks; metrics = fitness, freshness, 4-week average load, longest run, races in
+    the last 8 weeks, longest effort in the last 10 days; result = after the race. Owner: race_readiness_records.
+    """
+
+    __tablename__ = "race_readiness_records"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    race_id = Column(UUID(as_uuid=True), ForeignKey("races.id", ondelete="CASCADE"), nullable=False)
+    source = Column(String(20), nullable=False, server_default=text("'live'"))
+    as_of = Column(Date, nullable=False)
+    checks = Column(JSONB, nullable=False)
+    metrics = Column(JSONB, nullable=False)
+    result = Column(JSONB, nullable=True)
+    saved_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("race_id", name="uq_race_readiness_records_race"),
+        Index("ix_race_readiness_records_user", "user_id"),
+        CheckConstraint("source IN ('live', 'calculated_later')", name="ck_race_readiness_records_source"),
+    )
+
+
 class RevampLoadSettings(Base):
     """Per-user revamp block load settings (P3-12)."""
 
@@ -1469,6 +1495,10 @@ class Race(Base):
     """Days of recovery after this race (0-28). Null uses the priority default (season.recovery_days_for)."""
     notes = Column(Text, nullable=True)
     toilet_plan_done = Column(Boolean, nullable=False, server_default=text("false"))
+    expected_weather = Column(String(10), nullable=True)
+    """#2357: expected race-day weather, 'cool' | 'mild' | 'hot'; NULL = not set (neutral, not counted)."""
+    result_temperature_c = Column(Float, nullable=True)
+    """#2357: temperature the user filled in after the race when the activity has none."""
     marathon_equiv_seconds = Column(Integer, nullable=True)
     """#2300: finished time as a marathon equivalent; set from actual_time_seconds via riegel.riegel_project (see _race_stamp_equivalent)."""
     pacing_plan = Column(JSONB, nullable=True)

@@ -60,6 +60,12 @@ class _SettingsDraft(BaseModel):
     gym_after_run_days: Optional[list[int]] = None
     base_allow_quality: Optional[bool] = None
     base_quality_type: Optional[str] = None
+    warn_marathon_weeks: Optional[int] = None
+    warn_a_weeks: Optional[int] = None
+    warn_half_weeks: Optional[int] = None
+    warn_many_weeks: Optional[int] = None
+    warn_many_count: Optional[int] = None
+    warn_easy_c_days: Optional[int] = None
     ai_refine_enabled: Optional[bool] = None
     ai_refine_checked: Optional[bool] = None
     ai_read_notes: Optional[bool] = None
@@ -88,6 +94,13 @@ def _check_advanced(draft: dict[str, Any]) -> None:
     bq = draft.get("base_quality_type")
     if bq is not None and bq not in ("hills", "threshold"):
         raise HTTPException(status_code=422, detail={"field": "base_quality_type", "error": "hills or threshold"})
+    from backend.services.race_warnings import WARN_DEFAULTS
+
+    for k in WARN_DEFAULTS:
+        v = draft.get(k)
+        hi = 20 if k == "warn_many_count" else (60 if k == "warn_easy_c_days" else 26)
+        if v is not None and not 0 <= int(v) <= hi:
+            raise HTTPException(status_code=422, detail={"field": k, "error": f"0 to {hi}"})
     g = draft.get("gym_after_run_days")
     if g is not None and any(not 0 <= int(d) <= 6 for d in g):
         raise HTTPException(status_code=422, detail={"field": "gym_after_run_days", "error": "0 to 6"})

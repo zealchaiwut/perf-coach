@@ -51,3 +51,47 @@ and `message`. `home-v4-checkin.js` only draws what it is given; no maths in JS.
 - The This week card no longer shows the weight line; no red text about weight on Home.
 - Phone Home: same four tiles in a 2×2 grid; a tap queues a `check_in` op with `ticks`, applied by
   `mobile_sync._checkin`, so it works offline and syncs later.
+
+## BB-4 Race readiness and race warnings (#2357, boards 24b and 24c)
+
+Owners: `backend/services/race_warnings.py` (warning rules), `race_readiness_checks.py` (five checks, verdict, long-run
+rule), `race_readiness_records.py` (saved record, comparison). No maths in JS; no total score.
+
+**Readiness (`GET /api/races/{id}/readiness`, key `readiness`).** Five checks, each `ready | watch | not_ready` (or
+`neutral`, which does not count) with a short text and a value: Fitness, Freshness, Long runs, Races nearby, Weather.
+Also `ready_count`, `counted`, one `next_step` and a `verdict` (Ready, On the way, Not ready), never better than the
+worst counted check. Projected values are for the day before the race, from the season plan (`plan_from_user`), or the
+stored snapshot once that day has passed.
+- Fitness: ready at or above the CTL before the last finished race of a similar distance (0.8 to 1.25 of the distance);
+  watch up to 10 percent lower; else not ready. No earlier race: compared with today.
+- Freshness (TSB): A race ready from +5 to +25; B race ready from 0; not checked (neutral) for a C race at RPE 6 or lower.
+  Within 5 of the range is watch.
+- Long runs: longest run in the 8 weeks before, done or planned, against `goal_ladder.step_checkpoints(...).longest_run_km`.
+  Watch from 90 percent of the target. A race counts only when run easy at RPE 6 or lower (workout `session_effort`,
+  else the linked race's `planned_rpe`; unknown effort does not count). The goal ladder reads the same function
+  (`run_km_rows`), so a marathon run hard is not a met long run. Hidden (merged) duplicates are counted once.
+- Races nearby: red warning is not ready, amber is watch.
+- Weather: `races.expected_weather` cool | mild | hot. Not set is neutral. Hot is watch.
+
+**Saved record (`race_readiness_records`, one per race).** Saved on the day before the race (nightly worker job,
+`source = live`): the five checks, fitness, freshness, 4-week average load, longest run, races in the last 8 weeks and any
+effort over 2 hours in the last 10 days. After the race: result, average heart rate and temperature (the activity's, else
+`races.result_temperature_c`). Past races get the same record from history, `source = calculated_later`. When a BB-1 merge
+changes history, `calculated_later` records are rebuilt (`dedupe.rebuild_after_change`); `live` records are not.
+`GET /api/races/{id}/readiness-record`.
+
+**Compare (`GET /api/races/{id}/compare?other=`).** Default: the same race name last year, else the last race of a
+similar distance. Returns both records and a row per metric marked `about the same` or `different`
+(tolerances: fitness 5%, freshness 5 points, load 10%, longest run 10%, race count exact, HR 3 bpm, temperature 3 degrees).
+The summary names the biggest difference on record and never claims a cause.
+
+**Warning rules (one owner).** Used by the add-race form (`POST /api/race-warnings`), the races card
+(`race_warnings` in the season overview, `GET /api/race-warnings`), readiness, and the create/patch race responses
+(`warnings`). Never blocks a save. Checked in both directions (the earlier and the later race).
+- marathon, or any race over 4 hours, within 8 weeks before an A race: red
+- another A race within 4 weeks before an A race: red
+- half marathon (20 to 22.5 km) raced hard (A or B, or RPE 7+) within 3 weeks before another race: amber
+- 3 or more races within 8 weeks before a race: amber
+- a C race at RPE 6 or lower more than 1 week before: no warning by itself
+Week numbers are per user in Plan settings > Advanced (`warn_marathon_weeks` 8, `warn_a_weeks` 4, `warn_half_weeks` 3,
+`warn_many_weeks` 8, `warn_many_count` 3; `warn_easy_c_days` 7 has no screen).
