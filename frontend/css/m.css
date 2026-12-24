@@ -335,3 +335,12 @@ body.m-app--gym .m-primary { min-height: 56px; border-radius: 14px; font-size: 1
   color: #7a3a10;
 }
 .m-storage { font-size: 12px; color: var(--muted); }
+
+.m-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.m-tile { text-align: left; font: inherit; border: 1.5px solid #dfe5f0; border-radius: 13px; padding: 10px 11px; background: #fff; color: #0b1530; min-height: 88px; min-width: 0; }
+.m-tile.is-on { background: #f1faec; border-color: #b9e0aa; }
+.m-tile b { display: block; font-size: 14px; }
+.m-tile em { font-style: normal; font-size: 12px; color: #5f6b84; display: block; margin-top: 2px; }
+.m-bars { display: flex; gap: 3px; margin-top: 9px; }
+.m-bars i { flex: 1; height: 5px; border-radius: 3px; background: #e1e7f1; }
+.m-bars i.on { background: #2d8a3e; }

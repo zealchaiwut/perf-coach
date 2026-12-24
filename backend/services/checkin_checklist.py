@@ -23,6 +23,8 @@ MAX_ITEMS = 4
 SLEEP_TICK_HOURS = 7.0
 FUEL_SUBTYPES = ("longrun", "long", "tempo", "threshold", "interval", "intervals", "vo2", "quality", "race", "hills", "sharpener")
 _SRC = "checkin.%s"
+NOTES = {"exercise": "ticks itself when logged", "calories": "to match training", "protein": "every meal",
+         "sleep": "7 hours or more", "no_soda": "none today", "vegetables": "with two meals"}
 
 
 def resolve_items(raw) -> list[str]:
@@ -177,9 +179,14 @@ def checklist_payload(session: Session, user_id, day: date, today: date, *, kind
             auto = _exercised(session, user_id, day)
         elif key == "sleep":
             auto = sleep_h is not None and sleep_h >= SLEEP_TICK_HOURS
-        it = {"key": key, "label": LABELS[key], "done": bool(manual or auto), "auto": bool(auto and not manual)}
+        it = {"key": key, "label": LABELS[key], "done": bool(manual or auto), "auto": bool(auto and not manual),
+              "note": NOTES[key], "week": []}
+        for d in week:
+            ok = (habits[key].id, d) in ticks or (key == "exercise" and _exercised(session, user_id, d))
+            it["week"].append({"date": d.isoformat(), "done": bool(ok), "today": d == day})
         if key == "calories":
             it["text"] = calories_text(kind, load, race_tomorrow) if kind else LABELS[key]
+            it["note"] = "to match training" if kind != "Lose" else ("no deficit today" if it["text"] == "Fuel the run" else "easy deficit")
         out_items.append(it)
     states = []
     for d in week:

@@ -109,8 +109,13 @@ def plan_and_checklist(session: Session, user_id: uuid.UUID, metric_date: date, 
             reason = _rise_reason(session, user_id, metric_date)
         msg = wp.plan_message(avg_7d=avg, prev_avg_7d=prev, today_kg=t, yesterday_kg=y, kind=kind,
                               target_kg=target, speed=plan["speed_kg_wk"], explain=reason)
+    checklist = cc.checklist_payload(session, user_id, metric_date, today, kind=kind)
+    view = wp.card_view(plan, wrows, today, seven_day_avg)
+    view["avg_7d_kg"] = avg
+    view["done_count"] = sum(1 for i in checklist["items"] if i["done"])
+    view["item_count"] = len(checklist["items"])
     return {"weight_plan": plan, "next_step": (plan or {}).get("next_step"), "message": msg,
-            "checklist": cc.checklist_payload(session, user_id, metric_date, today, kind=kind)}
+            "checklist": checklist, "card_view": view}
 
 
 def body_log_day_payload(session: Session, user_id: uuid.UUID, metric_date: date) -> dict[str, Any]:

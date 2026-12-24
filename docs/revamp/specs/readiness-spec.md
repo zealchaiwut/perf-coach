@@ -33,3 +33,21 @@ session first, else the plan). The week is seven states `done | open | not_done`
 
 **API.** `GET/PATCH /api/body-log` carry `weight_plan`, `next_step`, `message`, `checklist`. PATCH accepts `ticks`,
 `checkin_items`, `weight_plan_speed_kg_wk`. No second check-in endpoint.
+
+## BB-3 Daily check-in card (#2356, board 24a)
+
+Owner of every number on the card: `weight_plan.card_view` (title, subtitle, phase bar and today's marker, 14-day chart
+coordinates, goal date), delivered as `card_view` on `GET/PATCH /api/body-log`, plus `checklist` (per-item `week` bars)
+and `message`. `home-v4-checkin.js` only draws what it is given; no maths in JS.
+
+- Top row: weight with −/+ 0.1 kg and typing; saves on Enter, on leaving the field or 1 s after the last tap, with a
+  Saved sign. Feet numbness 0 to 3. Steps are shown only when the watch gave a value.
+- Tiles: a tap ticks, a second tap clears; shown at once, reverted with a toast if the save fails. Auto-ticked tiles
+  (Exercise, Sleep) are not tappable.
+- Chart: dots = single days, line = 7-day average, band = target. Under 3 weights in 14 days the card shows
+  `few_weights` and asks for more instead of an empty chart.
+- Edit plan opens inside the card: goal (PATCH `/api/weight-targets/{id}`), phases read only, speed, checklist items
+  (PATCH `/api/body-log`). `plan.reach_by_speed` gives the date the goal is reached at each speed.
+- The This week card no longer shows the weight line; no red text about weight on Home.
+- Phone Home: same four tiles in a 2×2 grid; a tap queues a `check_in` op with `ticks`, applied by
+  `mobile_sync._checkin`, so it works offline and syncs later.
