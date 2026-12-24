@@ -1001,7 +1001,7 @@
     return '<div class="v3-cal-pop" id="v3-cal-pop" role="dialog" aria-label="Calibrate the load plan">' +
       '<div class="v3-card-h"><span class="rv-label">Calibrate the load plan</span>' +
       '<button type="button" class="v3-sb" id="v3-cal-close" aria-label="Close">×</button></div>' +
-      '<span class="rv-subtitle" style="font-size:12.5px">The chart redraws as you change these. Nothing reaches Training until you apply.</span>' +
+      '<span class="rv-subtitle" style="font-size:12px">The chart redraws as you change these. Nothing reaches Training until you apply.</span>' +
       '<div class="v3-cal-grid v3-cal-grid-2">' +
       calRow("Peak fitness (CTL)", "v3-peak-ctl", String(Math.round(peak))) +
       calRow("Max ramp / week", "v3-max-ramp", "+" + ramp + " CTL") +
@@ -1397,7 +1397,7 @@
       }
       svg += '<line x1="' + x2 + '" y1="46" x2="' + x2 + '" y2="92" stroke="' + (s.is_current ? "#0b1530" : "#8792a8") +
         '" stroke-width="1.5" stroke-dasharray="2 3"></line>';
-      svg += '<text x="' + x2 + '" y="110" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="' +
+      svg += '<text x="' + x2 + '" y="110" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="' +
         (s.is_current ? "#0b1530" : "#56627f") + '">' + esc(fmtDay(s.end)) + "</text>";
     });
     seasons.forEach(function (s, i) {
@@ -1437,7 +1437,7 @@
       svg += '<g><title>' + esc(tip) + "</title>";
       svg += '<circle cx="' + d.x + '" cy="34" r="' + (d.pri === "A" ? 12 : 10) + '" fill="' + priColor(d.pri) +
         '"' + (d.past ? ' opacity="0.55"' : "") + "></circle>";
-      svg += '<text x="' + d.x + '" y="38" text-anchor="middle" font-size="11" font-weight="800" fill="' +
+      svg += '<text x="' + d.x + '" y="38" text-anchor="middle" font-size="12" font-weight="800" fill="' +
         (d.pri === "A" && !d.past ? "#e4ff52" : "#fff") + '">' + esc(d.n > 1 ? String(d.n) : (d.pri || "?")) + "</text></g>";
     });
     var todayIso = ov().today || (state.season && state.season.today);

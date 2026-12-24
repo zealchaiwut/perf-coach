@@ -172,7 +172,7 @@ def test_renders_from_saved_data_with_quiet_hint():  # AC1: render at once + hin
 def test_hint_slot_has_fixed_height_no_layout_shift():  # AC1: CLS < 0.02
     html = (ROOT / "frontend/pages/v2-home.html").read_text()
     tag = html[html.index('id="h4-stale"'):].split(">")[0]
-    assert "min-height:16px" in tag and "font-size:11px" in tag and "visibility:hidden" in tag
+    assert "min-height:16px" in tag and "font-size:12px" in tag and "visibility:hidden" in tag
 
 
 def test_data_older_than_24h_is_dropped():  # AC2

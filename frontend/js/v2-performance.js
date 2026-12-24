@@ -803,7 +803,7 @@
       marks +
       '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="5" fill="#ffffff" stroke="#1f3b8a" stroke-width="2.5"></circle>' +
       "</svg>" +
-      '<div class="rv-spark-axis" style="display:flex;justify-content:space-between;font-size:11px;color:#56627f">' +
+      '<div class="rv-spark-axis" style="display:flex;justify-content:space-between;font-size:12px;color:#56627f">' +
       (firstIso ? "<span>" + esc(prettyIso(firstIso).replace(/^\w+ /, "")) + "</span>" : "<span></span>") +
       (lastIso ? "<span>" + esc(prettyIso(lastIso).replace(/^\w+ /, "")) + "</span>" : "<span></span>") +
       "</div>";
@@ -1739,7 +1739,7 @@
         drawDiamond(x, yAct, "#b45309");
         if (gap != null) {
           parts.push('<text x="' + (x + 9) + '" y="' + (yAct + (gap < 0 ? -4 : 12)) +
-            '" font-size="11.5" font-weight="700" fill="' + gColor + '">' + esc(fmtGapChip(gap)) + "</text>");
+            '" font-size="12" font-weight="700" fill="' + gColor + '">' + esc(fmtGapChip(gap)) + "</text>");
         }
       }
       if (yEst != null) {
@@ -1815,9 +1815,9 @@
       }
       parts.push('<g' + attr + '><rect data-chart-tag x="' + tag.tx + '" y="' + tagY + '" width="' + tag.tw +
         '" height="34" rx="7" fill="' + tag.fill + '"><title>' + esc(tag.name) + "</title></rect>" +
-        '<text x="' + (tag.tx + tag.tw / 2) + '" y="' + (tagY + 14) + '" text-anchor="middle" font-size="11" font-weight="700" fill="' + tag.ink + '">' +
+        '<text x="' + (tag.tx + tag.tw / 2) + '" y="' + (tagY + 14) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + tag.ink + '">' +
         esc(tag.dateLabel) + "</text>" +
-        '<text x="' + (tag.tx + tag.tw / 2) + '" y="' + (tagY + 28) + '" text-anchor="middle" font-size="10.5" fill="' + tag.ink + '">' +
+        '<text x="' + (tag.tx + tag.tw / 2) + '" y="' + (tagY + 28) + '" text-anchor="middle" font-size="12" fill="' + tag.ink + '">' +
         esc(tag.distLabel) + "</text></g>");
     });
 
@@ -1831,7 +1831,7 @@
       parts.push(svgLine(PX_R, PY_TOP, PX_R, PY_AXIS, "#b45309", 1.2, "3 3") +
         '<text x="' + (PX_R - 4) + '" y="30" text-anchor="end" font-size="12" font-weight="700" fill="#7a3a10">Race day</text>');
     }
-    var mono = ' font-size="11.5" text-anchor="end" font-family="JetBrains Mono, monospace"';
+    var mono = ' font-size="12" text-anchor="end" font-family="JetBrains Mono, monospace"';
     if (band && p) {
       function bandLabelY(sec, fallbackShift) {
         var y = Y(sec) + fallbackShift;
@@ -1843,8 +1843,8 @@
       parts.push('<text data-band-label="low" x="' + (PX_R - 8) + '" y="' + bandLabelY(band.low_sec, 14) + '" fill="#56627f"' + mono + ">" + esc(band.low_label) + "</text>");
       parts.push('<text data-band-label="estimate" x="' + (PX_R - 8) + '" y="' + bandLabelY(p.est_sec, -4) + '" fill="#0b1530" font-weight="700"' + mono + ">" + esc(p.est_label) + "</text>");
     }
-    parts.push('<text x="' + PX_L + '" y="244" font-size="11.5" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(fmtDayMonth(ch.start)) + "</text>" +
-      '<text x="' + PX_R + '" y="244" font-size="11.5" fill="#56627f" text-anchor="end" font-family="JetBrains Mono, monospace">' + esc(fmtDayMonth(ch.end)) + "</text>");
+    parts.push('<text x="' + PX_L + '" y="244" font-size="12" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(fmtDayMonth(ch.start)) + "</text>" +
+      '<text x="' + PX_R + '" y="244" font-size="12" fill="#56627f" text-anchor="end" font-family="JetBrains Mono, monospace">' + esc(fmtDayMonth(ch.end)) + "</text>");
     var aria = ch.history_only
       ? ("Finish estimate trend for " + ch.race_name + " from " + fmtDayMonth(ch.start) + " to " + fmtDayMonth(ch.end) + ".")
       : ("Projected " + ch.race_name + " time from " + fmtDayMonth(ch.start) + " to race day " + fmtDayMonth(ch.end) +
@@ -2689,7 +2689,7 @@
       return '<div class="rv-coach-hist-row" data-history="' + esc(h.id) + '">' +
         '<span class="rv-mono rv-subtitle">' + esc(h.decided_on) + "</span>" +
         '<div><strong style="font-size:14px">' + esc(h.summary || "\u2014") + "</strong>" +
-        (h.outcome_note ? '<span class="rv-subtitle" style="display:block;font-size:12.5px">' + esc(h.outcome_note) + "</span>" : "") + "</div>" +
+        (h.outcome_note ? '<span class="rv-subtitle" style="display:block;font-size:12px">' + esc(h.outcome_note) + "</span>" : "") + "</div>" +
         '<span class="rv-chip ' + statusChipClass(h.status) + '">' + esc(h.status_label) + "</span></div>";
     }).join("");
     host.innerHTML =

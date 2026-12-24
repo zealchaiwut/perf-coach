@@ -37,12 +37,12 @@ body.rv-page .se-drawer .rv-drawer-scroll { padding: 0; }
 .se-lib { width: 280px; padding: 8px; gap: 6px; }
 #se-pk-list { display: flex; flex-direction: column; max-height: 280px; overflow: auto; }
 .se-picker { width: 300px; right: auto; padding: 8px; gap: 6px; }
-.se-pk-h { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5a6585; padding: 6px 10px 2px; }
+.se-pk-h { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5a6585; padding: 6px 10px 2px; }
 .se-menu button.se-pk-item { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .se-menu button.se-pk-item.is-on { background: #eef1f7; }
 .se-pk-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.se-pk-d { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; color: #5a6585; white-space: nowrap; }
-.se-pk-note { margin-left: 6px; font-size: 11px; font-weight: 600; color: #8a5a00; background: #fff3d6; border-radius: 4px; padding: 1px 5px; }
+.se-pk-d { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500; color: #5a6585; white-space: nowrap; }
+.se-pk-note { margin-left: 6px; font-size: 12px; font-weight: 600; color: #8a5a00; background: #fff3d6; border-radius: 4px; padding: 1px 5px; }
 #se-lib-list { display: flex; flex-direction: column; max-height: 240px; overflow: auto; }
 .se-in { height: 38px; box-sizing: border-box; border: 1px solid #c9d2e3; border-radius: 9px; padding: 0 10px; font: inherit; font-size: 14px; color: #0b1530; background: #fff; min-width: 0; }
 .se-json { position: relative; display: flex; max-height: min(60vh, 640px); background: #0f172a; border-radius: 12px; overflow: hidden; min-height: 420px; }
@@ -108,12 +108,12 @@ body.rv-page #v2-session-editor.rv-drawer.se-drawer { width: min(1120px, calc(10
 .se-estrow { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #33405e; }
 .se-estv { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #56627f; white-space: nowrap; }
 .se-esttot { font-weight: 700; border-top: 1px solid #e3e8f2; padding-top: 6px; color: #0b1530; }
-.se-estmeth { font-size: 11px; color: #8792a8; line-height: 1.5; }
+.se-estmeth { font-size: 12px; color: #8792a8; line-height: 1.5; }
 .se-estweek { font-size: 13px; font-weight: 700; color: #2d5e10; }
 .se-estweek.is-over { color: #b45309; }
 
 .se-derived { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; font-weight: 600; color: #0b1530; background: #f4f6fb; border-radius: 9px; padding: 8px 10px; }
-.se-chip { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 3px 9px; background: #0b1530; color: #e4ff52; }
+.se-chip { font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 3px 9px; background: #0b1530; color: #e4ff52; }
 
 /* #2333 board 22b: type pill, change notice, total line, highlighted preview row */
 .se-typepill .se-chiplbl { white-space: nowrap; }
@@ -123,12 +123,12 @@ body.rv-page #v2-session-editor.rv-drawer.se-drawer { width: min(1120px, calc(10
 .se-total span { font-family: 'JetBrains Mono', monospace; font-weight: 700; }
 .se-card .sd-ex[data-ei] { cursor: pointer; }
 .se-card .sd-ex.is-hl { background: #fbffe3; box-shadow: inset 3px 0 0 #c9e500; }
-.se-card .sd-last { display: block; font-size: 11.5px; color: #7b869e; font-weight: 400; }
+.se-card .sd-last { display: block; font-size: 12px; color: #7b869e; font-weight: 400; }
 .se-f-n { max-width: 84px; }
 
 /* #2348 worked-out value: grey, dashed, AUTO tag */
 .se-in-auto { border-style: dashed; color: #8a93a8; background: #f7f8fb; }
-.se-autotag { font-size: 11px; letter-spacing: .06em; font-weight: 700; color: #56627f; background: #eaeef6; border-radius: 4px; padding: 1px 5px; }
+.se-autotag { font-size: 12px; letter-spacing: .06em; font-weight: 700; color: #56627f; background: #eaeef6; border-radius: 4px; padding: 1px 5px; }
 .se-pacenote { flex-basis: 100%; }
 
 /* #2349 board 23a: run section rows, drag, section menu, dialog */

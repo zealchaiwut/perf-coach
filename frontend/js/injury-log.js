@@ -247,7 +247,7 @@ const InjuryLog = (() => {
             <span style="width:7px; height:7px; border-radius:50%; background:${col.dot}; flex-shrink:0;"></span>
             ${label} · ${sevLabel}
             <button data-id="${e.id}" class="ilm-resolve-btn"
-              style="margin-left:4px; background:none; border:none; font-size:11px; font-weight:700;
+              style="margin-left:4px; background:none; border:none; font-size:12px; font-weight:700;
                      color:${col.text}; opacity:.7; cursor:pointer; padding:0; font-family:inherit;"
               title="Mark resolved">✓</button>
           </div>
@@ -261,7 +261,7 @@ const InjuryLog = (() => {
           background:rgba(255,255,255,0.55); border-radius:12px;
           margin-bottom:12px; align-items:center;
         ">
-          <span style="font-size:11px; font-weight:700; color:#5c6886; text-transform:uppercase;
+          <span style="font-size:12px; font-weight:700; color:#5c6886; text-transform:uppercase;
                        letter-spacing:.05em; margin-right:4px;">Active</span>
           ${items}
         </div>
