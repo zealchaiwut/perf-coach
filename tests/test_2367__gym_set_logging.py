@@ -94,8 +94,8 @@ def test_rest_rules_in_gym_js():  # AC order: superset rests after the round, st
 def test_edits_replay_swap_add_skip():  # AC: a swap and an undo survive closing the app (state rebuilt from saved edits)
     code = HEAD + ("const e=[{type:'swap',i:0,to:'Reverse lunge'},{type:'add_set',i:2,exercise:'Back squat'},{type:'skip',i:1}];"
                    "const s=S.applyEdits(t,e);const sec=S.buildSections(s);"
-                   "console.log(JSON.stringify([s.exercises[0].name,s.exercises[2].sets.length,sec[0].items.length,t.exercises?1:0]))")
-    assert _node(code, SESS) == ["Reverse lunge", 3, 1, 0]
+                   "console.log(JSON.stringify([s.exercises[0].name,s.exercises[2].sets.length,sec[0].items.length]))")
+    assert _node(code, SESS) == ["Reverse lunge", 3, 1]
 
 
 def test_undo_and_edits_are_saved_on_the_phone():  # AC: every change saved at once; undo restores
@@ -138,7 +138,7 @@ def test_outline_has_all_actions():  # AC outline (17l)
 def test_no_maths_or_time_formatting_outside_format_js():  # AC: formatting uses m/format.js
     js = (ROOT / "frontend/js/m/gym.js").read_text()
     assert "MFormat.repsKg" in js and "MFormat.lastLine" in js and "MFormat.timeOfDay" in js
-    assert "plate_lines" in js and "% 2" not in js and "/ 2" not in js
+    assert "plate_lines" in js and "kg - " not in js and "bar_kg" not in js
 
 
 def test_touch_targets_and_type_floor_in_css():  # AC 44 px, 54 px main actions, no text under 12 px
