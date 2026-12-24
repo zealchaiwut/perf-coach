@@ -21,7 +21,7 @@ in-memory object.
 import uuid
 
 import pytest
-from sqlalchemy import Column, Float, Integer, Numeric, String, create_engine
+from sqlalchemy import Column, DateTime, Float, Integer, Numeric, String, create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 _Base = declarative_base()
@@ -42,6 +42,7 @@ class _Workout(_Base):
     avg_hr = Column(Integer, nullable=True)
     distance_km = Column(Numeric(8, 3), nullable=True)
     duration_seconds = Column(Integer, nullable=True)
+    hidden_at = Column(DateTime, nullable=True)  # #2354: the Workout loader criteria filters on hidden_at IS NULL
 
 
 class _WorkoutSplit(_Base):

@@ -113,6 +113,8 @@ def _captured_upsert_row(mock_sess, engine_mock, series, ctl_days, atl_days):
 
     mock_conn = MagicMock()
     mock_conn.execute.return_value.fetchall.return_value = series
+    # #2354: the series start is the first visible workout (hidden_at IS NULL); the stand-in has one on day 1
+    mock_conn.execute.return_value.first.return_value = (series[0][0],)
     mock_conn.__enter__ = lambda s: mock_conn
     mock_conn.__exit__ = MagicMock(return_value=False)
     engine_mock.connect.return_value = mock_conn

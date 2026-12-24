@@ -105,6 +105,16 @@ def _exercised(session: Session, user_id, day: date) -> bool:
     return session.query(StrengthSession.id).filter(StrengthSession.user_id == user_id, StrengthSession.session_date == day).first() is not None
 
 
+def _exercised_days(session: Session, user_id, days: list[date]) -> set[date]:
+    """Days in ``days`` with a workout or strength session: two queries for the whole week, not two per day."""
+    lo, hi = min(days), max(days)
+    got = {r[0] for r in session.query(Workout.workout_date).filter(
+        Workout.user_id == user_id, Workout.workout_date >= lo, Workout.workout_date <= hi).distinct().all()}
+    got |= {r[0] for r in session.query(StrengthSession.session_date).filter(
+        StrengthSession.user_id == user_id, StrengthSession.session_date >= lo, StrengthSession.session_date <= hi).distinct().all()}
+    return got
+
+
 def ensure_habits(session: Session, user_id, items: list[str]) -> dict[str, Habit]:
     """Idempotent: one Habit per chosen item in section 'checkin'. Never touches other sections."""
     out: dict[str, Habit] = {}
@@ -164,6 +174,7 @@ def checklist_payload(session: Session, user_id, day: date, today: date, *, kind
     ws = day - timedelta(days=day.weekday())
     week = [ws + timedelta(days=i) for i in range(7)]
     ticks = _ticked(session, [h.id for h in habits.values()], week)
+    moved = _exercised_days(session, user_id, week + [day]) if "exercise" in items else set()
     dm = session.query(DailyMetric).filter(DailyMetric.user_id == user_id, DailyMetric.metric_date == day).first()
     sleep_h = None if dm is None or dm.sleep_hours is None else float(dm.sleep_hours)
     load = _day_load(session, user_id, day)
@@ -176,13 +187,13 @@ def checklist_payload(session: Session, user_id, day: date, today: date, *, kind
         manual = (h.id, day) in ticks
         auto = False
         if key == "exercise":
-            auto = _exercised(session, user_id, day)
+            auto = day in moved
         elif key == "sleep":
             auto = sleep_h is not None and sleep_h >= SLEEP_TICK_HOURS
         it = {"key": key, "label": LABELS[key], "done": bool(manual or auto), "auto": bool(auto and not manual),
               "note": NOTES[key], "week": []}
         for d in week:
-            ok = (habits[key].id, d) in ticks or (key == "exercise" and _exercised(session, user_id, d))
+            ok = (habits[key].id, d) in ticks or (key == "exercise" and d in moved)
             it["week"].append({"date": d.isoformat(), "done": bool(ok), "today": d == day})
         if key == "calories":
             it["text"] = calories_text(kind, load, race_tomorrow) if kind else LABELS[key]
@@ -194,7 +205,7 @@ def checklist_payload(session: Session, user_id, day: date, today: date, *, kind
         for key in items:
             ok = (habits[key].id, d) in ticks
             if not ok and key == "exercise":
-                ok = _exercised(session, user_id, d)
+                ok = d in moved
             done_n += 1 if ok else 0
         if done_n == len(items) and items:
             st = "done"
