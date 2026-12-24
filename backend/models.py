@@ -384,6 +384,9 @@ class Workout(Base):
     feeling = Column(String(10), nullable=True)
     exercises_json = Column(JSONB, nullable=True)
     recompute_pending = Column(DateTime(timezone=True), nullable=True)
+    # #2354: set when this run was merged into another (a soft hide so Undo works).
+    # Every ORM query and every load/TSS read skips rows where this is set.
+    hidden_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=text("now()"))
     # Column already exists in the DB; map it so edits can stamp it and the
     # summary/performance cache signature can include MAX(updated_at).
@@ -432,6 +435,37 @@ class Workout(Base):
         "StrydActivity",
         foreign_keys="[Workout.stryd_activity_pk]",
         lazy="select",
+    )
+
+
+class WorkoutMerge(Base):
+    """#2354: one merge of a duplicate run into a kept run, with what Undo needs."""
+
+    __tablename__ = "workout_merges"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    primary_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    secondary_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    undo_json = Column(JSONB, nullable=False)
+    merged_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+    undone_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class WorkoutDedupeDecision(Base):
+    """#2354: a pair the user chose to keep as two runs ('keep_both'); never suggested again."""
+
+    __tablename__ = "workout_dedupe_decisions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    workout_a_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    workout_b_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    decision = Column(String(20), nullable=False, server_default=text("'keep_both'"))
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "workout_a_id", "workout_b_id", name="uq_workout_dedupe_pair"),
     )
 
 
@@ -2930,3 +2964,19 @@ from sqlalchemy import event as _sa_event  # noqa: E402
 
 _sa_event.listen(Race, "before_insert", _race_stamp_equivalent)
 _sa_event.listen(Race, "before_update", _race_stamp_equivalent)
+
+
+# #2354: merged (hidden) runs are invisible to every ORM read of Workout. Code that
+# must see them (dedupe, undo) passes execution_options(include_hidden=True).
+from sqlalchemy.orm import with_loader_criteria as _with_loader_criteria  # noqa: E402
+
+
+@_sa_event.listens_for(__import__("sqlalchemy.orm", fromlist=["Session"]).Session, "do_orm_execute")
+def _hide_merged_workouts(state):
+    if state.is_select and not state.execution_options.get("include_hidden", False):
+        state.statement = state.statement.options(
+            _with_loader_criteria(
+                Workout, lambda cls: cls.hidden_at.is_(None),
+                include_aliases=True, track_closure_variables=False,
+            )
+        )

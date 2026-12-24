@@ -233,7 +233,7 @@ def get_guardrail_result(user_id: str, as_of_date=None) -> dict:
         """
         SELECT workout_date, COALESCE(SUM(tss), 0)::float AS run_tss
         FROM workouts
-        WHERE user_id = :uid
+        WHERE user_id = :uid AND hidden_at IS NULL
           AND lower(workout_type) = 'run'
           AND tss IS NOT NULL
           AND workout_date BETWEEN :from_date AND :to_date
@@ -258,7 +258,7 @@ def get_guardrail_result(user_id: str, as_of_date=None) -> dict:
         """
         SELECT COUNT(*)::float
         FROM workouts
-        WHERE user_id = :uid
+        WHERE user_id = :uid AND hidden_at IS NULL
           AND LOWER(workout_type) LIKE '%plyo%'
           AND workout_date BETWEEN :from_date AND :to_date
         """

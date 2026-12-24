@@ -163,6 +163,7 @@ from backend.routers.projection import router as _plan_router
 from backend.routers.strength_sessions import router as _strength_sessions_router
 from backend.routers.fuel import router as _fuel_router
 from backend.routers.injury_log import router as _injury_log_router
+from backend.routers.duplicates import router as _duplicates_router
 from backend.routers.coach import router as _coach_router
 from backend.routers.preferences import router as _preferences_router
 from backend.routers.decisions import router as _decisions_router
@@ -246,6 +247,7 @@ app.include_router(_plan_router)
 app.include_router(_strength_sessions_router)
 app.include_router(_fuel_router)
 app.include_router(_injury_log_router)
+app.include_router(_duplicates_router)
 app.include_router(_coach_router)
 app.include_router(_preferences_router)
 app.include_router(_decisions_router)
@@ -4553,7 +4555,7 @@ def get_active_streak(current_user: User = Depends(resolve_user)):
                     UNION
                     SELECT log_date AS d FROM habit_logs WHERE user_id = :uid
                     UNION
-                    SELECT workout_date AS d FROM workouts WHERE user_id = :uid
+                    SELECT workout_date AS d FROM workouts WHERE user_id = :uid AND hidden_at IS NULL
                 ) sub
                 ORDER BY d
             """),
@@ -16010,7 +16012,7 @@ def _race_readiness_impl(
                 """
                 SELECT distance_km, duration_seconds
                 FROM workouts
-                WHERE user_id = :uid
+                WHERE user_id = :uid AND hidden_at IS NULL
                   AND workout_date >= :since
                   AND workout_type IN ('run', 'running', 'race')
                   AND distance_km IS NOT NULL
