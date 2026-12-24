@@ -416,7 +416,22 @@ def _body(session: Session, uid, today: date, checkin: dict[str, Any]) -> dict[s
         "last_weigh_in": {"date": days[0]["date"], "kg": days[0]["weight_kg"]} if days else None,
         "weigh_ins": [{"date": d["date"], "kg": d["weight_kg"]} for d in reversed(days)],
         "stats": checkin["today"].get("stats"),
+        "weeks8": _weight_weeks8(session, uid, today),
     }
+
+
+def _weight_weeks8(session: Session, uid, today: date) -> list[dict[str, Any]]:
+    """Eight weeks of weigh-ins with the server's own trend value on each (the phone only draws them)."""
+    from backend.services.weight_ewma import DEFAULT_SPAN, compute_ewma
+    from backend.services.body_log_store import _weight_rows
+
+    rows = sorted(_weight_rows(session, uid, today - timedelta(days=56 + 28), today), key=lambda r: r[0])
+    if not rows:
+        return []
+    ew = compute_ewma([{"date": d, "weight_kg": w} for d, w in rows], span=DEFAULT_SPAN)
+    start = today - timedelta(days=55)
+    return [{"date": d.isoformat(), "kg": round(w, 2), "trend_kg": round(float(t), 2)}
+            for (d, w), t in zip(rows, ew) if d >= start]
 
 
 def _sync(session: Session, uid) -> dict[str, Any]:

@@ -225,7 +225,7 @@ def test_r2_14_settings_hermes_and_phone():
 def test_r2_15_phone_week_pretty_dates():
     assert "prettyDay" in WEEK_JS
     assert "fetch(" not in WEEK_JS  # #2364: Home reads the cached bundle only
-    body = (REPO / "frontend/js/m/body.js").read_text()
+    body = (REPO / "frontend/js/m/more.js").read_text()  # #2369: body.js is gone; More owns the screen
     assert "m-page-head" not in body
 
 

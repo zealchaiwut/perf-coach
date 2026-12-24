@@ -1,10 +1,11 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0-r9";
+var CACHE = "pc-shell-v0.2.0-r10";
 var PRECACHE = [
   "/m",
   "/m/gym",
   "/m/log",
   "/m/body",
+  "/m/more",
   "/css/m.css",
   "/css/m-gym.css",
   "/css/m-v3.css",
@@ -20,9 +21,11 @@ var PRECACHE = [
   "/js/m/gym.js",
   "/js/m/gym-swap.js",
   "/js/m/timer.js",
-  "/js/m/body.js",
   "/js/m/review.js",
   "/js/m/home.js",
+  "/js/m/device-name.js",
+  "/js/m/install.js",
+  "/js/m/sync-log.js",
   "/js/m/more.js",
   "/js/m/shell.js",
   "/icons/icon-192.png",

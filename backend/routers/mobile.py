@@ -17,6 +17,7 @@ from backend.services.device_sessions import (
     attach_rotated_csrf,
     issue_device_session,
     list_devices,
+    rename_device,
     revoke_device,
     set_device_cookie,
     touch_device,
@@ -177,6 +178,26 @@ def remember_device(body: _RememberDeviceIn, user: User = Depends(resolve_user))
 def get_mobile_devices(user: User = Depends(resolve_user)):
     with Session(engine) as db:
         return JSONResponse({"devices": list_devices(db, user.id)})
+
+
+class _RenameDeviceIn(BaseModel):
+    label: str
+
+
+@router.patch("/api/mobile/devices/{device_id}")
+def rename_mobile_device(device_id: str, body: _RenameDeviceIn, user: User = Depends(resolve_user)):
+    try:
+        did = uuid.UUID(device_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="bad device id")
+    label = body.label.strip()
+    if not label:
+        raise HTTPException(status_code=422, detail="label must not be empty")
+    with Session(engine) as db:
+        if not rename_device(db, user.id, did, label):
+            raise HTTPException(status_code=404, detail="device not found")
+        db.commit()
+    return JSONResponse({"id": str(did), "label": label[:100]})
 
 
 @router.delete("/api/mobile/devices/{device_id}")
