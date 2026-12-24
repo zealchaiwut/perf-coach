@@ -196,6 +196,12 @@
     return (row.reps || "") + (kg(row.kg) ? " @ " + kg(row.kg) + " kg" : "");
   }
 
-  return { kg: kg, repsKg: repsKg, lastLine: lastLine, prettyDay: prettyDay, shortDay: shortDay, weekRange: weekRange, pace: pace, clock: clock, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
+  /** kg lifted -> {value:"1.9k", unit:"kg"}; under a tonne the plain number. */
+  function volume(kgTotal) {
+    var n = Number(kgTotal) || 0;
+    return n >= 1000 ? { value: (Math.round(n / 100) / 10).toString() + "k", unit: "kg" } : { value: String(Math.round(n)), unit: "kg" };
+  }
+
+  return { volume: volume, kg: kg, repsKg: repsKg, lastLine: lastLine, prettyDay: prettyDay, shortDay: shortDay, weekRange: weekRange, pace: pace, clock: clock, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
            weekDays: weekDays, weekRows: weekRows, nextSession: nextSession, nextStrength: nextStrength, timeOfDay: timeOfDay, minutes: minutes, lastStrength: lastStrength, setSummary: setSummary };
 });

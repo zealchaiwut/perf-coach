@@ -1,5 +1,5 @@
 /* PWA service worker. Cache name includes the repo VERSION. */
-var CACHE = "pc-shell-v0.2.0-r8";
+var CACHE = "pc-shell-v0.2.0-r9";
 var PRECACHE = [
   "/m",
   "/m/gym",

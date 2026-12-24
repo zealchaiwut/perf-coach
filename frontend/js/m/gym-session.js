@@ -287,7 +287,42 @@
     return exercises.filter(function (ex) { return !ex.skipped; });
   }
 
+  /** Display tally of kg x reps over the sets that were done (the server owns the stored volume; same rule as strength_detail.set_volume). */
+  function volumeKg(exercises) {
+    var t = 0;
+    (exercises || []).forEach(function (ex) {
+      (ex.sets || []).forEach(function (st) {
+        if (st.done_at && st.type !== "warmup") t += (Number(st.done_kg != null ? st.done_kg : st.kg) || 0) * (Number(st.done_reps != null ? st.done_reps : st.reps) || 0);
+      });
+    });
+    return Math.round(t);
+  }
+
+  /** Planned seconds of a checklist section (warm-up, cool-down). */
+  function secondsOf(sec) {
+    return sec.items.reduce(function (a, it) {
+      return a + plannedSets(it.ex).reduce(function (b, st) { return b + (Number(st.time_s) || 0); }, 0);
+    }, 0);
+  }
+
+  /** One result line per section for the finish screen. */
+  function sectionResults(sections, results) {
+    return sections.map(function (sec) {
+      var p = progress(sec, results);
+      var line = sec.kind === "warmup" || sec.kind === "cooldown" ? (p.done === p.total ? "done ✓" : p.done + " of " + p.total + " done")
+        : sec.kind === "interval" || sec.kind === "emom" ? sec.rounds + (sec.kind === "emom" ? " min" : " rounds") + (p.done === p.total ? " ✓" : " · " + p.done + " of " + p.total)
+        : sec.kind === "superset" || sec.kind === "circuit" ? sec.rounds + " rounds · " + p.done + " of " + p.total + " sets"
+        : p.done + " of " + p.total + " sets";
+      var plain = sec.kind === "warmup" || sec.kind === "cooldown";
+      return { kind: sec.kind, title: plain ? sec.title : sec.items.map(function (x) { return x.ex.name; }).slice(0, 2).join(" · ") || sec.title, line: line,
+        secs: plain ? secondsOf(sec) : 0, complete: p.done === p.total };
+    });
+  }
+
   return {
+    volumeKg: volumeKg,
+    secondsOf: secondsOf,
+    sectionResults: sectionResults,
     walk: walk,
     cursor: cursor,
     progress: progress,

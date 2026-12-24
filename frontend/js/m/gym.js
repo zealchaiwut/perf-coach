@@ -209,14 +209,15 @@
     }).join("") + "</div>";
   }
 
+  /* ── interval / EMOM (board 17g): ring, current and next exercise, one round more or less, pause ── */
   function clockHtml(sec) {
-    var items = sec.items.map(function (it, pos) {
-      return '<div class="mg-check"><span class="mg-lab">' + esc(it.ex.pair_label || pos + 1) + '</span><span class="mg-en">' +
-        esc(it.ex.name) + "</span></div>";
-    }).join("");
-    return '<div class="mg-clock" id="mg-clock"><span class="mg-rlbl" id="mg-clock-lbl"></span><span class="mg-big mg-mono" id="mg-clock-t">0:00</span>' +
-      '<span class="mg-clock-btns"><button type="button" class="mg-btn" id="mg-clock-pause">Pause</button></span></div>' +
-      '<div class="mg-card">' + items + "</div>";
+    return '<div class="gs-title gs-ctr"><span class="gs-lbl" id="mg-clock-lbl"></span><h2 id="mg-clock-ex"></h2></div>' +
+      '<div class="gs-ring" id="mg-clock"><svg width="230" height="230" viewBox="0 0 230 230" aria-hidden="true"><circle class="gs-rg" cx="115" cy="115" r="100"/>' +
+      '<circle class="gs-rp" id="mg-ring" cx="115" cy="115" r="100" stroke-dasharray="628" stroke-dashoffset="628"/></svg>' +
+      '<div class="gs-in"><span class="gs-lbl gs-lime" id="mg-clock-phase"></span><span class="gs-big m-mono" id="mg-clock-t">0</span><span class="gs-sm">seconds left</span></div></div>' +
+      '<div class="gs-card gs-next"><div><span class="gs-lbl" id="mg-next-lbl"></span><br><b id="mg-next-ex"></b></div><span class="gs-sm">beep + flash at switch</span></div>' +
+      '<div class="gs-row"><button type="button" class="gs-btn" id="mg-round-minus">−1 round</button>' +
+      '<button type="button" class="gs-btn" id="mg-clock-pause">❚❚ Pause</button><button type="button" class="gs-btn" id="mg-round-plus">+1 round</button></div>';
   }
 
   function circuitHtml(sec) {
@@ -229,7 +230,7 @@
   }
 
   function restHtml() {
-    if (!ctx.state.rest_until || Date.now() >= ctx.state.rest_until) return "";
+    if (!ctx.state.rest_until) return "";
     var left = Math.ceil((ctx.state.rest_until - Date.now()) / 1000);
     return '<div class="mg-rest"><span class="mg-rcol"><span class="mg-rlbl">' + esc(ctx.state.rest_label || "REST") +
       '</span><span class="mg-big mg-mono" id="mg-rest-t">' + S.clock(left) + '</span></span>' +
@@ -237,20 +238,59 @@
       '<button type="button" class="mg-btn mg-btng" id="mg-rest-skip">Skip</button></span></div>';
   }
 
+  /** The exercise whose set was ticked last: what "+1 set" on the rest-end screen adds to. */
+  function lastTicked() {
+    var ticks = ctx.state.ticks || [];
+    var k = ticks.length ? ticks[ticks.length - 1] : Object.keys(ctx.state.results || {}).pop();
+    var m = /^e(\d+):/.exec(k || "");
+    var list = S.exercisesOf(ctx.session);
+    return m && list[Number(m[1])] ? { index: Number(m[1]), name: list[Number(m[1])].name } : null;
+  }
+
+  /* ── rest ends (board 17s): the next set, +15 s and +1 set ─────────────── */
+  function restEndHtml(sections, cur) {
+    var sec = sections[cur];
+    var inSets = sec.kind === "straight" || sec.kind === "superset";
+    var cu = inSets ? S.cursor(sec, ctx.state.results) : null;
+    var up, line, go;
+    if (cu) {
+      var ni = sec.items[cu.now.pos];
+      var plan = plannedSets(ni.ex)[cu.now.set] || {};
+      up = exLabel(ni, cu.now.pos) + " · set " + (cu.now.set + 1);
+      line = plan.time_s && !plan.reps ? plan.time_s + " s" : MFormat.repsKg(plan.reps, plan.kg, sideOf(plan, ni.ex), plan.rpe);
+      go = "▶ Start set " + (cu.now.set + 1);
+    } else {
+      var later = sec.items.length && !S.isSectionDone(sec, ctx.state.results) ? sec : null;
+      later = later || sections.filter(function (x, i) { return i > cur && !S.isSectionDone(x, ctx.state.results); })[0];
+      up = later ? later.title + (later.kind === "warmup" || later.kind === "cooldown" ? " · " + MFormat.minutes(S.secondsOf(later)) : "") : "Finish";
+      line = later ? later.items.map(function (x) { return x.ex.name; }).join(" · ") : "Save the session";
+      go = later ? "▶ Start " + later.title.toLowerCase() : "▶ Finish";
+    }
+    return '<div class="gs-title gs-ctr"><span class="gs-lbl">' + esc(ctx.state.rest_label || "REST") + '</span><div class="gs-big gs-huge m-mono">0:00</div>' +
+      '<b class="gs-up">Time\u2019s up · ' + (cu ? "next set" : "next section") + '</b></div>' +
+      '<div class="gs-card"><span class="gs-lbl">Up next</span><b class="gs-h">' + esc(up) + '</b><span class="gs-sm">' + esc(line) + '</span></div>' +
+      '<div class="gs-bottom"><div class="gs-row"><button type="button" class="gs-btn" id="mg-re-plus">+15 s</button>' +
+      (lastTicked() ? '<button type="button" class="gs-btn" id="mg-re-set">+1 set</button>' : "") + '</div>' +
+      '<button type="button" class="gs-go" id="mg-re-go">' + esc(go) + '</button></div>';
+  }
+
   /* ── paint ──────────────────────────────────────────────────────────────── */
   function paintPlay() {
     stopClocks();
+    if (ctx.state.rest_until && Date.now() >= ctx.state.rest_until) { ctx.state.rest_until = null; ctx.state.rest_end = true; }
     var sections = sectionsOf(ctx.session);
     var cur = currentSectionIndex(sections);
     if (cur >= sections.length) return renderFinish();
     var sec = sections[cur];
     var html;
-    if (sec.kind === "straight" || sec.kind === "superset") html = logHtml(sections, cur);
+    if (ctx.state.rest_end && !ctx.state.rest_until) html = topHtml(sections, cur) + restEndHtml(sections, cur);
+    else if (sec.kind === "straight" || sec.kind === "superset") html = logHtml(sections, cur);
     else {
       var body = sec.kind === "warmup" || sec.kind === "cooldown" ? checklistHtml(sec)
         : sec.kind === "interval" || sec.kind === "emom" ? clockHtml(sec) : circuitHtml(sec);
       var title = sec.title + (sec.kind === "circuit" ? " · round " + Math.min(currentRound(sec) + 1, sec.rounds) + " of " + sec.rounds : "");
-      html = topHtml(sections, cur) + titleHtml(sec.title, title, "") + '<div class="mg-body">' + body + restHtml() + "</div>";
+      var timed = sec.kind === "interval" || sec.kind === "emom";
+      html = topHtml(sections, cur) + (timed ? "" : titleHtml(sec.title, title, "")) + '<div class="mg-body">' + body + restHtml() + "</div>";
     }
     document.body.classList.add("m-play");
     ctx.root.innerHTML = '<div class="gs">' + html + "</div>";
@@ -325,6 +365,7 @@
       delete ctx.state.results[k];
       ctx.state.ticks = ticks.slice(0, -1);
       ctx.state.rest_until = null;
+      ctx.state.rest_end = false;
       ctx.state.focus = null;
       persist().then(paintPlay);
     });
@@ -350,12 +391,28 @@
       });
       ctx.state.rest_until = Date.now() + (sec.restS || 60) * 1000;
       ctx.state.rest_label = "REST AFTER ROUND";
+      ctx.state.rest_end = false;
       persist().then(paintPlay);
     });
+    var rePlus = $("mg-re-plus");
+    if (rePlus) rePlus.addEventListener("click", function () {
+      ctx.state.rest_end = false;
+      ctx.state.rest_until = Date.now() + 15000;
+      persist().then(paintPlay);
+    });
+    var reSet = $("mg-re-set");
+    if (reSet) reSet.addEventListener("click", function () {
+      var ex = lastTicked();
+      ctx.state.rest_end = false;
+      if (!ex) return persist().then(paintPlay);
+      addEdit({ type: "add_set", i: ex.index, exercise: ex.name, exercise_key: ex.name.toLowerCase(), n: 1 }).then(paintPlay);
+    });
+    var reGo = $("mg-re-go");
+    if (reGo) reGo.addEventListener("click", function () { ctx.state.rest_end = false; persist().then(paintPlay); });
     var plus = document.getElementById("mg-rest-plus");
     if (plus) plus.addEventListener("click", function () { ctx.state.rest_until += 15000; persist().then(paintPlay); });
     var skip = document.getElementById("mg-rest-skip");
-    if (skip) skip.addEventListener("click", function () { ctx.state.rest_until = null; persist().then(paintPlay); });
+    if (skip) skip.addEventListener("click", function () { ctx.state.rest_until = null; ctx.state.rest_end = false; persist().then(paintPlay); });
   }
 
   /* ── outline (board 17l) ───────────────────────────────────────────────── */
@@ -393,7 +450,7 @@
     function repaint() { closeOutline(); persist().then(paintPlay); }
     document.getElementById("gs-o-scrim").addEventListener("click", closeOutline);
     host.querySelectorAll("[data-jump]").forEach(function (b) {
-      b.addEventListener("click", function () { ctx.state.focus = b.getAttribute("data-jump"); repaint(); });
+      b.addEventListener("click", function () { ctx.state.focus = b.getAttribute("data-jump"); ctx.state.rest_end = false; repaint(); });
     });
     var c = currentItem();
     document.getElementById("gs-o-set").disabled = !c;
@@ -442,6 +499,7 @@
       ctx.state.rest_label = "REST";
     } else return;
     ctx.state.rest_until = Date.now() + secs * 1000;
+    ctx.state.rest_end = false;
   }
 
   function startRestTick() {
@@ -451,7 +509,8 @@
       var left = Math.ceil((ctx.state.rest_until - Date.now()) / 1000);
       if (left <= 0) {
         ctx.state.rest_until = null;
-        if (global.navigator && navigator.vibrate) navigator.vibrate(60);
+        ctx.state.rest_end = true;
+        switchCue(880);
         persist().then(paintPlay);
         return;
       }
@@ -461,21 +520,23 @@
     }, 250);
   }
 
-  /** Interval (work / rest) and EMOM clocks: sound or vibration at each switch, work steps write done_* when they end. */
+  /** Interval (work / rest) and EMOM clocks. Every figure on screen comes from the start time (never a countdown),
+   *  so a locked screen cannot drift; each step that ended meanwhile is walked in order when the screen wakes. */
   function startClock(sec) {
     var first = sec.items[0].ex;
     var work = (first.interval && first.interval.work_seconds) || 40;
     var rest = (first.interval && first.interval.rest_seconds) || 20;
+    var isInt = sec.kind === "interval";
+    var per = isInt ? 2 : 1;  /* steps per round */
     var steps;
-    if (sec.kind === "interval") {
-      var exs = sec.items.map(function (it) { return it.ex; });
-      steps = MTimer.intervalSteps(exs, sec.rounds, work, rest);
-      steps.forEach(function (st, i) { st.round = Math.floor(i / 2); });
+    if (isInt) {
+      steps = MTimer.intervalSteps(sec.items.map(function (it) { return it.ex; }), sec.rounds, work, rest);
     } else {
       steps = MTimer.emomSteps(sec.items.map(function (it) { return it.ex; }), sec.rounds);
-      steps.forEach(function (st, i) { st.round = i; });
     }
+    steps.forEach(function (st, i) { st.round = Math.floor(i / per); });
     var eng = new MTimer.Engine(steps, ctx.state.timer && ctx.state.timer.section === sec.id ? ctx.state.timer : null);
+    eng.muted = !ctx.sound;
     ctx.engine = eng;
     var logged = {};
     function logRound(r) {
@@ -487,18 +548,31 @@
       for (var q = 0; q < r; q++) if (S.ownerOf(sec, q) === pos) k++;
       var key = S.resultKey(it.index, k);
       if (ctx.state.results[key]) return;
-      S.recordSet(ctx.state.results, it.index, k, { time_s: sec.kind === "interval" ? work : 60 });
+      S.recordSet(ctx.state.results, it.index, k, { time_s: isInt ? work : 60 });
     }
     function save() { ctx.state.timer = Object.assign({ section: sec.id }, eng.toJSON()); return persist(); }
+    function nameOf(st) { return (st && st.payload && st.payload.name) || ""; }
     function paint() {
-      var step = steps[eng.i] || steps[steps.length - 1];
+      var i = Math.min(eng.i, steps.length - 1);
+      var step = steps[i];
       var t = document.getElementById("mg-clock-t");
-      var lbl = document.getElementById("mg-clock-lbl");
       if (!t) return;
-      t.textContent = S.clock(Math.ceil(eng.stepRemaining() / 1000));
-      var n = sec.kind === "interval" ? "round " + (step.round + 1) + " of " + sec.rounds : "minute " + (step.round + 1) + " of " + sec.rounds;
-      lbl.textContent = (sec.kind === "interval" ? (step.kind === "work" ? "WORK" : "REST") + " · " : "EMOM · ") + n;
-      document.getElementById("mg-clock").className = "mg-clock mg-clock--" + step.kind;
+      var remMs = eng.stepRemaining();
+      var restStep = isInt && step.kind === "rest";
+      t.textContent = Math.ceil(remMs / 1000);
+      document.getElementById("mg-ring").setAttribute("stroke-dashoffset", String(Math.round(628 * (1 - remMs / (step.seconds * 1000)))));
+      document.getElementById("mg-clock-lbl").textContent = (isInt ? "Interval " + work + "/" + rest : "EMOM") + " · " + (isInt ? "round " : "minute ") + (step.round + 1) + " of " + sec.rounds;
+      var cur = restStep ? steps[i - 1] : step;
+      document.getElementById("mg-clock-ex").textContent = nameOf(cur);
+      var ph = document.getElementById("mg-clock-phase");
+      ph.textContent = isInt ? (restStep ? "REST" : "WORK") : "GO";
+      ph.classList.toggle("gs-lime", !restStep);
+      var nxt = restStep ? { lbl: "Then work " + work + " s", ex: nameOf(step) }
+        : isInt ? (steps[i + 1] ? { lbl: "Then rest " + rest + " s", ex: nameOf(steps[i + 1]) } : { lbl: "Last round", ex: "then done" })
+        : (steps[i + 1] ? { lbl: "Next minute", ex: nameOf(steps[i + 1]) } : { lbl: "Last minute", ex: "then done" });
+      document.getElementById("mg-next-lbl").textContent = nxt.lbl;
+      document.getElementById("mg-next-ex").textContent = nxt.ex;
+      document.getElementById("mg-clock-pause").textContent = eng.pausedAt ? "▶ Resume" : "❚❚ Pause";
       var e2 = document.getElementById("mg-elapsed");
       if (e2) e2.textContent = elapsedText();
     }
@@ -513,63 +587,101 @@
       }
     };
     eng.onStep = function (step, i) {
+      if (eng.seeking) return save();
       var prev = steps[i - 1];
-      if (prev && (sec.kind === "emom" || prev.kind === "work")) logRound(prev.round);
-      if (sec.kind === "interval" && step.kind === "work" || sec.kind === "emom") {
-        if (global.navigator && navigator.vibrate) navigator.vibrate(120);
-      }
+      if (prev && (isInt ? prev.kind === "work" : true)) logRound(prev.round);
+      /* only a switch that just happened is announced: a screen waking after a lock walks old steps silently */
+      if (step && eng.stepRemaining() > step.seconds * 1000 - 1500) switchCue(step.kind === "rest" ? 440 : 880);
       save();
     };
+    function jump(to) {
+      eng.seeking = true;
+      eng.seek(to);
+      eng.seeking = false;
+      paint();
+    }
     document.getElementById("mg-clock-pause").addEventListener("click", function () {
-      if (eng.pausedAt) { eng.resume(); this.textContent = "Pause"; } else { eng.pause(); this.textContent = "Resume"; }
+      if (eng.pausedAt) eng.resume(); else eng.pause();
+      paint();
       save();
+    });
+    document.getElementById("mg-round-plus").addEventListener("click", function () {
+      var r = steps[Math.min(eng.i, steps.length - 1)].round;
+      logRound(r);
+      if (r + 1 < sec.rounds) jump((r + 1) * per);
+    });
+    document.getElementById("mg-round-minus").addEventListener("click", function () {
+      var r = steps[Math.min(eng.i, steps.length - 1)].round;
+      jump(Math.max(0, r - 1) * per);
     });
     eng.start();
     paint();
   }
 
+  /* ── cues: sound follows the setting in More; vibration (Android) and the lime flash follow the system ─── */
+  function reducedMotion() {
+    return !!(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function flash() {
+    if (reducedMotion()) return;
+    var f = document.createElement("div");
+    f.className = "gs-flash";
+    document.body.appendChild(f);
+    setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 700);
+  }
+
+  function switchCue(hz) {
+    if (global.MTimer) MTimer.cue(!ctx.sound, hz, 120);
+    flash();
+  }
+
+  /* ── finish (board 17h) ─────────────────────────────────────────────────── */
+  var RPE_WORDS = { 1: "Very easy", 2: "Easy", 3: "Easy", 4: "Light", 5: "Moderate", 6: "Somewhat hard", 7: "Hard", 8: "Very hard", 9: "Nearly max", 10: "Max effort" };
+
   function renderFinish() {
-    document.body.classList.remove("m-play");
+    document.body.classList.add("m-play");
     ctx.state.screen = "finish";
     var exercises = S.loggedExercises(ctx.session, ctx.state.results);
-    var est = { tss: ctx.session.estimated_tss };  // server planned estimate; the server computes the logged TSS on sync
-    var doneSets = Object.keys(ctx.state.results).filter(function (k) { return /^e\d+:\d+$/.test(k); }).length;
-    var planned = exercises.reduce(function (a, e) { return a + e.sets.length; }, 0);
-    var mins = Math.round((Date.now() - ctx.state.started_at) / 60000);
-    var html = '<div class="m-kicker">SESSION DONE</div><h1>' + (ctx.session.name || "Strength") + "</h1>" +
-      '<div class="m-finish-tiles"><div><span>Time</span><b class="m-mono">' + mins +
-      ' min</b></div><div><span>Sets</span><b class="m-mono">' + doneSets + "/" + planned +
-      '</b></div><div><span>TSS est.</span><b class="m-mono">' + (est.tss != null ? est.tss : "—") + "</b></div></div>" +
-      '<span class="m-kicker m-kicker--grey">HOW HARD WAS IT? (RPE 1–10)</span><div class="m-rpe">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
-        return '<button type="button" data-srpe="' + n + '"' + (ctx.state.session_rpe === n ? ' class="on"' : "") + ">" + n + "</button>";
+    var sections = sectionsOf(ctx.session);
+    var sets = setsOverall(sections);
+    var doneSets = sets.done;
+    var secs = S.sectionResults(sections, ctx.state.results);
+    var started = ctx.state.started_at || Date.now();
+    var secondsIn = Math.round((Date.now() - started - (ctx.state.pause_accum || 0)) / 1000);
+    var vol = MFormat.volume(S.volumeKg(exercises));
+    var rpe = ctx.state.session_rpe;
+    var badge = function (kind) { var b = S.BADGES[kind] || S.BADGES.straight; return '<span class="gs-ty" style="background:' + b.bg + ';color:' + b.fg + '">' + b.text + "</span>"; };
+    var html = '<div class="gs-title gs-ctr"><div class="gs-tick">✓</div><h2>' + esc(ctx.session.name || "Strength") + " done</h2>" +
+      '<span class="gs-sm">' + esc(MFormat.prettyDay(ctx.session.date || new Date(started).toISOString()) + " · " + MFormat.timeOfDay(Date.now())) + "</span></div>" +
+      '<div class="gs-kp"><div><span>TIME</span><b class="m-mono">' + esc(MFormat.minutes(secondsIn).replace(" min", "")) + '</b><i>min</i></div>' +
+      '<div><span>SETS</span><b class="m-mono">' + doneSets + "</b><i>of " + sets.total + '</i></div>' +
+      '<div><span>VOLUME</span><b class="m-mono">' + esc(vol.value) + "</b><i>" + esc(vol.unit) + "</i></div></div>" +
+      '<div class="gs-card"><span class="gs-lbl">Sections</span>' + secs.map(function (r) {
+        return '<div class="gs-it">' + badge(r.kind) + '<div class="gs-nn"><b>' + esc(r.title) + "</b><span>" + esc(r.secs ? MFormat.minutes(r.secs) + (r.complete ? " ✓" : " · not done") : r.line) + "</span></div></div>";
       }).join("") + "</div>" +
-      '<div class="m-card"><span class="m-kicker m-kicker--grey">CHANGED FROM THE PLAN</span>' +
-      (ctx.state.edit_log.length ? ctx.state.edit_log.map(function (e) {
-        return "<div>" + (e.type === "swap" ? (esc(e.from) + " → <b>" + esc(e.to) + "</b>") : esc(e.type.replace("_", " ") + " " + (e.exercise || e.name || ""))) + "</div>";
-      }).join("") : "<div class=\"m-muted\">No changes.</div>") +
-      '<label class="m-check"><input type="checkbox" id="m-future" ' + (ctx.state.apply_to_future ? "checked" : "") +
-      "> Use these in future sessions</label></div>" +
-      '<div class="m-sync-bar" id="m-sync-line" hidden>Waiting to sync · <button type="button" id="m-sync-now">Sync now</button></div>' +
-      (doneSets ? "" : '<div class="m-muted" id="m-empty-why">Tick at least one set to save this session.</div>') +
-      '<button type="button" class="m-primary" id="m-done"' + (doneSets ? "" : " disabled") + ">Done</button>" +
-      '<button type="button" class="mg-btn" id="m-discard">Discard</button>';
-    ctx.root.innerHTML = html;
+      '<div class="gs-card"><div class="gs-row"><span class="gs-lbl">How hard? RPE</span><span class="gs-sm" id="m-rpe-word">' + (rpe ? esc(rpe + " · " + RPE_WORDS[rpe]) : "needed for TSS") + "</span></div>" +
+      '<div class="gs-rpe" role="group" aria-label="How hard was it, 1 to 10">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
+        return '<button type="button" data-srpe="' + n + '" aria-label="RPE ' + n + " " + RPE_WORDS[n] + '"' + (rpe === n ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + ">" + n + "</button>";
+      }).join("") + "</div>" +
+      '<textarea class="gs-note" id="m-note" rows="2" maxlength="2000" placeholder="Note (optional)" aria-label="Note">' + esc(ctx.state.notes || "") + "</textarea>" +
+      '<span class="gs-sm" id="m-tss-line">TSS is worked out by the server after sync, the same way as on the web.</span></div>' +
+      (doneSets ? "" : '<span class="gs-sm" id="m-empty-why">Tick at least one set to save this session.</span>') +
+      '<button type="button" class="gs-go gs-stick" id="m-done"' + (doneSets ? "" : " disabled") + ">Save session</button>" +
+      '<button type="button" class="gs-undo" id="m-discard">Discard session</button>';
+    ctx.root.innerHTML = '<div class="gs">' + html + "</div>";
     ctx.root.querySelectorAll("[data-srpe]").forEach(function (b) {
       b.addEventListener("click", function () {
         ctx.state.session_rpe = Number(b.getAttribute("data-srpe"));
         persist().then(renderFinish);
       });
     });
-    MStore.listOutbox().then(function (ops) {
-      var line = document.getElementById("m-sync-line");
-      if (line && ops && ops.length) line.hidden = false;
-    }, function () {});
+    document.getElementById("m-note").addEventListener("change", function (e) {
+      ctx.state.notes = e.target.value;
+      persist();
+    });
     document.getElementById("m-discard").addEventListener("click", function () {
       Promise.all([MStore.clearSession(), MStore.setMeta("session-active", false)]).then(function () { location.href = "/m/today"; });
-    });
-    document.getElementById("m-future").addEventListener("change", function (e) {
-      ctx.state.apply_to_future = e.target.checked;
-      persist();
     });
     function queue() {
       var op = MStore.newOp("session_log", {
@@ -580,11 +692,11 @@
         template_key: ctx.session.template_key || ctx.session.pattern_name || ctx.session.name,
         exercises: exercises,
         session_rpe: ctx.state.session_rpe,
-        notes: ctx.state.notes,
-        duration_seconds: Math.round((Date.now() - ctx.state.started_at) / 1000),
+        notes: document.getElementById("m-note").value,
+        duration_seconds: Math.round((Date.now() - started) / 1000),
         apply_to_future: ctx.state.apply_to_future,
         edit_log: ctx.state.edit_log,
-        tss_est: est.tss
+        tss_est: ctx.session.estimated_tss
       }, ctx.session.version_id);
       ctx.state.active = false;
       return Promise.all([
@@ -593,11 +705,9 @@
         MStore.setMeta("session-active", false)
       ]);
     }
-    document.getElementById("m-sync-now").addEventListener("click", function () {
-      MSync.flush();
-    });
     document.getElementById("m-done").addEventListener("click", function () {
       if (!doneSets) return;
+      this.disabled = true;
       queue().then(function () { location.href = "/m/today"; });
     });
   }
@@ -638,8 +748,9 @@
     ctx.root = document.getElementById("m-main");
     var id = sessionIdFromPath();
     /* Reading only: opening and leaving Gym writes nothing. */
-    Promise.all([MStore.getSession(), MStore.getBundle()]).then(function (r) {
+    Promise.all([MStore.getSession(), MStore.getBundle(), MStore.getMeta("gym-sound")]).then(function (r) {
       var saved = r[0], row = r[1];
+      ctx.sound = r[2] !== false;  /* More → Timer sound; on until switched off */
       ctx.bundle = (row && row.payload) || { sessions: [] };
       var open = saved && saved.active !== false && saved.screen !== "finish_saved" ? saved : null;
       if (open) {

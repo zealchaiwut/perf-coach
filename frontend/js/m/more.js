@@ -88,7 +88,9 @@
   function mount() {
     var root = document.getElementById("m-main");
     if (!root) return;
-    var html = '<div class="m-card" id="m-push-card" hidden></div>';
+    var html = '<div class="m-card" id="m-push-card" hidden></div>' +
+      '<div class="m-card"><label class="m-row"><span><b>Timer sound</b><br><span class="m-muted">A beep when a rest or interval ends. Vibration stays on.</span></span>' +
+      '<input type="checkbox" id="m-sound-toggle" aria-label="Timer sound"></label></div>';
     if (!isStandalone()) {
       html += '<div class="m-card"><b>Install</b>' +
         '<button type="button" class="m-keep" id="m-install-android" hidden>Install app</button>' +
@@ -99,6 +101,11 @@
       STEPS.map(function (s) { return "<li>" + s[0] + (s[1] ? " <span class=\"m-muted\">" + s[1] + "</span>" : "") + "</li>"; }).join("") +
       "</ol></div>";
     root.innerHTML = html;
+    var snd = document.getElementById("m-sound-toggle");
+    if (snd && global.MStore) {
+      MStore.getMeta("gym-sound").then(function (v) { snd.checked = v !== false; });
+      snd.addEventListener("change", function () { MStore.setMeta("gym-sound", snd.checked); });
+    }
     var card = document.getElementById("m-push-card");
     card.hidden = false;
     paintPush(card);
