@@ -138,6 +138,8 @@ def preview(v2: Any, derived: Optional[dict] = None, minutes: Any = None, tss: A
     secs = [s for s in (v2.get("sections") or []) if isinstance(s, dict)]
     out["type_key"], out["label"] = session_type.type_key(v2), session_type.label(v2)
     mins = session_type.derived_minutes(v2) or minutes
+    if v2.get("kind") == "run" and (derived or {}).get("minutes"):
+        mins = derived["minutes"]  # #2348 minutes follow the one pace owner (run_derive.zone_pace)
     tss_t = f"{round(tss)} TSS" if isinstance(tss, (int, float)) else None
     if v2.get("kind") == "run":
         rows = (derived or {}).get("sections") or []

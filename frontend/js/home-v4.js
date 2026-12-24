@@ -247,11 +247,13 @@
     });
   }
   var logRefreshTimer = 0;
-  window.addEventListener("v2:log-refresh", function () {
+  function onLogRefresh() {
     clearTimeout(logRefreshTimer);
     logRefreshTimer = setTimeout(function () {
       setRefreshing(true);
       load(true).then(function () { setRefreshing(false); }, function () { setRefreshing(false); });
     }, 80);
-  });
+  }
+  window.addEventListener("v2:log-refresh", onLogRefresh);
+  window.addEventListener("review:changed", onLogRefresh); // #2350: a cached Home never shows an old type/RPE
 })();

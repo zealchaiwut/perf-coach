@@ -122,9 +122,9 @@
       (picker === "type" ? menuHtml(w) : "") + "</span>" +
       '<span class="lr-anchor">' + planChipHtml(w) + (picker === "plan" ? menuHtml(w) : "") + "</span></div>" +
       '<div class="lr-rpes" id="lr-pills" role="group" aria-label="RPE">' + rpeHtml(w) + "</div></div>" +
-      '<div class="lr-acts"><button type="button" class="lr-save" id="v3-review-save">Save <span class="lr-check" aria-hidden="true">✓</span><span class="lr-enter">Enter</span></button>' +
-      '<button type="button" class="lr-ghost" id="v3-review-skip">Skip →</button>' +
-      '<button type="button" class="lr-ghost" id="lr-note">✎ Note</button></div>' +
+      '<div class="lr-acts"><button type="button" class="lr-save" id="v3-review-save">Save <span class="lr-check" aria-hidden="true">✓</span><span class="lr-key">Enter</span></button>' +
+      '<div class="lr-acts-2"><button type="button" class="lr-ghost" id="v3-review-skip">Skip →</button>' +
+      '<button type="button" class="lr-ghost" id="lr-note">✎ Note</button></div></div>' +
       '<div class="lr-note-row" id="lr-note-row"' + (noteOpen ? "" : " hidden") + '><input class="lr-note" id="v3-review-notes" aria-label="Note" placeholder="Note" value="' + esc(w.remarks || "") + '"></div>' +
       '<p class="lr-err" id="v3-review-error" role="alert" hidden></p>' +
       "</div></div>";
@@ -205,27 +205,70 @@
     });
   }
 
+  // One shared event: the Log row, Home and the Week board listen to it. Values are what the server returned.
+  function announce(w, field, body) {
+    var d = { id: String(w.id), source: "card", field: field };
+    if (body && body.tss != null) d.tss = body.tss;
+    if (field === "session_effort") d.session_effort = body && body.session_effort !== undefined ? body.session_effort : w.session_effort;
+    if (field === "run_subtype") d.run_subtype = body && body.run_subtype !== undefined ? body.run_subtype : w.run_subtype;
+    if (field === "plan") d.plan_label = planLabel(w);
+    if (field === "note") d.note = w.remarks || "";
+    try { window.dispatchEvent(new CustomEvent("review:changed", { detail: d })); } catch (e) { /* ignore */ }
+  }
+
+  function planLabel(w) {
+    var opt = choiceOf(w) ? optionById(w, choiceOf(w)) : null;
+    return opt ? opt.name : "";
+  }
+
   function setRpe(w, n) {
     var api = window.V2SessionTags;
     if (!api || !api.patch) { w.session_effort = n; render(); return; }
-    api.patch(w.id, { session_effort: n }, function (body, err) {
-      if (err) return fail("Could not save RPE.");
-      w.session_effort = n;
-      w.rpe_suggested = false;
-      render();
-    });
+    var prev = { e: w.session_effort, s: w.rpe_suggested };
+    function attempt() {
+      api.patch(w.id, { session_effort: n }, function (body, err) {
+        if (err) { w.session_effort = prev.e; w.rpe_suggested = prev.s; render(); return fail("Could not save RPE.", attempt); }
+        w.session_effort = body && body.session_effort !== undefined ? body.session_effort : n;
+        if (body && body.tss != null) w.tss = body.tss;
+        w.rpe_suggested = false;
+        render();
+        announce(w, "session_effort", body);
+      });
+    }
+    attempt();
   }
 
   function pickType(w, key) {
     var api = window.V2SessionTags;
     picker = null;
-    function donePick() { w.run_subtype = key; w.inferred_run_subtype = null; render(); }
+    function donePick(body) {
+      w.run_subtype = body && body.run_subtype !== undefined ? body.run_subtype : key;
+      w.inferred_run_subtype = null;
+      if (body && body.tss != null) w.tss = body.tss;
+      render();
+      announce(w, "run_subtype", body);
+    }
     if (!api || !api.patch) return donePick();
-    api.patch(w.id, { run_subtype: key }, function (body, err) {
-      if (err) return fail("Could not save the type.");
-      donePick();
-    });
+    function attempt() {
+      api.patch(w.id, { run_subtype: key }, function (body, err) {
+        if (err) { render(); return fail("Could not save the type.", attempt); }
+        donePick(body);
+      });
+    }
+    attempt();
   }
+
+  // The other way: a change made in the Log row shows in the card when it is the same session.
+  window.addEventListener("review:changed", function (ev) {
+    var d = ev && ev.detail;
+    if (!d || d.source !== "row" || !d.id) return;
+    var hit = queue.filter(function (q) { return String(q.id) === String(d.id); })[0];
+    if (!hit) return;
+    if (d.field === "run_subtype") { hit.run_subtype = d.run_subtype; hit.inferred_run_subtype = null; }
+    if (d.field === "session_effort") { hit.session_effort = d.session_effort; hit.rpe_suggested = false; }
+    if (d.tss != null) hit.tss = d.tss;
+    if (queue[0] === hit) render();
+  });
 
   function openPicker(which, w) {
     picker = picker === which ? null : which;
@@ -260,7 +303,7 @@
       if (!queue.length) return finish();
       render();
       var st = host() && host().querySelector(".lr-card");
-      if (st && !reduced()) { st.classList.add("lr-enter"); setTimeout(function () { st.classList.remove("lr-enter"); }, 400); }
+      if (st && !reduced()) { st.classList.add("lr-entering"); setTimeout(function () { st.classList.remove("lr-entering"); }, 400); }
     }
     if (!stage || reduced()) return next();
     stage.classList.add(exitCls);
@@ -277,12 +320,18 @@
     document.getElementById("lr-all").onclick = function () { clearTimeout(t); close(); };
   }
 
-  function fail(msg) {
+  function fail(msg, retry) {
     busy = false;
     var e = document.getElementById("v3-review-error");
     if (!e) return;
     e.hidden = false;
     e.textContent = msg || "Could not save. Press Save to retry.";
+    if (retry) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "lr-retry"; b.id = "lr-retry"; b.textContent = "Retry";
+      b.onclick = function () { e.hidden = true; retry(); };
+      e.appendChild(b);
+    }
   }
 
   function homeChanged() {
@@ -329,6 +378,8 @@
       }
       if (!r || !r.ok) throw new Error("review");
       if (window.RevampUI && window.RevampUI.showToast) window.RevampUI.showToast("Saved");
+      if (note && note !== (w.remarks || "")) { w.remarks = note; announce(w, "note"); }
+      if (body) announce(w, "plan");
       advance("lr-exit-left");
       homeChanged();
     }).catch(function () { fail(); });

@@ -402,3 +402,41 @@ Life of a priority: **added** (`POST /api/plan/session-priority`), **drafted** (
 - The Week header `phase_label` comes from `v3_load_plan.live_phase_label` (built by `phase_label_from_days`), not the stored `load_plan_weeks` label.
 - Script/CSS `?v=` strings are content hashes written by `scripts/stamp_asset_versions.py` (run after `build_home_bundle.py`); `tests/test_2338__script_version_consistency.py` fails on drift.
 - `#v3-week-strip` reserves its height; the service worker shows a "Server unavailable" page with Retry for desktop navigations, phone pages keep the shell.
+
+- **Minutes <-> km: one pace owner (#2348, 23 Dec).** `run_derive.zone_pace` is the only place minutes and km are converted (derive_section, section_seconds, the duration / TSS estimate, drafts, week km, cards, drawer, phone). The pace is: race pace = goal race pace; otherwise the athlete's own time-weighted average pace for the zone over the last 8 weeks (`run_derive.average_zone_paces`, from laps; races, treadmill and trail runs excluded; needs at least 3 runs or 60 min in the zone), kept inside the zone range (or at its nearest edge); otherwise the middle of the zone range. The field the athlete typed (minutes or distance_km; work_s or work_m for reps) is the one stored and the other is worked out on read (shown as AUTO in the form). Clearing the typed one hands over to the worked-out one. The line under each section names the pace used and its source (`pace_note`). Changing the zone keeps the typed value.
+
+## Run session editor, board 23a (#2349)
+
+The editor for run, strength and plyo sessions has one header, footer, dialog and tab behaviour. Board 23a wins over 22b.
+
+- **Header:** the name on the first line, **⋯ More** and **✕** on the right. More opens downwards: Duplicate, Save as template,
+  Preview as the phone runs it, JSON schema, Format, Delete (red, last). The footer holds only **Cancel** and **Save**.
+- **Right column, above Preview:** day, type, RPE and the minutes · TSS chip, all 36 px high on one line; under about 1000 px they
+  wrap above the form. The total is shown once, in the preview; its method text is that line's tooltip. A valid session shows no
+  status line; an error shows in red.
+- **+ Section on a run:** Warm-up, Main, Reps, Strides, Cool-down, each a lean run section (kind, zone, minutes or km). Warm-up goes
+  first, Cool-down goes last, the others after the selected section or before the cool-down. Defaults: 10 min easy, 20 min easy,
+  6 × 2 min hard with 2 min jog, 6 × 20 s with 60 s easy, 10 min easy. Strength and plyo keep their own list.
+- **Strength content never enters a run.** + Exercise is hidden on a run. `POST /api/sessions/validate` and the planned-session
+  create / update endpoints refuse a strength section type or any exercises inside a run session (422, "A run can't hold strength
+  exercises. Move them to a strength session."), whatever the source: Form, JSON, the phone or AI refinement. Changing a session
+  from strength to run goes through the type change and is not affected. Done workouts are never touched.
+- **Existing planned runs** that hold a strength warm-up or cool-down keep their minutes and become the lean run kind (migration
+  `clean_run_strength_sections`, `run_derive.clean_planned_runs`). Any other strength section is kept and listed in the migration
+  report, never deleted.
+- **Form row of a run section:** drag handle, Section, Zone, Minutes, Km, remove. No Name field: the name follows kind and zone;
+  a name set earlier or in JSON is kept and shown. Reps rows show count, work, recovery and recovery kind.
+- **Reorder:** drag the handle (mouse, pen, touch) with a drop line; with the keyboard focus the handle and press up or down, the new
+  position is announced. Works for strength sections too. **Remove** acts at once, with Undo.
+- **Tabs:** adding, moving or removing a section, adding an exercise or tapping a preview row never changes the tab. In Form the new
+  section scrolls into view and its first field takes the focus; in JSON the editor jumps to its lines. The last tab is remembered
+  per user on this device; the first time the editor opens in Form.
+- **Discard dialog:** a centred dialog above the sheet; the sheet behind is dimmed and inert (clicks, scroll, focus). Discard in red
+  outline, Keep editing in navy with the focus. Escape means Keep editing. ✕, Cancel, Escape and a click outside use the same dialog,
+  and so do Delete this session? and the template name.
+
+## Log review card and the row below (#2350, board 23b)
+
+- Type and plan chips are 36 px high with one radius and text size. RPE squares are 32 px; the chosen one is navy with lime text. The right column is 160 px: Save full width (36 px), Skip and Note two equal 32 px buttons below.
+- Saving a type, RPE, note or plan link fires one `review:changed` window event with `{id, source, field, ...server values}`. `source` is `card` or `row`. The Log list updates that row and its week header in place with a short highlight (no month reload); Home and the Week board reload on the same event; the card follows a row change for the same session.
+- A failed save puts the old value back and shows a red message with Retry. The entrance class is `lr-entering` (the Enter key label is `lr-key`).

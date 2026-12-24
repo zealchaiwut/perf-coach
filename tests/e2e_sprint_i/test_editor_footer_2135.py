@@ -1,4 +1,4 @@
-"""#2135 editor footer never covered; inline discard bar. In-process Playwright (no live HTTP)."""
+"""#2135 / #2349 editor header More never covered; centred discard dialog. In-process Playwright (no live HTTP)."""
 import sys
 from pathlib import Path
 
@@ -19,21 +19,25 @@ def _open(page):
 
 
 def _edit(page):
+    page.click('[data-tab="json"]')
     page.fill("#v2-se-json", page.input_value("#v2-se-json").replace('"reps": 10', '"reps": 11', 1) + " ")
 
 
-def test_escape_with_edits_shows_discard_bar(env):
+def test_escape_with_edits_shows_discard_dialog(env):
     page, _, st, _ = env
     _open(page)
     _edit(page)
     page.keyboard.press("Escape")
-    bar = page.locator(".se-foot .v2-inline-confirm")
-    assert bar.count() == 1 and "Discard changes?" in bar.inner_text()
+    dlg = page.locator(".se-dlg")
+    assert dlg.count() == 1 and "Discard your changes?" in dlg.inner_text()
     assert page.locator("#v2-session-editor.is-open").count() == 1
-    page.click(".v2-inline-confirm [data-ic=no]")
-    assert page.locator(".v2-inline-confirm").count() == 0
+    assert page.evaluate("document.getElementById('v2-session-editor').hasAttribute('inert')")  # behind: no clicks, no focus
+    page.keyboard.press("Escape")  # Escape means Keep editing
+    assert page.locator(".se-dlg").count() == 0
+    assert page.locator("#v2-session-editor.is-open").count() == 1
+    assert page.input_value("#v2-se-json").endswith("} ")  # the edit (a trailing space) is kept
     page.keyboard.press("Escape")
-    page.click(".v2-inline-confirm [data-ic=yes]")
+    page.click(".se-dlg [data-dlg=yes]")
     page.wait_for_selector("#v2-session-editor:not(.is-open)", state="attached", timeout=3000)
     assert st["dialogs"] == []
 
@@ -52,4 +56,4 @@ def test_more_clickable(env, w, h):
     _open(page)
     assert page.evaluate(HIT, "#se-more"), "More covered"
     page.click("#se-more")
-    assert not page.locator(".se-foot .se-menu").first.is_hidden()
+    assert not page.locator(".se-head .se-menu").first.is_hidden()

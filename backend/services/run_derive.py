@@ -84,8 +84,11 @@ def lean_section(sec: dict, *, slot: Optional[str] = None, subtype: Optional[str
         p.pop("distance_km", None)
         p.pop("minutes", None)  # total minutes are derived from rounds × work + recoveries
         p.pop("recovery_kind", None)
-    elif _num(p.get("minutes")) and p["minutes"] > 0:
-        p.pop("distance_km", None)  # minutes decided: distance is derived
+    elif _num(p.get("minutes")) and p["minutes"] > 0 and _num(p.get("distance_km")) and p["distance_km"] > 0:
+        # both present (legacy rows, or a payload carrying the read-time values): the typed one is stored and
+        # the other is worked out on read. The editor sends only the typed one; with both, minutes win
+        # (the old behaviour), but a km-only section keeps its km (#2348).
+        p.pop("distance_km", None)
     out: dict[str, Any] = {"type": KIND_TO_TYPE[kind], "name": sec.get("name") or _BOOKEND_CHIP.get(kind, "Main"),
                            "kind": kind, "zone": zone, "params": p}
     if kind == "reps":
@@ -136,8 +139,96 @@ def load_ctx(db, user_id) -> dict[str, Any]:
                 .order_by(Race.race_date.asc()).first())
     except Exception:  # a card never fails on a lookup: no thresholds, no ranges
         cp = pace = race = None
+    zones = build_zones(cp, pace)
     return {"thresholds": {"cp": {"value": cp}, "threshold_pace": {"value": pace}},
-            "zones": build_zones(cp, pace), "goal_pace": goal_pace_from_race(race)}
+            "zones": zones, "goal_pace": goal_pace_from_race(race),
+            "avg_paces": average_zone_paces(db, user_id, zones)}
+
+
+# ── one owner of minutes <-> km: the pace of a zone (#2348) ──────────────────
+
+AVG_PACE_WEEKS = 8
+AVG_PACE_MIN_RUNS = 3
+AVG_PACE_MIN_SECONDS = 3600
+_EXCLUDED_SUBTYPES = ("race", "trail")
+
+
+def average_zone_paces(db, user_id, zones: dict, today=None) -> dict[str, dict[str, Any]]:
+    """The athlete's own average pace per zone over the last 8 weeks, weighted by time (total time / total
+    distance), from the laps of their runs. Races, treadmill (incline / flat-equivalent) and trail runs do
+    not count. A zone needs >= 3 runs or >= 60 min, else it is absent (the caller uses the range middle).
+    Never raises: a lookup failure means no averages."""
+    from datetime import timedelta
+
+    from backend.models import Workout, WorkoutSplit
+    from backend.utils.time import today_bangkok
+
+    try:
+        since = (today or today_bangkok()) - timedelta(weeks=AVG_PACE_WEEKS)
+        rows = [(sp.workout_id, sp.intensity_band, sp.distance_km, sp.duration_seconds, sp.moving_time_seconds,
+                 w.run_subtype, w.workout_type, w.flat_equivalent_pace)
+                for sp, w in (db.query(WorkoutSplit, Workout).join(Workout, Workout.id == WorkoutSplit.workout_id)
+                              .filter(Workout.user_id == user_id, Workout.workout_date >= since).all())]
+    except Exception:
+        return {}
+    agg: dict[str, dict[str, Any]] = {}
+    for wid, band, km, dur, mov, sub, wtype, flat in rows:
+        zone = canon_zone(band)
+        if not zone or zone == "race_pace" or (sub or "") in _EXCLUDED_SUBTYPES or (wtype or "").lower() in (
+                "race", "trail", "trail_run") or flat is not None:
+            continue
+        secs = mov or dur
+        if not km or not secs or float(km) <= 0:
+            continue
+        a = agg.setdefault(zone, {"s": 0.0, "km": 0.0, "runs": set()})
+        a["s"] += float(secs)
+        a["km"] += float(km)
+        a["runs"].add(wid)
+    out: dict[str, dict[str, Any]] = {}
+    for zone, a in agg.items():
+        if len(a["runs"]) < AVG_PACE_MIN_RUNS and a["s"] < AVG_PACE_MIN_SECONDS:
+            continue
+        out[zone] = {"pace": a["s"] / a["km"], "runs": len(a["runs"]), "seconds": round(a["s"])}
+    return out
+
+
+def zone_pace(zone: str, ctx: Optional[dict] = None, thr_pace: Optional[float] = None) -> tuple[Optional[float], str]:
+    """(s/km, source) used to turn minutes into km and back, everywhere. Source is ``race`` (goal race
+    pace), ``average`` (own average, clamped into the zone range) or ``middle`` (middle of the range).
+    ``ctx`` is ``load_ctx``; with only ``thr_pace`` the range middle is used. (None, "none") when unknown."""
+    from backend.services.session_builder import zone_ratios
+
+    ctx = ctx or {}
+    if zone == "race_pace":
+        goal = (ctx.get("goal_pace") or {}).get("pace_s_per_km")
+        if goal:
+            return float(goal), "race"
+    z = "hard" if zone == "race_pace" else zone
+    thr = thr_pace or ((ctx.get("thresholds") or {}).get("threshold_pace") or {}).get("value")
+    if not thr:
+        return None, "none"
+    _lo, mid, _hi = zone_ratios(z)
+    avg = (ctx.get("avg_paces") or {}).get(zone)
+    if avg and avg.get("pace"):
+        rng = ((ctx.get("zones") or {}).get(z) or {}).get("pace") or {}
+        fast, slow = rng.get("fast_s_per_km"), rng.get("slow_s_per_km")
+        p = float(avg["pace"])
+        if fast:
+            p = max(p, float(fast))
+        if slow:
+            p = min(p, float(slow))
+        return p, "average"
+    return thr / mid, "middle"
+
+
+def pace_note(zone: str, pace: Optional[float], source: str) -> Optional[str]:
+    """The line under a section: the pace used and where it comes from."""
+    if not pace:
+        return None
+    label = "race" if zone == "race_pace" else zone
+    where = {"race": "your goal race pace", "average": f"your average {label} pace, last {AVG_PACE_WEEKS} weeks",
+             "middle": f"middle of your {label} range"}[source]
+    return f"{_fmt(pace)}/km · {where}"
 
 
 def _fmt(s: Optional[float]) -> Optional[str]:
@@ -182,18 +273,23 @@ def derive_section(sec: dict, ctx: dict, slot: Optional[str] = None) -> dict[str
     lean = lean_section(sec, slot=slot)
     zone, kind, p = lean["zone"], lean["kind"], lean["params"]
     zv = zone_view(zone, ctx)
-    mid = (zv["pace"] or {}).get("mid_s_per_km")
-    easy_mid = ((zone_view("easy", ctx)["pace"]) or {}).get("mid_s_per_km")
+    mid, src = zone_pace(zone, ctx)
+    easy_mid = zone_pace("easy", ctx)[0]
     out: dict[str, Any] = {"chip": section_chip(lean, slot), "kind": kind, "zone": zone,
                            "pace_text": zv["pace_text"], "power_text": zv["power_text"],
-                           "pace": zv["pace"], "power": zv["power"], "km": None, "minutes": None}
+                           "pace": zv["pace"], "power": zv["power"], "km": None, "minutes": None,
+                           "pace_used": round(mid) if mid else None, "pace_source": src,
+                           "pace_note": pace_note(zone, mid, src), "work_s": None, "work_m": None}
     if kind == "reps":
         n = int(p["rounds"]) if _num(p.get("rounds")) and p["rounds"] >= 1 else 1
         rest = float(p["rest_s"]) if _num(p.get("rest_s")) else 0.0
         if _num(p.get("work_s")):
             work_s = float(p["work_s"])
+            if mid:
+                out["work_m"] = round(work_s / mid * 1000.0)  # the worked-out one, shown as AUTO (#2348)
         elif _num(p.get("work_m")) and mid:
             work_s = p["work_m"] / 1000.0 * mid
+            out["work_s"] = round(work_s)
         else:
             work_s = None
         if work_s is not None:
@@ -226,26 +322,22 @@ def derive_session(v2: Any, ctx: dict) -> Optional[dict[str, Any]]:
             "minutes": round(sum(mins)) if mins else None}
 
 
-def section_seconds(sec: dict, thr_pace: Optional[float] = None) -> float:
-    """Seconds of one lean run section, for the duration estimate. Work in metres is converted at the
-    zone's mid pace from the athlete threshold (falls back to 5:00/km when none is known)."""
-    from backend.services.session_builder import zone_ratios
-
+def section_seconds(sec: dict, thr_pace: Optional[float] = None, ctx: Optional[dict] = None) -> float:
+    """Seconds of one lean run section, for the duration estimate. Km / metres are converted at the
+    zone's pace from ``zone_pace`` (5:00/km when no threshold is known)."""
     lean = lean_section(sec)
     p = lean["params"]
+    pace = zone_pace(lean["zone"], ctx, thr_pace)[0] or 300.0
     if lean["kind"] != "reps":
         if _num(p.get("minutes")):
             return p["minutes"] * 60.0
         if _num(p.get("distance_km")) and p["distance_km"] > 0:
-            _lo, mid, _hi = zone_ratios("hard" if lean["zone"] == "race_pace" else lean["zone"])
-            return p["distance_km"] * ((thr_pace / mid) if thr_pace else 300.0)
+            return p["distance_km"] * pace
         return 0.0
     n = int(p["rounds"]) if _num(p.get("rounds")) and p["rounds"] >= 1 else 1
     if _num(p.get("work_s")):
         work = float(p["work_s"])
     elif _num(p.get("work_m")):
-        _lo, mid, _hi = zone_ratios("hard" if lean["zone"] == "race_pace" else lean["zone"])
-        pace = (thr_pace / mid) if thr_pace else 300.0
         work = p["work_m"] / 1000.0 * pace
     else:
         work = 0.0
@@ -294,6 +386,51 @@ def rewrite_planned_runs(db, *, dry_run: bool = False) -> dict[str, Any]:
         report["rewritten"] += 1
         if len(report["examples"]) < 5:
             report["examples"].append({"id": str(ps.id), "date": str(ps.planned_date), "name": ps.name})
+    if dry_run:
+        db.rollback()
+    else:
+        db.flush()
+    return report
+
+
+def strip_strength_from_run(v2: Any) -> tuple[Any, list[str]]:
+    """#2349 A planned run keeps its minutes but loses strength content: a warm-up / cool-down that carries
+    exercises becomes the lean run kind (``lean_section`` drops the exercises). Any other strength section is kept
+    and listed (never deleted). Returns (session, leftovers)."""
+    if not isinstance(v2, dict) or v2.get("kind") != "run" or not isinstance(v2.get("sections"), list):
+        return v2, []
+    out = copy.deepcopy(v2)
+    left: list[str] = []
+    for i, sec in enumerate(out["sections"]):
+        if not isinstance(sec, dict):
+            continue
+        if is_run_section(sec):
+            if sec.get("exercises"):
+                out["sections"][i] = lean_section(sec, slot=out.get("slot"), subtype=out.get("run_subtype"))
+        else:
+            left.append(f"sections[{i}] {sec.get('name') or sec.get('type')}")
+    return out, left
+
+
+def clean_planned_runs(db, *, dry_run: bool = False) -> dict[str, Any]:
+    """#2349 Apply ``strip_strength_from_run`` to planned / draft run rows (``session_v2`` and mirrored ``structure``).
+    Done workouts are never read. Idempotent. Rows with other strength sections are listed in ``left_over``."""
+    from backend.models import PlannedSession
+
+    report: dict[str, Any] = {"cleaned": 0, "left_over": []}
+    for ps in db.query(PlannedSession).order_by(PlannedSession.planned_date):
+        v2 = ps.session_v2
+        if not (isinstance(v2, dict) and v2.get("kind") == "run" and v2.get("sections")):
+            continue
+        new, left = strip_strength_from_run(v2)
+        if left:
+            report["left_over"].append({"id": str(ps.id), "date": str(ps.planned_date), "name": ps.name, "sections": left})
+        if new != v2:
+            ps.session_v2 = new
+            st = ps.structure
+            if isinstance(st, dict) and st.get("schema_version") == 2 and st.get("sections"):
+                ps.structure = strip_strength_from_run(st)[0]
+            report["cleaned"] += 1
     if dry_run:
         db.rollback()
     else:
