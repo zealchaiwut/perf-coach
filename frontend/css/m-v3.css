@@ -83,3 +83,18 @@ body.m-app .m-tiles--3 .m-card, body.m-app .m-tiles--3 .m-tile, body.m-app .m-ti
 body.m-app .m-day { display: grid; grid-template-columns: 82px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid #e6ebf5; min-height: 44px; }
 body.m-app .m-day .m-week-card { margin-bottom: 6px; }
 body.m-app a.m-next, body.m-app a.m-row { color: inherit; text-decoration: none; min-height: 44px; }
+/* #2364 board 17a/17b/17n fit: 12px floor, 44px taps, lime What now, flat Then rows, row-direction race row */
+body.m-app .m-kicker, body.m-app .m-offline-mark, body.m-app .m-kicker span { font-size: 12px; }
+body.m-app .m-pill { min-height: 44px; padding: 8px 14px; }
+body.m-app #m-what-now { background: var(--lime); color: #0b1530; }
+body.m-app #m-what-now .m-kicker, body.m-app #m-what-now .m-muted { color: #3a4a00; }
+body.m-app #m-what-now .m-primary { background: #0b1530; color: #fff; }
+body.m-app #m-then .m-next { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 0; border-radius: 12px; background: #f3f6fc; padding: 10px 12px; margin-top: 8px; }
+body.m-app #m-race-row { flex-direction: row; }
+body.m-app #m-race-row b { text-align: right; }
+body.m-app .m-tiles--3 .m-muted { font-size: 12px; }
+body.m-app #m-race-card .m-tile { background: #16224a; border-color: #16224a; color: #fff; }
+body.m-app #m-race-card .m-tile .m-muted { color: #c9d5ef; }
+body.m-app #m-race-card .m-lg, body.m-app #m-race-row .m-lg { white-space: nowrap; }
+body.m-app .m-chip, body.m-app .m-tile .m-muted { font-size: 12px; white-space: nowrap; }
+body.m-app #m-race-card .m-lg { text-align: right; }
