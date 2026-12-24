@@ -46,8 +46,9 @@ def test_default_bands_and_user_override():
 
 
 def test_week_type_from_plan_phase():
-    for ph in ("peak", "taper", "race_week"):
+    for ph in ("taper", "race_week"):  # #2355: peak weeks before the taper are Lose, on the build band
         assert wg.week_type(ph) == "maintenance"
+    assert wg.week_type("peak") == "build"
     assert wg.week_type("base") == "base"
     assert wg.week_type("build") == "build"
 
