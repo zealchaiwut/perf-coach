@@ -16,9 +16,13 @@ def _hours_check(items: list[dict], hours_available: Optional[float]) -> Optiona
             "available": float(hours_available)}
 
 
+from backend.services.week_targets import strength_text  # noqa: E402
+
+
 def check_line(*, hard_days: dict, long_run_share: dict, strength_kept: Optional[int], strength_drafted: int,
                strength_target: int, intensity: Optional[dict], items: list[dict],
-               hours_available: Optional[float], run_tss: Optional[dict] = None) -> list[dict[str, Any]]:
+               hours_available: Optional[float], run_tss: Optional[dict] = None,
+               strength: Optional[dict] = None) -> list[dict[str, Any]]:
     checks: list[dict[str, Any]] = []
     hd = hard_days or {"ok": True, "hours_apart": 48}
     checks.append({"key": "hard_days", "ok": bool(hd.get("ok", True)),
@@ -29,7 +33,8 @@ def check_line(*, hard_days: dict, long_run_share: dict, strength_kept: Optional
     checks.append({"key": "long_run_share", "ok": bool(ls.get("ok", True)), "text": f"Long run share{share}"})
     n = strength_kept if strength_kept is not None else 0
     checks.append({"key": "strength", "ok": strength_kept is None or n >= strength_target,
-                   "text": f"{n} of {strength_target} strength" + (f" · {strength_drafted} drafted" if strength_drafted else "")})
+                   "text": (strength_text(strength) if strength else f"{n} of {strength_target} strength")
+                           + (f" · {strength_drafted} drafted" if strength_drafted else "")})
     if intensity and intensity.get("target"):
         t = intensity["target"]
         checks.append({"key": "intensity", "ok": intensity.get("ok") is not False,

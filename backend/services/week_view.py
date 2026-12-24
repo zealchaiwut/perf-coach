@@ -1196,7 +1196,7 @@ def week_payload(
         hard_days=hard_days, long_run_share=long_run_share_check(
             [it for dd in days for it in dd["items"] if it.get("status") != "missed"] + drafts),
         strength_kept=len(live), strength_drafted=n_drafted, strength_target=_strength_target, intensity=intensity,
-        items=[it for dd in days for it in dd["items"]] + drafts, hours_available=hours_available)
+        items=[it for dd in days for it in dd["items"]] + drafts, hours_available=hours_available, strength=targets["strength"])
     return {
         "km": km,
         "targets": targets,
