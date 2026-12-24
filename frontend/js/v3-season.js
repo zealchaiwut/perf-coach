@@ -2373,10 +2373,10 @@
       '<div class="v3-grid-2b"><label class="v3-f">Target time<input class="v3-in v3-mono" id="v3-r-goal" value="' +
       esc(d.goal_time_seconds ? clock(d.goal_time_seconds) : "") + '" placeholder="h:mm:ss" style="font-size:18px;font-weight:700">' +
       '<span class="rv-subtitle" id="v3-r-pace"></span></label>' +
-      '<div class="v3-f"><span>Planned effort · RPE <span class="rv-subtitle" title="Time × intensity² × 100">Est. TSS</span></span><div class="v3-rpg" id="v3-r-rpe">' +
+      '<div class="v3-f"><span>Planned effort · RPE</span><div class="v3-rpg" id="v3-r-rpe">' +
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
         return '<button type="button" class="v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
-      }).join("") + "</div><span class=\"rv-subtitle\">" + esc(rpeHint) + "</span></div></div>" +
+      }).join("") + "</div><span class=\"rv-subtitle\" title=\"Est. TSS = time × intensity² × 100\">" + esc(rpeHint) + "</span></div></div>" +
       recoveryRowHtml(d) +
       statusEstBox(d) +
       pacingHtml(d) +
@@ -2389,7 +2389,7 @@
         : '<p class="rv-subtitle">Opens on race day</p>') +
       "</div>" +
       '<div class="v3-modal-right"><span class="rv-label">What this changes</span>' +
-      '<div class="v3-pv" id="v3-r-preview-body"><p class="rv-subtitle">Changing priority or RPE updates the preview within 300 ms without saving.</p></div>' +
+      '<div class="v3-pv" id="v3-r-preview-body"><p class="rv-subtitle">' + PV_EMPTY + '</p></div>' +
       '<p class="rv-subtitle" style="font-size:12px">Changes show on the Season chart as you edit and apply when you save.</p></div></div>' +
       (d.error ? '<p class="v3-r-error" id="v3-r-error" role="alert" style="color:#b91c1c;margin:8px 20px">' + esc(d.error) + "</p>" : "") +
       '<div class="v3-modal-foot">' +
@@ -2539,33 +2539,65 @@
     el.textContent = clock(spk).replace(/^0:/, "") + " /km";
   }
 
-  function fillRacePreview(box, p) {
-    var d = state.raceDraft;
-    var before = (state.plan && state.plan.weeks) || [];
-    var after = p.weeks || [];
+  var PV_EMPTY = "Add a date to see what changes.";
+
+  function finiteNum(v) {
+    if (v == null || v === "") return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+
+  // One label for a week from either list: the preview has phase (key) + phase_label,
+  // the overview has phase (label) + phase_key.
+  function weekPhaseLabel(w) {
+    if (!w) return "";
+    var l = w.phase_label || PHASE[w.phase_key] || PHASE[w.phase] || w.phase || "";
+    return String(l).replace(/_/g, " ");
+  }
+
+  // Pure: rows for the weeks that change. Same fields both sides (training_tss, phase label);
+  // a week with a value missing on either side, or already over, is left out.
+  function racePreviewRows(before, after, todayIso) {
     var byStart = {};
-    before.forEach(function (w) { byStart[w.week_start] = w; });
+    (before || []).forEach(function (w) { if (w && w.week_start) byStart[String(w.week_start).slice(0, 10)] = w; });
     var rows = [];
-    after.forEach(function (w) {
-      var prev = byStart[w.week_start];
-      if (!prev) {
-        rows.push(pv("Week of " + fmtDay(w.week_start), "new · " + Math.round(w.target_tss) + " · " + phaseWords(w)));
-        return;
-      }
-      if (Math.round(prev.target_tss) !== Math.round(w.target_tss) || prev.phase !== w.phase) {
-        rows.push(pv("Week of " + fmtDay(w.week_start),
-          Math.round(prev.target_tss) + " → " + Math.round(w.target_tss) + " · " + phaseWords(prev) + " → " + phaseWords(w)));
-      }
+    (after || []).forEach(function (w) {
+      if (!w || !w.week_start) return;
+      var ws = String(w.week_start).slice(0, 10);
+      var we = String(w.week_end || w.week_start).slice(0, 10);
+      if (todayIso && we < todayIso) return;
+      var prev = byStart[ws];
+      if (!prev) return;
+      var t0 = finiteNum(prev.training_tss), t1 = finiteNum(w.training_tss);
+      var p0 = weekPhaseLabel(prev), p1 = weekPhaseLabel(w);
+      if (t0 == null || t1 == null || !p0 || !p1) return;
+      t0 = Math.round(t0); t1 = Math.round(t1);
+      if (t0 === t1 && p0 === p1) return;
+      rows.push({ week_start: ws, text: t0 + " → " + t1 + (p0 === p1 ? " · " + p1 : " · " + p0 + " → " + p1) });
+    });
+    return rows;
+  }
+
+  function racePreviewHtml(d, p, before, todayIso) {
+    if (!d || !d.race_date || !(Number(d.distance_km) > 0)) return '<p class="rv-subtitle">' + PV_EMPTY + "</p>";
+    var after = (p && p.weeks) || [];
+    var rows = racePreviewRows(before, after, todayIso).map(function (r) {
+      return pv("Week of " + fmtDay(r.week_start), r.text);
     });
     var week = null;
     after.forEach(function (w) {
       if (d.race_date >= w.week_start && d.race_date <= w.week_end) week = w;
     });
-    var tss = week && (week.races || []).map(function (x) { return x.tss; }).reduce(function (a, b) { return a + b; }, 0);
-    box.innerHTML =
-      pv("Est. TSS", tss != null ? String(Math.round(tss)) : "—") +
-      (rows.length ? rows.join("") : pv("Weeks", "no change yet")) +
-      pv("Race-day TSB", (p.race_day_tsb >= 0 ? "+" : "") + Math.round(p.race_day_tsb || 0));
+    var tss = week ? (week.races || []).map(function (x) { return finiteNum(x.tss) || 0; }).reduce(function (a, b) { return a + b; }, 0) : null;
+    var tsb = finiteNum(p && p.race_day_tsb);
+    return (tss != null ? pv("Est. TSS", Math.round(tss)) : "") +
+      (rows.length ? rows.join("") : '<p class="rv-subtitle">No change to your plan.</p>') +
+      (tsb != null ? pv("Race-day TSB", (tsb >= 0 ? "+" : "") + Math.round(tsb)) : "");
+  }
+
+  function fillRacePreview(box, p) {
+    var today = ((state.overview && state.overview.today) || "").slice(0, 10);
+    box.innerHTML = racePreviewHtml(state.raceDraft, p, (state.plan && state.plan.weeks) || [], today);
   }
 
   function pv(k, v) {
@@ -2695,6 +2727,6 @@
   global.V3Season = {
     load: load, openRaceModal: openRaceModal, openSettings: openSettings,
     parseClock: parseClock, clock: clock, fmtDay: fmtDay,
-    _test: { state: state, saveRace: saveRace, openRaceModal: openRaceModal }
+    _test: { state: state, saveRace: saveRace, openRaceModal: openRaceModal, racePreviewRows: racePreviewRows, racePreviewHtml: racePreviewHtml }
   };
 })(typeof window !== "undefined" ? window : this);

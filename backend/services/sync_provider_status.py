@@ -566,6 +566,27 @@ def provider_status_reason(provider: dict[str, Any], state: str) -> Optional[str
     return None
 
 
+# #2375: four states, fixed words, on every page (Home, Training, Settings, phone).
+SYNC_WORDS = {"up_to_date": "Up to date", "syncing": "Syncing", "sign_in_again": "Sign in again",
+              "not_connected": "Not connected"}
+
+
+def sync_word_state(provider: dict[str, Any]) -> str:
+    """up_to_date | syncing | sign_in_again | not_connected: the one state every surface shows."""
+    if provider.get("running"):
+        return "syncing"
+    if not provider.get("connected"):
+        return "not_connected"
+    if provider.get("needs_reauth"):
+        return "sign_in_again"
+    return "up_to_date"
+
+
+def sync_word_label(state: str) -> str:
+    """The one label function. Unknown state falls back to Not connected."""
+    return SYNC_WORDS.get(state, SYNC_WORDS["not_connected"])
+
+
 def annotate_provider(provider: dict[str, Any], *, now: Optional[datetime] = None) -> dict[str, Any]:
     out = dict(provider)
     sync_state = provider_sync_state(out)
@@ -575,6 +596,8 @@ def annotate_provider(provider: dict[str, Any], *, now: Optional[datetime] = Non
     out["ui_state"] = state
     out["ui_action"] = nav_ui_action(out, state)
     out["ui_label"] = nav_ui_label(out, state, now=now)
+    out["sync_word_state"] = sync_word_state(out)
+    out["sync_word"] = sync_word_label(out["sync_word_state"])
     return out
 
 

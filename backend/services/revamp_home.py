@@ -18,7 +18,7 @@ from backend.services.plan_rules_engine import PlanSessionView, effective_plan_s
 from backend.services.revamp_load_plan import chronic_weekly_tss, revamp_week_load
 from backend.services.race_finish_estimate import estimate_race_finish
 from backend.services.week_view import week_payload as week_board
-from backend.services.sync_provider_status import build_providers, dot_state
+from backend.services.sync_provider_status import build_providers, dot_state, sync_word_label, sync_word_state
 from backend.services.training_load import estimate_historical_pace_and_tss, estimate_planned_session_metrics
 from backend.services.weekly_rollup import normalize_week_start
 from backend.services.week_view import week_view
@@ -370,17 +370,7 @@ def week_planned_over_ceiling(session: Session, user_id: uuid.UUID, today: date)
     }
 
 
-from backend.services.score_format import display_tss, format_duration_min, short_race_name  # noqa: E402
-
-
-def format_duration_hms(seconds: Optional[int]) -> Optional[str]:
-    if seconds is None or seconds <= 0:
-        return None
-    h, rem = divmod(int(seconds), 3600)
-    m, s = divmod(rem, 60)
-    if h:
-        return f"{h}:{m:02d}:{s:02d}"
-    return f"{m}:{s:02d}"
+from backend.services.score_format import display_tss, format_duration_hms, format_duration_min, short_race_name  # noqa: E402
 
 
 def format_race_time(seconds: Optional[int]) -> Optional[str]:
@@ -1308,6 +1298,7 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
             "chips": build_chips(providers, alerts),
             "alerts": alerts,
             "sync": {n: dot_state(providers.get(n) or {}) for n in ("strava", "stryd")},
+            "sync_words": {n: sync_word_label(sync_word_state(providers.get(n) or {})) for n in ("strava", "stryd")},
             "review_count": len(queue),
         }, {"chips": [], "alerts": [], "sync": {}, "review_count": 0})
         return {"queue": queue, "chips": chips}

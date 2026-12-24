@@ -12,6 +12,11 @@ from sqlalchemy.orm import Session as _Session
 # ignored — letting a valid source (e.g. Stryd) win the merge instead.
 HR_MIN = 20
 HR_MAX = 250
+# A workout AVERAGE below this is not believable (a 37 is a strap dropout, not a
+# run). Single samples and resting HR keep the wide HR_MIN limit. The raw value
+# stays stored; readers clean it with clean_avg_hr so it shows as a dash and is
+# left out of drift, efficiency and TSS by heart rate.
+AVG_HR_MIN = 60
 
 
 def clean_hr(value):
@@ -25,6 +30,12 @@ def clean_hr(value):
     if HR_MIN <= v <= HR_MAX:
         return int(round(v))
     return None
+
+
+def clean_avg_hr(value):
+    """Workout-average HR within [AVG_HR_MIN, HR_MAX] as int, else None."""
+    hr = clean_hr(value)
+    return hr if hr is not None and hr >= AVG_HR_MIN else None
 
 
 def compute_best_values(workout) -> dict:

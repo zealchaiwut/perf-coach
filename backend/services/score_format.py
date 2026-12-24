@@ -31,6 +31,15 @@ def format_duration_min(seconds: Optional[Number]) -> Optional[str]:
     return f"{display_score(float(seconds) / 60)} min"
 
 
+def format_duration_hms(seconds: Optional[Number]) -> Optional[str]:
+    """h:mm:ss, or m:ss under an hour: 8416 -> '2:20:16' (#2371). None for missing or non-positive."""
+    if seconds is None or float(seconds) <= 0:
+        return None
+    h, rem = divmod(int(seconds), 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
 def format_load_kg(x: Optional[Number]) -> Optional[str]:
     """One decimal for loads: 13.33 -> '13.3 kg' (#2222)."""
     if x is None:

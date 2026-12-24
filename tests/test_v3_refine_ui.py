@@ -135,7 +135,7 @@ def test_r14_settings_opens_connections():
     assert 'DEFAULT_SECTION = "integrations"' in SETTINGS_JS
     assert "<summary>More</summary>" in SETTINGS_HTML
     integ = (REPO / "frontend/js/settings-integrations.js").read_text()
-    assert "Needs attention" in integ
+    assert "Sign in again" in integ  # #2375: one fixed word for a stale Strava token
 
 
 def test_r15_pwa_fixed_bar():

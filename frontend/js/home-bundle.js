@@ -335,7 +335,7 @@
       if (p.ui_action === "reauth" || p.ui_action === "reconnect" ||
           (key === "stryd" && global.StrydState && global.StrydState.isReauth(p))) {
         right = '<a class="rv-sync-pop__action" href="/v2/settings#integrations">' +
-          esc(p.ui_label || (p.ui_action === "reauth" ? "Sign in again" : "Reconnect")) + "</a>";
+          esc(p.sync_word || p.ui_label || "Sign in again") + "</a>";
       } else if (p.ui_action === "retry") {
         right = '<button type="button" class="rv-sync-pop__action rv-sync-pop__action-btn" data-sync-retry="' +
           key + '">' + esc(p.ui_label || "Retry") + "</button>";
@@ -795,7 +795,7 @@
           return r.ok ? r.json() : null;
         });
     me.then(function (u) {
-      if (u && u.is_admin) tab.hidden = false;
+      if (u && u.can_open_admin) tab.hidden = false;
     }).catch(function () {});
   }
 
@@ -886,7 +886,7 @@
       }
       window.fetchCurrentUser()
         .then(function (u) {
-          if (u && u.is_admin) adminTab.hidden = false;
+          if (u && u.can_open_admin) adminTab.hidden = false;
         })
         .catch(function () {});
     }
@@ -10099,7 +10099,7 @@
       tick(race.days_to_race, "#fdba74") + '<span class="h4-sm">days</span></div><div class="h4-pbar h4-bar"><i style="--w:' + esc(rl.pct || 0) +
       '%;background:#fdba74"></i></div><span class="h4-sm">' + esc(rl.sub || "") + "</span>" :
       '<span class="h4-lbl">Next goal race</span><div class="h4-val"><span class="h4-big">–</span></div><span class="h4-sm">No race set</span>', "Next goal race"));
-    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight</span><div class="h4-val"><span class="h4-big" data-ck-weight-num>' +
+    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight \u00b7 ' + esc(w.label || "7-day average") + '</span><div class="h4-val"><span class="h4-big" data-ck-weight-num>' +
       (w.value == null ? "–" : esc(w.value)) + '</span><span class="h4-sm">kg</span></div>' +
       spark(series(w.trend), "#5eead4") + '<span class="h4-sm">' + esc(w.sub || "") + "</span>", "Weight, open check-in"));
     return out.join("");
@@ -10119,7 +10119,7 @@
     ["stryd", "strava"].forEach(function (s) {
       var st = (c.sync || {})[s]; if (!st) return;
       var m = SYNC[st] || SYNC.amber;
-      out.push(chip("h4-chip--" + m[0], "/v2/settings#integrations", s.charAt(0).toUpperCase() + s.slice(1) + " · " + m[1], true));
+      out.push(chip("h4-chip--" + m[0], "/v2/settings#integrations", s.charAt(0).toUpperCase() + s.slice(1) + " · " + (((c.sync_words || {})[s]) || m[1]), true));
     });
     return out.join("");
   }

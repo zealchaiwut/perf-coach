@@ -28,6 +28,9 @@ REFERENCE_TOLERANCE = 0.05
 LONG_RUN_SECONDS = 90 * 60
 _EXCLUDED_SUBTYPES = frozenset({"race", "interval", "intervals", "tempo", "threshold", "fartlek", "repeats", "hills", "strides"})
 _INTERVAL_BANDS = frozenset({"tempo", "threshold", "hard"})
+EF_OUTLIER_LOW = 0.5
+EF_OUTLIER_HIGH = 2.0
+EF_OUTLIER_MIN_POINTS = 3
 
 
 def _g(o: Any, k: str):
@@ -123,6 +126,48 @@ def _week_start(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
+def mark_ef_outliers(series: dict) -> dict:
+    """Flag weekly efficiency-factor points outside 0.5x-2x the user's median in range.
+
+    Owner of the outlier rule (#2374). Mutates and returns ``series``: each point
+    gets ``ef_outlier`` (bool) and, when flagged, ``ef_note``. A likely cause is
+    named only when the week's own power or HR is itself outside the same band
+    against the user's median; otherwise the note says only that it is far from
+    the user's usual. With fewer than EF_OUTLIER_MIN_POINTS points nothing is
+    flagged (the median is not meaningful).
+    """
+    pts = [p for env in ("treadmill", "outdoor") for p in series.get(env, [])]
+    for p in pts:
+        p["ef_outlier"] = False
+    efs = [p["efficiency_factor"] for p in pts if p.get("efficiency_factor") is not None]
+    if len(efs) < EF_OUTLIER_MIN_POINTS:
+        return series
+    med = statistics.median(efs)
+    if med <= 0:
+        return series
+    med_pw = statistics.median([p["_power"] for p in pts if p.get("_power")] or [0]) or None
+    med_hr = statistics.median([p["_hr"] for p in pts if p.get("_hr")] or [0]) or None
+    for p in pts:
+        ef = p.get("efficiency_factor")
+        if ef is None or EF_OUTLIER_LOW * med <= ef <= EF_OUTLIER_HIGH * med:
+            continue
+        p["ef_outlier"] = True
+        note = "Efficiency factor %.2f is %.1fx your median of %.2f in this range; left out of the line." % (ef, ef / med, med)
+        cause = None
+        pw, hr = p.get("_power"), p.get("_hr")
+        if pw and med_pw and not (EF_OUTLIER_LOW * med_pw <= pw <= EF_OUTLIER_HIGH * med_pw):
+            cause = "average power %d W is far from your usual %d W" % (round(pw), round(med_pw))
+        elif hr and med_hr and not (EF_OUTLIER_LOW * med_hr <= hr <= EF_OUTLIER_HIGH * med_hr):
+            cause = "average heart rate %d bpm is far from your usual %d bpm" % (round(hr), round(med_hr))
+        if cause:
+            note += " Likely cause: " + cause + "."
+        p["ef_note"] = note
+    for p in pts:
+        p.pop("_power", None)
+        p.pop("_hr", None)
+    return series
+
+
 def compute_series(runs: list, splits_by_wk: dict, prefs: dict, ref_pace, ref_power,
                    from_d: date, to_d: date) -> dict:
     """Pure core: weekly medians per environment, plus long-run drift points."""
@@ -138,6 +183,8 @@ def compute_series(runs: list, splits_by_wk: dict, prefs: dict, ref_pace, ref_po
         env = "treadmill" if is_treadmill(r) else "outdoor"
         buckets[env][_week_start(wd)].append({
             "ef": efficiency_factor(r),
+            "power": _g(r, "avg_power"),
+            "avg_hr": _g(r, "avg_hr"),
             "hr": hr_at_reference(splits, ref_pace, ref_power),
         })
         if int(_g(r, "duration_seconds")) >= LONG_RUN_SECONDS and _g(r, "decoupling_percent") is not None:
@@ -149,14 +196,18 @@ def compute_series(runs: list, splits_by_wk: dict, prefs: dict, ref_pace, ref_po
             rows = weeks[wk]
             efs = [x["ef"] for x in rows if x["ef"] is not None]
             hrs = [x["hr"] for x in rows if x["hr"] is not None]
+            pws = [float(x["power"]) for x in rows if x.get("power")]
+            ahs = [float(x["avg_hr"]) for x in rows if x.get("avg_hr")]
             pts.append({
+                "_power": statistics.median(pws) if pws else None,
+                "_hr": statistics.median(ahs) if ahs else None,
                 "week_start": wk.isoformat(), "runs": len(rows),
                 "efficiency_factor": round(statistics.median(efs), 3) if efs else None,
                 "hr_at_reference": round(statistics.median(hrs), 1) if hrs else None,
             })
         out[env] = pts
     drift.sort(key=lambda p: p["date"])
-    return {"treadmill": out["treadmill"], "outdoor": out["outdoor"], "long_run_drift": drift}
+    return mark_ef_outliers({"treadmill": out["treadmill"], "outdoor": out["outdoor"], "long_run_drift": drift})
 
 
 def aerobic_efficiency(session, user_id: uuid.UUID, from_d: date, to_d: date) -> dict[str, Any]:

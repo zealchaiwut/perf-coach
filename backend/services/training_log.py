@@ -29,6 +29,7 @@ from backend.services.plan_match_payload import (
 )
 from backend.services.session_tss import session_tss as _session_tss
 from backend.services.training_month import skip_label as _skip_label
+from backend.services.workout_merge import clean_avg_hr
 from backend.utils.time import today_bangkok
 
 
@@ -235,7 +236,7 @@ def build_training_log(
             "duration_seconds": w.duration_seconds,
             "duration_minutes": round(w.duration_seconds / 60, 2) if w.duration_seconds is not None else None,
             "distance_km": float(w.distance_km) if w.distance_km is not None else None,
-            "avg_hr": w.avg_hr,
+            "avg_hr": clean_avg_hr(w.avg_hr),
             "elevation_m": w.elevation_m,
             "average_pace_seconds_per_km": _pace(w.workout_type, w.duration_seconds, w.distance_km),
             "tss": tss_fn(

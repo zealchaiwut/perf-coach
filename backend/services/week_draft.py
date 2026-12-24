@@ -822,7 +822,11 @@ def load_fixed_sessions(db: Session, user_id: uuid.UUID, ws: date, *, keep_user:
     for r in rows:
         if r.matched_workout_id is not None:
             matched.add(r.matched_workout_id)
-        if (r.plan_source or "") == "draft" or (r.status or "") == "skipped" or r.session_type == "rest":
+        if (r.plan_source or "") == "draft" or (r.status or "") == "skipped":
+            continue
+        if r.session_type == "rest":
+            if keep_user and _is_user_kept(r):  # #2373: a kept rest day stays rest; nothing is drafted on it
+                out.append(fixed_item(r.planned_date, "rest", r.name, None, 0, source="kept"))
             continue
         if not ((r.plan_source or "") == "coach" or (keep_user and _is_user_kept(r))):
             continue
@@ -994,6 +998,9 @@ def draft_week(
     specs: list[dict[str, Any]] = []
     fixed_run_days = {(f["planned_date"] - ws).days for f in fixed if f["session_type"] in ("run", "race", "other")}
     used_days: set[int] = set(fixed_run_days)
+    # #2373: days before today are history: never filled, never counted as open. Done/kept sessions stay as fixed.
+    past_idx = set(range(0, (today - ws).days)) if today is not None and 0 < (today - ws).days <= 7 else set()
+    used_days |= past_idx
     day_notes: list[str] = []
     # #2134: preferred rest days get no draft unless a hard session cannot fit elsewhere.
     rest_set = {int(x) for x in (rest_days or []) if 0 <= int(x) <= 6}
@@ -1006,6 +1013,7 @@ def draft_week(
             roles=roles, pace=pace_v, tagged=tagged_templates or {}, layer2=layer2, stage=stage, goal_km=goal_km,
             planned_km=planned_km, notes_out=notes_out,
         )
+        out_base = [x for x in out_base if (x["planned_date"] - ws).days not in past_idx]
         if fixed:
             out_base = [x for x in out_base if (x["planned_date"] - ws).days not in fixed_days]
             if notes_out is not None and _kept_note(fixed):
@@ -1207,6 +1215,14 @@ def draft_week(
                 used_days.add(d)
                 hard_idx.append(d)
             fallback_notes[:] = [n for n in fallback_notes if not n.startswith("Second quality became easy")]
+
+    # The notes describe the FINAL placement (never a quality that is drafted, never a drop that did not happen).
+    _why = f"no day is {hard_hours} h from the other hard days"
+    fallback_notes[:] = []
+    for k, d in enumerate(q_days):
+        if d is None:
+            fallback_notes.append(f"Quality dropped · {_why}" if not any(x is not None for x in q_days[:k]) and k == 0
+                                  else f"Second quality became easy + strides · {_why}")
 
     for d in q_days:
         if d is not None and _role_for_day(roles, d) != "quality":
@@ -1568,6 +1584,7 @@ def draft_week(
                     st["why"] = f"{st.get('why') or 'Strength'} · {fb['by_rule']['feet']}, light calf work"
                     sp["why"] = st["why"]
         notes += fb["reasons"]
+    specs = [x for x in specs if (x["planned_date"] - ws).days not in past_idx]  # #2373
     if fixed:
         specs = [x for x in specs if (x["planned_date"] - ws).days not in fixed_days]
         _kn = _kept_note(fixed)
@@ -1828,6 +1845,8 @@ def _review_summary(specs: list[dict[str, Any]], kept: list, *, cfg_hours: Any, 
     """#2335 Step 3 of the guided draft: the kept sessions, the totals and the checks, owned here (no maths in JS)."""
     kept_out = []
     for r in kept:
+        if r.session_type == "rest" or (r.status or "") == "skipped":
+            continue
         v2 = r.session_v2 if isinstance(r.session_v2, dict) else {}
         mins = v2.get("duration_minutes") or (r.structure or {}).get("duration_minutes") if isinstance(r.structure, dict) else v2.get("duration_minutes")
         kept_out.append({"id": str(r.id), "planned_date": r.planned_date.isoformat(), "session_type": r.session_type,

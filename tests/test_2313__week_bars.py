@@ -42,7 +42,7 @@ def test_over_target_warns_and_marker_in_track():
 
 def test_strength_line_estimated():
     _, b = _bars()
-    assert b["strength_line"].startswith("Strength 1 of 2 · gym load")
+    assert b["strength_line"].startswith("Strength 1 done · 0 planned · target 2 · gym load")
 
 
 def test_view_has_bars_and_js_never_reads_prev_week():

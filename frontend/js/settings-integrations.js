@@ -140,11 +140,11 @@
               var age = (Date.now() - new Date(d.synced_at).getTime()) / 1000;
               var stale = age > 48 * 3600;
               el.textContent = _connSummaryLine(d, 'token renews', _stravaRenewsAt) +
-                (stale ? ' · needs attention' : '');
+                (stale ? ' · sign in again' : '');
               if (stale) {
                 var badge = document.getElementById('strava-badge');
                 if (badge) {
-                  badge.textContent = (badge.textContent || 'Connected').replace(/^Connected/, 'Needs attention');
+                  badge.textContent = (badge.textContent || 'Connected').replace(/^Connected/, 'Sign in again');
                   badge.className = 'integration-badge integration-badge--unconfigured v3-conn-chip--warn';
                 }
               }
@@ -469,7 +469,7 @@
       })();
 
       function renderStravaDisconnected() {
-        document.getElementById('strava-badge').textContent = 'Disconnected';
+        document.getElementById('strava-badge').textContent = 'Not connected';
         document.getElementById('strava-badge').className = 'integration-badge integration-badge--disconnected';
         document.getElementById('strava-meta').textContent = '';
         var idRow = document.getElementById('strava-identity');
@@ -492,13 +492,12 @@
         var badgeEl = document.getElementById('strava-badge');
         var lastEl = document.getElementById('strava-last-synced');
         var lastText = lastEl ? lastEl.textContent || '' : '';
-        var stale = /needs attention/.test(lastText);
+        var stale = /sign in again/.test(lastText);
         if (!stale && expiresAt) {
           var ms = new Date(expiresAt).getTime() - Date.now();
           if (ms < 2 * 86400000) stale = true;
         }
-        var badgeText = stale ? 'Needs attention' : 'Connected';
-        badgeEl.textContent = badgeText;
+        badgeEl.textContent = stale ? 'Sign in again' : 'Up to date';
         badgeEl.className = 'integration-badge ' + (stale ? 'integration-badge--unconfigured v3-conn-chip--warn' : 'integration-badge--connected v3-conn-chip--ok');
         _stravaRenewsAt = expiresAt || null;
         document.getElementById('strava-meta').textContent = '';
@@ -786,7 +785,7 @@
       }
 
       function renderStrydDisconnected() {
-        document.getElementById('stryd-badge').textContent = 'Disconnected';
+        document.getElementById('stryd-badge').textContent = 'Not connected';
         document.getElementById('stryd-badge').className = 'integration-badge integration-badge--disconnected';
         document.getElementById('stryd-meta').textContent = '';
         var _ls = document.getElementById('stryd-last-synced'); if (_ls) _ls.textContent = '';
@@ -982,7 +981,7 @@
       }
 
       function renderStrydConnected(email, expiresAt) {
-        document.getElementById('stryd-badge').textContent = 'Connected';
+        document.getElementById('stryd-badge').textContent = 'Up to date';
         document.getElementById('stryd-badge').className = 'integration-badge integration-badge--connected';
         _strydRenewsAt = expiresAt || null;
         document.getElementById('stryd-meta').textContent = '';
