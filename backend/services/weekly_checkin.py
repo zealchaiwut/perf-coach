@@ -110,7 +110,9 @@ def _nights_before_half_past_midnight(session: Session, user_id: uuid.UUID, ws: 
 
 def _weight_block(session: Session, user_id: uuid.UUID, as_of: date) -> dict[str, Any]:
     rows = _weight_rows(session, user_id, as_of - timedelta(days=21), as_of)
+    from backend.services.weight_numbers import weight_numbers
     return {
+        "numbers": weight_numbers(session, user_id, as_of),
         "avg_7d_kg": na_val(avg7 := seven_day_avg(rows, as_of), unit="kg", display=display_weight_kg(avg7)),
         "weekly_rate_kg": na_val(weekly_rate_kg(rows, as_of), unit="kg"),
     }

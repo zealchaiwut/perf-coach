@@ -11,6 +11,7 @@ from datetime import date as _date, timedelta as _timedelta
 
 from sqlalchemy.orm import Session
 
+from backend.services.workout_merge import clean_avg_hr
 from backend.db import engine
 from backend.models import AppConfig, Race, User, UserPreferences, WeightEntry, Workout
 from backend.services.guardrail import get_guardrail_result
@@ -225,7 +226,7 @@ def compute_weekly_summary(user_id, week_start: _date) -> dict:
                     "laps": laps,
                     "decoupling_pct": decoupling_pct,
                     "avg_power": workout.avg_power,
-                    "avg_hr": workout.avg_hr,
+                    "avg_hr": clean_avg_hr(workout.avg_hr),
                     "distance_km": float(workout.distance_km) if workout.distance_km is not None else None,
                     "duration_seconds": workout.duration_seconds,
                     "speed_signal": workout.speed_signal,

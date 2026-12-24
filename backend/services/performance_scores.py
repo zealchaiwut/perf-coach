@@ -8,6 +8,7 @@ from datetime import date as _date, datetime as _datetime, timedelta as _timedel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from backend.services.workout_merge import clean_avg_hr
 from backend.db import engine
 from backend.models import PerformanceScoreHistory, Race, User, UserPreferences, Workout, WorkoutSplit
 from backend.services.duration_curve_best_effort import get_athlete_duration_curve
@@ -506,7 +507,7 @@ def get_performance_payload(
                     "laps": laps,
                     "decoupling_pct": decoupling_pct,
                     "avg_power": workout.avg_power,
-                    "avg_hr": workout.avg_hr,
+                    "avg_hr": clean_avg_hr(workout.avg_hr),
                     "distance_km": float(workout.distance_km) if workout.distance_km is not None else None,
                     "duration_seconds": workout.duration_seconds,
                     # Pre-computed speed signal (issue #1048): the best hard-effort
