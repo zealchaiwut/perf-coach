@@ -1050,6 +1050,32 @@ def _week_intensity(session, user_id, ws: date, days: list, draft_rows: list) ->
     return intensity_mix.intensity_payload(runs, target)
 
 
+def day_title(day: dict[str, Any], *, has_draft: bool, today: date) -> Optional[str]:
+    """#2364: the one title for a day the phone and web show when it has no session of its own.
+
+    Travel/blocked and recovery tags win, then a race, then the empty-day wording
+    (same words as the Week board: past -> Nothing done, preferred rest -> Rest day, else Free day).
+    A day with sessions or drafts has no title (the cards speak for themselves).
+    """
+    items = day.get("items") or []
+    race = next((it for it in items if str(it.get("kind") or "").lower() == "race"), None)
+    if race is not None:
+        return race.get("name") or "Race"
+    if day.get("blocked"):
+        return day["blocked"].get("text") or day["blocked"].get("label")
+    rec = day.get("recovery")
+    if rec:
+        base = f"Recovery after {rec['race_name']}" if rec.get("race_name") else "Recovery"
+        return f"{base} \u00b7 day {rec.get('day')} of {rec.get('of')}"
+    if items or has_draft or day.get("ghosts"):
+        return None
+    if str(day.get("date")) < today.isoformat():
+        return "Nothing done"
+    if day.get("is_preferred_rest"):
+        return "Rest day"
+    return "" if str(day.get("date")) == today.isoformat() else "Free day"
+
+
 def week_payload(
     user_id: uuid.UUID,
     week_start: date,
@@ -1144,6 +1170,7 @@ def week_payload(
         draft_by_day[dr["planned_date"]] = draft_by_day.get(dr["planned_date"], 0) + int(round(float(dr.get("estimated_tss") or 0)))
     for dd in days:
         dd["draft_tss"] = draft_by_day.get(dd["date"], 0)
+        dd["title"] = day_title(dd, has_draft=dd["date"] in draft_by_day, today=today)
     try:
         hours_available = merge_v3_settings(settings_from_row(session.get(RevampLoadSettings, user_id))).get("hours_available")
     except Exception:

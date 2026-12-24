@@ -20,8 +20,8 @@ def test_format_helpers_node_harness():
 
 
 def test_week_uses_shared_helpers_not_iso_or_missed_next():
-    src = _read(M / "week.js")
-    assert "MFormat.weekDays" in src or "F.weekDays" in src
+    src = _read(M / "home.js")
+    assert "F.weekRows" in src
     assert "filter(function (s) { return !s.done; })[0]" not in src
 
 
@@ -38,7 +38,7 @@ def test_log_is_review_queue_with_empty_state():
 
 def test_shell_loads_format_before_screens():
     html = _read(REPO / "frontend" / "pages" / "m-shell.html")
-    assert html.index("/js/m/format.js") < html.index("/js/m/week.js")
+    assert html.index("/js/m/format.js") < html.index("/js/m/home.js")
     assert "/js/m/format.js" in _read(REPO / "frontend" / "sw.js")
 
 

@@ -11,7 +11,6 @@ READ = lambda p: (ROOT / p).read_text()
 CARD = READ("frontend/js/lib/session-card.js")
 BOARD = READ("frontend/js/v2-plan-week-board.js")
 LOG = READ("frontend/js/v2-training-log.js")
-PHONE = READ("frontend/js/m/week.js")
 CSS = READ("frontend/css/v3.css")
 MOCK = READ("docs/revamp/mocks/v3/TrainingWeekStates.dc.html")
 
@@ -69,7 +68,7 @@ def test_ghost_is_dashed_box():
 
 # Acceptance: clicking any card opens the drawer --------------------------------
 def test_all_surfaces_use_shared_card_and_bind_click():
-    for src in (BOARD, LOG, PHONE):
+    for src in (BOARD, LOG):  # #2364: the phone Home has its own read-only rows
         assert "SessionCard.html" in src and "SessionCard.bind" in src
     assert "V2SessionEditor.openPlanned" in CARD  # planned/draft/coach cards open the drawer
     assert "V2SessionDrawer" in CARD  # #2102: one drawer for done runs, strength and planned

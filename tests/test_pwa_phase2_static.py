@@ -51,25 +51,15 @@ def test_deep_links_served_by_shell():
 
 
 def test_today_first_paint_from_store():
-    js = (REPO / "frontend" / "js" / "m" / "today.js").read_text(encoding="utf-8")
+    js = (REPO / "frontend" / "js" / "m" / "home.js").read_text(encoding="utf-8")
     assert "MStore.getBundle()" in js
-    assert js.index("MStore.getBundle()") < js.index("/api/mobile/today-link")
     assert "refreshBundle" in js
     shell = (REPO / "frontend" / "js" / "m" / "shell.js").read_text(encoding="utf-8")
-    assert "MToday.mount()" in shell
+    assert "MHome.mount()" in shell
     gym = (REPO / "frontend" / "js" / "m" / "gym.js").read_text(encoding="utf-8")
     assert "sessionIdFromPath" in gym
     body = (REPO / "frontend" / "js" / "m" / "body.js").read_text(encoding="utf-8")
     assert "weigh-in" in body
 
 
-def test_today_variants_harness():
-    harness = REPO / "tests" / "js" / "test_m_today.mjs"
-    proc = subprocess.run(
-        ["node", "--test", str(harness)],
-        cwd=str(REPO),
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr
+# #2364: the Today variants harness went with today.js; Home is covered by tests/test_2364__week_rows_match_web_board.py
