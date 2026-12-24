@@ -203,6 +203,12 @@
   }
 
   function ov() { return state.overview || {}; }
+  (function () { try { var q = new URLSearchParams(location.search).get("race"); if (q) state.selectedRaceId = q; } catch (e) { /* no URL params */ } })();
+  // BB-6: the backend's warning level for a race (race_warnings owner), drawn as a mark with an icon and a word.
+  function warnMark(id) {
+    var w = (ov().race_warnings || {})[id];
+    return w && w.level && global.SeasonReadiness ? global.SeasonReadiness.levelMark(w.level) : "";
+  }
 
   function listedRaces() {
     return (ov().races || collectSeasonRaces());
@@ -240,6 +246,7 @@
       '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-label">Goal ladder</span><p class="v3-sm">Loading\u2026</p></section></div>' +
       "</div></div>";
     bindV4();
+    if (global.SeasonReadiness && sel) global.SeasonReadiness.mount(sel, { reload: function () { return load(); } });
     loadGoalLadder();
     wireQualityLadders();
     syncRaceCardHeight();
@@ -360,7 +367,7 @@
     var err = r.estimate_error_pct != null ? esc(errPct(r.estimate_error_pct)) : "\u2014";
     return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" role="button" tabindex="0">' +
       '<span class="v3-hs-date v3-mono">' + esc(r.date_label || fmtDay(r.date || r.race_date)) + "</span>" +
-      '<span class="v3-rl-name"><b title="' + esc(r.name) + '">' + esc(r.name) + '</b><span class="v3-rm v3-rl-meta">' + esc(kmLabel(r.distance_km)) + "</span></span>" +
+      '<span class="v3-rl-name"><b title="' + esc(r.name) + '">' + esc(r.name) + '</b><span class="v3-rm v3-rl-meta">' + esc(kmLabel(r.distance_km)) + ' · <button type="button" class="v3-link v3-hist-cmp" data-compare-race="' + esc(r.id) + '" aria-label="Compare ' + esc(r.name) + ' with another race">Compare</button></span></span>' +
       '<span class="v3-mono v3-rl-result">' + chip + "</span>" +
       '<span class="v3-mono v3-hs-est">' + est + "</span>" +
       '<b class="v3-hist-err v3-mono">' + err + "</b>" +
@@ -399,7 +406,7 @@
     var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km);
     return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" data-edit-race="1" role="button" tabindex="0" title="' + esc(r.name) + '">' +
       '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(pri, done) +
-      "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b></span>" +
+      "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b>" + warnMark(r.id) + "</span>" +
       '<span class="v3-rm v3-rl-meta">' + esc(meta) + " · " + rpe + "</span></span>" +
       '<span class="v3-rl-time">' + time + "</span>" +
       '<span class="v3-rl-est">' + estInner + "</span>" +
@@ -691,6 +698,7 @@
     fitBusy = false;
     if (!pass) fitColumns(1);
   }
+  document.addEventListener("v3:relayout", function () { state.gapPlotH = null; fitColumns(); });
   var fitTimer = null;
   window.addEventListener("resize", function () {
     clearTimeout(fitTimer);
@@ -1094,6 +1102,14 @@
         renderSeason();
       });
     };
+    document.querySelectorAll("[data-compare-race]").forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        var rid = b.getAttribute("data-compare-race"), r = listedRaces().filter(function (x) { return String(x.id) === rid; })[0];
+        if (r && global.SeasonReadiness) global.SeasonReadiness.compare(r);
+      };
+      b.onkeydown = function (e) { e.stopPropagation(); };
+    });
     document.querySelectorAll("[data-race-tab]").forEach(function (b) {
       b.onclick = function () { setRaceTab(b.getAttribute("data-race-tab")); renderSeason(); };
     });
@@ -2196,6 +2212,23 @@
     return monthsBeforeISO(raceDate, 6);
   }
 
+  // BB-6: the add/edit warning. Shown when date, distance or priority changed (always for a new race).
+  function warnCheck(host, d) {
+    if (!global.SeasonReadiness) return;
+    var o = d.orig;
+    var changed = !o || o.race_date !== d.race_date || Number(o.distance_km) !== Number(d.distance_km) || o.priority !== d.priority;
+    var box = host.querySelector("#v3-r-warn");
+    if (!box) return;
+    if (d.repaintKeepWarn && d.warnRes) { // a choice was just made: keep the warning and the choice on screen
+      d.repaintKeepWarn = false;
+      box.innerHTML = global.SeasonReadiness.warnHtml(d.warnRes, d);
+      global.SeasonReadiness.wireChoices(host, d, clock);
+      return;
+    }
+    if (!changed) { box.innerHTML = ""; return; }
+    global.SeasonReadiness.checkForm(host, d, clock);
+  }
+
   function openRaceModal(id) {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
@@ -2218,7 +2251,8 @@
       recovery_days: r.recovery_days != null ? r.recovery_days : null,
       recovery_days_default: r.recovery_days_default != null ? r.recovery_days_default : null,
       recovery_days_effective: r.recovery_days_effective != null ? r.recovery_days_effective : null,
-      recovery_orig: r.recovery_days_effective != null ? r.recovery_days_effective : null
+      recovery_orig: r.recovery_days_effective != null ? r.recovery_days_effective : null,
+      orig: existing ? { race_date: String(r.race_date || r.date || "").slice(0, 10), distance_km: r.distance_km, priority: r.priority } : null
     };
     paintRaceModal(host, existing);
   }
@@ -2335,6 +2369,7 @@
           esc(d.season_start_custom ? (d.season_start || "") : suggestSeasonStart(d.race_date, d.id)) + '">' +
           '<span class="rv-subtitle">6 months before this race, or the day after the previous A race. Change the date to set it yourself.</span></label>'
         : "") +
+      '<div id="v3-r-warn" class="v3-wl-slot" aria-live="polite"></div>' +
       '<div class="v3-grid-2b"><label class="v3-f">Target time<input class="v3-in v3-mono" id="v3-r-goal" value="' +
       esc(d.goal_time_seconds ? clock(d.goal_time_seconds) : "") + '" placeholder="h:mm:ss" style="font-size:18px;font-weight:700">' +
       '<span class="rv-subtitle" id="v3-r-pace"></span></label>' +
@@ -2372,6 +2407,7 @@
         if (startEl) startEl.value = suggestSeasonStart(d.race_date, d.id);
       }
       debouncePreview();
+      d.warnChoice = ""; warnCheck(host, d);
     };
     var seasonStartEl = document.getElementById("v3-r-season-start");
     if (seasonStartEl) seasonStartEl.oninput = function (e) {
@@ -2385,6 +2421,8 @@
     };
     document.getElementById("v3-r-notes").oninput = function (e) { d.notes = e.target.value; };
     loadPacing(d, host, existing);
+    d.repaint = function () { paintRaceModal(host, existing); };
+    warnCheck(host, d);
     function pacingRead() {
       var type = document.getElementById("v3-p-type").value;
       var cap = document.getElementById("v3-p-cap").value, then = document.getElementById("v3-p-then").value;
@@ -2429,7 +2467,7 @@
       if (v > 0) { d.distance_km = v; debouncePreview(); }
     };
     host.querySelectorAll("[data-pri]").forEach(function (btn) {
-      btn.onclick = function () { d.priority = btn.getAttribute("data-pri"); paintRaceModal(host, existing); debouncePreview(); };
+      btn.onclick = function () { d.priority = btn.getAttribute("data-pri"); d.warnChoice = ""; paintRaceModal(host, existing); debouncePreview(); };
     });
     host.querySelectorAll("[data-rpe]").forEach(function (btn) {
       btn.onclick = function () { d.planned_rpe = parseInt(btn.getAttribute("data-rpe"), 10); paintRaceModal(host, existing); debouncePreview(); };
@@ -2583,6 +2621,9 @@
           var msg = typeof det === "string" ? det : (det && (det.message || det.error)) || "Could not save the race.";
           throw new Error(msg);
         });
+      })
+      .then(function (saved) {
+        return (global.SeasonReadiness ? global.SeasonReadiness.afterSave(d) : Promise.resolve()).then(function () { return saved; });
       })
       .then(function (saved) {
         return csrfFetch(OVERVIEW_API).then(function (r) { return r.json(); }).then(function (ov) { return { ov: ov, saved: saved }; });

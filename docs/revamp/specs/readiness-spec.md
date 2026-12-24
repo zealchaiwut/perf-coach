@@ -95,3 +95,25 @@ The summary names the biggest difference on record and never claims a cause.
 - a C race at RPE 6 or lower more than 1 week before: no warning by itself
 Week numbers are per user in Plan settings > Advanced (`warn_marathon_weeks` 8, `warn_a_weeks` 4, `warn_half_weeks` 3,
 `warn_many_weeks` 8, `warn_many_count` 3; `warn_easy_c_days` 7 has no screen).
+
+## BB-6 Readiness and warnings on screen (#2359, boards 24b, 24c, 24d)
+
+Owner of every value and sentence: `backend/services/race_warning_actions.py` (plus the BB-4 owners above). The screen
+(`frontend/js/v3-season-readiness.js`, `home-v4-lower.js`) only draws and sends choices; no maths in JS.
+
+- **Readiness window.** `readiness.window` on `GET /api/races/{id}/readiness`: shown from 10 weeks before an A race, 4 before a
+  B race, 1 before a C race, upcoming races only. The row has five tiles and the next step; a tap opens the full list.
+- **Compare.** `GET /api/races/{id}/compare?other=` adds `options` (the user's other races) for the picker. Opened from race
+  detail and from a past race in History. Missing values read "not saved"; differing rows are highlighted with a dot and the word.
+- **Temperature.** `readiness-record` returns `ask_temperature` for a finished race with no temperature and no earlier skip.
+  `POST /api/races/{id}/result-temperature` saves `temperature_c` or `skip: true` (remembered; asked once).
+- **Add/edit warning.** `POST /api/race-warnings` also returns `timeline` and, for an A race, `choices`: Make it a B race
+  (priority B), Keep A with an easier goal (`goal_time_seconds`: 5 percent slower, rounded up to a whole minute; plus an
+  optional offer of 14 recovery days after the marathon, applied only when the user ticks it), Keep A as it is. None blocks a save.
+  The warning shows when date, distance or priority changed (always for a new race).
+- **Races nearby (existing A race).** `GET /api/races/{id}/nearby`; `POST .../nearby/set-all` sets only planned C races near
+  it to RPE 6 and stores the old values; `.../undo` restores them; `.../dismiss` is remembered in `revamp_load_settings.phase._ui`
+  against a signature of the A race and the races near it, so it comes back when those change.
+- **Marks.** A small mark with an icon and a word (Warning / Watch) on a race row; red and amber never rely on colour alone.
+- **Home.** `lower_cards.load.ready` is set only while the nearest upcoming race is in its window; it replaces the 8-week line and
+  the 14-day text, keeps the ratio and the bar, and links to `/v2/performance?tab=season&race=<id>`.
