@@ -16,7 +16,6 @@ body.m-app .m-tabbar a {
 }
 body.m-app .m-tabbar a.on { color: #0b1530; background: #e4ff52; border-radius: 12px 12px 0 0; }
 body.m-app .m-week-card { appearance: none; width: 100%; text-align: left; background: #fff; border: 0; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
-body.m-app .m-offline-chip { background: rgba(255,255,255,0.14); color: #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; align-self: flex-start; }
 body.m-app .m-type.on, body.m-app [data-rpe].on { background: #e4ff52; color: #0b1530; }
 /* #2065 phone: contrast >= 4.5:1, 12px nav labels, 48px taps, skeletons, type colours */
 body.m-app .m-tabbar a { font-size: 12px; min-height: 48px; display: flex; align-items: center; justify-content: center; }
@@ -264,7 +263,6 @@ body.m-play .m-main { padding: 6px 14px 0; }
 .m-signout { justify-content: center; color: #fde4e4; font-size: 14px; }
 .m-card--warn, .m-card--amber { border: 2px solid #f59e0b; }
 .m-card--red { border: 2px solid #f87171; }
-.m-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
 .m-more { display: flex; flex-direction: column; gap: 10px; }
 .m-more .m-muted, .m-more .m-card > span { font-size: 13px; }
 body.m-app .m-more .m-kicker { color: #5f6b84; }
