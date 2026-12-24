@@ -39,6 +39,8 @@ from backend.models import (
 )
 from backend.services.axis_strength import fetch_trend_mass, get_anchor_lifts, get_strength
 from backend.services.review_queue import review_queue
+from backend.services.lap_rows import lap_rows
+from backend.services.workout_merge import clean_hr
 from backend.services.week_view import week_view
 from backend.utils.time import today_bangkok
 
@@ -52,7 +54,7 @@ _ROW_KEYS = (
     "id", "date", "type", "run_subtype", "title", "display_name", "race_id", "type_label", "kind_label", "detail_label", "type_state",
     "tss", "distance_km", "duration_seconds", "average_pace_seconds_per_km", "avg_hr", "plan_match",
     "notes", "source", "exercise_count", "sets_summary", "row_kind", "planned_id", "planned_status",
-    "skip_label", "start_time",
+    "skip_label", "start_time", "session_effort",
 )
 
 
@@ -216,6 +218,8 @@ def _log_section(session: Session, uid, today: date) -> dict[str, Any]:
     weeks = []
     for wk in res["weeks"]:
         rows = [{k: e[k] for k in _ROW_KEYS if k in e} for e in wk["entries"] if e.get("type") != "rest"]
+        for r in rows:
+            r["avg_hr"] = clean_hr(r.get("avg_hr"))  # not believable -> None; the phone shows a dash
         weeks.append({"week_start": wk["week_start"], "week_end": wk["week_end"], "label": wk["label"],
                       "summary": wk["summary"], "skipped_count": wk["skipped_count"], "entries": rows})
     return {"days": LOG_DAYS, "weeks": weeks}
@@ -265,11 +269,10 @@ def _session_detail(session: Session, uid, log: dict[str, Any]) -> dict[str, Any
         sp = splits.get(wid) or []
         entry: dict[str, Any] = {
             "tiles": {"duration_seconds": w.duration_seconds, "distance_km": e.get("distance_km"),
-                      "tss": e.get("tss"), "avg_hr": w.avg_hr, "pace_seconds_per_km": e.get("average_pace_seconds_per_km")},
+                      "tss": e.get("tss"), "avg_hr": clean_hr(w.avg_hr), "pace_seconds_per_km": e.get("average_pace_seconds_per_km")},
             "pills": {"type_label": e.get("type_label"), "kind_label": e.get("kind_label"), "detail_label": e.get("detail_label"), "type_state": e.get("type_state"), "source": e.get("source")},
             "plan_match": e.get("plan_match"),
-            "laps": [{"index": s.split_index, "distance_km": float(s.distance_km), "duration_seconds": s.duration_seconds,
-                      "avg_hr": s.avg_hr} for s in sp],
+            "laps": lap_rows(sp),
             "run_sections": pvd.run_drawer_sections(ps, sp) if (ps is not None and sp) else [],
         }
         if wid in canon_by:

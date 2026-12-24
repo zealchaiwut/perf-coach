@@ -16,6 +16,35 @@
     return wd + " " + parseInt(p[2], 10) + " " + MONTHS[+p[1] - 1];
   }
 
+  /** "2026-12-16" -> "Wed 16" */
+  function shortDay(iso) {
+    var p = prettyDay(iso);
+    return p ? p.split(" ").slice(0, 2).join(" ") : "";
+  }
+
+  /** ("2026-12-14", "2026-12-20") -> "14–20 Dec"; across months "28 Dec–3 Jan". */
+  function weekRange(a, b) {
+    var x = String(a || "").slice(0, 10).split("-"), y = String(b || "").slice(0, 10).split("-");
+    if (x.length !== 3 || y.length !== 3) return "";
+    var dx = parseInt(x[2], 10), dy = parseInt(y[2], 10);
+    return x[1] === y[1] ? dx + "–" + dy + " " + MONTHS[+y[1] - 1] : dx + " " + MONTHS[+x[1] - 1] + "–" + dy + " " + MONTHS[+y[1] - 1];
+  }
+
+  /** seconds per km -> "7:41" */
+  function pace(sec) {
+    if (!sec || sec <= 0) return "";
+    var s = Math.round(sec);
+    return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+  }
+
+  /** seconds -> "1:05:43" (over an hour) or "29:05" */
+  function clock(sec) {
+    if (sec == null || sec < 0) return "";
+    var s = Math.round(sec), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return h ? h + ":" + two(m) + ":" + two(r) : m + ":" + two(r);
+  }
+
   function isStrength(s) {
     var k = String((s && (s.kind || s.session_type || s.type)) || "").toLowerCase();
     return k.indexOf("strength") >= 0 || k.indexOf("gym") >= 0 || k.indexOf("support") >= 0;
@@ -132,6 +161,6 @@
     return n + " × " + reps + (kg ? " @ " + kg + " kg" : "");
   }
 
-  return { prettyDay: prettyDay, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
+  return { prettyDay: prettyDay, shortDay: shortDay, weekRange: weekRange, pace: pace, clock: clock, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
            weekDays: weekDays, weekRows: weekRows, nextSession: nextSession, nextStrength: nextStrength, setSummary: setSummary };
 });
