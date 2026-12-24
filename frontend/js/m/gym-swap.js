@@ -1,9 +1,9 @@
 /* #2367 phone Gym swap (board 17m) and exercise picker for "+ Exercise". Offline: reads only the cached bundle. */
 (function (root, factory) {
-  var api = factory();
+  var api = factory(root);
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MGymSwap = api;
-})(typeof window !== "undefined" ? window : this, function () {
+})(typeof window !== "undefined" ? window : this, function (root) {
   "use strict";
 
   var st = null;
