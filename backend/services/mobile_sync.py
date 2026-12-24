@@ -403,6 +403,10 @@ def _review(session: Session, user_id, kind: str, payload: dict, when: datetime)
                 pass
         if "notes" in payload or "remarks" in payload:
             _set_note(w, payload.get("notes", payload.get("remarks")))
+        if payload.get("reviewed"):  # phone Save and next (#2365): same as the web review card's Save
+            from backend.services.workout_review import mark_reviewed
+
+            mark_reviewed(session, w)
     if payload.get("link") or payload.get("planned_id"):
         from backend.services.plan_link import PlanLinkConflict, apply_review_link
         from backend.utils.time import today_bangkok
