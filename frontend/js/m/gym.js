@@ -3,7 +3,7 @@
   "use strict";
 
   var S = global.MGymSession;
-  var ctx = { session: null, bundle: null, state: null, root: null, engine: null, clock: null };
+  var ctx = { base: null, session: null, bundle: null, state: null, root: null, engine: null, clock: null };
 
   function sessionIdFromPath() {
     var m = location.pathname.match(/\/m\/gym\/([^/]+)/);
@@ -32,7 +32,7 @@
       edit_log: [],
       rest_until: null,
       rest_label: "",
-      apply_to_future: true,
+      apply_to_future: false,  /* #2367: a swap is for this session unless the user says otherwise */
       screen: "play",
       timer: null,
       active: true
@@ -41,7 +41,7 @@
 
   function persist() {
     ctx.state.active = true;
-    if (ctx.session && /^(tpl|free)-/.test(String(ctx.session.id))) ctx.state.session_def = ctx.session;
+    if (ctx.base && /^(tpl|free)-/.test(String(ctx.base.id))) ctx.state.session_def = ctx.base;
     if (global.MGymResume && ctx.session) MGymResume.snapshot(ctx.state, ctx.session, Date.now());
     return Promise.all([
       MStore.setSession(ctx.state),
@@ -55,6 +55,7 @@
 
   function stopClocks() {
     if (ctx.clock) { clearInterval(ctx.clock); ctx.clock = null; }
+    if (ctx.clock2) { clearInterval(ctx.clock2); ctx.clock2 = null; }
     if (ctx.engine) { ctx.engine.pause(); ctx.engine.onTick = null; ctx.engine.onStep = null; ctx.engine = null; }
   }
 
@@ -76,82 +77,125 @@
     return S.clock((Date.now() - (ctx.state.started_at || Date.now()) - (ctx.state.pause_accum || 0)) / 1000);
   }
 
-  /* ── header ─────────────────────────────────────────────────────────────── */
-  function headHtml(sections, cur) {
-    var sec = sections[cur];
-    var title = sec ? sec.title : "Session done";
-    if (sec && (sec.kind === "superset" || sec.kind === "circuit")) {
-      title += " · round " + Math.min(currentRound(sec) + 1, sec.rounds) + " of " + sec.rounds;
+  /* ── helpers (#2367: boards 17f / 17l) ─────────────────────────────────── */
+  function gymBundle() { return (ctx.bundle && ctx.bundle.gym) || {}; }
+  function stepOf(field) { return Number((gymBundle().steps || {})[field]) || (field === "kg" ? 2.5 : field === "time_s" ? 5 : 1); }
+  function lastFor(name) { return ((ctx.bundle && ctx.bundle.last_numbers) || gymBundle().last_numbers || {})[name] || null; }
+  function isBarbell(name) { return (gymBundle().barbell || []).indexOf(name) !== -1; }
+  function exLabel(it, pos) { return (it.ex.pair_label ? it.ex.pair_label + " " : "") + it.ex.name; }
+  function sideOf(plan, ex) { return plan.side === "each" || ex.side === "each"; }
+
+  function currentSectionIndex(sections) {
+    var f = ctx.state.focus;
+    if (f != null) {
+      for (var k = 0; k < sections.length; k++) if (sections[k].id === f && !S.isSectionDone(sections[k], ctx.state.results)) return k;
+      ctx.state.focus = null;
     }
-    var segs = sections.map(function (s, i) {
-      return '<span class="mg-seg' + (i < cur ? " done" : i === cur ? " now" : "") + '"></span>';
-    }).join("");
-    var line = S.stateLine(sections, cur).map(function (x) {
-      var label = esc(x.name) + (x.state === "done" ? " ✓" : "");
-      return x.state === "now" ? "<b>" + label + "</b>" : label;
-    }).join(" · ");
-    return '<div class="mg-head"><div class="mg-kick"><a href="/m/week" class="mg-back" aria-label="Back">‹</a>' +
-      '<span>Gym · ' + esc(ctx.session.name || "Strength") + ' · <span id="mg-elapsed">' + elapsedText() + '</span> elapsed</span>' +
-      '<button type="button" id="mg-edit" class="mg-link">Edit</button></div>' +
-      '<div class="mg-sp" id="mg-awake-note"' + (ctx.awakeNote ? "" : " hidden") + '>Keep the screen on during the session.</div>' +
-      '<div class="mg-title">' + esc(title) + '</div><div class="mg-segs">' + segs + '</div>' +
-      '<div class="mg-line">' + line + "</div></div>";
+    for (var i = 0; i < sections.length; i++) if (!S.isSectionDone(sections[i], ctx.state.results)) return i;
+    return sections.length;
   }
 
-  /* ── section runners ────────────────────────────────────────────────────── */
+  function currentRound(sec) {
+    var c = S.cursor(sec, ctx.state.results);
+    return c ? c.round : (sec.rounds || 1);
+  }
+
+  function elapsedText() {
+    return S.clock((Date.now() - (ctx.state.started_at || Date.now()) - (ctx.state.pause_accum || 0)) / 1000);
+  }
+
+  function setsOverall(sections) {
+    var done = 0, total = 0;
+    sections.forEach(function (s) { var p = S.progress(s, ctx.state.results); done += p.done; total += p.total; });
+    return { done: done, total: total };
+  }
+
+  /** The values the steppers start from: what was changed on this set, else the plan, else the last numbers. */
+  function draftFor(key, plan, ex) {
+    var d = ctx.state.draft && ctx.state.draft[key];
+    if (d) return { reps: d.reps, time_s: d.time_s, kg: d.kg, edited: true };
+    var last = lastFor(ex.name) || {};
+    var timed = plan.time_s && !plan.reps;
+    return { reps: timed ? null : (plan.reps || last.reps || 0), time_s: timed ? plan.time_s : null,
+      kg: plan.kg || Number(last.kg) || 0, edited: false };
+  }
+
+  /* ── top of every set screen ───────────────────────────────────────────── */
+  function topHtml(sections, cur) {
+    var segs = sections.map(function (s, i) {
+      return '<span class="gs-seg' + (S.isSectionDone(s, ctx.state.results) ? " d" : i === cur ? " c" : "") + '"></span>';
+    }).join("");
+    var sets = setsOverall(sections);
+    return '<div class="gs-top"><button type="button" class="gs-chip gs-early" id="gs-early"' + (sets.done ? "" : " disabled") + '>■ Finish early</button>' +
+      '<span class="gs-clock m-mono" id="mg-elapsed" aria-label="Gym · ' + esc(ctx.session.name || "Strength") + ' · elapsed">' + elapsedText() + "</span>" +
+      '<button type="button" class="gs-chip" id="gs-outline">☰ Outline</button></div>' +
+      '<div class="gs-segs">' + segs + "</div>";
+  }
+
+  function titleHtml(lbl, title, line) {
+    return '<div class="gs-title"><span class="gs-lbl">' + esc(lbl) + '</span><span class="gs-sm" id="mg-awake-note"' + (ctx.awakeNote ? "" : " hidden") +
+      '> · screen stays on</span><h2>' + esc(title) + '</h2><span class="gs-sm">' + esc(line) + "</span></div>";
+  }
+
+  /* ── set logging (board 17f): straight sets and supersets ─────────────── */
+  function logHtml(sections, cur) {
+    var sec = sections[cur];
+    var cu = S.cursor(sec, ctx.state.results);
+    var it = sec.items[cu.now.pos], ex = it.ex;
+    var sets = plannedSets(ex);
+    var plan = sets[cu.now.set] || sets[sets.length - 1] || {};
+    var key = cu.now.key;
+    var d = draftFor(key, plan, ex);
+    var timed = d.time_s != null;
+    var side = sideOf(plan, ex);
+    var superset = sec.kind === "superset";
+    var lbl = superset ? sec.title + " · round " + (cu.now.set + 1) + " of " + sec.rounds : sec.title + " · set " + (cu.now.set + 1) + " of " + S.setCount(sec, cu.now.pos);
+    var planLine = "plan " + (timed ? plan.time_s + " s" : MFormat.repsKg(plan.reps, plan.kg, side, plan.rpe)) + (plan.hint ? " · " + plan.hint : "");
+    var lastTxt = MFormat.lastLine(lastFor(ex.name));
+    if (lastTxt) planLine += " · last time " + lastTxt;
+    var rows = "";
+    for (var i = 0; i < S.setCount(sec, cu.now.pos); i++) {
+      var rec = ctx.state.results[S.resultKey(it.index, i)];
+      if (!rec) continue;
+      rows += '<div class="gs-it"><span class="gs-n m-mono">' + (i + 1) + '</span><div class="gs-nn"><b>' +
+        esc(rec.done_time_s != null ? rec.done_time_s + " s" : MFormat.repsKg(rec.done_reps, rec.done_kg, side)) + "</b><span>done " +
+        esc(MFormat.timeOfDay(Date.parse(rec.done_at))) + '</span></div><span class="gs-ok">✓</span></div>';
+    }
+    var plate = "";
+    if (isBarbell(ex.name)) {
+      var line = (gymBundle().plate_lines || {})[MFormat.kg(d.kg)];
+      plate = "Barbell" + (line ? " · " + line : "");
+    }
+    var nextTxt;
+    if (cu.next) {
+      var ni = sec.items[cu.next.pos];
+      nextTxt = cu.next.pos === cu.now.pos ? "next set " + (cu.next.set + 1) : "next " + exLabel(ni, cu.next.pos);
+    } else {
+      var later = sections.filter(function (s, i) { return i > cur && !S.isSectionDone(s, ctx.state.results); })[0];
+      nextTxt = later ? "next " + later.title : "finish";
+    }
+    var auto = superset ? " · auto " + sec.items.map(function (x) { return x.ex.pair_label || ""; }).filter(Boolean).join(" → ") + (sec.restS ? " → rest " + sec.restS + " s" : "")
+      : sec.restS ? " · rest " + sec.restS + " s" : "";
+    function stepper(field, val, wide) {
+      var shown = val ? MFormat.kg(val) || String(val) : "—";
+      return '<div class="gs-st"><button type="button" class="gs-sb" data-step="' + field + '" data-dir="-1" aria-label="Less ' + field + '">−</button><b class="m-mono">' + esc(shown) +
+        '</b><button type="button" class="gs-sb" data-step="' + field + '" data-dir="1" aria-label="More ' + field + '">+</button></div>';
+    }
+    var steppers = timed && !d.kg ? stepper("time_s", d.time_s) : stepper(timed ? "time_s" : "reps", timed ? d.time_s : d.reps) + stepper("kg", d.kg);
+    return topHtml(sections, cur) + titleHtml(lbl, exLabel(it, cu.now.pos), planLine) +
+      '<div class="gs-card">' + rows + '<div class="gs-row"><span class="gs-sm">' + esc(plate) + '</span><button type="button" class="gs-chip" id="gs-swap">⇄ Swap</button></div></div>' +
+      restHtml() +
+      '<div class="gs-bottom"><div class="gs-row gs-sm"><span>SET ' + (cu.now.set + 1) + " · " + (d.edited ? "edited" : "pre-filled") + esc(auto) +
+      '</span><button type="button" class="gs-undo" id="gs-undo"' + ((ctx.state.ticks || []).length ? "" : " disabled") + '>↶ Undo</button></div>' +
+      '<div class="gs-steps' + (timed && !d.kg ? " one" : "") + '">' + steppers + "</div>" +
+      '<button type="button" class="gs-go" id="gs-tick" data-tick="' + it.index + ":" + cu.now.set + '">✓ Set ' + (cu.now.set + 1) + " done · " + esc(nextTxt) + "</button></div>";
+  }
+
   function setVals(st) {
     return st.time_s && !st.reps ? { time_s: st.time_s, kg: st.kg || null } : { reps: st.reps, kg: st.kg || null };
   }
 
   function labelOf(it, pos) { return it.ex.pair_label || String(pos + 1); }
-
-  function setRow(it, label, setIdx, plan, opts) {
-    var key = S.resultKey(it.index, setIdx);
-    var rec = ctx.state.results[key];
-    var timed = plan.time_s && !plan.reps;
-    var reps = rec && rec.done_reps != null ? rec.done_reps : plan.reps;
-    var kg = rec && rec.done_kg != null ? rec.done_kg : plan.kg;
-    if (!kg) kg = "";  /* never show 0 kg: an RPE-only set has a target, not a load */
-    var target = !plan.kg && (plan.rpe != null || plan.hint) ?
-      '<div class="mg-sp mg-target">' + (plan.rpe != null ? "RPE " + esc(plan.rpe) : "") + (plan.rpe != null && plan.hint ? " · " : "") + esc(plan.hint || "") + "</div>" : "";
-    var repsField = timed ?
-      '<input class="mg-in mg-mono" inputmode="numeric" data-f="time_s" value="' + esc(rec && rec.done_time_s != null ? rec.done_time_s : plan.time_s) + '"><span class="mg-sp">s' + side + "</span>" :
-      '<input class="mg-in mg-mono" inputmode="numeric" data-f="reps" value="' + esc(reps) + '"><span class="mg-sp">reps' + side + "</span>";
-    var side = plan.side === "each" || it.ex.side === "each" ? " /side" : "";
-    var tick = '<button type="button" class="mg-tick' + (rec ? " on" : "") + '" data-tick="' + it.index + ":" + setIdx +
-      '" aria-label="Tick set">✓</button>';
-    return '<div class="mg-ex' + (opts && opts.now ? " now" : "") + '" data-key="' + key + '"><span class="mg-lab">' + esc(label) + "</span><div>" +
-      '<div class="mg-en">' + esc(it.ex.name) + (opts && opts.setLabel ? ' <span class="mg-sp">' + opts.setLabel + "</span>" : "") + "</div>" +
-      target + '<div class="mg-fields">' + repsField +
-      '<input class="mg-in mg-mono" inputmode="decimal" data-f="kg" value="' + esc(kg) + '"' + (kg === "" && plan.hint ? ' placeholder="kg"' : "") + '><span class="mg-sp">kg</span>' + tick + "</div></div></div>";
-  }
-
-  function straightHtml(sec) {
-    var html = "";
-    sec.items.forEach(function (it, pos) {
-      var sets = plannedSets(it.ex);
-      var next = -1;
-      sets.forEach(function (_, i) { if (next < 0 && !ctx.state.results[S.resultKey(it.index, i)]) next = i; });
-      sets.forEach(function (st, i) {
-        html += '<div class="mg-card' + (i === next ? " now" : "") + '">' +
-          setRow(it, labelOf(it, pos), i, st, { setLabel: "set " + (i + 1) + " of " + sets.length, now: i === next }) + "</div>";
-      });
-    });
-    return html;
-  }
-
-  function supersetHtml(sec) {
-    var r = Math.min(currentRound(sec), sec.rounds - 1);
-    var firstOpen = -1;
-    sec.items.forEach(function (it, pos) {
-      if (firstOpen < 0 && !ctx.state.results[S.resultKey(it.index, r)]) firstOpen = pos;
-    });
-    return sec.items.map(function (it, pos) {
-      var sets = plannedSets(it.ex);
-      var plan = sets[r] || sets[sets.length - 1] || { kg: 0, reps: 0 };
-      return '<div class="mg-card' + (pos === firstOpen ? " now" : "") + '">' + setRow(it, labelOf(it, pos), r, plan, { now: pos === firstOpen }) + "</div>";
-    }).join("");
-  }
 
   function checklistHtml(sec) {
     return '<div class="mg-card">' + sec.items.map(function (it, pos) {
@@ -193,24 +237,6 @@
       '<button type="button" class="mg-btn mg-btng" id="mg-rest-skip">Skip</button></span></div>';
   }
 
-  function nextHtml(sections, cur) {
-    var sec = sections[cur + 1];
-    if (!sec) return "";
-    var b = S.BADGES[sec.kind] || S.BADGES.straight;
-    var rows = sec.items.map(function (it, pos) {
-      var sets = plannedSets(it.ex);
-      var f = sets[0] || {};
-      var tot = sec.kind === "interval" ? ((it.ex.interval && it.ex.interval.work_seconds) || 40) + " s" :
-        sets.length + " × " + (f.reps || (f.time_s ? f.time_s + " s" : "")) + (f.kg ? " @ " + f.kg + " kg" : "");
-      return '<div class="mg-ex mg-ex--next"><span class="mg-lab">' + esc(it.ex.pair_label || pos + 1) + '</span><div class="mg-en">' +
-        esc(it.ex.name) + '</div><span class="mg-tot">' + tot + "</span></div>";
-    }).join("");
-    var meta = sec.rounds && sec.kind !== "emom" ? sec.rounds + " rounds" : sec.kind === "emom" ? sec.rounds + " min" : "";
-    return '<span class="mg-lbl">Next</span><div class="mg-sec"><div class="mg-sech"><span class="mg-sect"><span class="mg-badge" style="background:' +
-      b.bg + ";color:" + b.fg + '">' + b.text + '</span><span class="mg-sn">' + esc(sec.title) + '</span></span><span class="mg-sp">' +
-      meta + "</span></div>" + rows + "</div>";
-  }
-
   /* ── paint ──────────────────────────────────────────────────────────────── */
   function paintPlay() {
     stopClocks();
@@ -218,41 +244,89 @@
     var cur = currentSectionIndex(sections);
     if (cur >= sections.length) return renderFinish();
     var sec = sections[cur];
-    var body;
-    if (sec.kind === "superset") body = supersetHtml(sec);
-    else if (sec.kind === "warmup" || sec.kind === "cooldown") body = checklistHtml(sec);
-    else if (sec.kind === "interval" || sec.kind === "emom") body = clockHtml(sec);
-    else if (sec.kind === "circuit") body = circuitHtml(sec);
-    else body = straightHtml(sec);
-    ctx.root.innerHTML = '<div class="mg">' + headHtml(sections, cur) + '<div class="mg-body">' + body + restHtml() + nextHtml(sections, cur) + "</div></div>";
+    var html;
+    if (sec.kind === "straight" || sec.kind === "superset") html = logHtml(sections, cur);
+    else {
+      var body = sec.kind === "warmup" || sec.kind === "cooldown" ? checklistHtml(sec)
+        : sec.kind === "interval" || sec.kind === "emom" ? clockHtml(sec) : circuitHtml(sec);
+      var title = sec.title + (sec.kind === "circuit" ? " · round " + Math.min(currentRound(sec) + 1, sec.rounds) + " of " + sec.rounds : "");
+      html = topHtml(sections, cur) + titleHtml(sec.title, title, "") + '<div class="mg-body">' + body + restHtml() + "</div>";
+    }
+    document.body.classList.add("m-play");
+    ctx.root.innerHTML = '<div class="gs">' + html + "</div>";
     bindCommon(sections, cur);
     if (sec.kind === "interval" || sec.kind === "emom") startClock(sec);
     startRestTick();
+    ctx.clock2 = setInterval(function () {
+      var e2 = document.getElementById("mg-elapsed");
+      if (e2) e2.textContent = elapsedText();
+    }, 1000);
+  }
+
+  function addEdit(edit) {
+    ctx.state.edit_log.push(edit);
+    rebuild();
+    return persist();
+  }
+
+  function currentItem() {
+    var sections = sectionsOf(ctx.session);
+    var cur = currentSectionIndex(sections);
+    var sec = sections[cur];
+    var cu = sec && S.cursor(sec, ctx.state.results);
+    return cu ? { sec: sec, it: sec.items[cu.now.pos], cu: cu } : null;
   }
 
   function bindCommon(sections, cur) {
     var sec = sections[cur];
-    document.getElementById("mg-edit").addEventListener("click", function () { openSwap(null); });
-    ctx.root.querySelectorAll("[data-tick]").forEach(function (b) {
+    var $ = function (id) { return document.getElementById(id); };
+    $("gs-outline").addEventListener("click", function () { openOutline(); });
+    $("gs-early").addEventListener("click", function () {
+      if (this.disabled) return;
+      finishEarly().then(function () { location.href = "/m/today"; });
+    });
+    var sw = $("gs-swap");
+    if (sw) sw.addEventListener("click", function () { var c = currentItem(); if (c) openSwap(c.it); });
+    ctx.root.querySelectorAll("[data-step]").forEach(function (b) {
       b.addEventListener("click", function () {
-        var parts = b.getAttribute("data-tick").split(":");
-        var exIndex = Number(parts[0]);
-        var setIdx = Number(parts[1]);
-        var key = S.resultKey(exIndex, setIdx);
-        if (ctx.state.results[key]) {
-          delete ctx.state.results[key];
-          return persist().then(paintPlay);
-        }
-        var row = b.closest(".mg-ex");
-        var vals = { kg: row.querySelector('[data-f="kg"]').value };
-        var repsEl = row.querySelector('[data-f="reps"]');
-        var timeEl = row.querySelector('[data-f="time_s"]');
-        if (repsEl) vals.reps = repsEl.value;
-        if (timeEl) vals.time_s = timeEl.value;
-        S.recordSet(ctx.state.results, exIndex, setIdx, vals);
-        startRestAfter(sec, exIndex, setIdx);
+        var c = currentItem();
+        if (!c) return;
+        var sets = plannedSets(c.it.ex);
+        var plan = sets[c.cu.now.set] || sets[sets.length - 1] || {};
+        var d = draftFor(c.cu.now.key, plan, c.it.ex);
+        var f = b.getAttribute("data-step");
+        d[f] = Math.max(0, Number(d[f] || 0) + Number(b.getAttribute("data-dir")) * stepOf(f));
+        ctx.state.draft = ctx.state.draft || {};
+        ctx.state.draft[c.cu.now.key] = { reps: d.reps, time_s: d.time_s, kg: d.kg };
         persist().then(paintPlay);
       });
+    });
+    var tick = $("gs-tick");
+    if (tick) tick.addEventListener("click", function () {
+      var c = currentItem();
+      if (!c) return;
+      var parts = tick.getAttribute("data-tick").split(":");
+      var sets = plannedSets(c.it.ex);
+      var plan = sets[c.cu.now.set] || sets[sets.length - 1] || {};
+      var d = draftFor(c.cu.now.key, plan, c.it.ex);
+      var vals = { kg: d.kg ? String(d.kg) : "" };
+      if (d.time_s != null) vals.time_s = d.time_s; else vals.reps = d.reps;
+      S.recordSet(ctx.state.results, Number(parts[0]), Number(parts[1]), vals);
+      ctx.state.ticks = (ctx.state.ticks || []).concat([c.cu.now.key]);
+      if (ctx.state.draft) delete ctx.state.draft[c.cu.now.key];
+      startRestAfter(sec, Number(parts[0]), Number(parts[1]));
+      persist().then(paintPlay);
+    });
+    var undo = $("gs-undo");
+    if (undo) undo.addEventListener("click", function () {
+      var ticks = ctx.state.ticks || [];
+      if (!ticks.length) return;
+      var k = ticks[ticks.length - 1];
+      delete ctx.state.results[k];
+      ctx.state.ticks = ticks.slice(0, -1);
+      ctx.state.rest_until = null;
+      ctx.state.focus = null;
+      persist().then(paintPlay);
     });
     ctx.root.querySelectorAll("[data-check]").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -262,7 +336,7 @@
         sets.forEach(function (st, i) {
           var key = S.resultKey(it.index, i);
           if (on) delete ctx.state.results[key];
-          else S.recordSet(ctx.state.results, it.index, i, setVals(st));
+          else { S.recordSet(ctx.state.results, it.index, i, setVals(st)); ctx.state.ticks = (ctx.state.ticks || []).concat([key]); }
         });
         persist().then(paintPlay);
       });
@@ -282,6 +356,75 @@
     if (plus) plus.addEventListener("click", function () { ctx.state.rest_until += 15000; persist().then(paintPlay); });
     var skip = document.getElementById("mg-rest-skip");
     if (skip) skip.addEventListener("click", function () { ctx.state.rest_until = null; persist().then(paintPlay); });
+  }
+
+  /* ── outline (board 17l) ───────────────────────────────────────────────── */
+  function closeOutline() {
+    var h = document.getElementById("gs-outline-sheet");
+    if (h) h.remove();
+  }
+
+  function openOutline() {
+    closeOutline();
+    var sections = sectionsOf(ctx.session);
+    var cur = currentSectionIndex(sections);
+    var sets = setsOverall(sections);
+    var rows = sections.map(function (s, i) {
+      var done = S.isSectionDone(s, ctx.state.results);
+      var here = i === cur;
+      var round = s.kind === "superset" || s.kind === "circuit" ? " · round " + Math.min(currentRound(s) + 1, s.rounds) + " of " + s.rounds : "";
+      var names = s.items.map(function (x, p) {
+        var n = S.setCount(s, p), dn = 0;
+        for (var k = 0; k < n; k++) if (ctx.state.results[S.resultKey(x.index, k)]) dn++;
+        return s.kind === "superset" ? exLabel(x, p) + " " + dn + " of " + n : x.ex.name;
+      }).join(" · ");
+      var badge = done ? "✓" : s.kind === "superset" ? String.fromCharCode(65 + sections.slice(0, i + 1).filter(function (q) { return q.kind === "superset"; }).length - 1) : String(i + 1);
+      return '<div class="gs-ol ' + (done ? "d" : here ? "c" : "n") + '"><span class="gs-s">' + esc(badge) + '</span><div class="gs-nn"><b>' + esc(s.title + (done ? "" : round)) +
+        "</b><span>" + esc(names) + "</span></div>" + (here ? '<span class="gs-chip2">here</span>' : done ? "" :
+        '<button type="button" class="gs-chip" data-jump="' + esc(s.id) + '">Jump</button>') + "</div>";
+    }).join("");
+    var host = document.createElement("div");
+    host.id = "gs-outline-sheet";
+    host.innerHTML = '<div class="mp-scrim" id="gs-o-scrim"></div><div class="mp-sheet" role="dialog" aria-label="Session outline"><span class="mp-grab"></span>' +
+      '<div class="gs-row"><b class="gs-h">' + esc(ctx.session.name || "Strength") + ' · outline</b><span class="gs-sm">' + sets.done + " of " + sets.total + ' sets</span></div>' + rows +
+      '<div class="gs-acts"><button type="button" class="mp-btn" id="gs-o-set">+ Set</button><button type="button" class="mp-btn" id="gs-o-ex">+ Exercise</button>' +
+      '<button type="button" class="mp-btn" id="gs-o-skip">Skip exercise</button></div></div>';
+    document.body.appendChild(host);
+    function repaint() { closeOutline(); persist().then(paintPlay); }
+    document.getElementById("gs-o-scrim").addEventListener("click", closeOutline);
+    host.querySelectorAll("[data-jump]").forEach(function (b) {
+      b.addEventListener("click", function () { ctx.state.focus = b.getAttribute("data-jump"); repaint(); });
+    });
+    var c = currentItem();
+    document.getElementById("gs-o-set").disabled = !c;
+    document.getElementById("gs-o-skip").disabled = !c;
+    document.getElementById("gs-o-set").addEventListener("click", function () {
+      if (!c) return;
+      addEdit({ type: "add_set", i: c.it.index, exercise: c.it.ex.name, exercise_key: c.it.ex.name.toLowerCase(), n: 1 }).then(function () { closeOutline(); paintPlay(); });
+    });
+    document.getElementById("gs-o-skip").addEventListener("click", function () {
+      if (!c) return;
+      addEdit({ type: "skip", i: c.it.index, exercise: c.it.ex.name, exercise_key: c.it.ex.name.toLowerCase() }).then(function () { closeOutline(); paintPlay(); });
+    });
+    document.getElementById("gs-o-ex").addEventListener("click", function () {
+      closeOutline();
+      MGymSwap.open({ bundle: ctx.bundle, fromName: null, onDone: function (choice) {
+        if (!choice || !choice.to) return;
+        var lib = (ctx.bundle.library || []).filter(function (x) { return x.name === choice.to; })[0] || {};
+        var def = lib.defaults || {};
+        var last = lastFor(choice.to) || {};
+        var n = Number(def.sets) || 3;
+        var one = { reps: parseInt(def.reps, 10) || last.reps || 8 };
+        if (Number(last.kg)) one.kg = Number(last.kg);
+        var arr = [];
+        for (var k = 0; k < n; k++) arr.push(one);
+        addEdit({ type: "add_exercise", name: choice.to, exercise: choice.to, exercise_key: choice.to.toLowerCase(), sets: arr }).then(function () {
+          var exs = S.exercisesOf(ctx.session);
+          ctx.state.focus = "added";
+          return persist().then(paintPlay);
+        });
+      } });
+    });
   }
 
   /** Rest timer starts on tick: after each straight set, after the last tick of a superset round. */
@@ -386,6 +529,7 @@
   }
 
   function renderFinish() {
+    document.body.classList.remove("m-play");
     ctx.state.screen = "finish";
     var exercises = S.loggedExercises(ctx.session, ctx.state.results);
     var est = { tss: ctx.session.estimated_tss };  // server planned estimate; the server computes the logged TSS on sync
@@ -401,7 +545,7 @@
       }).join("") + "</div>" +
       '<div class="m-card"><span class="m-kicker m-kicker--grey">CHANGED FROM THE PLAN</span>' +
       (ctx.state.edit_log.length ? ctx.state.edit_log.map(function (e) {
-        return "<div>" + (e.type === "swap" ? (e.from + " → <b>" + e.to + "</b>") : e.type + " " + (e.exercise || "")) + "</div>";
+        return "<div>" + (e.type === "swap" ? (esc(e.from) + " → <b>" + esc(e.to) + "</b>") : esc(e.type.replace("_", " ") + " " + (e.exercise || e.name || ""))) + "</div>";
       }).join("") : "<div class=\"m-muted\">No changes.</div>") +
       '<label class="m-check"><input type="checkbox" id="m-future" ' + (ctx.state.apply_to_future ? "checked" : "") +
       "> Use these in future sessions</label></div>" +
@@ -458,30 +602,28 @@
     });
   }
 
-  function openSwap(ex) {
-    if (!global.MGymSwap) return;
-    MGymSwap.open(ctx.session, ctx.state, ctx.bundle, ex && ex.name, function (choice) {
+  /** The session as played: the planned one with every saved edit replayed on top. */
+  function rebuild() {
+    ctx.session = S.applyEdits(ctx.base, ctx.state && ctx.state.edit_log);
+  }
+
+  function openSwap(it) {
+    var ex = it.ex;
+    MGymSwap.open({ bundle: ctx.bundle, fromName: ex.name, label: exLabel(it, 0), onDone: function (choice) {
       if (!choice || !choice.to) return;
-      if (ex) {
-        ctx.state.edit_log.push({
-          type: "swap",
-          from: ex.name,
-          to: choice.to,
-          exercise_key: (ex.name || "").toLowerCase(),
-          exercise: ex.name
-        });
-        if (!choice.keep && choice.last_numbers) {
-          ex.sets = plannedSets(ex).map(function (st) {
-            return { kg: choice.last_numbers.kg != null ? choice.last_numbers.kg : st.kg, reps: choice.last_numbers.reps || st.reps };
-          });
-        }
-        ex.name = choice.to;
+      var entry = { type: "swap", i: it.index, from: ex.name, to: choice.to, exercise_key: (ex.name || "").toLowerCase(), exercise: ex.name };
+      ctx.state.edit_log.push(entry);
+      rebuild();
+      var jobs = [];
+      if (choice.future) {
+        ctx.state.apply_to_future = true;
+        var key = ctx.session.template_key || ctx.session.pattern_name || ctx.session.name;
+        jobs.push(MSync.enqueue(MStore.newOp("gym.swap_recorded", { from: ex.name, to: choice.to, template_key: key }, null)));
       }
-      persist().then(function () {
-        if (ctx.state.screen === "finish") renderFinish();
-        else paintPlay();
+      Promise.all(jobs.concat([persist()])).then(function () {
+        if (ctx.state.screen === "finish") renderFinish(); else paintPlay();
       });
-    });
+    } });
   }
 
   function savedSession(bundle, saved) {
@@ -501,9 +643,12 @@
       ctx.bundle = (row && row.payload) || { sessions: [] };
       var open = saved && saved.active !== false && saved.screen !== "finish_saved" ? saved : null;
       if (open) {
-        ctx.session = savedSession(ctx.bundle, open);
-        if (ctx.session) {
+        ctx.base = savedSession(ctx.bundle, open);
+        if (ctx.base) {
           ctx.state = open;
+          ctx.state.edit_log = ctx.state.edit_log || [];
+          ctx.session = ctx.base;
+          rebuild();
           ctx.state.results = ctx.state.results || {};
           showPick(null);
           return showResume(true);
@@ -526,6 +671,7 @@
     var planned = (id && findSession(b, id)) || MFormat.nextStrength(b, today);
     var tpls = ((b.gym && b.gym.templates) || b.templates || []).filter(function (t) { return sectionsOf(t).length; });
     var last = MFormat.lastStrength(b, 3);
+    document.body.classList.remove("m-play");
     var html = '<div class="m-row"><span class="m-sub">works offline · keeps the screen on</span><span class="mp-ready">Offline ready ✓</span></div>';
     if (planned && sectionsOf(planned).length) {
       html += '<div class="m-card mp-card mp-planned"><div class="m-row"><span class="m-kicker">PLANNED</span><span class="m-muted">' +
@@ -562,12 +708,12 @@
     });
     document.getElementById("mp-free").addEventListener("click", function () {
       if (!global.MGymSwap) return;
-      MGymSwap.open(null, null, ctx.bundle, null, function (choice) {
+      MGymSwap.open({ bundle: ctx.bundle, fromName: null, onDone: function (choice) {
         if (!choice || !choice.to) return;
         var set = { reps: 8 };
         startWith({ id: "free-" + Date.now(), name: "Free session", date: todayIso(), session_v2: { sections: [
           { type: "straight", name: "Free session", params: {}, exercises: [{ name: choice.to, sets: [set, set, set] }] }] } });
-      });
+      } });
     });
     document.getElementById("mp-timer").addEventListener("click", function () {
       startWith({ id: "free-" + Date.now(), name: "40/20 timer", date: todayIso(), session_v2: { sections: [
@@ -578,6 +724,7 @@
 
   /** The one place a session begins: the first write happens here, on Start. */
   function startWith(sess) {
+    ctx.base = sess;
     ctx.session = sess;
     ctx.state = emptyState(sess);
     if (!findSession(ctx.bundle, sess.id)) ctx.state.session_def = sess;
