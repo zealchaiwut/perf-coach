@@ -151,6 +151,25 @@
     return list[0] || null;
   }
 
+  /** ms epoch -> "17:46" (local time of day). */
+  function timeOfDay(ms) {
+    var d = new Date(ms), two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return two(d.getHours()) + ":" + two(d.getMinutes());
+  }
+
+  /** seconds -> "29 min" */
+  function minutes(sec) { return sec == null ? "" : Math.round(sec / 60) + " min"; }
+
+  /** Newest logged strength sessions from the cached Log (the bundle owns the rows). */
+  function lastStrength(payload, n) {
+    var out = [];
+    ((payload && payload.log && payload.log.weeks) || []).forEach(function (w) {
+      (w.entries || []).forEach(function (e) { if (!e.row_kind && isStrength(e)) out.push(e); });
+    });
+    out.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    return out.slice(0, n || 3);
+  }
+
   /** "3 × 8 @ 60 kg" */
   function setSummary(ex) {
     var sets = Array.isArray(ex.sets) && ex.sets.length ? ex.sets : null;
@@ -162,5 +181,5 @@
   }
 
   return { prettyDay: prettyDay, shortDay: shortDay, weekRange: weekRange, pace: pace, clock: clock, isStrength: isStrength, typeClass: typeClass, isDone: isDone,
-           weekDays: weekDays, weekRows: weekRows, nextSession: nextSession, nextStrength: nextStrength, setSummary: setSummary };
+           weekDays: weekDays, weekRows: weekRows, nextSession: nextSession, nextStrength: nextStrength, timeOfDay: timeOfDay, minutes: minutes, lastStrength: lastStrength, setSummary: setSummary };
 });
