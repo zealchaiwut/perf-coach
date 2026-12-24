@@ -1045,3 +1045,5 @@ body.rv-page .v3-gl .v3-gl-bar { grid-column: 1 / -1; }
 
 /* #2338 reserve the season strip height while it loads, so the Week board does not move after first paint. */
 #v3-week-strip { min-height: 176px; }
+body.rv-page .v3-warn--red { background: #fef2f2; }
+body.rv-page .v3-warn--red .v3-chip-check { background: #b91c1c; }

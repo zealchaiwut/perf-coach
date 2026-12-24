@@ -176,22 +176,21 @@
     );
   }
 
-  function crowdingWarning(races) {
-    var upcoming = (races || []).filter(function (r) { return !r.done; });
-    upcoming.sort(function (a, b) { return String(a.race_date) < String(b.race_date) ? -1 : 1; });
-    var hit = false;
-    for (var i = 0; i < upcoming.length; i++) {
-      var t0 = new Date(upcoming[i].race_date + "T00:00:00").getTime();
-      var n = 1;
-      for (var j = i + 1; j < upcoming.length; j++) {
-        var t1 = new Date(upcoming[j].race_date + "T00:00:00").getTime();
-        if ((t1 - t0) / 86400000 <= 49) n += 1;
-      }
-      if (n >= 3) { hit = true; break; }
-    }
-    if (!hit) return "";
-    return '<div class="v3-warn"><span class="v3-chip-check">check</span>' +
-      "<span>Four halves in seven weeks. Keep C races at RPE 5–7 so they stay long runs.</span></div>";
+  // BB-4: warnings come from the backend (race_warnings owner); this only draws them.
+  function raceWarningsHtml() {
+    var by = ov().race_warnings || {};
+    var items = [];
+    Object.keys(by).forEach(function (id) {
+      (by[id].warnings || []).forEach(function (w) { items.push(w); });
+    });
+    if (!items.length) return "";
+    var seen = {};
+    return items.filter(function (w) { var k = w.rule + "|" + (w.earlier_id || "") + "|" + (w.later_id || ""); if (seen[k]) return false; seen[k] = 1; return true; })
+      .sort(function (x, y) { return (x.level === "red" ? 0 : 1) - (y.level === "red" ? 0 : 1); })
+      .map(function (w) {
+        return '<div class="v3-warn v3-warn--' + esc(w.level) + '" data-race-warning="' + esc(w.rule) + '"><span class="v3-chip-check">' +
+          (w.level === "red" ? "check" : "watch") + "</span><span>" + esc(w.text) + "</span></div>";
+      }).join("");
   }
 
   // V-3: habit targets of a base week, as given by the overview (owner: base_targets).
@@ -621,7 +620,7 @@
         '" role="switch" aria-checked="' + (onC ? "true" : "false") + '" id="v3-c-targets"><span class="v3-tk"></span><span class="v3-tgl-t">C-race targets</span></button></div>' : "") +
       head + '<div class="v3-rl-scroll">' + body + "</div>" + foot +
       '<div class="v3-rl-bottom">' +
-      (tab === "upcoming" ? crowdingWarning(all) : "") +
+      (tab === "upcoming" ? raceWarningsHtml() : "") +
       raceTssKey() +
       '<button type="button" class="v3-k-tip v3-tss-tip" tabindex="0" aria-label="How race time and TSS are counted" data-tip="Time is the finish for a completed race, or the goal for one still ahead. Race TSS = hours \u00d7 IF\u00b2 \u00d7 100. IF from planned RPE: 5 \u00b7 0.72 \u00b7 6 \u00b7 0.76 \u00b7 7 \u00b7 0.80 \u00b7 8 \u00b7 0.80 \u00b7 9 \u00b7 0.90. Real TSS replaces the estimate after the race.">?</button></div></div></section>';
   }
@@ -1659,8 +1658,23 @@
       }).join("") + "</div></div>" +
       '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Ladder starting steps</b><span>Suggested from your last 8 weeks · change if wrong</span></div>' +
       '<div id="v3-ladders"><span class="rv-subtitle">Checking your recent sessions</span></div></div>' +
+      warnStepperRows(s) +
       switchRow("Refine drafts with AI", "Web only · max 4 a week · Python draft stays until you accept", "ai_refine_enabled", s.ai_refine_enabled) +
       switchRow("Let AI read my notes", "Review and check-in notes are sent to the configured model", "ai_read_notes", s.ai_read_notes) + "</div>";
+  }
+
+  var WARN_STEPS = [
+    ["v3-warn-marathon", "warn_marathon_weeks", 8, 1, 26, "Marathon before an A race", "Weeks before an A race when a marathon, or a race over 4 hours, shows red"],
+    ["v3-warn-a", "warn_a_weeks", 4, 1, 26, "A race before an A race", "Weeks before an A race when another A race shows red"],
+    ["v3-warn-half", "warn_half_weeks", 3, 1, 26, "Hard half marathon", "Weeks after a half marathon raced hard (A, B or RPE 7+) that show amber"],
+    ["v3-warn-many", "warn_many_weeks", 8, 1, 26, "Many races window", "Weeks counted for the many-races warning"],
+    ["v3-warn-count", "warn_many_count", 3, 2, 20, "Many races count", "Races inside that window that show amber"]
+  ];
+  function warnStepperRows(s) {
+    return WARN_STEPS.map(function (w) {
+      var v = s[w[1]] == null ? w[2] : s[w[1]];
+      return stepperRow(w[5], w[6], w[0], v + (w[1] === "warn_many_count" ? " races" : " wk"));
+    }).join("");
   }
 
   function switchRow(title, sub, key, on) {
@@ -2003,6 +2017,9 @@
   }
 
   function stepSetting(s, id, dir) {
+    WARN_STEPS.forEach(function (w) {
+      if (id === w[0]) s[w[1]] = Math.max(w[3], Math.min(w[4], (s[w[1]] == null ? w[2] : s[w[1]]) + dir));
+    });
     if (id === "v3-hours") s.hours_available = Math.max(4, (s.hours_available || 8) + dir);
     if (id === "v3-minrun") s.min_run_days = Math.max(1, Math.min(7, (s.min_run_days == null ? 4 : s.min_run_days) + dir));
     if (id === "v3-str") s.strength_count = Math.max(0, Math.min(5, (s.strength_count == null ? 2 : s.strength_count) + dir));
@@ -2028,6 +2045,9 @@
   }
 
   function paintSettingsLabels(s) {
+    WARN_STEPS.forEach(function (w) {
+      setLab(w[0] + "-lab", (s[w[1]] == null ? w[2] : s[w[1]]) + (w[1] === "warn_many_count" ? " races" : " wk"));
+    });
     setLab("v3-hours-lab", (s.hours_available || 8) + " h");
     setLab("v3-minrun-lab", (s.min_run_days == null ? 4 : s.min_run_days) + " days");
     setLab("v3-str-lab", (s.strength_count == null ? 2 : s.strength_count) + " a week");

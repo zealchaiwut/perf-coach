@@ -308,6 +308,17 @@ def rebuild_after_change(user_id) -> dict[str, Any]:
     except Exception:
         _log.warning("dedupe race rebuild failed for %s", user_id, exc_info=True)
     try:
+        # BB-4: records calculated later follow the corrected history; records saved live are left as they were.
+        from backend.db import engine
+        from backend.services import race_readiness_records
+        from backend.utils.time import today_bangkok
+
+        with Session(engine) as s:
+            report["race_records"] = race_readiness_records.recalc_later_records(s, uuid.UUID(str(user_id)), today_bangkok())
+            s.commit()
+    except Exception:
+        _log.warning("dedupe race record rebuild failed for %s", user_id, exc_info=True)
+    try:
         home_cache.invalidate(uuid.UUID(str(user_id)))
         home_cache.snapshot_drop(uuid.UUID(str(user_id)))
     except Exception:

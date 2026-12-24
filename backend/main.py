@@ -14417,6 +14417,8 @@ class _RaceCreateBody(BaseModel):
     planned_rpe: Optional[int] = None
     season_start: Optional[str] = None
     recovery_days: Optional[int] = None
+    expected_weather: Optional[Literal["cool", "mild", "hot"]] = None
+    result_temperature_c: Optional[float] = None
 
 
 class _RaceUpdateBody(BaseModel):
@@ -14442,6 +14444,8 @@ class _RaceUpdateBody(BaseModel):
     planned_rpe: Optional[int] = None
     season_start: Optional[str] = None
     recovery_days: Optional[int] = None
+    expected_weather: Optional[Literal["cool", "mild", "hot"]] = None
+    result_temperature_c: Optional[float] = None
     pacing_plan: Optional[dict] = None
 
 
@@ -14578,6 +14582,8 @@ def _race_dict(
         "notes": getattr(race, "notes", None),
         "toilet_plan_done": bool(getattr(race, "toilet_plan_done", False)),
         "planned_rpe": getattr(race, "planned_rpe", None),
+        "expected_weather": getattr(race, "expected_weather", None),
+        "result_temperature_c": getattr(race, "result_temperature_c", None),
         "pacing_plan": getattr(race, "pacing_plan", None),
         "pacing_plan_label": _pacing_plan_label(getattr(race, "pacing_plan", None)),
         "season_start": race.season_start.isoformat() if getattr(race, "season_start", None) else None,
@@ -14766,6 +14772,8 @@ def create_race(body: _RaceCreateBody, user: User = Depends(resolve_user)):
             if body.planned_rpe < 1 or body.planned_rpe > 10:
                 raise HTTPException(status_code=422, detail={"field": "planned_rpe", "error": "1-10"})
             race_kwargs["planned_rpe"] = body.planned_rpe
+        if body.expected_weather is not None:
+            race_kwargs["expected_weather"] = body.expected_weather
         race = Race(**race_kwargs)
         _apply_season_start(race, body, body.model_fields_set)
         _apply_recovery_days(race, body, body.model_fields_set)
@@ -14776,7 +14784,9 @@ def create_race(body: _RaceCreateBody, user: User = Depends(resolve_user)):
         from backend.services.race_calibration import after_race_write as _after_race_write
 
         _after_race_write(session, user.id)
-        return JSONResponse(status_code=201, content=_race_dict_enriched(session, user, race, autolink=False))
+        _payload = _race_dict_enriched(session, user, race, autolink=False)
+        _payload["warnings"] = _race_warnings_for(session, user.id, race)
+        return JSONResponse(status_code=201, content=_payload)
 
 
 @app.get("/api/races")
@@ -15078,6 +15088,10 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
             race.race_type = body.race_type
         _apply_race_role_fields(race, body, body.model_fields_set)
         _apply_pacing_plan(race, body, body.model_fields_set)
+        if "expected_weather" in body.model_fields_set:
+            race.expected_weather = body.expected_weather
+        if "result_temperature_c" in body.model_fields_set:
+            race.result_temperature_c = body.result_temperature_c
         _apply_season_start(race, body, body.model_fields_set)
         _rec_old = _recovery_effective(session, user.id, race) if "recovery_days" in body.model_fields_set else 0
         _rec_changed = _apply_recovery_days(race, body, body.model_fields_set)
@@ -15094,6 +15108,7 @@ def update_race(race_id: str, body: _RaceUpdateBody, user: User = Depends(resolv
 
         _after_race_write(session, user.id)
         payload = _race_dict_enriched(session, user, race, autolink=False)
+        payload["warnings"] = _race_warnings_for(session, user.id, race)
         if _rec_changed:
             _rec_new = _recovery_effective(session, user.id, race)
             if _rec_new != _rec_old:
@@ -15889,6 +15904,97 @@ def _rdns_classify_zone(tsb: float, buried_ceiling: float, fresh_floor: float) -
 _RACE_READINESS_UNSET = object()
 
 
+def _race_warnings_for(session: Session, user_id, race: Race) -> list:
+    """BB-4 warnings that involve this race, from the one owner (race_warnings). Never blocks a save."""
+    from backend.services import race_warnings as _rw
+
+    try:
+        return _rw.warnings_for(_rw.race_dict(race), _rw.load_races(session, user_id), _recovery_settings(session, user_id))
+    except Exception:
+        _log.warning("race warnings failed for %s", race.id, exc_info=True)
+        return []
+
+
+class _RaceWarnCheckBody(BaseModel):
+    """A race that is being typed in the add-race form (not saved yet)."""
+    id: Optional[str] = None
+    name: Optional[str] = None
+    date: str
+    distance_km: float
+    priority: Literal["A", "B", "C"] = "A"
+    planned_rpe: Optional[int] = None
+    goal_time_seconds: Optional[int] = None
+
+
+@app.post("/api/race-warnings")
+def race_warnings_check(body: _RaceWarnCheckBody, user: User = Depends(resolve_user)):
+    """BB-4: warnings for a race before it is saved (add-race form). Warnings never block a save."""
+    from backend.services import race_warnings as _rw
+
+    d = _validate_race_date_400(body.date)
+    with Session(engine) as session:
+        cand = {"id": body.id, "name": body.name or "This race", "race_date": _date.fromisoformat(d) if isinstance(d, str) else d,
+                "distance_km": body.distance_km, "priority": body.priority, "planned_rpe": body.planned_rpe,
+                "goal_time_seconds": body.goal_time_seconds, "actual_time_seconds": None, "status": "planned"}
+        warns = _rw.warnings_for(cand, _rw.load_races(session, user.id), _recovery_settings(session, user.id))
+        return JSONResponse({"warnings": warns, "level": _rw.worst_level(warns)})
+
+
+@app.get("/api/race-warnings")
+def race_warnings_all(user: User = Depends(resolve_user)):
+    """BB-4: warnings per race for the races card."""
+    from backend.services import race_warnings as _rw
+
+    with Session(engine) as session:
+        races = _rw.load_races(session, user.id)
+        by = _rw.all_warnings(races, _recovery_settings(session, user.id))
+        return JSONResponse({"by_race": {k: {"warnings": v, "level": _rw.worst_level(v)} for k, v in by.items()}})
+
+
+@app.get("/api/races/{race_id}/readiness-record")
+def get_race_readiness_record(race_id: str, user: User = Depends(resolve_user)):
+    """BB-4: the saved readiness record of a race (created from history when missing, marked calculated later)."""
+    from backend.services import race_readiness_records as _rr
+
+    try:
+        rid = _uuid.UUID(race_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"invalid race id format: {race_id!r}")
+    with Session(engine) as session:
+        race = session.get(Race, rid)
+        if race is None or race.user_id != user.id:
+            raise HTTPException(status_code=404, detail="race not found")
+        from backend.models import RaceReadinessRecord
+
+        rec = session.query(RaceReadinessRecord).filter(RaceReadinessRecord.race_id == rid).first()
+        if rec is None:
+            rec = _rr.save_record(session, user.id, race, _today_bkk(), source=_rr.LATER)
+            session.commit()
+        return JSONResponse(_rr.record_dict(rec, race))
+
+
+@app.get("/api/races/{race_id}/compare")
+def compare_race_records(race_id: str, other: Optional[str] = None, user: User = Depends(resolve_user)):
+    """BB-4: this race's record against the same race last year, else the last race of a similar distance."""
+    from backend.services import race_readiness_records as _rr
+
+    try:
+        rid = _uuid.UUID(race_id)
+        if other:
+            _uuid.UUID(other)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid race id")
+    with Session(engine) as session:
+        race = session.get(Race, rid)
+        if race is None or race.user_id != user.id:
+            raise HTTPException(status_code=404, detail="race not found")
+        out = _rr.compare(session, user.id, race, other, _today_bkk())
+        if out.get("error"):
+            raise HTTPException(status_code=404, detail=out["error"])
+        session.commit()
+        return JSONResponse(out)
+
+
 @app.get("/api/races/{race_id}/readiness")
 def get_race_readiness(race_id: str, user: User = Depends(resolve_user)):
     """Return combined race-readiness data for the given race.
@@ -16345,6 +16451,23 @@ def _race_readiness_impl(
         if taper_rec is not None:
             response["taper_recommendation"] = taper_rec  # kept for backward compatibility
             response["taper"] = taper_rec  # canonical key per issue #713
+
+    # BB-4 (#2357): five checks, ready count, one next step and a verdict. No total score.
+    # Owner: backend/services/race_readiness_checks.py (rules in docs/revamp/specs/readiness-spec.md).
+    try:
+        from backend.services.race_readiness_checks import build_readiness as _bb4_readiness
+
+        with Session(engine) as _db4:
+            _r4 = _db4.get(Race, race.id)
+            response["readiness"] = _bb4_readiness(_db4, user.id, _r4, today)
+            # Saved on the day before the race (idempotent: only when no record exists yet).
+            from backend.services.race_readiness_records import save_due_records as _bb4_save
+
+            _bb4_save(_db4, user.id, today)
+            _db4.commit()
+    except Exception:
+        _log.warning("race readiness checks failed for %s", race.id, exc_info=True)
+        response["readiness"] = None
 
     return JSONResponse(response)
 

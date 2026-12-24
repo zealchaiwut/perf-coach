@@ -77,6 +77,8 @@ V3_PLAN_DEFAULTS: dict[str, Any] = {
     "gym_after_run_days": [],  # T-4: weekday indexes (0=Mon) that add a gym session after that day's run
     "base_allow_quality": False,  # V-2 Advanced: one hills / short threshold session a week in base
     "base_quality_type": "hills",  # V-2: "hills" | "threshold" (only read when base_allow_quality)
+    # BB-4 (#2357) Advanced: race warning week numbers (owner: race_warnings.WARN_DEFAULTS)
+    "warn_marathon_weeks": 8, "warn_a_weeks": 4, "warn_half_weeks": 3, "warn_many_weeks": 8, "warn_many_count": 3, "warn_easy_c_days": 7,
     "ai_refine_enabled": False,  # S-6: stored only, works from sprint U
     "ai_refine_checked": False,  # U-4: remembered Refine with AI checkbox (check-in / Draft the week)
     "ai_read_notes": False,  # S-6: stored only, works from sprint U
