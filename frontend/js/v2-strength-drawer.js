@@ -79,8 +79,7 @@
     var e = els();
     if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); }
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open'); }
-    document.removeEventListener('keydown', onKey);
-    document.addEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.open(e.drawer, { onClose: close, canClose: function () { return !document.querySelector('.v2-inline-confirm'); } });
   }
 
   var discardOk = false;
@@ -96,11 +95,9 @@
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
-    document.removeEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.close(e.drawer);
     dirty = false;
   }
-
-  function onKey(ev) { if (ev.key === 'Escape') close(); }
 
   function markDirty() {
     dirty = true;

@@ -164,6 +164,172 @@
     TIMEZONE: BANGKOK
   };
 })(typeof window !== 'undefined' ? window : this);
+;/* --- /js/lib/a11y.js --- */
+/* #2379 One dialog helper for every drawer, dialog and popover, plus screen-reader announcements.
+   A11y.open(el, {onClose, initialFocus, trigger, modal})  focus moves in; Tab stays in; Escape closes the top one;
+   A11y.close(el)  releases the page behind and returns focus.  A11y.announce(text, {assertive}) fills a live region. */
+(function (global) {
+  'use strict';
+  var stack = [];
+  var inertCount = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function visible(n) { return !n.hidden && !(n.closest && n.closest('[hidden]')) && (n.offsetWidth || n.offsetHeight || n.getClientRects().length); }
+  function focusables(el) { return [].slice.call(el.querySelectorAll(FOCUSABLE)).filter(visible); }
+
+  function setInert(el, on) {
+    var out = [];
+    var node = el;
+    while (node && node !== document.body && node.parentNode) {
+      [].forEach.call(node.parentNode.children, function (sib) {
+        if (sib === node || sib.tagName === 'SCRIPT' || sib.tagName === 'LINK' || sib.getAttribute('aria-live') || /backdrop|scrim/.test(sib.className || '') || sib.getAttribute('role') === 'status') return;
+        out.push(sib);
+      });
+      node = node.parentNode;
+    }
+    out.forEach(function (n) {
+      var c = (inertCount.get(n) || 0) + (on ? 1 : -1);
+      if (c < 0) c = 0;
+      inertCount.set(n, c);
+      if (c > 0) n.setAttribute('inert', ''); else n.removeAttribute('inert');
+    });
+    return out;
+  }
+
+  function top() { return stack.length ? stack[stack.length - 1] : null; }
+
+  function onKey(ev) {
+    var t = top();
+    if (!t || ev.defaultPrevented) return;
+    if (ev.key === 'Escape') {
+      if (t.opts.canClose && t.opts.canClose(ev) === false) return;
+      ev.preventDefault();
+      if (t.opts.onClose) t.opts.onClose(); else close(t.el);
+    } else if (ev.key === 'Tab') {
+      var f = focusables(t.el);
+      if (!f.length) { ev.preventDefault(); t.el.focus(); return; }
+      var first = f[0], last = f[f.length - 1], a = document.activeElement;
+      if (!t.el.contains(a)) { ev.preventDefault(); first.focus(); }
+      else if (ev.shiftKey && (a === first || a === t.el)) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && a === last) { ev.preventDefault(); first.focus(); }
+    }
+  }
+
+  function find(el) { for (var i = stack.length - 1; i >= 0; i--) if (stack[i].el === el) return i; return -1; }
+
+  function open(el, opts) {
+    if (!el) return;
+    opts = opts || {};
+    if (find(el) >= 0) return;
+    var entry = { el: el, opts: opts, trigger: opts.trigger || document.activeElement, modal: opts.modal !== false };
+    if (!el.hasAttribute('role')) el.setAttribute('role', 'dialog');
+    if (inertCount) { inertCount.set(el, 0); el.removeAttribute('inert'); } // a dialog opened on top of another must be reachable
+    if (entry.modal) { el.setAttribute('aria-modal', 'true'); if (inertCount) setInert(el, true); }
+    if (!stack.length) document.addEventListener('keydown', onKey);
+    stack.push(entry);
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+    var target = (typeof opts.initialFocus === 'string' ? el.querySelector(opts.initialFocus) : opts.initialFocus) || focusables(el)[0] || el;
+    try { target.focus(); } catch (e) { /* ignore */ }
+  }
+
+  function close(el) {
+    var i = find(el);
+    if (i < 0) return;
+    var entry = stack.splice(i, 1)[0];
+    if (entry.modal && inertCount) setInert(el, false);
+    if (!stack.length) document.removeEventListener('keydown', onKey);
+    var t = entry.trigger;
+    if (t && t.focus && document.contains(t)) { try { t.focus(); } catch (e) { /* ignore */ } }
+  }
+
+  /* Live regions: one polite, one assertive, created once. */
+  function region(assertive) {
+    var id = assertive ? 'a11y-live-assertive' : 'a11y-live-polite';
+    var r = document.getElementById(id);
+    if (!r) {
+      r = document.createElement('div');
+      r.id = id; r.className = 'sr-only';
+      r.setAttribute('role', assertive ? 'alert' : 'status');
+      r.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
+      r.setAttribute('aria-atomic', 'true');
+      document.body.appendChild(r);
+    }
+    return r;
+  }
+  function announce(text, o) {
+    var r = region(!!(o && o.assertive));
+    r.textContent = '';
+    global.setTimeout(function () { r.textContent = String(text == null ? '' : text); }, 30);
+  }
+
+  function skipLink() {
+    if (document.querySelector('.a11y-skip')) return;
+    var main = document.querySelector('main, [role="main"]');
+    if (!main) return;
+    if (!main.id) main.id = 'a11y-main';
+    var a = document.createElement('a');
+    a.className = 'a11y-skip'; a.href = '#' + main.id; a.textContent = 'Skip to content';
+    a.addEventListener('click', function () { main.setAttribute('tabindex', '-1'); main.focus(); });
+    document.body.insertBefore(a, document.body.firstChild);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', skipLink); else skipLink();
+
+  /* For hosts whose content is swapped in and out by many code paths: open when a dialog appears, close when it is gone. */
+  function watch(host, opts) {
+    if (!host || host._a11yWatch || typeof MutationObserver !== 'function') return;
+    var lastTrigger = null, active = null;
+    document.addEventListener('focusin', function (e) { if (!host.contains(e.target)) lastTrigger = e.target; });
+    function sync() {
+      var dlg = !host.hidden && host.querySelector('[role="dialog"]');
+      if (dlg && active !== dlg) {
+        if (active) close(active);
+        active = dlg;
+        open(dlg, { trigger: lastTrigger || document.activeElement, onClose: opts && opts.onClose ? opts.onClose : function () { var b = host.querySelector('[data-close]'); if (b) b.click(); else { host.hidden = true; host.innerHTML = ''; } }, canClose: opts && opts.canClose });
+      } else if (!dlg && active) { var a = active; active = null; close(a); }
+    }
+    host._a11yWatch = new MutationObserver(sync);
+    host._a11yWatch.observe(host, { childList: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  /* Structure pass: heading per card, names for focusable chart groups, hidden decoration. Runs as content renders. */
+  var CARD_LABELS = '.h4-card > .h4-lbl, .v3-card > .rv-label:first-child, .v3-card > .v3-card-h .rv-label:first-child, .v3-card-h-col > .rv-label:first-child';
+  function textOf(n) { return (n.textContent || '').replace(/\s+/g, ' ').trim(); }
+  function structure(root) {
+    root = root || document;
+    [].forEach.call(root.querySelectorAll(CARD_LABELS), function (n) {
+      if (/^H[1-6]$/.test(n.tagName) || n.getAttribute('role') === 'heading') return;
+      n.setAttribute('role', 'heading'); n.setAttribute('aria-level', '2');
+    });
+    [].forEach.call(root.querySelectorAll('svg [tabindex], svg[tabindex]'), function (g) {
+      if (!g.getAttribute('aria-label') && !g.getAttribute('aria-labelledby')) {
+        var t = g.querySelector('title');
+        var name = t ? textOf(t) : '';
+        if (name) g.setAttribute('aria-label', name);
+        else g.removeAttribute('tabindex'); // nothing to say and nothing to do: not a tab stop
+      }
+      if (g.getAttribute('aria-label') && g.getAttribute('role') === 'img' && g.hasAttribute('data-week')) g.setAttribute('role', 'button');
+    });
+    [].forEach.call(root.querySelectorAll('button svg, a svg'), function (v) { if (!v.hasAttribute('aria-hidden') && !v.querySelector('title')) v.setAttribute('aria-hidden', 'true'); });
+    [].forEach.call(root.querySelectorAll('button:not([aria-label]):not([aria-labelledby]), a[href]:not([aria-label]):not([aria-labelledby])'), function (b) {
+      if (!textOf(b) && b.getAttribute('title')) b.setAttribute('aria-label', b.getAttribute('title'));
+    });
+    [].forEach.call(root.querySelectorAll('input:not([type="hidden"]):not([aria-label]):not([aria-labelledby]), select:not([aria-label]):not([aria-labelledby]), textarea:not([aria-label]):not([aria-labelledby])'), function (f) {
+      if (f.id && document.querySelector('label[for="' + f.id + '"]')) return;
+      if (f.closest('label')) return;
+      var nm = f.getAttribute('placeholder') || f.getAttribute('title');
+      if (nm) f.setAttribute('aria-label', nm);
+    });
+  }
+  var structTimer = null;
+  function scheduleStructure() { if (structTimer) return; structTimer = global.setTimeout(function () { structTimer = null; structure(); }, 50); }
+  function startStructure() {
+    structure();
+    if (typeof MutationObserver === 'function') new MutationObserver(scheduleStructure).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startStructure); else startStructure();
+
+  global.A11y = { watch: watch, structure: structure, open: open, close: close, announce: announce, focusables: focusables, depth: function () { return stack.length; } };
+})(window);
 ;/* --- /js/lib/stryd-state.js --- */
 /* Shared Stryd state helper (#2083): one definition of "needs a password"
  * for Settings, the Training sync panel and the Home/sync chips. */
@@ -210,6 +376,7 @@
     var el = document.getElementById("rv-toast") || document.getElementById("v2-toast");
     if (!el) return;
     el.textContent = msg;
+    if (window.A11y && /fail|error|couldn|could not|can.t|unable/i.test(String(msg))) window.A11y.announce(msg, { assertive: true });
     el.classList.add("is-visible");
     setTimeout(function () { el.classList.remove("is-visible"); }, 3200);
   }
@@ -366,8 +533,8 @@
     paintPopover(lastPayload);
     positionPopover();
     if (gear) gear.setAttribute("aria-expanded", "true");
-    var first = popFocusables(pop)[0];
-    if (first) first.focus();
+    if (window.A11y) window.A11y.open(pop, { modal: false, trigger: popOpener, onClose: closePopover });
+    else { var first = popFocusables(pop)[0]; if (first) first.focus(); }
     if (!lastPayload) poll();
   }
 
@@ -379,6 +546,7 @@
     lastPopHtml = "";
     if (pop) pop.hidden = true;
     if (gear) gear.setAttribute("aria-expanded", "false");
+    if (wasOpen && pop && window.A11y) window.A11y.close(pop);
     if (wasOpen && gear && gear.focus) gear.focus();
   }
 
@@ -754,6 +922,7 @@
     var el = document.getElementById("rv-toast");
     if (!el) return;
     el.textContent = message;
+    if (window.A11y && /fail|error|couldn|could not|can.t|unable/i.test(String(message))) window.A11y.announce(message, { assertive: true });
     el.classList.add("is-visible");
     window.setTimeout(function () {
       el.classList.remove("is-visible");
@@ -5208,8 +5377,7 @@
     var e = els();
     if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); }
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open'); }
-    document.removeEventListener('keydown', onKey);
-    document.addEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.open(e.drawer, { onClose: close, canClose: function () { return !document.querySelector('.v2-inline-confirm'); } });
   }
 
   var discardOk = false;
@@ -5225,11 +5393,9 @@
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
-    document.removeEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.close(e.drawer);
     dirty = false;
   }
-
-  function onKey(ev) { if (ev.key === 'Escape') close(); }
 
   function markDirty() {
     dirty = true;
@@ -6673,22 +6839,21 @@
     if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); e.backdrop.onclick = onBackdrop; }
     if (!S.scrollLocked) { S.scrollLocked = true; S.prevOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden'; }
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open', 'sd-drawer'); }
-    document.removeEventListener('keydown', onKey);
-    document.addEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.open(e.drawer, { trigger: S.lastFocus, onClose: close, canClose: canEsc });
   }
   function close() {
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
-    document.removeEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.close(e.drawer);
     if (S.scrollLocked) { S.scrollLocked = false; document.body.style.overflow = S.prevOverflow || ''; }
     if (S.cardEl) { S.cardEl.classList.remove('sc--open'); S.cardEl = null; }
-    if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus();
     S.seq += 1;
   }
   /* #2345: only a click on the backdrop itself closes; toasts, menus and confirms sit above and never reach it. */
   function onBackdrop(ev) { if (ev.target === ev.currentTarget) close(); }
-  function onKey(ev) { if (ev.key === 'Escape' && !ev.defaultPrevented && !document.querySelector('.v2-inline-confirm, .se-menu:not([hidden])')) close(); }
+  /* A confirm or menu above the drawer takes the Escape first; an already-handled key (defaultPrevented) never closes it. A11y also skips handled keys. */
+  function canEsc(ev) { return !(ev && ev.defaultPrevented) && !document.querySelector('.v2-inline-confirm, .se-menu:not([hidden])'); }
 
   function open(opts) {
     opts = opts || {};
@@ -7544,8 +7709,8 @@
       // z-index comes from the shared scale (--z-sheet); geometry lives in session-editor.css
     }
     if (e.closeBtn) e.closeBtn.style.display = 'none'; // the header carries its own ✕
-    document.addEventListener('keydown', onKey);
     if (e.backdrop) e.backdrop.onclick = requestClose;
+    if (global.A11y && e.drawer) global.A11y.open(e.drawer, { trigger: prevFocus, onClose: requestClose, canClose: canEsc });
   }
 
   /** #2135 / #2349: unsaved edits => one centred dialog above the sheet; no edits => close at once. */
@@ -7573,6 +7738,7 @@
       var d = DLG; if (!d) return;
       var val = inp ? inp.value.trim() : null;
       DLG = null;
+      if (global.A11y) global.A11y.close(el);
       el.remove();
       document.body.classList.remove('se-dlg-open');
       if (e.drawer) { e.drawer.removeAttribute('inert'); e.drawer.classList.remove('se-dim'); }
@@ -7583,15 +7749,10 @@
     no.onclick = function () { shut(false); };
     el.onclick = function (ev) { if (ev.target === el) shut(false); };
     el.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); shut(false); }
-      else if (ev.key === 'Tab') { // keyboard focus stays in the dialog
-        var f = [].slice.call(el.querySelectorAll('input,button')).filter(function (x) { return !x.disabled; });
-        var i = f.indexOf(document.activeElement);
-        ev.preventDefault();
-        f[(i + (ev.shiftKey ? -1 : 1) + f.length) % f.length].focus();
-      } else if (ev.key === 'Enter' && inp && document.activeElement === inp) { ev.preventDefault(); shut(true); }
+      if (ev.key === 'Enter' && inp && document.activeElement === inp) { ev.preventDefault(); shut(true); }
     });
-    (inp || no).focus();
+    if (global.A11y) global.A11y.open(el, { trigger: DLG.prev, onClose: function () { shut(false); }, initialFocus: inp || no });
+    else (inp || no).focus();
   }
   function requestClose() {
     if (DLG) return;
@@ -7604,8 +7765,8 @@
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
-    document.removeEventListener('keydown', onKey);
-    if (DLG) { DLG.el.remove(); DLG = null; }
+    if (DLG) { if (global.A11y) global.A11y.close(DLG.el); DLG.el.remove(); DLG = null; }
+    if (global.A11y && e.drawer) global.A11y.close(e.drawer);
     document.body.classList.remove('se-dlg-open');
     if (e.drawer) { e.drawer.removeAttribute('inert'); e.drawer.classList.remove('se-dim'); }
     var prev = prevFocus;
@@ -7614,9 +7775,11 @@
     if (prev && prev.focus) { try { prev.focus(); } catch (err) { /* ignore */ } }
   }
 
-  function onKey(ev) {
-    if (DLG) return; // the dialog owns the keyboard while it is open
-    if (ev.key === 'Escape') { ev.preventDefault(); var m = $('.se-menu'); if (m && !m.hidden) { m.hidden = true; return; } requestClose(); }
+  /* The dialog owns the keyboard while it is open; an open menu closes first. */
+  function canEsc() {
+    var m = $('.se-menu');
+    if (m && !m.hidden) { m.hidden = true; return false; }
+    return !DLG;
   }
 
   function toast(msg) {
@@ -8820,6 +8983,7 @@
       b.onclick = function () { hide(); opts.onAction(); };
       el.appendChild(b);
     }
+    if (window.A11y && /fail|error|couldn|could not|can.t|unable/i.test(String(message))) window.A11y.announce(message, { assertive: true });
     el.classList.add('is-visible');
     timer = window.setTimeout(hide, opts.ms || 8000);
   }

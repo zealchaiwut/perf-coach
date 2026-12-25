@@ -335,11 +335,9 @@
     var b = document.getElementById("v2-perf-drawer-backdrop");
     if (d) { d.classList.remove("is-open"); d.hidden = true; }
     if (b) { b.classList.remove("is-open"); b.hidden = true; }
-    document.removeEventListener("keydown", onDrawerKey);
-    if (drawerFocus && drawerFocus.focus) drawerFocus.focus();
+    if (window.A11y && d) window.A11y.close(d);
+    else if (drawerFocus && drawerFocus.focus) drawerFocus.focus();
   }
-
-  function onDrawerKey(ev) { if (ev.key === "Escape") closeDrawer(); }
 
   function openDrawer(html) {
     var d = document.getElementById("v2-perf-drawer");
@@ -350,9 +348,8 @@
     body.innerHTML = html;
     d.hidden = false; d.classList.add("is-open");
     if (b) { b.hidden = false; b.classList.add("is-open"); b.onclick = closeDrawer; }
-    document.addEventListener("keydown", onDrawerKey);
-    var first = body.querySelector("input,button");
-    if (first) first.focus();
+    if (window.A11y) window.A11y.open(d, { trigger: drawerFocus, onClose: closeDrawer, initialFocus: "input,button" });
+    else { var first = body.querySelector("input,button"); if (first) first.focus(); }
     return body;
   }
 

@@ -51,22 +51,21 @@
     if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); e.backdrop.onclick = onBackdrop; }
     if (!S.scrollLocked) { S.scrollLocked = true; S.prevOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden'; }
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open', 'sd-drawer'); }
-    document.removeEventListener('keydown', onKey);
-    document.addEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.open(e.drawer, { trigger: S.lastFocus, onClose: close, canClose: canEsc });
   }
   function close() {
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
-    document.removeEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.close(e.drawer);
     if (S.scrollLocked) { S.scrollLocked = false; document.body.style.overflow = S.prevOverflow || ''; }
     if (S.cardEl) { S.cardEl.classList.remove('sc--open'); S.cardEl = null; }
-    if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus();
     S.seq += 1;
   }
   /* #2345: only a click on the backdrop itself closes; toasts, menus and confirms sit above and never reach it. */
   function onBackdrop(ev) { if (ev.target === ev.currentTarget) close(); }
-  function onKey(ev) { if (ev.key === 'Escape' && !ev.defaultPrevented && !document.querySelector('.v2-inline-confirm, .se-menu:not([hidden])')) close(); }
+  /* A confirm or menu above the drawer takes the Escape first; an already-handled key (defaultPrevented) never closes it. A11y also skips handled keys. */
+  function canEsc(ev) { return !(ev && ev.defaultPrevented) && !document.querySelector('.v2-inline-confirm, .se-menu:not([hidden])'); }
 
   function open(opts) {
     opts = opts || {};

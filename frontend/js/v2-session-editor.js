@@ -324,8 +324,8 @@
       // z-index comes from the shared scale (--z-sheet); geometry lives in session-editor.css
     }
     if (e.closeBtn) e.closeBtn.style.display = 'none'; // the header carries its own ✕
-    document.addEventListener('keydown', onKey);
     if (e.backdrop) e.backdrop.onclick = requestClose;
+    if (global.A11y && e.drawer) global.A11y.open(e.drawer, { trigger: prevFocus, onClose: requestClose, canClose: canEsc });
   }
 
   /** #2135 / #2349: unsaved edits => one centred dialog above the sheet; no edits => close at once. */
@@ -353,6 +353,7 @@
       var d = DLG; if (!d) return;
       var val = inp ? inp.value.trim() : null;
       DLG = null;
+      if (global.A11y) global.A11y.close(el);
       el.remove();
       document.body.classList.remove('se-dlg-open');
       if (e.drawer) { e.drawer.removeAttribute('inert'); e.drawer.classList.remove('se-dim'); }
@@ -363,15 +364,10 @@
     no.onclick = function () { shut(false); };
     el.onclick = function (ev) { if (ev.target === el) shut(false); };
     el.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); shut(false); }
-      else if (ev.key === 'Tab') { // keyboard focus stays in the dialog
-        var f = [].slice.call(el.querySelectorAll('input,button')).filter(function (x) { return !x.disabled; });
-        var i = f.indexOf(document.activeElement);
-        ev.preventDefault();
-        f[(i + (ev.shiftKey ? -1 : 1) + f.length) % f.length].focus();
-      } else if (ev.key === 'Enter' && inp && document.activeElement === inp) { ev.preventDefault(); shut(true); }
+      if (ev.key === 'Enter' && inp && document.activeElement === inp) { ev.preventDefault(); shut(true); }
     });
-    (inp || no).focus();
+    if (global.A11y) global.A11y.open(el, { trigger: DLG.prev, onClose: function () { shut(false); }, initialFocus: inp || no });
+    else (inp || no).focus();
   }
   function requestClose() {
     if (DLG) return;
@@ -384,8 +380,8 @@
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
-    document.removeEventListener('keydown', onKey);
-    if (DLG) { DLG.el.remove(); DLG = null; }
+    if (DLG) { if (global.A11y) global.A11y.close(DLG.el); DLG.el.remove(); DLG = null; }
+    if (global.A11y && e.drawer) global.A11y.close(e.drawer);
     document.body.classList.remove('se-dlg-open');
     if (e.drawer) { e.drawer.removeAttribute('inert'); e.drawer.classList.remove('se-dim'); }
     var prev = prevFocus;
@@ -394,9 +390,11 @@
     if (prev && prev.focus) { try { prev.focus(); } catch (err) { /* ignore */ } }
   }
 
-  function onKey(ev) {
-    if (DLG) return; // the dialog owns the keyboard while it is open
-    if (ev.key === 'Escape') { ev.preventDefault(); var m = $('.se-menu'); if (m && !m.hidden) { m.hidden = true; return; } requestClose(); }
+  /* The dialog owns the keyboard while it is open; an open menu closes first. */
+  function canEsc() {
+    var m = $('.se-menu');
+    if (m && !m.hidden) { m.hidden = true; return false; }
+    return !DLG;
   }
 
   function toast(msg) {
