@@ -6607,3 +6607,52 @@ body.rv-page .rv-sync-ico { display: none; }
   body.rv-page .rv-trends-range { flex: 1 1 100%; min-width: 0; max-width: 100%; flex-wrap: wrap; }
   body.rv-page .rv-trends-range-btns { min-width: 0; max-width: 100%; overflow-x: auto; }
 }
+
+/* #2383 Log: phone mini month, tablet short card (board 25b). Breakpoints 640 / 1024 only. */
+body.rv-page .rv-mini, body.rv-page .rv-list-search-btn, body.rv-page .rv-lbl-short, body.rv-page .sc-brief { display: none; }
+body.rv-page .rv-mini-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+body.rv-page .rv-mini-head { font-size: 12px; font-weight: 700; color: #5f6b84; text-align: center; }
+body.rv-page .rv-mini-day { appearance: none; font: inherit; position: relative; min-height: 44px; border: 0; border-radius: 10px; background: var(--c-surface-tile); color: #0b1530; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px 0; cursor: pointer; min-width: 0; }
+body.rv-page .rv-mini-day:focus-visible { outline: 3px solid var(--rv-focus); outline-offset: 1px; }
+body.rv-page .rv-mini-day.is-out { background: transparent; color: #5f6b85; }
+body.rv-page .rv-mini-day.is-today { box-shadow: inset 0 0 0 2px var(--c-series-1); }
+body.rv-page .rv-mini-day.is-race { background: var(--c-surface-tile); box-shadow: inset 0 0 0 1px var(--c-accent); }
+body.rv-page .rv-mini-num { font-family: var(--rv-mono); font-size: 13px; font-weight: 600; line-height: 1; }
+body.rv-page .rv-mini-dots { display: flex; gap: 3px; height: 8px; }
+body.rv-page .rv-mini-dot { width: 8px; height: 8px; border-radius: 50%; background: #1f3b8a; }
+body.rv-page .rv-mini-dot--quality { background: var(--c-bad); border-radius: 2px; }
+body.rv-page .rv-mini-dot--support { background: var(--c-navy); border-radius: 0; transform: rotate(45deg) scale(.85); }
+body.rv-page .rv-mini-dot--race { background: var(--c-accent); box-shadow: 0 0 0 1px #0b1530; }
+body.rv-page .rv-mini-race { position: absolute; top: 1px; right: 3px; font-size: 12px; font-weight: 800; line-height: 1; }
+body.rv-page .rv-mini-toggle { margin-top: 8px; width: 100%; }
+
+@media (min-width: 641px) and (max-width: 1024px) {
+  body.rv-page .rv-month-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  body.rv-page .rv-month-head--week { display: none; }
+  body.rv-page .rv-training-page .rv-month-day { min-height: 76px; padding: 4px; }
+  body.rv-page .rv-training-page .rv-month-week { grid-column: 1 / -1; min-height: 0; padding: 6px 10px; flex-direction: row; justify-content: flex-end; }
+  body.rv-page .rv-month-week-lines { flex-direction: row; gap: 12px; font-size: 13px; }
+  body.rv-page .rv-month-day .sc-name, body.rv-page .rv-month-day .sc-sub, body.rv-page .rv-month-day .sc-meta, body.rv-page .rv-month-day .sc-note,
+  body.rv-page .rv-month-day .sc-line, body.rv-page .rv-month-day .sc-ex, body.rv-page .rv-month-day .sc-src, body.rv-page .rv-month-day .sc-detail, body.rv-page .rv-month-day .sc-actions { display: none; }
+  body.rv-page .rv-month-day .sc-brief { display: block; font-family: var(--rv-mono); font-size: 12px; color: #56627f; }
+  body.rv-page .rv-month-day .sc { padding: 4px 5px; gap: 2px; }
+}
+@media (max-width: 640px) {
+  body.rv-page .rv-month-grid, body.rv-page .rv-month-legend .v3-src-legend { display: none; }
+  body.rv-page .rv-mini { display: block; }
+  body.rv-page .rv-mini[data-open="0"] .rv-mini-day:not(.is-cur) { display: none; }
+  body.rv-page #v2-month-nav { flex-direction: column; align-items: stretch; gap: 6px; }
+  body.rv-page .rv-month-nav-controls { flex-wrap: nowrap; justify-content: space-between; }
+  body.rv-page .rv-month-nav-label { flex: 1 1 auto; min-width: 0; font-size: 16px; }
+  body.rv-page .rv-month-nav-btn { padding: 11px 12px; }
+  body.rv-page .rv-month-nav-summary { text-align: left; }
+  body.rv-page .rv-lbl-long { display: none; }
+  body.rv-page .rv-lbl-short { display: inline; }
+  body.rv-page .rv-training-page .rv-list-filters { flex-wrap: nowrap; gap: 8px; }
+  body.rv-page .rv-list-filter-chips { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  body.rv-page .rv-list-filter-chips button.rv-chip { flex: 0 0 auto; }
+  body.rv-page .rv-list-search-btn { display: inline-flex; flex: 0 0 auto; }
+  body.rv-page .rv-list-filter-tools { display: none; flex: 1 1 100%; order: 3; }
+  body.rv-page .rv-list-filter-tools.is-open { display: flex; }
+  body.rv-page .rv-training-page .rv-list-filters:has(.rv-list-filter-tools.is-open) { flex-wrap: wrap; }
+}

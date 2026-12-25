@@ -932,7 +932,7 @@
           '</button>' +
         '</div>' +
         (onLog
-          ? '<button type="button" class="rv-btn rv-btn--primary" id="v2-log-strength">Log a strength session</button>'
+          ? '<button type="button" class="rv-btn rv-btn--primary" id="v2-log-strength"><span class="rv-lbl-long">Log a strength session</span><span class="rv-lbl-short" aria-hidden="true">Log strength</span></button>'
           : '');
       var logStr = document.getElementById('v2-log-strength');
       if (logStr) {
@@ -8431,6 +8431,9 @@
       linesHtml(c) +
       (metaLine(c) ? '<span class="sc-meta">' + esc(metaLine(c)) + '</span>' : '') +
       noteHtml(c) + tail;
+    /* #2383: tablet month cell shows only type + minutes or km (CSS hides the rest). */
+    var brief = c.brief ? '<span class="sc-brief">' + esc(c.brief) + '</span>' : '';
+    inner += brief;
     var drag = c.draggable ? ' draggable="true"' : '';
     // Draft/missed carry nested buttons, so the card is a div[role=button]; the rest are real buttons.
     var card;

@@ -113,7 +113,7 @@
           '</button>' +
         '</div>' +
         (onLog
-          ? '<button type="button" class="rv-btn rv-btn--primary" id="v2-log-strength">Log a strength session</button>'
+          ? '<button type="button" class="rv-btn rv-btn--primary" id="v2-log-strength"><span class="rv-lbl-long">Log a strength session</span><span class="rv-lbl-short" aria-hidden="true">Log strength</span></button>'
           : '');
       var logStr = document.getElementById('v2-log-strength');
       if (logStr) {
