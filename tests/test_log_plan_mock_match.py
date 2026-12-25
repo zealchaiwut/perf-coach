@@ -36,7 +36,7 @@ def test_log_chart_svg_layout_matches_mock():
 
 def test_log_list_drops_visible_sessions_title():
     assert 'id="v2-list-h" class="sr-only"' in LOG_HTML
-    assert "Runs" in LOG_JS
+    assert "Easy, long" in LOG_JS  # #2388: filter chips double as the type legend
     assert "Search sessions" in LOG_JS
     assert 'for="v2-search"' in LOG_JS
     assert 'for="v2-range"' in LOG_JS

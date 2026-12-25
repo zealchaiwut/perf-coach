@@ -4827,14 +4827,15 @@ body.rv-page .rv-training-page .rv-week-block {
 body.rv-page .rv-training-page .rv-log-wkbar {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 24px;
+  align-items: baseline;
+  gap: 8px 16px;
   flex-wrap: wrap;
-  background: #0b1530;
-  color: #fff;
-  border-radius: 12px;
-  padding: 16px 20px;
+  background: transparent;
+  color: var(--rv-ink, #0b1530);
   border: none;
+  border-bottom: 1px solid #e6ebf5;
+  border-radius: 0;
+  padding: 14px 0 8px;
   width: 100%;
   height: auto;
   overflow: visible;
@@ -4844,9 +4845,7 @@ body.rv-page .rv-training-page .rv-log-wkbar {
   margin: 0;
 }
 
-body.rv-page .rv-training-page .rv-log-wkbar--empty {
-  background: #33405e;
-}
+body.rv-page .rv-training-page .rv-log-wkbar--empty { background: transparent; }
 
 body.rv-page .rv-training-page .rv-log-wkbar.rv-week-collapsed {
   cursor: pointer;
@@ -4855,47 +4854,22 @@ body.rv-page .rv-training-page .rv-log-wkbar.rv-week-collapsed {
 
 body.rv-page .rv-log-wkbar-left {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 10px;
   min-width: 0;
 }
 
-body.rv-page .rv-log-wkbar-range {
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: #fff;
-}
+body.rv-page .rv-log-wkbar-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 
-body.rv-page .rv-log-wkbar-sub {
-  font-size: 13px;
-  color: #c9d5ef;
-}
+body.rv-page .rv-log-wkbar-range { font-size: 14px; font-weight: 500; color: #5c6886; }
 
-body.rv-page .rv-log-wkbar-stats {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  flex-wrap: wrap;
-}
+body.rv-page .rv-log-wkbar-sub { font-size: 14px; color: #5c6886; white-space: nowrap; }
 
-body.rv-page .rv-log-wkbar-stat {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-body.rv-page .rv-log-wkbar-big {
+body.rv-page .rv-log-wkbar-mid {
   font-family: var(--rv-mono);
   letter-spacing: -0.04em;
-  font-size: 32px;
   font-weight: 700;
-  line-height: 1;
-  color: #e4ff52;
-}
-
-body.rv-page .rv-log-wkbar-big--empty {
-  color: #a8b6d6;
+  color: var(--rv-ink, #0b1530);
 }
 
 body.rv-page .rv-log-wkbar-big--over,
@@ -4903,22 +4877,28 @@ body.rv-page .rv-log-wkbar-over {
   color: #f5b82e;
 }
 
-body.rv-page .rv-log-wkbar-mid {
-  font-family: var(--rv-mono);
-  letter-spacing: -0.04em;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1;
-  color: #fff;
+body.rv-page .rv-training-page .rv-log-bar { flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 20px; }
+body.rv-page .rv-training-page .rv-list-card { padding-top: 4px; }
+@media (min-width: 1025px) {
+  body.rv-page .rv-training-page .rv-list-card .rv-session-row { padding-top: 9px; padding-bottom: 9px; }
+  body.rv-page .rv-training-page .v3-review.rv-card { padding-top: 14px; }
 }
-
-body.rv-page .rv-log-wkbar-unit {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #a8b6d6;
-  text-transform: uppercase;
+body.rv-page .rv-training-page .rv-list-card .rv-week-block:first-child { margin-top: 0; }
+body.rv-page .rv-log-bar .rv-list-filters { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+@media (max-width: 640px) {
+  body.rv-page .rv-training-page .rv-log-bar { flex-direction: column; align-items: stretch; padding: 12px; }
+  body.rv-page .rv-log-bar .rv-segmented { align-self: flex-start; }
+  body.rv-page .rv-log-bar .rv-list-filters { flex: none; width: 100%; }
 }
+body.rv-page .rv-type-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex: none; }
+body.rv-page .rv-type-dot--easy { background: #3f8f2b; }
+body.rv-page .rv-type-dot--quality { background: #c43d2f; }
+body.rv-page .rv-type-dot--strength { background: #6d3fc9; }
+body.rv-page .rv-type-dot--race { background: #7d9400; }
+body.rv-page .rv-type-dot--missed { background: #a86a00; }
+body.rv-page .rv-segmented__item.is-on { background: #0b1530; color: #fff; }
+body.rv-page .rv-month-day--thin { min-height: 0 !important; padding: 2px 6px !important; opacity: .7; }
+body.rv-page .rv-training-page .rv-month-day--thin { min-height: 0; }
 
 body.rv-page .rv-log-wkbar-meter {
   display: flex;
