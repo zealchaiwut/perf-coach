@@ -6549,6 +6549,19 @@ body.rv-page .rv-tag-pill--suggested { border-style: dashed; opacity: .85; }
 /* #2222: week header stats ("0 TSS · 0 km") never wrap mid-stat */
 body.rv-page .rv-log-wkbar-stats { flex-wrap: nowrap; gap: 14px; white-space: nowrap; }
 body.rv-page .rv-log-wkbar-stat { white-space: nowrap; }
+
+/* #2379 skip link, screen-reader text and larger click areas (text size unchanged) */
+body.rv-page .a11y-skip { position: absolute; left: 8px; top: -48px; z-index: 1000; padding: 10px 16px; border-radius: 10px; background: var(--c-surface); color: var(--c-text); font-weight: 700; text-decoration: none; }
+body.rv-page .a11y-skip:focus { top: 8px; outline: 3px solid var(--rv-focus, var(--c-accent)); }
+body.rv-page .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+body.rv-page [inert] { pointer-events: none; }
+/* grow the click area with an invisible overlay, not the text */
+body.rv-page .v3-k-tip, body.rv-page .v3-bc, body.rv-page .v3-lk, body.rv-page .h4-open, body.rv-page .wk-link, body.rv-page [data-anchor-log] { position: relative; }
+body.rv-page .v3-k-tip::before, body.rv-page .v3-bc::before, body.rv-page .v3-lk::before, body.rv-page .h4-open::before, body.rv-page .wk-link::before, body.rv-page [data-anchor-log]::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 24px); height: max(100%, 24px); transform: translate(-50%, -50%); }
+@media (pointer: coarse) {
+  body.rv-page .v3-k-tip::before, body.rv-page .v3-bc::before, body.rv-page .v3-lk::before, body.rv-page .h4-open::before, body.rv-page .wk-link::before, body.rv-page [data-anchor-log]::before { width: max(100%, 44px); height: max(100%, 44px); }
+  body.rv-page .rv-btn, body.rv-page .rv-tab, body.rv-page .v3-tab { min-height: 44px; }
+}
 /* --- /css/run-detail-v4.css --- */
 /* Run detail view v4 — Training > Log detail panel */
 

@@ -31,6 +31,7 @@
     var el = document.getElementById("rv-toast");
     if (!el) return;
     el.textContent = message;
+    if (window.A11y && /fail|error|couldn|could not|can.t|unable/i.test(String(message))) window.A11y.announce(message, { assertive: true });
     el.classList.add("is-visible");
     window.setTimeout(function () {
       el.classList.remove("is-visible");

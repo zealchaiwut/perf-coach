@@ -26,6 +26,7 @@
     var el = document.getElementById("rv-toast") || document.getElementById("v2-toast");
     if (!el) return;
     el.textContent = msg;
+    if (window.A11y && /fail|error|couldn|could not|can.t|unable/i.test(String(msg))) window.A11y.announce(msg, { assertive: true });
     el.classList.add("is-visible");
     setTimeout(function () { el.classList.remove("is-visible"); }, 3200);
   }
@@ -182,8 +183,8 @@
     paintPopover(lastPayload);
     positionPopover();
     if (gear) gear.setAttribute("aria-expanded", "true");
-    var first = popFocusables(pop)[0];
-    if (first) first.focus();
+    if (window.A11y) window.A11y.open(pop, { modal: false, trigger: popOpener, onClose: closePopover });
+    else { var first = popFocusables(pop)[0]; if (first) first.focus(); }
     if (!lastPayload) poll();
   }
 
@@ -195,6 +196,7 @@
     lastPopHtml = "";
     if (pop) pop.hidden = true;
     if (gear) gear.setAttribute("aria-expanded", "false");
+    if (wasOpen && pop && window.A11y) window.A11y.close(pop);
     if (wasOpen && gear && gear.focus) gear.focus();
   }
 

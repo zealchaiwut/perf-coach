@@ -101,7 +101,7 @@
       return dt.toISOString().slice(0, 10);
     }
 
-    var svg = '<svg class="v3-svg v3-plan-svg" viewBox="0 0 1440 660" role="img" aria-label="Weekly load plan" style="--v3-chart-w:' + chartW.toFixed(2) + '%">';
+    var svg = '<svg class="v3-svg v3-plan-svg" viewBox="0 0 1440 660" role="group" aria-label="Weekly load plan" style="--v3-chart-w:' + chartW.toFixed(2) + '%">';
     svg += '<defs><pattern id="v3st" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">';
     svg += '<rect width="7" height="7" fill="#ffd2bf"></rect><rect width="3" height="7" fill="#FF6F3C" opacity="0.45"></rect></pattern></defs>';
     if (past.length) {

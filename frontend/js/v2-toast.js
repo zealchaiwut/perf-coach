@@ -26,6 +26,7 @@
       b.onclick = function () { hide(); opts.onAction(); };
       el.appendChild(b);
     }
+    if (window.A11y && /fail|error|couldn|could not|can.t|unable/i.test(String(message))) window.A11y.announce(message, { assertive: true });
     el.classList.add('is-visible');
     timer = window.setTimeout(hide, opts.ms || 8000);
   }
