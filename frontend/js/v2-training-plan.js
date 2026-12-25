@@ -461,10 +461,7 @@
     if (!sub) return;
     var ac = window.AppCommon || {};
     var today = ac.todayISO ? ac.todayISO() : new Date().toISOString().slice(0, 10);
-    sub.textContent = fmtHeaderDate(today);
-    races = races || [];
-    if (!races.length) return;
-    sub.textContent = fmtHeaderDate(today) + ' · ' + (races[0].name || 'Race');
+    // #2381: the subtitle is the shared page frame (date + phase); race names live in race cards.
   }
 
   function init() {

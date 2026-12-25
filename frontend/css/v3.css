@@ -2,6 +2,7 @@
 body.rv-page .v3-tabs { display: inline-flex; background: #eef2fb; border-radius: 10px; padding: 3px; gap: 2px; }
 body.rv-page .v3-tab { appearance: none; font: inherit; font-size: 13.5px; font-weight: 700; padding: 7px 14px; border: 0; border-radius: 8px; background: transparent; color: #56627f; cursor: pointer; text-decoration: none; }
 body.rv-page .v3-tab.on { background: #0b1530; color: #fff; }
+body.rv-page .rv-card a.v3-tab.on:not(.rv-btn):not(.rv-chip):not(.rv-recent-row):not(.x1):not(.x2):not(.x3):not(.x4):not(.x5):not(.x6):not(.x7), body.rv-page .rv-card a.v3-tab.on:not(.rv-btn):not(.rv-chip):not(.rv-recent-row):not(.x1):not(.x2):not(.x3):not(.x4):not(.x5):not(.x6):not(.x7):visited { background: var(--rv-ink); color: var(--rv-card); }  /* #2381: tab link colour must beat the in-card link rule */
 body.rv-page .v3-season { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
 body.rv-page .v3-races { flex: 2 1 250px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 body.rv-page .v3-plan { flex: 8 1 700px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }

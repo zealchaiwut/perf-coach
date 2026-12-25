@@ -227,8 +227,6 @@
   function renderSeason() {
     var root = document.getElementById("v3-season-root");
     if (!root) return;
-    var sub = document.getElementById("v2-perf-subtitle");
-    if (sub) sub.textContent = ov().subtitle || "";
     var current = ov().current || {};
     var weeks = ov().weeks || (state.plan && state.plan.weeks) || [];
     var applied = (ov().summary && ov().summary.applied_to_training_at) || (state.plan && state.plan.applied_on);
@@ -1957,7 +1955,7 @@
       '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to change · ＋ adds a gym session after a run · up to 2 quality days</span></div>' +
       '<div class="v3-days" id="v3-days">' +
       (s.day_roles || ROLE_CYCLE).map(function (r, i) { return dayChip(r, i, s); }).join("") + "</div></div>" +
-      stepperRow("Time available", "Hours a week the plan can use at its biggest", "v3-hours", (s.hours_available || 8) + " h") +
+      stepperRow("Time available", "Hours a week the plan can use at its biggest", "v3-hours", window.RvWords.duration((s.hours_available || 8) * 60)) +
       stepperRow("Minimum run days", "Gym moves onto a quality day before a run is dropped", "v3-minrun", (s.min_run_days == null ? 4 : s.min_run_days) + " days") +
       stepperRow("Strength sessions", "Lower A, upper/core B", "v3-str", (s.strength_count == null ? 2 : s.strength_count) + " a week") +
       stepperRow("Plyo sessions", "Plyometrics for Economy", "v3-plyo", (s.plyo_count == null ? 1 : s.plyo_count) + " a week") +
@@ -2103,7 +2101,7 @@
     WARN_STEPS.forEach(function (w) {
       setLab(w[0] + "-lab", (s[w[1]] == null ? w[2] : s[w[1]]) + (w[1] === "warn_many_count" ? " races" : " wk"));
     });
-    setLab("v3-hours-lab", (s.hours_available || 8) + " h");
+    setLab("v3-hours-lab", window.RvWords.duration((s.hours_available || 8) * 60));
     setLab("v3-minrun-lab", (s.min_run_days == null ? 4 : s.min_run_days) + " days");
     setLab("v3-str-lab", (s.strength_count == null ? 2 : s.strength_count) + " a week");
     setLab("v3-plyo-lab", (s.plyo_count == null ? 1 : s.plyo_count) + " a week");

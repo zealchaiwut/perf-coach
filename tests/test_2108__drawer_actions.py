@@ -49,7 +49,7 @@ def test_partial_total_text_tss_counts_done():
     p = plan(date(2026, 12, 17), 60, "Tempo 3 × 10 min")
     w = work(date(2026, 12, 17), 35 * 60, tss=45)
     t = pa.partial_total(p, w, 78, 45)
-    assert t["text"] == "35 of 60 min · 45 of 78 TSS"
+    assert t["text"] == "35 min of 1 h 00 · 45 of 78 TSS"
 
 
 def test_count_as_done_flips_partial_card_but_keeps_tss():
@@ -183,9 +183,9 @@ def test_moved_drawer_markup():
 
 @pytest.mark.skipif(not NODE, reason="node not installed")
 def test_partial_drawer_markup():
-    a = dict(state="partial", total=dict(text="35 of 60 min · 45 of 78 TSS"), short_reasons=list(pa.SHORT_REASONS))
+    a = dict(state="partial", total=dict(text="35 min of 1 h 00 · 45 of 78 TSS"), short_reasons=list(pa.SHORT_REASONS))
     h = call("SessionDrawerView.body('run', %s)" % json.dumps(dict(plannedId="p", planName="Tempo", action=a)))
-    assert "35 of 60 min · 45 of 78 TSS" in h
+    assert "35 min of 1 h 00 · 45 of 78 TSS" in h
     assert "Why cut short?" in h
     for r in pa.SHORT_REASONS:
         assert ">%s<" % r in h

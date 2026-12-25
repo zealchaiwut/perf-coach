@@ -148,9 +148,7 @@
   function initPerfHeader() {
     var el = document.getElementById("v2-perf-subtitle");
     if (!el) return;
-    var d = new Date();
-    var day = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-    el.textContent = day + " \u00b7 where you stand, and what work moves it";
+    // #2381: subtitle painted by page-frame.js
   }
 
   function sendJSON(method, url, body) {
@@ -1539,10 +1537,10 @@
       : hdr("Blend") + '<span class="rv-subtitle">' + NA + "</span>";
     var ctlSub = "";
     if (fit.ctl_now != null && fit.projected_ctl != null) {
-      ctlSub = "CTL " + Math.round(fit.ctl_now) + " now → " + Math.round(fit.projected_ctl) +
+      ctlSub = "fitness " + Math.round(fit.ctl_now) + " now → " + Math.round(fit.projected_ctl) +
         (race && race.race_date ? " on " + fmtDayMonth(race.race_date) : "");
     } else if (fit.projected_ctl != null) {
-      ctlSub = "projected CTL " + Math.round(fit.projected_ctl);
+      ctlSub = "projected fitness " + Math.round(fit.projected_ctl);
     }
     var fitInner = fit.available
       ? hdr("Race-day fitness") + '<span class="rv-proj-stage-val">' +
@@ -2803,6 +2801,7 @@
       }
     }
     initPerfHeader();
+    if (window.V2SyncToolbar) window.V2SyncToolbar.mount(document.getElementById("v2-sync-toolbar"), {});
     setRegionLoading(document.getElementById("v2-perf-hero"), "Loading A race");
     var radarHost = document.getElementById("v2-perf-radar-chart");
     if (radarHost) radarHost.setAttribute("aria-busy", "true");

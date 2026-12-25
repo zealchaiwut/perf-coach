@@ -13913,6 +13913,22 @@ def _sync_status_with_providers(user: User, payload: dict) -> dict:
     return out
 
 
+# ── Page frame (#2381) ─────────────────────────────────────────────────────────
+
+
+@app.get("/api/page-frame")
+async def get_page_frame(user: User = Depends(resolve_user)):
+    """The shared page subtitle (today's date + current phase) for the signed-in user."""
+    from starlette.concurrency import run_in_threadpool as _rtp
+    from backend.services import page_frame as _pf
+
+    def _blocking():
+        with Session(engine) as session:
+            return _pf.build(session, user.id, _today_bkk())
+
+    return JSONResponse(await _rtp(_blocking))
+
+
 @app.get("/api/sync/status")
 async def get_sync_status(user: User = Depends(resolve_user)):
     # #2176: the body does blocking DB queries; keep them off the event loop.

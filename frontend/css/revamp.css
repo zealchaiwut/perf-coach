@@ -6561,3 +6561,9 @@ body.rv-page .v3-k-tip::before, body.rv-page .v3-bc::before, body.rv-page .v3-lk
   body.rv-page .v3-k-tip::before, body.rv-page .v3-bc::before, body.rv-page .v3-lk::before, body.rv-page .h4-open::before, body.rv-page .wk-link::before, body.rv-page [data-anchor-log]::before { width: max(100%, 44px); height: max(100%, 44px); }
   body.rv-page .rv-btn, body.rv-page .rv-tab, body.rv-page .v3-tab { min-height: 44px; }
 }
+
+/* #2381: one empty-state component and the "no value" dash */
+body.rv-page .rv-empty { padding: 20px 8px; text-align: center; color: var(--rv-secondary); }
+body.rv-page .rv-empty__reason { margin: 0 0 8px; }
+body.rv-page .rv-empty__action { margin-top: 8px; }
+body.rv-page .rv-dash { color: var(--rv-secondary); cursor: help; }
