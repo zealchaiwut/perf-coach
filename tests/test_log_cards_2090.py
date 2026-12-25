@@ -30,7 +30,7 @@ def test_no_single_letter_markers_without_tooltip():
     assert "title=" in src and "aria-label=" in src
     for k in ("coach", "mine", "strava", "stryd"):
         assert k + ":" in SC
-    assert "v3-src-legend" in JS
+    assert "v3-src-legend" not in JS  # #2388: the legend is session types only; source icons keep their tooltips
 
 
 def test_skipped_pill_and_line_removed_from_cards():

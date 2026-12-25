@@ -76,7 +76,8 @@ body.rv-page .lr-save { position: relative; overflow: hidden; width: 100%; min-h
   .lr-card { grid-template-columns: minmax(0, 1fr); }
   .lr-mid, .lr-acts { grid-column: 1 / -1; }
   .lr-acts { width: auto; }
-  .lr-rpes { flex-wrap: wrap; }
+  .lr-rpes { flex-wrap: nowrap; gap: 3px; }
+  .lr-rpes > * { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; }
   .lr-anchor { position: static; }
   .lr-drop, .lr-chips .lr-anchor:last-child .lr-drop { left: 8px; right: 8px; width: auto; top: calc(100% - 4px); }
 }

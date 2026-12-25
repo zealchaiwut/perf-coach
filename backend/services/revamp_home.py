@@ -484,11 +484,25 @@ def display_name(raw: Optional[str]) -> Optional[str]:
     return name[:1].upper() + name[1:]
 
 
+def _name_key(s: Optional[str]) -> str:
+    return "".join(ch for ch in (s or "").lower() if ch.isalnum())
+
+
+def activity_name_if_different(race_name: Optional[str], activity_name: Optional[str]) -> Optional[str]:
+    """#2388: the activity name is shown under a race only when it really differs.
+    "Bangsaen21" vs "Bangsaen21 2026" (one contains the other, ignoring case and
+    punctuation) is the same name twice, so it returns None."""
+    a, r = _name_key(activity_name), _name_key(race_name)
+    if not a or a == r or a in r or r in a:
+        return None
+    return activity_name
+
+
 def workout_display_name(w: Any, race: Any = None) -> dict[str, Optional[str]]:
     """#2221: the one display name for a workout. Race-linked: the race name, the source name as subtitle."""
     raw = getattr(w, "name", None)
     if race is not None and getattr(race, "name", None):
-        return {"name": race.name, "subtitle": raw}
+        return {"name": race.name, "subtitle": activity_name_if_different(race.name, raw)}
     return {"name": raw or "Session", "subtitle": None}
 
 

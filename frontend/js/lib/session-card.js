@@ -39,7 +39,8 @@
   function metaLine(c) {
     var p = [];
     if (c.resultLabel) p.push(c.resultLabel);
-    if (c.durationMin) p.push(Math.round(c.durationMin) + ' min');
+    /* #2388: a race with a result shows its time once; the minutes would repeat it. */
+    if (c.durationMin && !c.resultLabel) p.push(Math.round(c.durationMin) + ' min');
     if (c.distanceKm != null) p.push((Math.round(c.distanceKm * 10) / 10) + ' km');
     if (c.rpe != null) p.push('RPE ' + c.rpe);
     if (c.tss != null) p.push((c.approx ? '~' : '') + Math.round(c.tss) + ' TSS');

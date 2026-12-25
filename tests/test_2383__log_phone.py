@@ -103,6 +103,7 @@ def test_log_page_widths(w, h):  # AC: no sideways scroll, no overlaps, >=12px, 
         pg = b.new_context(viewport={"width": w, "height": h}, is_mobile=w < 641).new_page()
         pg.route("**/*", lambda r: _serve(r, page) if r.request.url.startswith("http://t.local") else r.abort())
         pg.goto("http://t.local/v2/training/log#x" if False else "http://t.local/page")
+        pg.click("#v2-view-switch [data-view=month]")  # #2388: List is the first view; Month is one tap away
         pg.wait_for_selector("#v2-month-body .rv-month-grid", state="attached", timeout=8000)
         r = pg.evaluate("""()=>{const de=document.documentElement;
           const vis=s=>[...document.querySelectorAll(s)].filter(e=>e.offsetParent!==null&&e.getBoundingClientRect().width>0);

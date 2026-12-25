@@ -41,7 +41,35 @@
     allCursor: null,
     allLoading: false,
     knownRaces: [],
+    view: 'list',
+    listWeeksShown: 0,
   };
+  var VIEW_KEY = 'perf-coach:log-view:';
+  var meId = null;
+  function savedView() {
+    try { return meId ? window.localStorage.getItem(VIEW_KEY + meId) : null; } catch (e) { return null; }
+  }
+  function rememberView(v) {
+    try { if (meId) window.localStorage.setItem(VIEW_KEY + meId, v); } catch (e) { /* private mode */ }
+  }
+  function applyView() {
+    var isMonth = state.view === 'month';
+    var m = document.getElementById('v2-month-section');
+    var l = document.getElementById('v2-list-section');
+    if (m) m.hidden = !isMonth;
+    if (l) l.hidden = isMonth;
+    document.querySelectorAll('#v2-view-switch [data-view]').forEach(function (b) {
+      var on = b.getAttribute('data-view') === state.view;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('is-on', on);
+    });
+    if (isMonth && !state.monthLoaded) loadMonth();
+  }
+  function setView(v, remember) {
+    state.view = v === 'month' ? 'month' : 'list';
+    if (remember) rememberView(state.view);
+    applyView();
+  }
   var weekObserver = null;
   var monthCtrl = null;
   var chartCtrl = null;
@@ -110,7 +138,35 @@
     return '<span class="rv-chip rv-chip--who">RUN</span>';
   }
 
+  /* #2388: a week that is still ahead and holds nothing is drawn thin. */
+  function futureEmpty(week) {
+    var today = todayISO();
+    return (week.days || []).every(function (d) { return d.date > today && !(d.items || []).length; });
+  }
+  function itemType(kind, label, subtype, state_) {
+    var l = String(label || '').toLowerCase();
+    if (state_ === 'missed') return 'missed';
+    if (kind === 'race' || subtype === 'race' || l === 'race') return 'race';
+    if (/strength|plyo|mobility|support|lift/.test(l) || /strength|plyo|mobility/.test(String(kind || ''))) return 'strength';
+    if (/interval|tempo|quality|threshold/.test(l) || /interval|tempo|threshold/.test(String(subtype || '')) || kind === 'quality_run') return 'quality';
+    return 'easy';
+  }
+  function monthItemMatches(item) {
+    var t = itemType(item.kind, item.kind_label || item.type_label, (item.run_subtype || '').toLowerCase(), item.state || item.status);
+    if (!filterAllows(t)) return false;
+    if (state.search && String(item.name || '').toLowerCase().indexOf(state.search.toLowerCase()) < 0) return false;
+    return true;
+  }
+  function filterAllows(t) {
+    var f = state.filter;
+    if (f === 'all') return true;
+    if (f === 'runs') return t === 'easy' || t === 'quality' || t === 'race';
+    if (f === 'plyo' || f === 'mobility') return t === 'strength';
+    return f === t;
+  }
+
   function renderMonth(data) {
+    state.monthLoaded = true;
     var body = document.getElementById('v2-month-body');
     var nav = document.getElementById('v2-month-nav');
     if (!body || !nav) return;
@@ -150,7 +206,8 @@
     (data.weeks || []).forEach(function (week) {
       week.days.forEach(function (day) {
         var cls = 'rv-month-day';
-        if (!day.in_month) cls += ' rv-month-day--out';
+        if (!day.in_month) cls += ' rv-month-day--out rv-month-day--thin';
+        else if (futureEmpty(week)) cls += ' rv-month-day--thin';
         if (day.is_today) cls += ' rv-month-day--today';
         html.push('<div class="' + cls + '">');
         html.push(
@@ -160,6 +217,7 @@
           '</div>'
         );
         (day.items || []).forEach(function (item) {
+          if (!monthItemMatches(item)) return;
           if (item.kind === 'race') {
             state.knownRaces.push({ name: item.name, race_date: day.date });
           }
@@ -196,13 +254,6 @@
     html.push(miniMonthHtml(data));
     html.push(
       '<div class="rv-month-legend">' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--run"></i>Easy / Long</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--quality"></i>Intervals / Tempo</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--support"></i>Strength / Plyo / Mobility</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--race"></i>Race</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--missed"></i>Missed</span>' +
-      '<span class="rv-key"><i class="rv-swatch rv-swatch--planned"></i>Planned</span>' +
-      '<span class="rv-key v3-src-legend">' + SRC_SVG.coach + 'Coach ' + SRC_SVG.mine + 'Mine ' + SRC_SVG.strava + 'Strava ' + SRC_SVG.stryd + 'Stryd</span>' +
             '<label class="rv-key rv-key--toggle"><input type="checkbox" data-show-skipped-toggle' + (state.showSkipped ? ' checked' : '') + '> Show skipped</label></div>'
     );
     body.innerHTML = html.join('');
@@ -655,15 +706,18 @@
     return { from: from, to: end };
   }
 
-  function typeMatches(entry) {
+  function entryType(entry) {
     var t = (entry.type || '').toLowerCase();
-    if (state.filter === 'all') return true;
-    if (state.filter === 'runs') return t.indexOf('run') >= 0;
-    if (state.filter === 'strength') return t.indexOf('strength') >= 0 || t.indexOf('lift') >= 0;
-    if (state.filter === 'plyo') return t.indexOf('plyo') >= 0;
-    if (state.filter === 'mobility') return t.indexOf('mobility') >= 0;
-    if (state.filter === 'missed') return entry.row_kind === 'missed_plan';
-    return true;
+    if (entry.row_kind === 'missed_plan') return 'missed';
+    if (t.indexOf('race') >= 0 || (entry.run_subtype || '').toLowerCase() === 'race' || entry.race_id) return 'race';
+    if (t.indexOf('strength') >= 0 || t.indexOf('lift') >= 0 || t.indexOf('plyo') >= 0 || t.indexOf('mobility') >= 0) return 'strength';
+    var sub = (entry.run_subtype || '').toLowerCase();
+    if (sub === 'tempo' || sub === 'interval' || sub === 'threshold') return 'quality';
+    return 'easy';
+  }
+
+  function typeMatches(entry) {
+    return filterAllows(entryType(entry));
   }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -976,7 +1030,8 @@
       '<div class="' + rowCls + '"' + attrs + ' data-day="' + esc(entry.date) + '">' +
       '<span class="rv-session-date"><span class="rv-session-day">' + esc(String(day)) + '</span><span class="rv-session-wd">' + esc(wd) + '</span></span>' +
       '<div class="rv-session-main">' +
-      '<div class="rv-session-title-row"><strong class="rv-session-title">' + esc(entry.title || 'Session') + '</strong>' + badgeChips(entry, roll) + '</div>' +
+      '<div class="rv-session-title-row"><strong class="rv-session-title">' + esc(entry.display_name || entry.title || 'Session') + '</strong>' + badgeChips(entry, roll) + '</div>' +
+      (entry.display_subtitle ? '<div class="rv-session-note">' + esc(entry.display_subtitle) + '</div>' : '') +
       (meta ? '<div class="rv-session-metrics">' + meta + '</div>' : '') +
       planNoteLine(entry) +
       '</div><div class="rv-session-right">' + strPill + feel + tssBlock + '</div></div>'
@@ -1044,12 +1099,15 @@
         '</span><span class="rv-log-wkbar-unit">km</span></div>';
     }
     var cls = 'rv-log-wkbar' + (emptyCurrent ? ' rv-log-wkbar--empty' : '');
+    var title = isCurrent ? 'This week' : (isLast ? 'Last week' : '');
+    var km = Number(roll.distance_km) || 0;
+    var totals = emptyCurrent
+      ? '<span class="rv-log-wkbar-sub">' + (plannedCount ? plannedCount + ' planned, nothing logged yet' : 'nothing logged yet') + '</span>'
+      : '<span class="rv-log-wkbar-sub"><b class="rv-log-wkbar-mid">' + Math.round(tss) + '</b> TSS' +
+        (km ? ' \u00b7 <b class="rv-log-wkbar-mid">' + esc(km.toFixed(1)) + '</b> km' : '') + '</span>';
     var inner =
-      '<div class="rv-log-wkbar-left"><span class="rv-log-wkbar-range">' + esc(fmtWeekRange(ws, we)) + '</span>' +
-      (sub.length ? '<span class="rv-log-wkbar-sub">' + sub.join(' · ') + '</span>' : '') +
-      '</div><div class="rv-log-wkbar-stats">' +
-      '<div class="rv-log-wkbar-stat"><span class="' + tssCls + '">' + (emptyCurrent ? 0 : Math.round(tss)) + '</span><span class="rv-log-wkbar-unit">TSS</span></div>' +
-      kmHtml + '</div>';
+      '<span class="rv-log-wkbar-left">' + (title ? '<b class="rv-log-wkbar-title">' + title + '</b>' : '') +
+      '<span class="rv-log-wkbar-range">' + esc(fmtWeekRange(ws, we)) + '</span></span>' + totals;
     if (opts.collapsed) {
       return '<button type="button" class="' + cls + ' rv-week-collapsed" aria-expanded="false" data-expand-week="' + esc(ws) + '">' + inner + '</button>';
     }
@@ -1198,9 +1256,8 @@
       return;
     }
     if (!shown) {
-      var empty = state.search
-        ? 'No sessions match “' + esc(state.search) + '”.'
-        : 'No sessions match these filters.';
+      var inUse = filterLabels();
+      var empty = inUse.length ? 'No sessions match ' + esc(inUse.join(' · ')) + '.' : 'No sessions match these filters.';
       el.innerHTML = window.RvWords.empty(empty, '<button type="button" class="rv-btn rv-btn--secondary" id="v2-clear-filters">Clear filters</button>');
       var clr = document.getElementById('v2-clear-filters');
       if (clr) clr.onclick = function () {
@@ -1210,6 +1267,7 @@
         writeQuery();
         renderFilters();
         paintList();
+        if (state.monthLoaded) loadMonth();
       };
       return;
     }
@@ -1296,15 +1354,28 @@
     });
   }
 
+  var FILTERS = [
+    ['all', 'All', null],
+    ['easy', 'Easy, long', 'easy'],
+    ['quality', 'Quality', 'quality'],
+    ['strength', 'Strength', 'strength'],
+    ['race', 'Races', 'race'],
+    ['missed', 'Missed', 'missed']
+  ];
+  function filterLabels() {
+    var out = [];
+    FILTERS.forEach(function (f) { if (f[0] === state.filter && f[0] !== 'all') out.push(f[1]); });
+    if (state.search) out.push('“' + state.search + '”');
+    return out;
+  }
   function renderFilters() {
     var el = document.getElementById('v2-list-filters');
     if (!el) return;
-    var filters = ['all', 'runs', 'strength', 'plyo', 'mobility', 'missed'];
-    var labels = { all: 'All', runs: 'Runs', strength: 'Strength', plyo: 'Plyo', mobility: 'Mobility', missed: 'Missed' };
     el.innerHTML =
-      '<div class="rv-chip-row rv-list-filter-chips">' + filters.map(function (f) {
-        var on = state.filter === f ? ' is-on' : '';
-        return '<button type="button" class="rv-chip' + on + '" data-filter="' + f + '">' + labels[f] + '</button>';
+      '<div class="rv-chip-row rv-list-filter-chips">' + FILTERS.map(function (f) {
+        var on = state.filter === f[0] ? ' is-on' : '';
+        var dot = f[2] ? '<i class="rv-type-dot rv-type-dot--' + f[2] + '" aria-hidden="true"></i>' : '';
+        return '<button type="button" class="rv-chip' + on + '" data-filter="' + f[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + dot + f[1] + '</button>';
       }).join('') + '</div>' +
       '<button type="button" class="rv-btn rv-btn--icon rv-list-search-btn" id="v2-search-open" aria-label="Search sessions" aria-expanded="' + (state.search ? 'true' : 'false') + '" aria-controls="v2-search"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></button>' +
       '<div class="rv-list-filter-tools' + (state.search ? ' is-open' : '') + '">' +
@@ -1330,6 +1401,7 @@
         writeQuery();
         renderFilters();
         paintList();
+        if (state.monthLoaded) loadMonth();
       });
     });
     document.getElementById('v2-search').addEventListener('input', function (ev) {
@@ -1339,6 +1411,7 @@
         state.search = val.trim();
         writeQuery();
         runSearch();
+        if (state.monthLoaded) loadMonth();
       }, 300);
     });
     document.getElementById('v2-range').addEventListener('change', function (ev) {
@@ -1831,7 +1904,7 @@
   function refreshAll() {
     if (window.V2SessionDrawer && window.V2SessionDrawer.clearLookups) window.V2SessionDrawer.clearLookups();
     markRefreshing(true);
-    loadMonth();
+    if (state.view === 'month') loadMonth();
     loadChart();
     var listed = loadList(true);
     Promise.resolve(listed).then(function () { markRefreshing(false); }, function () { markRefreshing(false); });
@@ -1839,6 +1912,19 @@
 
   function init() {
     readQuery();
+    state.view = 'list';
+    applyView();
+    if (window.fetchCurrentUser) {
+      window.fetchCurrentUser().then(function (u) {
+        if (!u || u.id == null) return;
+        meId = String(u.id);
+        var v = savedView();
+        if (v === 'month' || v === 'list') setView(v, false);
+      }).catch(function () {});
+    }
+    document.querySelectorAll('#v2-view-switch [data-view]').forEach(function (b) {
+      b.addEventListener('click', function () { setView(b.getAttribute('data-view'), true); });
+    });
     var qs = new URLSearchParams(window.location.search);
     var openLog = qs.get('log') === 'strength';
     var openLift = qs.get('lift');

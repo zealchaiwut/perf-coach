@@ -470,7 +470,9 @@ def _annotate_names_and_types(session: Session, uid, workouts, entries) -> None:
         race = race_by_wid.get(w.id)
         kind = "race" if race is not None else _workout_kind(w)
         sub = infer_run_subtype(w) if kind in ("run", "race") else None
-        e["display_name"] = workout_display_name(w, race)["name"]
+        dn = workout_display_name(w, race)
+        e["display_name"] = dn["name"]
+        e["display_subtitle"] = dn["subtitle"]
         e["race_id"] = str(race.id) if race is not None else None
         e["type_label"] = type_label(kind, "race" if kind == "race" else sub)
         e["kind_label"] = kind_pill(kind)
