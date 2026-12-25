@@ -50,7 +50,7 @@ LIB = JS / "lib" / "app-common.js"
 
 
 def _page_scripts() -> list[Path]:
-    return sorted(p for p in JS.rglob("*.js") if "html2canvas" not in p.name and p.name != "home-bundle.js")
+    return sorted(p for p in JS.rglob("*.js") if "html2canvas" not in p.name and p.name not in ("home-bundle.js", "week-bundle.js", "log-bundle.js", "season-bundle.js"))
 
 
 # ── The lib exists and is the only implementation ─────────────────────────────
