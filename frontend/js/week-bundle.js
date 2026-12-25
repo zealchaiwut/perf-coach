@@ -10176,8 +10176,16 @@
       else if (today && ws && ws > today) future.push(w);
       else current = w;
     });
+    var zoneGap = 6, thisMul = current ? (o.narrow ? 6 : 3.2) : 0;
+    var narrow = !!o.narrow;
     var plotL = 56, plotR = 1410, base = 570, axisTop = 70;
-    var zoneGap = 6, thisMul = current ? 3.2 : 0;
+    var slotPx = 0;
+    if (narrow) {
+      /* #2384 phones: draw for the real width, 1 unit = 1 screen px, about 6 weeks in view, the rest scrolls. */
+      var vw = Math.max(280, o.px || 340);
+      slotPx = Math.max(44, Math.floor((vw - plotL - 8) / 8.5));
+      plotR = plotL + slotPx * (past.length + thisMul + future.length) + zoneGap * 2;
+    }
     var slots = past.length + thisMul + future.length;
     if (slots < 1) slots = 1;
     var zones = (past.length ? 1 : 0) + (current ? 1 : 0) + (future.length ? 1 : 0);
@@ -10201,6 +10209,8 @@
     }
     var visible = 2 + 3.2 + 4;
     var chartW = o.fit ? 100 : (slots > visible ? (slots / visible * 100) : 100);
+    var vbW = narrow ? Math.round(plotR + 16) : 1440;
+    var vbH = 660;
 
     function n(v) { var x = Number(v); return isFinite(x) ? x : 0; }
     function yTss(v) {
@@ -10249,7 +10259,7 @@
       return dt.toISOString().slice(0, 10);
     }
 
-    var svg = '<svg class="v3-svg v3-plan-svg" viewBox="0 0 1440 660" role="group" aria-label="Weekly load plan" style="--v3-chart-w:' + chartW.toFixed(2) + '%">';
+    var svg = '<svg class="v3-svg v3-plan-svg' + (narrow ? ' v3-plan-svg--px' : '') + '" viewBox="0 0 ' + vbW + ' ' + vbH + '" role="group" aria-label="Weekly load plan" style="' + (narrow ? 'width:' + vbW + 'px;min-width:' + vbW + 'px' : '--v3-chart-w:' + chartW.toFixed(2) + '%') + '">';
     svg += '<defs><pattern id="v3st" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">';
     svg += '<rect width="7" height="7" fill="#ffd2bf"></rect><rect width="3" height="7" fill="#FF6F3C" opacity="0.45"></rect></pattern></defs>';
     if (past.length) {
@@ -10360,7 +10370,10 @@
       svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="122" font-size="12" font-weight="600" fill="#7a8499">';
       svg += 'done <tspan fill="#FF6F3C" font-weight="700">' + doneN + "</tspan>";
       svg += ' \u00b7 planned <tspan fill="#0b1530" font-weight="700">' + plannedN + "</tspan>";
-      svg += ' \u00b7 missed <tspan fill="' + missedInk + '" font-weight="700">' + missedN + "</tspan>";
+      if (!narrow) svg += ' \u00b7 missed <tspan fill="' + missedInk + '" font-weight="700">' + missedN + "</tspan>";
+      if (narrow) {
+        svg += '</text><text x="' + (thisX + 14).toFixed(1) + '" y="140" font-size="12" font-weight="600" fill="#56627f">missed <tspan fill="' + missedInk + '" font-weight="700">' + missedN + "</tspan>";
+      }
       svg += ' \u00b7 race <tspan fill="#0b1530" font-weight="700">' + raceN + "</tspan></text>";
 
       var days = (info.days || []).slice();
@@ -11297,6 +11310,14 @@
   function ov() { return state.overview || {}; }
   (function () { try { var q = new URLSearchParams(location.search).get("race"); if (q) state.selectedRaceId = q; } catch (e) { /* no URL params */ } })();
   // BB-6: the backend's warning level for a race (race_warnings owner), drawn as a mark with an icon and a word.
+  /* #2384 phones and tablets (1024 px and narrower): charts are drawn for the real width, not scaled down. */
+  function isNarrow() { return window.innerWidth <= 1024; }
+  function chartPx() {
+    var root = document.getElementById("v3-season-root");
+    var w = root && root.clientWidth ? root.clientWidth : window.innerWidth;
+    return Math.max(280, Math.min(w, window.innerWidth) - 36);
+  }
+
   function warnMark(id) {
     var w = (ov().race_warnings || {})[id];
     return w && w.level && global.SeasonReadiness ? global.SeasonReadiness.levelMark(w.level) : "";
@@ -11315,6 +11336,28 @@
     var upcoming = races.filter(function (r) { return !r.done; });
     return nextA || upcoming[0] || races[races.length - 1] || null;
   }
+
+  /* #2384 phones: the load chart opens with this week in view. */
+  function scrollChartToNow() {
+    if (!isNarrow()) return;
+    var tl = document.querySelector(".v3-tl-scroll"), td = tl && tl.querySelector('line[stroke-dasharray="3 3"]');
+    if (td) tl.scrollLeft = Math.max(0, td.x1.baseVal.value - 120);
+    var sc = document.querySelector(".v3-plan-card .v3-chart-scroll");
+    var band = sc && sc.querySelector("[data-this-week]");
+    if (!band) return;
+    var svg = sc.querySelector("svg"), vb = svg.viewBox.baseVal;
+    var k = svg.getBoundingClientRect().width / vb.width;
+    sc.scrollLeft = Math.max(0, band.x.baseVal.value * k - 36);
+  }
+  var narrowWas = null, narrowTimer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(narrowTimer);
+    narrowTimer = setTimeout(function () {
+      var n = isNarrow(), w = window.innerWidth;
+      if (narrowWas === null) { narrowWas = n; state._lastW = w; return; }
+      if ((n !== narrowWas || (n && Math.abs(w - (state._lastW || w)) > 40)) && ov().weeks) { narrowWas = n; state._lastW = w; renderSeason(); }
+    }, 200);
+  });
 
   function renderSeason() {
     var root = document.getElementById("v3-season-root");
@@ -11335,7 +11378,9 @@
       '<div class="v3-v4-col v3-v4-col--r">' + renderRaceDetail(sel) +
       '<section class="rv-card v3-card v3-gl" id="v3-goal-ladder"><span class="rv-label">Goal ladder</span><p class="v3-sm">Loading\u2026</p></section></div>' +
       "</div></div>";
+    narrowWas = isNarrow(); state._lastW = window.innerWidth;
     bindV4();
+    scrollChartToNow();
     if (global.SeasonReadiness && sel) global.SeasonReadiness.mount(sel, { reload: function () { return load(); } });
     loadGoalLadder();
     wireQualityLadders();
@@ -11359,6 +11404,13 @@
       }).join("") + "</ul></div>";
   }
 
+  function legendHidden() { return isNarrow() && !state.legendOpen; }
+  function legendToggle() {
+    if (!isNarrow()) return "";
+    return '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm v3-legend-btn" data-legend-toggle aria-expanded="' +
+      (state.legendOpen ? "true" : "false") + '">Legend</button>';
+  }
+
   function renderPlanCard(weeks, range, applied) {
     return '<section class="rv-card v3-card v3-plan-card" style="position:relative">' +
       '<div class="v3-card-h"><div class="v3-card-h-col"><span class="rv-label">Season &amp; load plan' +
@@ -11372,7 +11424,8 @@
       renderPlanWarnings() +
       renderTimeline() +
       '<div class="v3-chart-block"><div class="v3-chart-scroll">' + renderPlanChart(weeks) + '</div>' +
-      '<div class="v3-legend">' +
+      legendToggle() +
+      '<div class="v3-legend"' + (legendHidden() ? " hidden" : "") + ">" +
       '<span class="v3-k"><i class="v3-sw" style="background:#6b7280"></i>done (past)</span>' +
       '<span class="v3-k"><i class="v3-sw v3-sw--dash"></i>planned (past)</span>' +
       '<span class="v3-k"><i class="v3-sw" style="background:#374151"></i>race done</span>' +
@@ -11494,10 +11547,13 @@
       extra = '<div class="v3-gc-inline">Est ' + esc(clock(gc.gap_sec)) + ' slower than goal · <a href="#v3-goal-check" class="v3-lk" data-scroll-goal>Review goal ›</a></div>';
     }
     var meta = (r.date_label || fmtDay(r.date || r.race_date)) + " · " + kmLabel(r.distance_km);
+    /* #2384 phones and tablets: line 2 = date, distance, goal or estimate, warning mark. */
+    var goalEst = done ? "" : (pri === "C" ? "" : (r.estimate || r.estimate_sec != null ? "Est " + esc(r.estimate || clock(r.estimate_sec)) : (r.goal_time || r.goal_sec ? "Goal " + esc(r.goal_time || clock(r.goal_sec)) : "")));
+    var m2 = '<span class="v3-rm v3-rl-m2">' + esc(meta) + (goalEst ? " · " + goalEst : "") + warnMark(r.id) + "</span>";
     return '<div class="' + cls + '" data-select-race="' + esc(r.id) + '" data-edit-race="1" role="button" tabindex="0" title="' + esc(r.name) + '">' +
       '<span class="v3-rl-name"><span class="v3-rl-name-line">' + badgeHtml(pri, done) +
       "<b title=\"" + esc(r.name) + "\">" + esc(r.name) + "</b>" + warnMark(r.id) + "</span>" +
-      '<span class="v3-rm v3-rl-meta">' + esc(meta) + " · " + rpe + "</span></span>" +
+      '<span class="v3-rm v3-rl-meta">' + esc(meta) + " · " + rpe + "</span>" + m2 + "</span>" +
       '<span class="v3-rl-time">' + time + "</span>" +
       '<span class="v3-rl-est">' + estInner + "</span>" +
       '<span class="v3-rl-tss">' + tssChip(r) + "</span>" +
@@ -11916,7 +11972,9 @@
     var ticks = G.gapTicks(gmin, gmax);
     gmin = ticks[0];
     gmax = ticks[ticks.length - 1];
+    var narrowG = isNarrow();
     var plotTop = 48, plotH = state.gapPlotH || GAP_PLOT_H, plotBot = plotTop + plotH, x0 = 88, x1 = 1148, svgW = 1400, plotW = x1 - x0;
+    if (narrowG) { plotH = 220; plotBot = plotTop + plotH; svgW = Math.max(chartPx(), 640); x0 = 52; x1 = svgW - 150; plotW = x1 - x0; }
     function x(iso) { return G.xForDate(iso, start, end, x0, x1, todayIso, 0.1); }
     function y(gap) {
       return plotTop + ((gmax - gap) / Math.max(1e-6, gmax - gmin)) * plotH;
@@ -11925,7 +11983,7 @@
     var nx = todayIso ? x(todayIso) : x0;
     var pastW = Math.max(0, Math.min(plotW, nx - x0));
     var futW = Math.max(0, x1 - nx);
-    var svg = '<div class="v3-chart-scroll v3-gap-scroll"><svg class="v3-svg v3-gap-svg" viewBox="0 0 ' + svgW + ' @@H@@" role="img" aria-label="Gap to goal">';
+    var svg = '<div class="v3-chart-scroll v3-gap-scroll"><svg class="v3-svg v3-gap-svg' + (narrowG ? ' v3-gap-svg--px' : '') + '" viewBox="0 0 ' + svgW + ' @@H@@" role="img" aria-label="Gap to goal"' + (narrowG ? ' style="width:' + svgW + 'px;min-width:' + svgW + 'px"' : "") + '>';
     svg += '<defs><clipPath id="v3-gap-plot"><rect x="' + x0 + '" y="' + plotTop + '" width="' + plotW + '" height="' + plotH + '"></rect></clipPath></defs>';
     svg += '<rect x="' + x0 + '" y="' + plotTop + '" width="' + pastW + '" height="' + Math.max(0, y0 - plotTop) +
       '" fill="#ececec"></rect>';
@@ -12024,7 +12082,7 @@
       var res = p.res;
       p.line1 = fmtDay(res.date) + " · " + kmLabel(res.distance_km);
       p.line2 = res.real_time || clock(res.actual_sec);
-      p.w = Math.max(p.line1.length, p.line2.length) * 9.6 + 22;
+      p.w = Math.max(p.line1.length, p.line2.length) * (narrowG ? 7.5 : 9.6) + 22;
       p.row = rowEnd[0] <= p.x - p.w / 2 ? 0 : (rowEnd[1] <= p.x - p.w / 2 ? 1 : (rowEnd[0] <= rowEnd[1] ? 0 : 1));
       rowEnd[p.row] = p.x + p.w / 2;
       if (p.row > maxRow) maxRow = p.row;
@@ -12292,6 +12350,14 @@
         }
       });
     });
+    document.querySelectorAll("[data-legend-toggle]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        state.legendOpen = !state.legendOpen;
+        b.setAttribute("aria-expanded", state.legendOpen ? "true" : "false");
+        var l = b.parentNode.querySelector(".v3-legend");
+        if (l) l.hidden = !state.legendOpen;
+      });
+    });
     document.querySelectorAll("[data-checks-toggle]").forEach(function (b) {
       b.addEventListener("click", function () {
         state.checksOpen = !state.checksOpen;
@@ -12445,7 +12511,8 @@
     var t0 = Date.UTC(minD.getUTCFullYear(), minD.getUTCMonth(), 1);
     var t1 = maxT;
     if (t1 <= t0) t1 = t0 + 86400000 * 28;
-    var plotL = 60, plotR = 1190, span = plotR - plotL;
+    var narrowTl = isNarrow(), tlW = narrowTl ? Math.max(chartPx(), 720) : 1240;
+    var plotL = 60, plotR = tlW - 50, span = plotR - plotL;
     function tx(iso) {
       var t = utcMs(iso);
       if (t == null) return plotL;
@@ -12459,7 +12526,7 @@
       months.push({ label: monthNames[md.getUTCMonth()], x: plotL + ((cursor - t0) / (t1 - t0)) * span });
       cursor = Date.UTC(md.getUTCFullYear(), md.getUTCMonth() + 1, 1);
     }
-    var svg = '<svg class="v3-svg" viewBox="0 0 1240 150" role="img" aria-label="Season timeline">';
+    var svg = '<svg class="v3-svg' + (narrowTl ? ' v3-tl-svg--px' : '') + '" viewBox="0 0 ' + tlW + ' 150" role="img" aria-label="Season timeline"' + (narrowTl ? ' style="width:' + tlW + 'px;min-width:' + tlW + 'px"' : "") + '>';
     svg += '<g font-family="JetBrains Mono, monospace" font-size="12" fill="#56627f">';
     months.forEach(function (m) { svg += '<text x="' + m.x.toFixed(1) + '" y="140">' + m.label + "</text>"; });
     svg += "</g>";
@@ -12537,11 +12604,19 @@
       svg += '<text x="' + (txToday + 6) + '" y="122" font-size="12" font-weight="700" fill="#b91c1c">Today</text>';
     }
     svg += "</svg>";
-    return svg;
+    if (!narrowTl) return svg;
+    /* #2384 phones: labels that do not fit in the bars are listed here in full. */
+    var list = seasons.map(function (s) {
+      var nm = s.name || (s.a_race_name ? s.a_race_name + " season" : "Season");
+      return "<li><b>" + esc(nm) + "</b> " + esc(fmtDay(s.start)) + " \u2192 " + esc(fmtDay(s.end)) + "</li>";
+    }).concat(races.map(function (r) {
+      return "<li><b>" + esc(r.priority || "") + "</b> " + esc(r.name) + " " + esc(fmtDay(r.date || r.race_date)) + "</li>";
+    })).join("");
+    return '<div class="v3-tl-scroll">' + svg + "</div>" + (list ? '<ul class="v3-tl-list">' + list + "</ul>" : "");
   }
 
   function renderPlanChart(weeks) {
-    return global.V3SeasonStrip.render(weeks, { today: ov().today, current_week: ov().current_week });
+    return global.V3SeasonStrip.render(weeks, { today: ov().today, current_week: ov().current_week, narrow: isNarrow(), px: chartPx() });
   }
 
   function settingsOf() {
