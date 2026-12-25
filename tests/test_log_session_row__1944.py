@@ -60,7 +60,7 @@ def test_race_row_tokens():
 
 
 def test_feel_drops_under_metrics_at_390():
-    assert "@media (max-width: 480px)" in CSS
+    assert "@media (max-width: 640px)" in CSS
     assert "grid-template-columns: 48px minmax(0, 1fr);" in CSS
     row = _fn(LOG_JS, "renderSessionRow")
     assert "rv-list-feel" in row

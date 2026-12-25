@@ -202,10 +202,14 @@ Labels use sentence case. Dates: `Thu 24 Dec`. Durations: `45 min`, `1 h 05`, an
 - Line charts: `tension: 0.3`, point radius 3 on hover only
 - Area fill: 15% opacity of stroke color
 
-## Responsive Breakpoints
+## Responsive Breakpoints (#2382)
 
 | Name | Width |
 |------|-------|
-| mobile | < 640px |
-| tablet | 640px – 1024px |
-| desktop | ≥ 1024px |
+| phone | up to 640px |
+| tablet | 641px to 1024px |
+| desktop | from 1025px |
+
+The v2, v3 and revamp styles use only `max-width: 640px`, `max-width: 1024px` and `min-width: 641px`/`1025px`. A component that needs its own point uses a container query (`@container`), not a new media width.
+
+Phone page frame: 12px at the sides, 12px inside cards, 12px between cards. Navigation (Home, Training, Performance, gear) stays on one row from 360px. Drawers and dialogs fill the screen on phones with title and close fixed at the top, actions at the bottom, and respect the safe area. Segmented controls that do not fit scroll inside their own box.
