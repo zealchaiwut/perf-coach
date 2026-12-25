@@ -328,7 +328,7 @@
       }
 
       // "Use default" buttons clear their field (signals "revert to system default")
-      document.querySelectorAll('.thresholds-default-btn').forEach(function (btn) {
+      document.querySelectorAll('[data-threshold-default]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var field = btn.getAttribute('data-field');
           var inputId = 'thresholds-' + field;

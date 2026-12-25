@@ -8,8 +8,8 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Training trends (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=d0005cfb">
-  <link rel="stylesheet" href="/css/v3.css?v=951a4cc8">
+  <link rel="stylesheet" href="/css/revamp.css?v=15f13836">
+  <link rel="stylesheet" href="/css/v3.css?v=48a255df">
 </head>
 <body class="rv-page">
   <div class="rv-shell rv-shell--wide rv-training-page">
@@ -23,15 +23,15 @@
 
     <section class="rv-card rv-toolbar-card" aria-label="Training toolbar">
       <div class="rv-toolbar-left">
-      <nav class="rv-segnav" aria-label="Training views">
-        <a href="/v2/training/plan">Week</a>
-        <a href="/v2/training/log">Log</a>
-        <a href="/v2/training/trends" aria-current="page">Trends</a>
+      <nav class="rv-segmented" aria-label="Training views">
+        <a class="rv-segmented__item" href="/v2/training/plan">Week</a>
+        <a class="rv-segmented__item" href="/v2/training/log">Log</a>
+        <a class="rv-segmented__item" href="/v2/training/trends" aria-current="page">Trends</a>
       </nav>
       <div id="v2-sync-toolbar"></div>
       <div class="rv-trends-range" role="group" aria-label="Chart range">
         <span class="rv-subtitle">Range</span>
-        <div class="rv-segnav rv-trends-range-btns" id="v2-trends-range-btns"></div>
+        <div class="rv-segmented rv-trends-range-btns" id="v2-trends-range-btns"></div>
       </div>
       </div>
     </section>
@@ -48,6 +48,6 @@
   <script src="/js/lib/csrf-fetch.js?v=36694c9b"></script>
   <script src="/js/revamp-ui.js?v=71478266"></script>
   <script src="/js/v2-nav.js?v=b690eb1a"></script>
-  <script src="/js/v2-training-trends.js?v=1e76c744"></script>
+  <script src="/js/v2-training-trends.js?v=c30274b3"></script>
 </body>
 </html>

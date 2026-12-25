@@ -6,8 +6,6 @@
 .rf-spin { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid #c4b5fd; border-top-color: #6d28d9; animation: rf-rot .9s linear infinite; }
 @keyframes rf-rot { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rf-spin { animation: none; } }
-.rf-btn { font: inherit; font-weight: 700; font-size: 13px; border-radius: 10px; min-height: 32px; padding: 4px 12px; border: 1px solid #c9d2e3; background: #fff; color: #0b1530; cursor: pointer; }
-.rf-btn--pri { background: #e4ff52; border-color: #e4ff52; }
 .rf-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); z-index: 1000; background: #fff; box-shadow: -8px 0 32px rgba(13,30,67,.25); display: flex; flex-direction: column; }
 .rf-dh, .rf-df { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 18px; }
 .rf-df { border-top: 1px solid #e3e8f2; }

@@ -73,7 +73,7 @@ def test_done_run_version():
     assert "7.15" in h and "1:02:15" in h and "7:56 /km" in h
     assert "Counts for" in h and "Intervals 6 × 2 min" in h and "moved from Wed 9 Dec" in h
     assert 'data-sd-act="unlink"' in h and "Match another plan…" in h
-    assert "Strava" in h and "✎" in h
+    assert "Strava" in h and 'id="sd-name-edit"' in h and "<svg" in h  # #2378: SVG icon replaces the ✎ glyph
     f = call("SessionDrawerView.footer('run')")
     assert "More" in f and "Edit" in f and "Done" not in f and "Skip" not in f
 

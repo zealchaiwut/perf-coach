@@ -5409,7 +5409,7 @@
       '<label><span>Reps</span><input inputmode="numeric" data-f="reps" value="' + esc(String(s.reps)) + '"></label>' +
       '<label><span>kg</span><input inputmode="decimal" data-f="kg" value="' + esc(String(s.kg)) + '"></label>' +
       '<label><span>Rest s</span><input inputmode="numeric" data-f="rest" value="' + esc(String(s.rest)) + '"></label>' +
-      '<button type="button" class="v3-str-x" data-rm-set aria-label="Remove set ' + (si + 1) + '">×</button></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-rm-set aria-label="Remove set ' + (si + 1) + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
   }
 
   function exerciseCard(ex, ei) {
@@ -5418,11 +5418,11 @@
       '<div class="v3-str-exhead"><span class="v3-str-grip" aria-hidden="true">⋮⋮</span>' +
       (grouped ? '<span class="v3-str-superset-tag">' + esc(ex.pair_label || 'Superset') + '</span>' : '') +
       '<strong>' + esc(ex.name) + '</strong><span class="v3-str-spacer"></span>' +
-      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
-      '<button type="button" class="v3-str-x" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '">×</button></div>' +
+      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       ex.sets.map(function (s, si) { return setRow(ei, si, s); }).join('') +
-      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-add-set="' + ei + '">Add set</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
+      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-add-set="' + ei + '">Add set</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
   }
 
   function renderEdit() {
@@ -5447,7 +5447,7 @@
       '</section>' +
       '<section class="v3-str-card"><h3>Exercises</h3>' +
       (state.suggestion.length && !state.exercises.length
-        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--small" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
+        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
       '<div id="v2-str-exlist">' + state.exercises.map(exerciseCard).join('') + '</div>' +
       '<div class="v3-str-picker"><input id="v2-str-lib-q" placeholder="Search exercise library" autocomplete="off" role="combobox" aria-expanded="false">' +
       '<ul id="v2-str-lib-list" class="v3-str-lib" role="listbox" hidden></ul></div></section>' +
@@ -6078,16 +6078,16 @@
   /* pager: {index, total} for the Log, null for the Week. done: consult + screenshot only work on a done session (#2332). */
   var NOT_DONE = 'Available after the session is done';
   function header(pager, done) {
-    var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
+    var left = '<button type="button" class="rv-btn rv-btn--icon" id="sd-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     if (pager && pager.total > 1) {
-      left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
+      left += '<button type="button" class="rv-btn rv-btn--icon" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
         '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
-        '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
+        '<button type="button" class="rv-btn rv-btn--icon" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
     }
     var off = done === false ? ' disabled aria-disabled="true"' : '';
     return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
-      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
-      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
   }
 
   function tile(label, valueHtml, sub) {
@@ -6105,7 +6105,7 @@
         : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
-      ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
+      ? '<button type="button" class="rv-btn rv-btn--icon" id="sd-name-edit" aria-label="Edit name" title="Edit name"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' : '';
     var when = (d.race && d.source ? d.source + ' · ' : '') + fmtDay(d.date) + (variant === 'planned' ? '' : (d.startTime ? ' · started ' + d.startTime : ''));
     return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
       '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.race ? d.race.name : (d.name || 'Session')) + '</span>' + edit + '</span>' +
@@ -6173,7 +6173,7 @@
       return '<div class="sd-card sd-empty"><span class="sd-sub">No sets logged</span> · <a href="#" data-sd-act="log-sets">Log sets</a></div>';
     }
     if (state === 'planned') {
-      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="sd-btn sd-btnp" data-sd-act="log-sets">Log sets</button></div>';
+      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="log-sets">Log sets</button></div>';
       sections.forEach(function (s) {
         pl += sectionCard({
           badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
@@ -6240,18 +6240,18 @@
       return '<option value="' + esc(r) + '"' + (a.short_reason === r ? ' selected' : '') + '>' + esc(r) + '</option>';
     }).join('');
     return '<div class="sd-plan sd-act-block"><span class="sd-between"><span>Total</span><b class="sd-mono">' + esc(a.total.text) + '</b></span>' +
-      '<select class="sd-btn sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
+      '<select class="rv-btn rv-btn--secondary rv-btn--sm sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
       '<span class="sd-row sd-end"><a href="#" class="sd-link" data-sd-act="count-done">Count as done</a>' +
-      '<button type="button" class="sd-btn" data-sd-act="unlink">Unlink</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep-partial">Keep as partial</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="unlink">Unlink</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="keep-partial">Keep as partial</button></span></div>';
   }
 
   /* Instead-of: move the planned session, or say it was a separate one. */
   function insteadBlock(a) {
     if (a.state !== 'instead_of') return '';
     return '<div class="sd-plan sd-act-block"><span class="sd-row sd-wrap">' +
-      '<button type="button" class="sd-btn" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
-      '<button type="button" class="sd-btn" data-sd-act="separate">It was a separate session</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="separate">It was a separate session</button></span></div>';
   }
 
   /* Missed: three choices, each with its week effect before confirming. a.days = [{date,label,tss}]. */
@@ -6264,11 +6264,11 @@
     var skip = (a.skip_reasons || []).map(function (r) { return '<option value="' + esc(r) + '">' + esc(String(r).replace('_', ' ')) + '</option>'; }).join('');
     return '<div class="sd-plan sd-rules">' +
       '<div class="sd-rule"><b>Log it</b><span>I did it but it didn\'t sync. Opens the session form prefilled from the plan.<span class="sd-sub sd-fx"> ' + esc(fx.log || '') + '</span></span></div>' +
-      '<div class="sd-rule"><b>Move to…</b><span><select class="sd-btn" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
-      '<div class="sd-rule"><b>Skip…</b><span><select class="sd-btn" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
-      '<span class="sd-row sd-end"><button type="button" class="sd-btn" data-sd-act="skip-plan">Skip…</button>' +
-      '<button type="button" class="sd-btn" data-sd-act="move-day">Move to…</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-sd-act="log-it">Log it</button></span>';
+      '<div class="sd-rule"><b>Move to…</b><span><select class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Skip…</b><span><select class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
+      '<span class="sd-row sd-end"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="skip-plan">Skip…</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="move-day">Move to…</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="log-it">Log it</button></span>';
   }
 
   /* #2118 planned strength: section cards, exercise names only. */
@@ -6331,12 +6331,12 @@
 
   function footer(variant, isDraft) {
     if (variant === 'planned') {
-      return '<div class="sd-foot"><button type="button" class="sd-btn sd-btn-red" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
-        '<span class="sd-row"><button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
+      return '<div class="sd-foot"><button type="button" class="rv-btn rv-btn--sm rv-btn--danger" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
+        '<span class="sd-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
     }
-    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
-      '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
+    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="edit">Edit</button></div>';
   }
 
   /* #2168 copy ids for debugging. ids: {session, workout, race, date}; missing ones are left out. */
@@ -6407,7 +6407,7 @@
       (a.href ? ' <a class="ds-alert-a" href="' + esc(a.href) + '">' + esc(a.link_label || 'Open') + '</a>' : ''), a.reason);
   }
   function failedHtml() {
-    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="sd-btn" data-sr-retry>Retry</button>', 'check_failed');
+    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-retry>Retry</button>', 'check_failed');
   }
   function changeHtml(c) {
     return '<div class="rf-chg" data-sr-change="' + esc(c.id) + '"><div class="rf-chg-t"><b>' + esc(c.kind_line) + '</b></div>' +
@@ -6418,8 +6418,8 @@
   function proposalHtml(p) {
     if (!p.changes || !p.changes.length) return '<p class="sd-sub">' + esc(p.message || 'No change proposed.') + '</p>';
     return p.changes.map(changeHtml).join('') +
-      '<div class="rf-row"><button type="button" class="rf-btn" data-sr-keep>Keep</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-sr-accept>Accept</button></div>';
+      '<div class="rf-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-keep>Keep</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sr-accept>Accept</button></div>';
   }
 
   function mount(host, row, onChange) {
@@ -6435,7 +6435,7 @@
           return;
         }
         if (!a.available) { host.innerHTML = unavailableHtml(a); return; }
-        host.innerHTML = '<div class="sr-row"><button type="button" class="sd-btn" data-sr-go>Refine with AI</button>' +
+        host.innerHTML = '<div class="sr-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-go>Refine with AI</button>' +
           '<label class="sd-sub"><input type="checkbox" data-sr-move> Allow moving it</label>' +
           '<span class="sd-sub">' + esc(a.used) + ' of ' + esc(a.max) + ' used this week</span></div><div data-sr-out></div>';
         var out = host.querySelector('[data-sr-out]'), pid = null;
@@ -6586,7 +6586,7 @@
     var c = S.ctx || {};
     try { console.error('[session-drawer] load failed', { session: c.plannedId || c.workoutId, date: c.date, reason: msg, error: err && (err.response || err.message || String(err)) }); } catch (e) { /* ignore */ }
     frame('loading', '<p class="sd-sub" role="alert">Could not load session: ' + esc(msg) + '</p>' +
-      '<p><button type="button" class="sd-btn sd-btnp" data-sd-act="retry">Retry</button></p>');
+      '<p><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="retry">Retry</button></p>');
   }
   function reason(e) {
     var m = (e && e.message) || '';
@@ -6974,8 +6974,8 @@
     if (!foot) return;
     var old = foot.querySelector('.sd-race-menu'); if (old) { old.remove(); return; }
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
-    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-more-act="dup">Duplicate</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-more-act="copy">Copy session id</button>';
+    m.innerHTML = '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-more-act="dup">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-more-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-more-act'); if (!a) return;
@@ -6990,10 +6990,10 @@
     var r = S.data.race, foot = document.querySelector('.sd-more');
     if (!foot || foot.querySelector('.sd-race-menu')) return;
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
-    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="relink">Link another run</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="copy">Copy session id</button>';
+    m.innerHTML = '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="relink">Link another run</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="dup">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-race-act'); if (!a) return;
@@ -7278,19 +7278,19 @@
       return '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
         '<span class="rv-anchor-name">' + esc(a.label) + "</span>" +
         '<span class="rv-anchor-best">' + best + "</span>" +
-        '<span class="rv-anchor-step"><button type="button" data-anchor-dec="' + i + '" aria-label="Lower target by 2.5 kg">−</button>' +
+        '<span class="rv-anchor-step"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-dec="' + i + '" aria-label="Lower target by 2.5 kg">−</button>' +
         '<input type="number" step="0.5" min="1" class="rv-mono rv-anchor-input" data-anchor-kg="' + i + '" value="' + esc(String(tgtKg)) + '" aria-label="' + esc(a.label) + ' target in kg">' +
         '<span class="rv-mono">kg</span>' +
-        '<button type="button" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
         '<span class="rv-anchor-factor" data-anchor-factor-lab="' + i + '">' + esc(a.basis_label || (fac + " × body weight")) + (pb ? "" : " (" + esc(mass ? kg(mass) : "—") + ")") + "</span>" +
         '<span class="rv-anchor-score"><span class="rv-mono" data-anchor-score="' + i + '">' + (sc != null ? esc(String(sc)) : "—") + "</span>" +
         '<span class="rv-anchor-bar" aria-hidden="true"><span style="width:' + (sc != null ? sc : 0) + '%"></span></span></span>' +
-        '<span class="rv-anchor-actions"><button type="button" data-anchor-reset="' + i + '">Reset</button>' +
-        '<button type="button" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></span></div>';
+        '<span class="rv-anchor-actions"><button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-reset="' + i + '">Reset</button>' +
+        '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></span></div>';
     }).join("");
     var add =
       '<div class="rv-anchor-add"><input type="search" data-anchor-add-q placeholder="Add a lift from the library" aria-label="Add a lift from the library" list="v2-anchor-lib">' +
-      '<datalist id="v2-anchor-lib"></datalist><button type="button" data-anchor-add>Add lift</button></div>';
+      '<datalist id="v2-anchor-lib"></datalist><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-add>Add lift</button></div>';
     host.innerHTML = head + rows + add;
 
     function payload(mutate) {
@@ -7539,7 +7539,7 @@
       action = '<span class="rv-chip" data-testid="focus-queued">Queued for week of ' + esc(queuedItem.earliest_week) + "</span>";
     } else {
       action = '<div class="rv-row" style="flex-wrap:wrap;align-items:center;gap:10px">' +
-        '<button type="button" class="rv-btn rv-btn--accent" id="v2-focus-queue">' + weekLbl + "</button>" + tss + "</div>";
+        '<button type="button" class="rv-btn rv-btn--lime" id="v2-focus-queue">' + weekLbl + "</button>" + tss + "</div>";
     }
     var whyTitle = "Why " + focus.label + " and not the others";
     var dist = data.distance_class || "marathon";
@@ -7886,7 +7886,7 @@
       esc(Math.round(work.tss_estimate)) + " TSS / wk</span>" : "";
     var action = "";
     if (work.queueable && !queuedItem) {
-      action = '<button type="button" class="rv-btn rv-btn--accent" id="v2-focus-queue">Queue this work</button>';
+      action = '<button type="button" class="rv-btn rv-btn--lime" id="v2-focus-queue">Queue this work</button>';
     } else if (queuedItem) {
       action = '<span class="rv-chip" data-testid="focus-queued">Queued for week of ' + esc(queuedItem.earliest_week) + "</span>";
     }
@@ -7963,7 +7963,7 @@
         (a.axis === "power_to_weight" ? "CP is fresh. Weight trend is still read daily." : "this axis is fresh.") +
         "</p>" +
         (a.axis === "power_to_weight"
-          ? '<a class="rv-btn rv-btn--secondary" href="/v2/settings#thresholds">Update CP</a>'
+          ? '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds">Update CP</a>'
           : "");
     }
     if (mode === "focus") {
@@ -8119,7 +8119,7 @@
         ? '<span class="rv-work-on-tss">+' + esc(Math.round(work.tss_estimate)) + " TSS / wk</span>" : "";
       var qBtn = "";
       if (work.queueable && !queuedItem) {
-        qBtn = '<button type="button" class="rv-btn rv-btn--accent rv-btn--sm" data-queue-focus>Queue this work</button>';
+        qBtn = '<button type="button" class="rv-btn rv-btn--lime rv-btn--sm" data-queue-focus>Queue this work</button>';
       } else if (queuedItem) {
         qBtn = '<span class="rv-chip" data-testid="focus-queued">in this week\'s plan · ' + esc(prettyIso(queuedItem.earliest_week)) + "</span>";
       }
@@ -8371,8 +8371,8 @@
     }
     var items = sorted.map(function (it) {
       var action = "";
-      if (it.action === "update_cp") {
-        action = '<a class="rv-btn rv-btn--secondary" href="/v2/settings#thresholds" data-readiness-action="update-cp" style="min-height:36px">Update CP</a>';
+      if (it.action === "update_cp" && it.state !== "done") {
+        action = '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds" data-readiness-action="update-cp">Update CP</a>';
       } else if (it.state !== "done" && (it.next_step || it.next_href)) {
         action = '<a href="' + esc(it.next_href || "/v2/training/plan") + '">' + esc(it.next_step || "See the plan") + "</a>";
       }
@@ -9125,7 +9125,7 @@
       '<label class="sr-only" for="actual-' + esc(r.id) + '">Finish time</label>' +
       '<input id="actual-' + esc(r.id) + '" type="text" inputmode="numeric" placeholder="h:mm:ss" data-actual-input value="' +
       esc(sug ? fmtHMS(sug.moving_seconds) : "") + '">' +
-      '<button type="button" class="rv-btn rv-btn--accent rv-btn--sm" data-record="' + esc(r.id) + '">Record</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--lime rv-btn--sm" data-record="' + esc(r.id) + '">Record</button></div>' +
       raceRowIcons(r) + "</div></div>";
   }
 
@@ -9508,7 +9508,7 @@
     var priBtns = PRIORITY_OPTS.map(function (o) {
       var on = o.value === priority;
       return '<button type="button" role="radio" aria-checked="' + (on ? "true" : "false") + '"' +
-        (on ? ' class="is-on"' : "") + ' tabindex="' + (on ? "0" : "-1") + '" data-value="' + o.value + '">' +
+        (on ? ' class="rv-segmented__item is-on"' : ' class="rv-segmented__item"') + ' tabindex="' + (on ? "0" : "-1") + '" data-value="' + o.value + '">' +
         esc(o.label) + "</button>";
     }).join("");
     var roleBtns = (roles || FALLBACK_ROLES).map(function (r) {
@@ -9549,7 +9549,7 @@
       '<p class="rv-race-modal__field-error" id="v2-race-goal-error" hidden></p></div>' +
       '<div class="rv-race-modal__field"><span class="rv-race-modal__label" id="v2-race-pri-lbl">Priority</span>' +
       '<input type="hidden" name="priority" value="' + esc(priority) + '">' +
-      '<div class="rv-race-modal__seg" role="radiogroup" aria-labelledby="v2-race-pri-lbl" data-field="priority">' +
+      '<div class="rv-segmented" role="radiogroup" aria-labelledby="v2-race-pri-lbl" data-field="priority">' +
       priBtns + "</div></div>" +
       '<div class="rv-race-modal__field"><span class="rv-race-modal__label" id="v2-race-role-lbl">How it is run</span>' +
       '<input type="hidden" name="role" value="' + esc(role) + '">' +
@@ -9744,7 +9744,7 @@
         '<div class="rv-row"><span style="font-size:14px;font-weight:700">Review due \u00b7 decided ' + esc(review.decided_on) + "</span>" + dueChip + "</div>" +
         ((review.review_lines || []).map(function (l) { return "<p class=\"rv-subtitle\">" + esc(l) + "</p>"; }).join("") || "") +
         '<label class="rv-label">Outcome<textarea data-outcome-text rows="3" maxlength="1000" style="width:100%" placeholder="What actually happened"></textarea></label>' +
-        '<div class="rv-row"><button type="button" class="rv-btn rv-btn--accent" data-save-outcome>Save outcome</button>' +
+        '<div class="rv-row"><button type="button" class="rv-btn rv-btn--lime" data-save-outcome>Save outcome</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" data-not-applied>Didn\u2019t apply it</button></div></div>';
     }
     var hist = (data.history || []).map(function (h) {
@@ -10078,7 +10078,7 @@
       '<div class="bd-list">' + live.map(function (x) {
         return '<span class="bd-chip"><button type="button" class="bd-edit" data-bd-edit="' + x.i + '" aria-label="Edit ' + esc(x.r.label || 'Blocked') + '">' +
           '<b>' + esc(x.r.label || o.defaultLabel || 'Blocked') + '</b> · ' + esc(fmt(String(x.r.start)) + ' – ' + fmt(String(x.r.end))) + (o.modes === false ? '' : ' · ' + MODES[modeOf(x.r)]) + '</button>' +
-          '<button type="button" class="bd-x" data-bd-del="' + x.i + '" aria-label="Remove ' + esc(x.r.label || 'Blocked') + '">✕</button></span>';
+          '<button type="button" class="rv-btn rv-btn--icon" data-bd-del="' + x.i + '" aria-label="Remove ' + esc(x.r.label || 'Blocked') + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>';
       }).join('') + '<button type="button" class="rv-btn rv-btn--secondary bd-add" data-bd-add>' + esc(o.addText || '+ Add dates') + '</button></div>' +
       '<div class="bd-host" data-bd-host></div></div>';
   }
@@ -10119,9 +10119,9 @@
       }).join('');
       var isFree = !opts.labels && LABELS.indexOf(st.label) < 0;
       host.innerHTML = '<div class="bd-pop" role="dialog" aria-label="Blocked dates">' +
-        '<div class="bd-nav"><button type="button" class="v3-sb" data-bd-nav="-1" aria-label="Earlier months">‹</button>' +
+        '<div class="bd-nav"><button type="button" class="rv-btn rv-btn--icon" data-bd-nav="-1" aria-label="Earlier months">‹</button>' +
         '<span class="rv-subtitle">' + (st.start ? (st.end ? fmt(st.start) + ' – ' + fmt(st.end) : 'Now click the last day') : 'Click the first day') + '</span>' +
-        '<button type="button" class="v3-sb" data-bd-nav="1" aria-label="Later months">›</button></div>' +
+        '<button type="button" class="rv-btn rv-btn--icon" data-bd-nav="1" aria-label="Later months">›</button></div>' +
         '<div class="bd-months">' + months + '</div>' +
         '<div class="bd-row">' + LABELS.map(function (l) {
           return '<button type="button" class="v3-chip-c bd-chipbtn' + (st.label === l ? ' on' : '') + '" data-bd-label="' + l + '">' + l + '</button>';
@@ -10694,9 +10694,9 @@
     var id = blockId + "-" + f.key;
     return '<div class="v3-rw" data-bb-row="' + esc(f.key) + '"><div class="v3-rl"><b>' + esc(f.title) + '</b><span class="bb-sugg">suggested ' +
       esc(sug == null ? "none" : (f.key === "km" ? Number(sug).toFixed(0) : sug) + f.unit) + '</span></div>' +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-bb-step="' + esc(f.key) + '" data-dir="-1" aria-label="Less ' + esc(f.title) + '">−</button>' +
+      '<div class="v3-stp"><button type="button" class="rv-btn rv-btn--icon" data-bb-step="' + esc(f.key) + '" data-dir="-1" aria-label="Less ' + esc(f.title) + '">−</button>' +
       '<b id="' + esc(id) + '-lab">' + esc(value(f, { [f.key]: cur })) + '</b>' +
-      '<button type="button" class="v3-sb" data-bb-step="' + esc(f.key) + '" data-dir="1" aria-label="More ' + esc(f.title) + '">+</button></div></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-bb-step="' + esc(f.key) + '" data-dir="1" aria-label="More ' + esc(f.title) + '">+</button></div></div>';
   }
   function blockHtml(b, wk) {
     var first = (wk && (wk.filter(function (w) { return w.kind === "build"; })[0] || wk[0])) || {};
@@ -10902,7 +10902,7 @@
 
   function fullList(race, rd, hooks) {
     var inner = '<div class="v3-rd-mh"><div><span class="rv-label">Race readiness</span><h3 class="v3-rd-title">' + esc(race.name) + "</h3></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-rd-close aria-label="Close">✕</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rd-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<p class="v3-rd-sub"><b>' + esc(rd.verdict) + "</b> · " + esc(rd.ready_count) + " of " + esc(rd.counted) + " ready</p>" +
       '<ul class="v3-rd-list">' + (rd.checks || []).map(function (c) {
         var s = STATUS[c.status] || STATUS.neutral;
@@ -10941,7 +10941,7 @@
 
   function compare(race, otherId) {
     var m = modal('<div class="v3-rd-mh"><div><span class="rv-label">Compare race eves</span><h3 class="v3-rd-title">' + esc(race.name) + "</h3></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-rd-close aria-label="Close">✕</button></div><div data-cmp-host><p class="v3-sm">Loading…</p></div>', "Compare");
+      '<button type="button" class="rv-btn rv-btn--icon" data-rd-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div data-cmp-host><p class="v3-sm">Loading…</p></div>', "Compare");
     function load(oid) {
       var host = m.el.querySelector("[data-cmp-host]");
       api("/api/races/" + encodeURIComponent(race.id) + "/compare" + (oid ? "?other=" + encodeURIComponent(oid) : ""))
@@ -11569,7 +11569,7 @@
     }).join("");
     return '<div class="v3-ql-banner" role="status"><div class="v3-ql-bt"><b>' + esc(b.text) + "</b>" +
       (rows ? '<ul class="v3-ql-based">' + rows + "</ul>" : '<span class="v3-ql-src">' + esc((b.sources || []).join(" · ")) + "</span>") + "</div>" +
-      '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Adjust</button>' +
+      '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--text" data-lq-change>Adjust</button>' +
       '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm" data-lq-confirm>Confirm all</button></span></div>';
   }
 
@@ -11630,7 +11630,7 @@
         box.innerHTML = '<div class="v3-ql-pophead"><b>Add ' + esc(step) + " " + esc(row.querySelector(".v3-ql-name b").textContent) + '</b></div>' +
           '<label class="v3-ql-opt"><input type="radio" name="ap-' + esc(slot) + '" value="next" checked><span><b>Next draft, first priority</b><small>The next draft places ' + esc(step) + ' first, then fills the rest.</small></span></label>' +
           '<label class="v3-ql-opt' + (tw.available ? "" : " is-off") + '"><input type="radio" name="ap-' + esc(slot) + '" value="week"' + (tw.available ? "" : " disabled") + '><span><b>This week</b><small>' + twSub + "</small></span></label>" +
-          '<div class="v3-ql-popact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ap-cancel>Cancel</button><button type="button" class="rv-btn v3-btn-lime" data-ap-go>Add</button></div>';
+          '<div class="v3-ql-popact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ap-cancel>Cancel</button><button type="button" class="rv-btn rv-btn--lime" data-ap-go>Add</button></div>';
         box.querySelector("[data-ap-cancel]").onclick = function () { box.hidden = true; btn.focus(); };
         box.querySelector("[data-ap-go]").onclick = function () {
           var which = box.querySelector("input:checked").value;
@@ -11790,7 +11790,7 @@
       : "";
     var excl = r.has_calibration
       ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-exclude" data-excluded="' + (r.calibration_excluded ? "1" : "0") +
-        '" style="min-height:36px">' + (r.calibration_excluded ? "Include again" : "Exclude from calibration") + "</button>"
+        '">' + (r.calibration_excluded ? "Include again" : "Exclude from calibration") + "</button>"
       : "";
     var run = r.workout_id
       ? '<p class="rv-subtitle">Matched run \u00b7 <a href="#" class="v3-lk" data-open-run="' + esc(r.workout_id) + '">Open session \u203a</a></p>'
@@ -11803,7 +11803,7 @@
       '<div class="v3-kpi"><i>Calibration weight</i><b>' + (r.calibration_used ? Number(r.calibration_weight).toFixed(2) : "\u2014") +
       "</b><span>" + (r.calibration_excluded ? "excluded" : (r.calibration_used ? "used" : "left out")) + "</span></div></div>" +
       (splitsNote ? '<p class="rv-subtitle">Splits vs goal: ' + esc(splitsNote) + "</p>" : "") + run +
-      '<div class="v3-past-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate-past" style="min-height:36px">Recalibrate</button>' + excl +
+      '<div class="v3-past-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate-past">Recalibrate</button>' + excl +
       '<span id="v3-past-slot"></span></div></div>';
   }
 
@@ -11894,8 +11894,8 @@
     return '<section class="rv-card v3-card v3-v4-race-panel"><div class="v3-card-h v3-race-head"><div class="v3-race-id">' +
       badgeHtml(pri, done).replace("v3-pr", "v3-pr v3-pr-lg") +
       '<div class="v3-race-name"><span class="v3-race-title">' + esc(r.name) + '</span><span class="v3-rm v3-race-meta">' + esc(meta) + "</span></div></div>" +
-      '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
-      ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate" style="min-height:36px">Recalibrate</button>' : "") +
+      '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race">Edit race</button>' +
+      ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate">Recalibrate</button>' : "") +
       "</span></div>" + tiles + '<div class="v3-readiness-slot" data-readiness-slot></div>' + chart + goalCheck +
       (done && r.id ? '<section class="v3-pacing-check" hidden data-pacing-url="/api/races/' + encodeURIComponent(r.id) + '/pacing-check"></section>' : "") + "</section>";
   }
@@ -12132,7 +12132,7 @@
     var taperLabel = factors.length + " wk · " + factors.map(function (f) { return Math.round(f * 100); }).join("/") + "%";
     return '<div class="v3-cal-pop" id="v3-cal-pop" role="dialog" aria-label="Calibrate the load plan">' +
       '<div class="v3-card-h"><span class="rv-label">Calibrate the load plan</span>' +
-      '<button type="button" class="v3-sb" id="v3-cal-close" aria-label="Close">×</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="v3-cal-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<span class="rv-subtitle" style="font-size:12px">The chart redraws as you change these. Nothing reaches Training until you apply.</span>' +
       '<div class="v3-cal-grid v3-cal-grid-2">' +
       calRow("Peak fitness (CTL)", "v3-peak-ctl", String(Math.round(peak))) +
@@ -12142,8 +12142,8 @@
       calRow("B-race mini-taper", "v3-mini", days + " days · −" + pct + "%") +
       blockedDatesBlock(s) + "</div>" +
       '<div class="v3-cal-foot"><a href="#" class="v3-lk" id="v3-all-settings">All plan settings ›</a>' +
-      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-reset" style="min-height:36px">Reset</button>' +
-      '<button type="button" class="rv-btn v3-btn-lime" id="v3-apply-plan-pop" style="min-height:36px">Apply to Training</button></span></div></div>';
+      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-reset">Reset</button>' +
+      '<button type="button" class="rv-btn rv-btn--lime" id="v3-apply-plan-pop">Apply to Training</button></span></div></div>';
   }
 
   function seasonToast(msg) {
@@ -12643,8 +12643,8 @@
 
   function calRow(label, id, value) {
     return '<div class="v3-ctl"><span class="v3-l">' + esc(label) + '</span><div class="v3-stp"><b id="' + id + '-lab">' +
-      esc(value) + '</b><span class="v3-stp-btns"><button type="button" class="v3-sb" data-cal="' + id + '" data-dir="-1" aria-label="Lower">−</button>' +
-      '<button type="button" class="v3-sb" data-cal="' + id + '" data-dir="1" aria-label="Raise">+</button></span></div></div>';
+      esc(value) + '</b><span class="v3-stp-btns"><button type="button" class="rv-btn rv-btn--icon" data-cal="' + id + '" data-dir="-1" aria-label="Lower">−</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-cal="' + id + '" data-dir="1" aria-label="Raise">+</button></span></div></div>';
   }
 
   function renderOutcome(weeks) {
@@ -12675,7 +12675,7 @@
     if (soFar) parts.push("Longest so far <b class=\"v3-mono\">" + esc(soFar) + "</b>");
     return '<div class="v3-outcome"><p class="v3-outcome-stats">' + parts.join(" · ") + "</p>" +
       '<span style="display:flex;gap:8px;align-items:center"><a href="#" class="v3-lk" id="v3-weeks-table">Weeks as a table</a>' +
-      '<button type="button" class="rv-btn v3-btn-lime" id="v3-apply-plan">Apply to Training</button></span></div>';
+      (state.gearOpen ? "" : '<button type="button" class="rv-btn rv-btn--lime" id="v3-apply-plan">Apply to Training</button>') + "</span></div>";
   }
 
   function bindCalibrate() {
@@ -12882,8 +12882,8 @@
     }).join("");
   }
   function glStepper(id, text) {
-    return '<div class="v3-gl-stp"><button type="button" data-stp="' + id + '-" aria-label="Decrease">−</button><b class="v3-mono" id="v3-gl-' + id + '">' +
-      esc(text) + '</b><button type="button" data-stp="' + id + '+" aria-label="Increase">+</button></div>';
+    return '<div class="v3-gl-stp"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-stp="' + id + '-" aria-label="Decrease">−</button><b class="v3-mono" id="v3-gl-' + id + '">' +
+      esc(text) + '</b><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-stp="' + id + '+" aria-label="Increase">+</button></div>';
   }
   function glFields() {
     var st = gl.setup, bq = gl.bq, f = function (l, inner) { return '<div class="v3-gl-fld"><label>' + l + "</label>" + inner + "</div>"; };
@@ -12909,7 +12909,7 @@
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · set a goal</span><div class="v3-sm">Pick a long goal. The app builds the steps between your current estimate and it.</div></div></div>' +
       '<div class="v3-gl-tiles">' + glTiles() + '</div><div class="v3-gl-fields">' + glFields() + "</div>" +
       '<div class="v3-gl-foot"><span class="v3-sm" id="v3-gl-msg" role="status">' + esc(gl.msg || "Steps are suggested every ~15 min from your estimate. You can edit them after saving.") + "</span>" +
-      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn-primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn--primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
     host.querySelectorAll("[data-tile]").forEach(function (b) { b.onclick = function () { gl.tile = b.getAttribute("data-tile"); gl.msg = ""; glSetup(host); glRefresh(host); }; });
     var tg = host.querySelector("#v3-gl-target");
     if (tg) tg.onchange = function () {
@@ -13076,7 +13076,7 @@
       '<div class="v3-drawer-head"><div><span class="v3-drawer-title">Plan settings</span>' +
       '<span class="rv-subtitle">' + esc((state.plan && state.plan.season_name) || "Season") +
       " · used to build every week's target and draft</span></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="v3-drawer-body">' +
       '<div class="v3-sec"><span class="rv-label">Your week</span>' +
       '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to change · ＋ adds a gym session after a run · up to 2 quality days</span></div>' +
@@ -13186,9 +13186,9 @@
 
   function stepperRow(title, sub, id, value) {
     return '<div class="v3-rw"><div class="v3-rl"><b>' + esc(title) + "</b><span>" + esc(sub) + "</span></div>" +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-step="' + id + '" data-dir="-1" aria-label="Less ' + esc(title) + '">−</button>' +
+      '<div class="v3-stp"><button type="button" class="rv-btn rv-btn--icon" data-step="' + id + '" data-dir="-1" aria-label="Less ' + esc(title) + '">−</button>' +
       "<b id=\"" + id + "-lab\">" + esc(value) + "</b>" +
-      '<button type="button" class="v3-sb" data-step="' + id + '" data-dir="1" aria-label="More ' + esc(title) + '">+</button></div></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-step="' + id + '" data-dir="1" aria-label="More ' + esc(title) + '">+</button></div></div>';
   }
 
   function pctStep(cur, dflt, dir, lo, hi) {
@@ -13447,9 +13447,9 @@
     var def = d.recovery_days_default;
     var hint = def != null ? "default " + d.priority + " · " + def + " day" + (def === 1 ? "" : "s") : "";
     return '<div class="v3-f"><span>Recovery after this race</span><div class="v3-rec-row">' +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-rec-step="-1" aria-label="Less">−</button>' +
+      '<div class="v3-stp"><button type="button" class="rv-btn rv-btn--icon" data-rec-step="-1" aria-label="Less">−</button>' +
       '<b id="v3-r-rec-lab">' + n + " day" + (n === 1 ? "" : "s") + "</b>" +
-      '<button type="button" class="v3-sb" data-rec-step="1" aria-label="More">+</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rec-step="1" aria-label="More">+</button></div>' +
       '<span class="rv-subtitle" id="v3-r-rec-hint">' + esc(hint) + "</span>" +
       (d.recovery_days != null && d.recovery_days !== def
         ? '<button type="button" class="v3-link" id="v3-r-rec-reset">Reset to default</button>' : "") +
@@ -13479,7 +13479,7 @@
       '<div class="v3-modal-head"><div class="v3-modal-head-l">' + badgeHtml(d.priority, false) +
       "<div><span class=\"v3-drawer-title\">" + (d.id ? "Edit race" : "Add race") + "</span>" +
       '<span class="rv-subtitle">' + esc((state.plan && state.plan.season_name) || "") + "</span></div></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="v3-modal-cols">' +
       '<div class="v3-modal-left">' +
       '<div class="v3-grid-2"><label class="v3-f">Race name<input class="v3-in" id="v3-r-name" value="' + esc(d.name) + '"></label>' +
@@ -13507,7 +13507,7 @@
       '<span class="rv-subtitle" id="v3-r-pace"></span></label>' +
       '<div class="v3-f"><span>Planned effort · RPE</span><div class="v3-rpg" id="v3-r-rpe">' +
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
-        return '<button type="button" class="v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
+        return '<button type="button" class="rv-pick v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
       }).join("") + "</div><span class=\"rv-subtitle\" title=\"Est. TSS = time × intensity² × 100\">" + esc(rpeHint) + "</span></div></div>" +
       recoveryRowHtml(d) +
       statusEstBox(d) +

@@ -28,15 +28,13 @@ body.rv-page .v3-review[hidden] { display: none; }
 .lr-cap { font-size: 12px; font-weight: 800; letter-spacing: .06em; line-height: 1; }
 .lr-dot { width: 8px; height: 8px; border-radius: 50%; background: #1f3b8a; flex: 0 0 auto; }
 .lr-rpes { display: flex; gap: 4px; flex-wrap: nowrap; }
-.lr-rpe { appearance: none; width: 32px; height: 32px; border-radius: 9px; border: 1px solid transparent; font: inherit; font-size: 13px; font-weight: 700; color: #0b1530; cursor: pointer; padding: 0; }
-.lr-rpe.is-on { background: #0b1530 !important; color: #e4ff52; border-color: #0b1530; }
 .lr-acts { display: flex; flex-direction: column; gap: 8px; width: 160px; }
 .lr-acts-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.lr-save { appearance: none; position: relative; overflow: hidden; border: 0; border-radius: 10px; background: #e4ff52; color: #0b1530; font: inherit; font-size: 13.5px; font-weight: 800; height: 36px; width: 100%; padding: 0 12px; cursor: pointer; line-height: 1.1; }
+body.rv-page .lr-save { position: relative; overflow: hidden; width: 100%; min-height: 36px; height: 36px; }  /* board 23b: Save is 36 px */
 .lr-save .lr-check { position: static; width: auto; height: auto; margin: 0; background: none; color: inherit; font-size: 15px; opacity: 1; transform: none; display: inline; }
 .lr-key { font-size: 12px; font-weight: 700; color: #56627f; margin-left: 4px; }
 .lr-save::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -50%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: lr-shine 700ms ease; }
-.lr-ghost { appearance: none; border: 1.5px solid #c9d2e3; background: #fff; color: #33405e; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; height: 32px; padding: 0; border-radius: 10px; line-height: 1; }
+.lr-ghost { padding: 0; }
 .lr-retry { appearance: none; border: 0; background: none; color: #b91c1c; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 0 0 0 6px; }
 .lr-note-row { grid-column: 1 / -1; }
 .lr-note { width: 100%; height: 36px; border: 1px solid #c9d2e3; border-radius: 10px; padding: 0 10px; font: inherit; font-size: 13px; }

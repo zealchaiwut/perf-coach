@@ -894,17 +894,17 @@
     var tssBlock;
     if (skipped) {
       tssBlock = '<span class="rv-session-tss-block"><span class="rv-skip-label">' + esc(skipLabelText(entry)) + '</span>' +
-        '<button type="button" class="rv-btn rv-btn--ghost-amber" data-plan-unskip="' + esc(planIdOf(entry)) + '" data-week="' + esc(mondayISO(entry.date)) + '">Unskip</button></span>';
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-plan-unskip="' + esc(planIdOf(entry)) + '" data-week="' + esc(mondayISO(entry.date)) + '">Unskip</button></span>';
     } else if (missed) {
       var pid = (entry.plan_match && entry.plan_match.planned_id) || String(entry.id).replace('plan:', '');
       tssBlock =
         '<div class="rv-missed-actions">' +
-        '<button type="button" class="rv-btn rv-btn--ghost-amber" data-log-late="' + esc(pid) + '">Log it late</button>' +
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-log-late="' + esc(pid) + '">Log it late</button>' +
         '<select class="rv-skip-reason" data-skip-reason="' + esc(pid) + '" aria-label="Skip reason">' +
         '<option value="">Reason (optional)</option><option value="sick">Sick</option>' +
         '<option value="travel">Travel</option><option value="coach_changed">Coach changed it</option>' +
         '<option value="other">Other</option></select>' +
-        '<button type="button" class="rv-btn rv-btn--ghost-amber" data-plan-skip="' + esc(pid) + '">Skip</button>' +
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-plan-skip="' + esc(pid) + '">Skip</button>' +
         '</div><span class="rv-session-tss-block" aria-hidden="true"></span>';
     } else {
       tssBlock =
@@ -1743,7 +1743,7 @@
     t.textContent = msg + ' ';
     var b = document.createElement('button');
     b.type = 'button';
-    b.className = 'rv-btn rv-btn--ghost-amber';
+    b.className = 'rv-btn rv-btn--secondary rv-btn--sm';
     b.textContent = 'Undo';
     b.addEventListener('click', function () { t.classList.remove('is-visible'); onUndo(); });
     t.appendChild(b);

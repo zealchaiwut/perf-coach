@@ -1781,8 +1781,8 @@
     el.innerHTML = '<div class="se-dlg" role="alertdialog" aria-modal="true" aria-labelledby="se-dlg-t" aria-describedby="se-dlg-d">' +
       '<h3 id="se-dlg-t">' + esc(opts.title) + '</h3><p id="se-dlg-d">' + esc(opts.body || '') + '</p>' +
       (opts.input != null ? '<input class="se-in se-dlg-in" id="se-dlg-in" aria-label="' + esc(opts.title) + '" value="' + esc(opts.input) + '">' : '') +
-      '<div class="se-dlg-act"><button type="button" class="sd-btn ' + (opts.danger === false ? '' : 'sd-btn-red') + '" data-dlg="yes">' + esc(opts.yes) + '</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-dlg="no">' + esc(opts.no) + '</button></div></div>';
+      '<div class="se-dlg-act"><button type="button" class="rv-btn ' + (opts.danger === false ? 'rv-btn--secondary' : 'rv-btn--danger') + ' rv-btn--sm" data-dlg="yes">' + esc(opts.yes) + '</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-dlg="no">' + esc(opts.no) + '</button></div></div>';
     DLG = { el: el, prev: document.activeElement };
     host.appendChild(el);
     document.body.classList.add('se-dlg-open');
@@ -1969,7 +1969,7 @@
   function noticeHtml(st) {
     if (!st.notice) return '';
     return '<div class="se-notice" role="status"><span>' + esc(st.notice) + '</span>' +
-      (st.undo ? '<button type="button" class="sd-btn" id="se-undo-type">Undo</button>' : '') + '</div>';
+      (st.undo ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-undo-type">Undo</button>' : '') + '</div>';
   }
 
   function runSelect(attr, si, opts, cur) {
@@ -2018,7 +2018,7 @@
     return '<button type="button" class="se-grip" data-drag="' + si + '" aria-label="Move ' + esc(label || 'section') + '. Press up or down arrow to reorder." title="Drag to reorder">⠿</button>';
   }
   function removeHtml(si, label) {
-    return '<button type="button" class="sd-btn se-rm" data-f-rmsec="' + si + '" aria-label="Remove ' + esc(label || 'section') + '">✕</button>';
+    return '<button type="button" class="rv-btn rv-btn--icon" data-f-rmsec="' + si + '" aria-label="Remove ' + esc(label || 'section') + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
   }
 
   function formHtml(st) {
@@ -2036,32 +2036,32 @@
         return '<div class="se-exrow"><input class="se-in" data-f-ex="' + si + ':' + xi + '" value="' + esc(x.name || '') + '" aria-label="Exercise name">' +
           '<label class="se-f se-f-n">Sets<input class="se-in" type="number" min="1" data-f-sets="' + si + ':' + xi + '" value="' + (x.sets || []).length + '"></label>' +
           (s0.time_s != null ? '' : '<label class="se-f se-f-n">Reps<input class="se-in" type="number" min="0" data-f-reps="' + si + ':' + xi + '" value="' + (s0.reps != null ? esc(s0.reps) : '') + '"></label>') +
-          '<button type="button" class="sd-btn" data-f-rm="' + si + ':' + xi + '">Remove</button></div>';
+          '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-f-rm="' + si + ':' + xi + '">Remove</button></div>';
       }).join('');
       var lbl = sec.name || (BADGE[sec.type] || BADGE.straight)[0];
       return '<div class="se-formsec" data-fsi="' + si + '"><div class="se-rowline">' + handleHtml(si, lbl) + '<div class="se-formhead">' +
         '<label class="se-f">Name<input class="se-in" data-f-name="' + si + '" value="' + esc(sec.name || '') + '"></label>' +
         '<label class="se-f">Type' + typeSel + '</label>' +
         num('rounds', 'Rounds', 'data-int-reps="' + si + '"') + num('minutes', 'Minutes') + num('work_s', 'Work s') + num('rest_s', 'Rest s') + '</div>' + removeHtml(si, lbl) + '</div>' +
-        exs + (isRunSession(st) ? '' : '<button type="button" class="sd-btn" data-f-add="' + si + '">+ Exercise</button>') + '</div>';
+        exs + (isRunSession(st) ? '' : '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-f-add="' + si + '">+ Exercise</button>') + '</div>';
     }).join('');
   }
 
   function moreMenu(st) {
     var phone = st.sessionId && st.mode === SESSION_EDITOR_MODE_PLANNED;
     return '<div class="se-menu" id="se-more-menu" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-more="duplicate">Duplicate</button>' +
-      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
-      '<button type="button" role="menuitem" data-more="phone"' + (phone ? '' : ' disabled aria-disabled="true" title="Save the session first"') + '>Preview as the phone runs it</button>' +
-      '<button type="button" role="menuitem" data-more="schema">JSON schema</button>' +
-      '<button type="button" role="menuitem" data-more="format">Format</button>' +
-      '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button></div>';
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="duplicate">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="phone"' + (phone ? '' : ' disabled aria-disabled="true" title="Save the session first"') + '>Preview as the phone runs it</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="schema">JSON schema</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="format">Format</button>' +
+      '<button type="button" class="rv-btn rv-btn--danger rv-btn--sm is-danger" role="menuitem" data-more="delete">Delete</button></div>';
   }
 
   function sectionMenuHtml(st) {
     var run = isRunSession(st);
     return snippetsFor(st).map(function (x) {
-      return '<button type="button" role="menuitem" data-snip="' + x.key + '">' + esc(x.label) + (run ? '<small>' + esc(x.hint) + '</small>' : '') + '</button>';
+      return '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-snip="' + x.key + '">' + esc(x.label) + (run ? '<small>' + esc(x.hint) + '</small>' : '') + '</button>';
     }).join('');
   }
 
@@ -2072,16 +2072,16 @@
     e.body.innerHTML =
       '<div class="se" data-mode="' + st.mode + '">' +
       '<header class="se-head"><input class="se-name" id="v2-se-name" aria-label="Session name" value="' + esc(st.name || '') + '" placeholder="Name this session">' +
-      '<span class="se-head-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-more" aria-haspopup="menu" aria-expanded="false">⋯ More</button>' + moreMenu(st) + '</span>' +
-      '<button type="button" class="sd-btn se-x" id="v2-se-close" aria-label="Close">✕</button></span></header>' +
+      '<span class="se-head-r"><span class="se-pop"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-more" aria-haspopup="menu" aria-expanded="false">⋯ More</button>' + moreMenu(st) + '</span>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="v2-se-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></header>' +
       '<div class="se-cols">' +
       '<span class="se-chips">' + daySelect(st) + typeSelect(st) + rpeSelect(st) + '<span class="se-est" id="se-est">' + esc(estimateText(st)) + '</span></span>' +
       '<div class="se-left"><div class="se-bar"><span class="se-seg" role="tablist">' +
       '<button type="button" role="tab" data-tab="json" class="' + (st.tab === 'json' ? 'on' : '') + '" aria-selected="' + (st.tab === 'json') + '">JSON</button>' +
       '<button type="button" role="tab" data-tab="form" class="' + (st.tab === 'form' ? 'on' : '') + '" aria-selected="' + (st.tab === 'form') + '">Form</button></span>' +
-      '<span class="se-bar-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-add-sec" aria-haspopup="menu">+ Section ▾</button>' +
+      '<span class="se-bar-r"><span class="se-pop"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-add-sec" aria-haspopup="menu">+ Section ▾</button>' +
       '<div class="se-menu" id="se-sec-menu" role="menu" hidden>' + sectionMenuHtml(st) + '</div></span>' +
-      '<span class="se-pop"><button type="button" class="sd-btn" id="se-add-ex"' + (isRunSession(st) ? ' hidden' : '') + '>+ Exercise</button>' +
+      '<span class="se-pop"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-add-ex"' + (isRunSession(st) ? ' hidden' : '') + '>+ Exercise</button>' +
       '</span></span></div>' +
       '<div class="se-menu se-lib se-picker" id="se-picker" role="dialog" aria-label="Exercise picker" hidden><input class="se-in" id="se-pk-q" placeholder="Search exercises" aria-label="Search exercises" role="combobox" aria-expanded="true" aria-controls="se-pk-list" autocomplete="off"><div id="se-pk-list" role="listbox"></div></div>' +
       '<div class="se-json" id="se-json-wrap"' + (st.tab === 'json' ? '' : ' hidden') + '><div class="se-hl" id="se-hl" hidden></div><pre class="se-gutter" id="se-gutter" aria-hidden="true">' + gutterHtml(st.text) + '</pre>' +
@@ -2092,8 +2092,8 @@
       '<div class="se-estblock' + ((st.syntax || st.schema) ? ' is-stale' : '') + '" id="se-estblock">' + estimateBlockHtml(st) + '</div>' +
       '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + saveErrorHtml(st) + '</div>' +
       '</div></div>' +
-      '<footer class="se-foot"><span class="se-foot-r"><button type="button" class="sd-btn" id="v2-se-cancel">Cancel</button>' +
-      '<button type="button" class="sd-btn sd-btnp" id="v2-se-save"' + (canSave(st) ? '' : ' disabled') + '>Save</button></span></footer></div>';
+      '<footer class="se-foot"><span class="se-foot-r"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v2-se-cancel">Cancel</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" id="v2-se-save"' + (canSave(st) ? '' : ' disabled') + '>Save</button></span></footer></div>';
     wire();
   }
 
@@ -2557,7 +2557,7 @@
   function schemaPanel() {
     var panel = document.createElement('div');
     panel.className = 'se-schema';
-    panel.innerHTML = '<div class="se-schema-card" role="dialog" aria-label="JSON schema"><div class="se-schema-h"><b>JSON schema</b><button type="button" class="sd-btn" data-x>✕</button></div><pre>' + esc(
+    panel.innerHTML = '<div class="se-schema-card" role="dialog" aria-label="JSON schema"><div class="se-schema-h"><b>JSON schema</b><button type="button" class="rv-btn rv-btn--icon" data-x><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><pre>' + esc(
       '{\n  "sections": [\n    {\n      "type": "warmup | straight | superset | interval | emom | circuit | cooldown",\n' +
       '      "name": "text",\n      "params": { "minutes": n, "rounds": n, "rest_s": n, "work_s": n },\n' +
       '      "exercises": [ { "name": "text", "sets": [ { "reps": n, "kg": n, "time_s": n, "side": "each" } ] } ]\n    }\n  ],\n' +
@@ -2920,7 +2920,7 @@
     var e = els();
     if (!e.body) return;
     e.body.innerHTML = '<div class="se"><div class="se-loading"><p class="se-bad" role="alert">' + esc(msg) + '</p>' +
-      '<span class="se-foot-r"><button type="button" class="sd-btn sd-btnp" id="se-retry">Retry</button><button type="button" class="sd-btn" id="se-fail-close">Close</button></span></div></div>';
+      '<span class="se-foot-r"><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" id="se-retry">Retry</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-fail-close">Close</button></span></div></div>';
     $('#se-retry').onclick = retry;
     $('#se-fail-close').onclick = close;
   }
@@ -7395,7 +7395,7 @@
       '<label><span>Reps</span><input inputmode="numeric" data-f="reps" value="' + esc(String(s.reps)) + '"></label>' +
       '<label><span>kg</span><input inputmode="decimal" data-f="kg" value="' + esc(String(s.kg)) + '"></label>' +
       '<label><span>Rest s</span><input inputmode="numeric" data-f="rest" value="' + esc(String(s.rest)) + '"></label>' +
-      '<button type="button" class="v3-str-x" data-rm-set aria-label="Remove set ' + (si + 1) + '">×</button></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-rm-set aria-label="Remove set ' + (si + 1) + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
   }
 
   function exerciseCard(ex, ei) {
@@ -7404,11 +7404,11 @@
       '<div class="v3-str-exhead"><span class="v3-str-grip" aria-hidden="true">⋮⋮</span>' +
       (grouped ? '<span class="v3-str-superset-tag">' + esc(ex.pair_label || 'Superset') + '</span>' : '') +
       '<strong>' + esc(ex.name) + '</strong><span class="v3-str-spacer"></span>' +
-      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
-      '<button type="button" class="v3-str-x" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '">×</button></div>' +
+      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       ex.sets.map(function (s, si) { return setRow(ei, si, s); }).join('') +
-      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-add-set="' + ei + '">Add set</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
+      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-add-set="' + ei + '">Add set</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
   }
 
   function renderEdit() {
@@ -7433,7 +7433,7 @@
       '</section>' +
       '<section class="v3-str-card"><h3>Exercises</h3>' +
       (state.suggestion.length && !state.exercises.length
-        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--small" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
+        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
       '<div id="v2-str-exlist">' + state.exercises.map(exerciseCard).join('') + '</div>' +
       '<div class="v3-str-picker"><input id="v2-str-lib-q" placeholder="Search exercise library" autocomplete="off" role="combobox" aria-expanded="false">' +
       '<ul id="v2-str-lib-list" class="v3-str-lib" role="listbox" hidden></ul></div></section>' +
@@ -8147,7 +8147,7 @@
       tail = '<span class="sc-actions">' +
         '<button type="button" class="sc-mini sc-mini--keep" data-sc-act="keep">Keep</button>' +
         '<button type="button" class="sc-mini" data-sc-act="edit">Edit</button>' +
-        '<button type="button" class="sc-mini" data-sc-act="discard" aria-label="Discard draft">✕</button></span>';
+        '<button type="button" class="rv-btn rv-btn--icon sc-mini" data-sc-act="discard" aria-label="Discard draft"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>';
     } else if (st === 'missed') {
       top = ty + '<span class="sc-chip sc-chip--missed">Missed</span>';
       tail = '<span class="sc-actions">' +
@@ -8269,16 +8269,16 @@
   /* pager: {index, total} for the Log, null for the Week. done: consult + screenshot only work on a done session (#2332). */
   var NOT_DONE = 'Available after the session is done';
   function header(pager, done) {
-    var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
+    var left = '<button type="button" class="rv-btn rv-btn--icon" id="sd-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     if (pager && pager.total > 1) {
-      left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
+      left += '<button type="button" class="rv-btn rv-btn--icon" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
         '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
-        '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
+        '<button type="button" class="rv-btn rv-btn--icon" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
     }
     var off = done === false ? ' disabled aria-disabled="true"' : '';
     return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
-      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
-      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
   }
 
   function tile(label, valueHtml, sub) {
@@ -8296,7 +8296,7 @@
         : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
-      ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
+      ? '<button type="button" class="rv-btn rv-btn--icon" id="sd-name-edit" aria-label="Edit name" title="Edit name"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' : '';
     var when = (d.race && d.source ? d.source + ' · ' : '') + fmtDay(d.date) + (variant === 'planned' ? '' : (d.startTime ? ' · started ' + d.startTime : ''));
     return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
       '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.race ? d.race.name : (d.name || 'Session')) + '</span>' + edit + '</span>' +
@@ -8364,7 +8364,7 @@
       return '<div class="sd-card sd-empty"><span class="sd-sub">No sets logged</span> · <a href="#" data-sd-act="log-sets">Log sets</a></div>';
     }
     if (state === 'planned') {
-      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="sd-btn sd-btnp" data-sd-act="log-sets">Log sets</button></div>';
+      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="log-sets">Log sets</button></div>';
       sections.forEach(function (s) {
         pl += sectionCard({
           badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
@@ -8431,18 +8431,18 @@
       return '<option value="' + esc(r) + '"' + (a.short_reason === r ? ' selected' : '') + '>' + esc(r) + '</option>';
     }).join('');
     return '<div class="sd-plan sd-act-block"><span class="sd-between"><span>Total</span><b class="sd-mono">' + esc(a.total.text) + '</b></span>' +
-      '<select class="sd-btn sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
+      '<select class="rv-btn rv-btn--secondary rv-btn--sm sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
       '<span class="sd-row sd-end"><a href="#" class="sd-link" data-sd-act="count-done">Count as done</a>' +
-      '<button type="button" class="sd-btn" data-sd-act="unlink">Unlink</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep-partial">Keep as partial</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="unlink">Unlink</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="keep-partial">Keep as partial</button></span></div>';
   }
 
   /* Instead-of: move the planned session, or say it was a separate one. */
   function insteadBlock(a) {
     if (a.state !== 'instead_of') return '';
     return '<div class="sd-plan sd-act-block"><span class="sd-row sd-wrap">' +
-      '<button type="button" class="sd-btn" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
-      '<button type="button" class="sd-btn" data-sd-act="separate">It was a separate session</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="separate">It was a separate session</button></span></div>';
   }
 
   /* Missed: three choices, each with its week effect before confirming. a.days = [{date,label,tss}]. */
@@ -8455,11 +8455,11 @@
     var skip = (a.skip_reasons || []).map(function (r) { return '<option value="' + esc(r) + '">' + esc(String(r).replace('_', ' ')) + '</option>'; }).join('');
     return '<div class="sd-plan sd-rules">' +
       '<div class="sd-rule"><b>Log it</b><span>I did it but it didn\'t sync. Opens the session form prefilled from the plan.<span class="sd-sub sd-fx"> ' + esc(fx.log || '') + '</span></span></div>' +
-      '<div class="sd-rule"><b>Move to…</b><span><select class="sd-btn" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
-      '<div class="sd-rule"><b>Skip…</b><span><select class="sd-btn" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
-      '<span class="sd-row sd-end"><button type="button" class="sd-btn" data-sd-act="skip-plan">Skip…</button>' +
-      '<button type="button" class="sd-btn" data-sd-act="move-day">Move to…</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-sd-act="log-it">Log it</button></span>';
+      '<div class="sd-rule"><b>Move to…</b><span><select class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Skip…</b><span><select class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
+      '<span class="sd-row sd-end"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="skip-plan">Skip…</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="move-day">Move to…</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="log-it">Log it</button></span>';
   }
 
   /* #2118 planned strength: section cards, exercise names only. */
@@ -8522,12 +8522,12 @@
 
   function footer(variant, isDraft) {
     if (variant === 'planned') {
-      return '<div class="sd-foot"><button type="button" class="sd-btn sd-btn-red" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
-        '<span class="sd-row"><button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
+      return '<div class="sd-foot"><button type="button" class="rv-btn rv-btn--sm rv-btn--danger" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
+        '<span class="sd-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
     }
-    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
-      '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
+    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="edit">Edit</button></div>';
   }
 
   /* #2168 copy ids for debugging. ids: {session, workout, race, date}; missing ones are left out. */
@@ -8598,7 +8598,7 @@
       (a.href ? ' <a class="ds-alert-a" href="' + esc(a.href) + '">' + esc(a.link_label || 'Open') + '</a>' : ''), a.reason);
   }
   function failedHtml() {
-    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="sd-btn" data-sr-retry>Retry</button>', 'check_failed');
+    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-retry>Retry</button>', 'check_failed');
   }
   function changeHtml(c) {
     return '<div class="rf-chg" data-sr-change="' + esc(c.id) + '"><div class="rf-chg-t"><b>' + esc(c.kind_line) + '</b></div>' +
@@ -8609,8 +8609,8 @@
   function proposalHtml(p) {
     if (!p.changes || !p.changes.length) return '<p class="sd-sub">' + esc(p.message || 'No change proposed.') + '</p>';
     return p.changes.map(changeHtml).join('') +
-      '<div class="rf-row"><button type="button" class="rf-btn" data-sr-keep>Keep</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-sr-accept>Accept</button></div>';
+      '<div class="rf-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-keep>Keep</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sr-accept>Accept</button></div>';
   }
 
   function mount(host, row, onChange) {
@@ -8626,7 +8626,7 @@
           return;
         }
         if (!a.available) { host.innerHTML = unavailableHtml(a); return; }
-        host.innerHTML = '<div class="sr-row"><button type="button" class="sd-btn" data-sr-go>Refine with AI</button>' +
+        host.innerHTML = '<div class="sr-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-go>Refine with AI</button>' +
           '<label class="sd-sub"><input type="checkbox" data-sr-move> Allow moving it</label>' +
           '<span class="sd-sub">' + esc(a.used) + ' of ' + esc(a.max) + ' used this week</span></div><div data-sr-out></div>';
         var out = host.querySelector('[data-sr-out]'), pid = null;
@@ -8777,7 +8777,7 @@
     var c = S.ctx || {};
     try { console.error('[session-drawer] load failed', { session: c.plannedId || c.workoutId, date: c.date, reason: msg, error: err && (err.response || err.message || String(err)) }); } catch (e) { /* ignore */ }
     frame('loading', '<p class="sd-sub" role="alert">Could not load session: ' + esc(msg) + '</p>' +
-      '<p><button type="button" class="sd-btn sd-btnp" data-sd-act="retry">Retry</button></p>');
+      '<p><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="retry">Retry</button></p>');
   }
   function reason(e) {
     var m = (e && e.message) || '';
@@ -9165,8 +9165,8 @@
     if (!foot) return;
     var old = foot.querySelector('.sd-race-menu'); if (old) { old.remove(); return; }
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
-    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-more-act="dup">Duplicate</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-more-act="copy">Copy session id</button>';
+    m.innerHTML = '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-more-act="dup">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-more-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-more-act'); if (!a) return;
@@ -9181,10 +9181,10 @@
     var r = S.data.race, foot = document.querySelector('.sd-more');
     if (!foot || foot.querySelector('.sd-race-menu')) return;
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
-    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="relink">Link another run</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="copy">Copy session id</button>';
+    m.innerHTML = '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="relink">Link another run</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="dup">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-race-act'); if (!a) return;
@@ -10188,7 +10188,7 @@
       '<div class="bd-list">' + live.map(function (x) {
         return '<span class="bd-chip"><button type="button" class="bd-edit" data-bd-edit="' + x.i + '" aria-label="Edit ' + esc(x.r.label || 'Blocked') + '">' +
           '<b>' + esc(x.r.label || o.defaultLabel || 'Blocked') + '</b> · ' + esc(fmt(String(x.r.start)) + ' – ' + fmt(String(x.r.end))) + (o.modes === false ? '' : ' · ' + MODES[modeOf(x.r)]) + '</button>' +
-          '<button type="button" class="bd-x" data-bd-del="' + x.i + '" aria-label="Remove ' + esc(x.r.label || 'Blocked') + '">✕</button></span>';
+          '<button type="button" class="rv-btn rv-btn--icon" data-bd-del="' + x.i + '" aria-label="Remove ' + esc(x.r.label || 'Blocked') + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>';
       }).join('') + '<button type="button" class="rv-btn rv-btn--secondary bd-add" data-bd-add>' + esc(o.addText || '+ Add dates') + '</button></div>' +
       '<div class="bd-host" data-bd-host></div></div>';
   }
@@ -10229,9 +10229,9 @@
       }).join('');
       var isFree = !opts.labels && LABELS.indexOf(st.label) < 0;
       host.innerHTML = '<div class="bd-pop" role="dialog" aria-label="Blocked dates">' +
-        '<div class="bd-nav"><button type="button" class="v3-sb" data-bd-nav="-1" aria-label="Earlier months">‹</button>' +
+        '<div class="bd-nav"><button type="button" class="rv-btn rv-btn--icon" data-bd-nav="-1" aria-label="Earlier months">‹</button>' +
         '<span class="rv-subtitle">' + (st.start ? (st.end ? fmt(st.start) + ' – ' + fmt(st.end) : 'Now click the last day') : 'Click the first day') + '</span>' +
-        '<button type="button" class="v3-sb" data-bd-nav="1" aria-label="Later months">›</button></div>' +
+        '<button type="button" class="rv-btn rv-btn--icon" data-bd-nav="1" aria-label="Later months">›</button></div>' +
         '<div class="bd-months">' + months + '</div>' +
         '<div class="bd-row">' + LABELS.map(function (l) {
           return '<button type="button" class="v3-chip-c bd-chipbtn' + (st.label === l ? ' on' : '') + '" data-bd-label="' + l + '">' + l + '</button>';
@@ -10388,9 +10388,9 @@
     var id = blockId + "-" + f.key;
     return '<div class="v3-rw" data-bb-row="' + esc(f.key) + '"><div class="v3-rl"><b>' + esc(f.title) + '</b><span class="bb-sugg">suggested ' +
       esc(sug == null ? "none" : (f.key === "km" ? Number(sug).toFixed(0) : sug) + f.unit) + '</span></div>' +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-bb-step="' + esc(f.key) + '" data-dir="-1" aria-label="Less ' + esc(f.title) + '">−</button>' +
+      '<div class="v3-stp"><button type="button" class="rv-btn rv-btn--icon" data-bb-step="' + esc(f.key) + '" data-dir="-1" aria-label="Less ' + esc(f.title) + '">−</button>' +
       '<b id="' + esc(id) + '-lab">' + esc(value(f, { [f.key]: cur })) + '</b>' +
-      '<button type="button" class="v3-sb" data-bb-step="' + esc(f.key) + '" data-dir="1" aria-label="More ' + esc(f.title) + '">+</button></div></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-bb-step="' + esc(f.key) + '" data-dir="1" aria-label="More ' + esc(f.title) + '">+</button></div></div>';
   }
   function blockHtml(b, wk) {
     var first = (wk && (wk.filter(function (w) { return w.kind === "build"; })[0] || wk[0])) || {};
@@ -10596,7 +10596,7 @@
 
   function fullList(race, rd, hooks) {
     var inner = '<div class="v3-rd-mh"><div><span class="rv-label">Race readiness</span><h3 class="v3-rd-title">' + esc(race.name) + "</h3></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-rd-close aria-label="Close">✕</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rd-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<p class="v3-rd-sub"><b>' + esc(rd.verdict) + "</b> · " + esc(rd.ready_count) + " of " + esc(rd.counted) + " ready</p>" +
       '<ul class="v3-rd-list">' + (rd.checks || []).map(function (c) {
         var s = STATUS[c.status] || STATUS.neutral;
@@ -10635,7 +10635,7 @@
 
   function compare(race, otherId) {
     var m = modal('<div class="v3-rd-mh"><div><span class="rv-label">Compare race eves</span><h3 class="v3-rd-title">' + esc(race.name) + "</h3></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-rd-close aria-label="Close">✕</button></div><div data-cmp-host><p class="v3-sm">Loading…</p></div>', "Compare");
+      '<button type="button" class="rv-btn rv-btn--icon" data-rd-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div data-cmp-host><p class="v3-sm">Loading…</p></div>', "Compare");
     function load(oid) {
       var host = m.el.querySelector("[data-cmp-host]");
       api("/api/races/" + encodeURIComponent(race.id) + "/compare" + (oid ? "?other=" + encodeURIComponent(oid) : ""))
@@ -11263,7 +11263,7 @@
     }).join("");
     return '<div class="v3-ql-banner" role="status"><div class="v3-ql-bt"><b>' + esc(b.text) + "</b>" +
       (rows ? '<ul class="v3-ql-based">' + rows + "</ul>" : '<span class="v3-ql-src">' + esc((b.sources || []).join(" · ")) + "</span>") + "</div>" +
-      '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Adjust</button>' +
+      '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--text" data-lq-change>Adjust</button>' +
       '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm" data-lq-confirm>Confirm all</button></span></div>';
   }
 
@@ -11324,7 +11324,7 @@
         box.innerHTML = '<div class="v3-ql-pophead"><b>Add ' + esc(step) + " " + esc(row.querySelector(".v3-ql-name b").textContent) + '</b></div>' +
           '<label class="v3-ql-opt"><input type="radio" name="ap-' + esc(slot) + '" value="next" checked><span><b>Next draft, first priority</b><small>The next draft places ' + esc(step) + ' first, then fills the rest.</small></span></label>' +
           '<label class="v3-ql-opt' + (tw.available ? "" : " is-off") + '"><input type="radio" name="ap-' + esc(slot) + '" value="week"' + (tw.available ? "" : " disabled") + '><span><b>This week</b><small>' + twSub + "</small></span></label>" +
-          '<div class="v3-ql-popact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ap-cancel>Cancel</button><button type="button" class="rv-btn v3-btn-lime" data-ap-go>Add</button></div>';
+          '<div class="v3-ql-popact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ap-cancel>Cancel</button><button type="button" class="rv-btn rv-btn--lime" data-ap-go>Add</button></div>';
         box.querySelector("[data-ap-cancel]").onclick = function () { box.hidden = true; btn.focus(); };
         box.querySelector("[data-ap-go]").onclick = function () {
           var which = box.querySelector("input:checked").value;
@@ -11484,7 +11484,7 @@
       : "";
     var excl = r.has_calibration
       ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-exclude" data-excluded="' + (r.calibration_excluded ? "1" : "0") +
-        '" style="min-height:36px">' + (r.calibration_excluded ? "Include again" : "Exclude from calibration") + "</button>"
+        '">' + (r.calibration_excluded ? "Include again" : "Exclude from calibration") + "</button>"
       : "";
     var run = r.workout_id
       ? '<p class="rv-subtitle">Matched run \u00b7 <a href="#" class="v3-lk" data-open-run="' + esc(r.workout_id) + '">Open session \u203a</a></p>'
@@ -11497,7 +11497,7 @@
       '<div class="v3-kpi"><i>Calibration weight</i><b>' + (r.calibration_used ? Number(r.calibration_weight).toFixed(2) : "\u2014") +
       "</b><span>" + (r.calibration_excluded ? "excluded" : (r.calibration_used ? "used" : "left out")) + "</span></div></div>" +
       (splitsNote ? '<p class="rv-subtitle">Splits vs goal: ' + esc(splitsNote) + "</p>" : "") + run +
-      '<div class="v3-past-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate-past" style="min-height:36px">Recalibrate</button>' + excl +
+      '<div class="v3-past-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate-past">Recalibrate</button>' + excl +
       '<span id="v3-past-slot"></span></div></div>';
   }
 
@@ -11588,8 +11588,8 @@
     return '<section class="rv-card v3-card v3-v4-race-panel"><div class="v3-card-h v3-race-head"><div class="v3-race-id">' +
       badgeHtml(pri, done).replace("v3-pr", "v3-pr v3-pr-lg") +
       '<div class="v3-race-name"><span class="v3-race-title">' + esc(r.name) + '</span><span class="v3-rm v3-race-meta">' + esc(meta) + "</span></div></div>" +
-      '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
-      ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate" style="min-height:36px">Recalibrate</button>' : "") +
+      '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race">Edit race</button>' +
+      ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate">Recalibrate</button>' : "") +
       "</span></div>" + tiles + '<div class="v3-readiness-slot" data-readiness-slot></div>' + chart + goalCheck +
       (done && r.id ? '<section class="v3-pacing-check" hidden data-pacing-url="/api/races/' + encodeURIComponent(r.id) + '/pacing-check"></section>' : "") + "</section>";
   }
@@ -11826,7 +11826,7 @@
     var taperLabel = factors.length + " wk · " + factors.map(function (f) { return Math.round(f * 100); }).join("/") + "%";
     return '<div class="v3-cal-pop" id="v3-cal-pop" role="dialog" aria-label="Calibrate the load plan">' +
       '<div class="v3-card-h"><span class="rv-label">Calibrate the load plan</span>' +
-      '<button type="button" class="v3-sb" id="v3-cal-close" aria-label="Close">×</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="v3-cal-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<span class="rv-subtitle" style="font-size:12px">The chart redraws as you change these. Nothing reaches Training until you apply.</span>' +
       '<div class="v3-cal-grid v3-cal-grid-2">' +
       calRow("Peak fitness (CTL)", "v3-peak-ctl", String(Math.round(peak))) +
@@ -11836,8 +11836,8 @@
       calRow("B-race mini-taper", "v3-mini", days + " days · −" + pct + "%") +
       blockedDatesBlock(s) + "</div>" +
       '<div class="v3-cal-foot"><a href="#" class="v3-lk" id="v3-all-settings">All plan settings ›</a>' +
-      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-reset" style="min-height:36px">Reset</button>' +
-      '<button type="button" class="rv-btn v3-btn-lime" id="v3-apply-plan-pop" style="min-height:36px">Apply to Training</button></span></div></div>';
+      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-reset">Reset</button>' +
+      '<button type="button" class="rv-btn rv-btn--lime" id="v3-apply-plan-pop">Apply to Training</button></span></div></div>';
   }
 
   function seasonToast(msg) {
@@ -12337,8 +12337,8 @@
 
   function calRow(label, id, value) {
     return '<div class="v3-ctl"><span class="v3-l">' + esc(label) + '</span><div class="v3-stp"><b id="' + id + '-lab">' +
-      esc(value) + '</b><span class="v3-stp-btns"><button type="button" class="v3-sb" data-cal="' + id + '" data-dir="-1" aria-label="Lower">−</button>' +
-      '<button type="button" class="v3-sb" data-cal="' + id + '" data-dir="1" aria-label="Raise">+</button></span></div></div>';
+      esc(value) + '</b><span class="v3-stp-btns"><button type="button" class="rv-btn rv-btn--icon" data-cal="' + id + '" data-dir="-1" aria-label="Lower">−</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-cal="' + id + '" data-dir="1" aria-label="Raise">+</button></span></div></div>';
   }
 
   function renderOutcome(weeks) {
@@ -12369,7 +12369,7 @@
     if (soFar) parts.push("Longest so far <b class=\"v3-mono\">" + esc(soFar) + "</b>");
     return '<div class="v3-outcome"><p class="v3-outcome-stats">' + parts.join(" · ") + "</p>" +
       '<span style="display:flex;gap:8px;align-items:center"><a href="#" class="v3-lk" id="v3-weeks-table">Weeks as a table</a>' +
-      '<button type="button" class="rv-btn v3-btn-lime" id="v3-apply-plan">Apply to Training</button></span></div>';
+      (state.gearOpen ? "" : '<button type="button" class="rv-btn rv-btn--lime" id="v3-apply-plan">Apply to Training</button>') + "</span></div>";
   }
 
   function bindCalibrate() {
@@ -12576,8 +12576,8 @@
     }).join("");
   }
   function glStepper(id, text) {
-    return '<div class="v3-gl-stp"><button type="button" data-stp="' + id + '-" aria-label="Decrease">−</button><b class="v3-mono" id="v3-gl-' + id + '">' +
-      esc(text) + '</b><button type="button" data-stp="' + id + '+" aria-label="Increase">+</button></div>';
+    return '<div class="v3-gl-stp"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-stp="' + id + '-" aria-label="Decrease">−</button><b class="v3-mono" id="v3-gl-' + id + '">' +
+      esc(text) + '</b><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-stp="' + id + '+" aria-label="Increase">+</button></div>';
   }
   function glFields() {
     var st = gl.setup, bq = gl.bq, f = function (l, inner) { return '<div class="v3-gl-fld"><label>' + l + "</label>" + inner + "</div>"; };
@@ -12603,7 +12603,7 @@
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · set a goal</span><div class="v3-sm">Pick a long goal. The app builds the steps between your current estimate and it.</div></div></div>' +
       '<div class="v3-gl-tiles">' + glTiles() + '</div><div class="v3-gl-fields">' + glFields() + "</div>" +
       '<div class="v3-gl-foot"><span class="v3-sm" id="v3-gl-msg" role="status">' + esc(gl.msg || "Steps are suggested every ~15 min from your estimate. You can edit them after saving.") + "</span>" +
-      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn-primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn--primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
     host.querySelectorAll("[data-tile]").forEach(function (b) { b.onclick = function () { gl.tile = b.getAttribute("data-tile"); gl.msg = ""; glSetup(host); glRefresh(host); }; });
     var tg = host.querySelector("#v3-gl-target");
     if (tg) tg.onchange = function () {
@@ -12770,7 +12770,7 @@
       '<div class="v3-drawer-head"><div><span class="v3-drawer-title">Plan settings</span>' +
       '<span class="rv-subtitle">' + esc((state.plan && state.plan.season_name) || "Season") +
       " · used to build every week's target and draft</span></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="v3-drawer-body">' +
       '<div class="v3-sec"><span class="rv-label">Your week</span>' +
       '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to change · ＋ adds a gym session after a run · up to 2 quality days</span></div>' +
@@ -12880,9 +12880,9 @@
 
   function stepperRow(title, sub, id, value) {
     return '<div class="v3-rw"><div class="v3-rl"><b>' + esc(title) + "</b><span>" + esc(sub) + "</span></div>" +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-step="' + id + '" data-dir="-1" aria-label="Less ' + esc(title) + '">−</button>' +
+      '<div class="v3-stp"><button type="button" class="rv-btn rv-btn--icon" data-step="' + id + '" data-dir="-1" aria-label="Less ' + esc(title) + '">−</button>' +
       "<b id=\"" + id + "-lab\">" + esc(value) + "</b>" +
-      '<button type="button" class="v3-sb" data-step="' + id + '" data-dir="1" aria-label="More ' + esc(title) + '">+</button></div></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-step="' + id + '" data-dir="1" aria-label="More ' + esc(title) + '">+</button></div></div>';
   }
 
   function pctStep(cur, dflt, dir, lo, hi) {
@@ -13141,9 +13141,9 @@
     var def = d.recovery_days_default;
     var hint = def != null ? "default " + d.priority + " · " + def + " day" + (def === 1 ? "" : "s") : "";
     return '<div class="v3-f"><span>Recovery after this race</span><div class="v3-rec-row">' +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-rec-step="-1" aria-label="Less">−</button>' +
+      '<div class="v3-stp"><button type="button" class="rv-btn rv-btn--icon" data-rec-step="-1" aria-label="Less">−</button>' +
       '<b id="v3-r-rec-lab">' + n + " day" + (n === 1 ? "" : "s") + "</b>" +
-      '<button type="button" class="v3-sb" data-rec-step="1" aria-label="More">+</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rec-step="1" aria-label="More">+</button></div>' +
       '<span class="rv-subtitle" id="v3-r-rec-hint">' + esc(hint) + "</span>" +
       (d.recovery_days != null && d.recovery_days !== def
         ? '<button type="button" class="v3-link" id="v3-r-rec-reset">Reset to default</button>' : "") +
@@ -13173,7 +13173,7 @@
       '<div class="v3-modal-head"><div class="v3-modal-head-l">' + badgeHtml(d.priority, false) +
       "<div><span class=\"v3-drawer-title\">" + (d.id ? "Edit race" : "Add race") + "</span>" +
       '<span class="rv-subtitle">' + esc((state.plan && state.plan.season_name) || "") + "</span></div></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="v3-modal-cols">' +
       '<div class="v3-modal-left">' +
       '<div class="v3-grid-2"><label class="v3-f">Race name<input class="v3-in" id="v3-r-name" value="' + esc(d.name) + '"></label>' +
@@ -13201,7 +13201,7 @@
       '<span class="rv-subtitle" id="v3-r-pace"></span></label>' +
       '<div class="v3-f"><span>Planned effort · RPE</span><div class="v3-rpg" id="v3-r-rpe">' +
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
-        return '<button type="button" class="v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
+        return '<button type="button" class="rv-pick v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
       }).join("") + "</div><span class=\"rv-subtitle\" title=\"Est. TSS = time × intensity² × 100\">" + esc(rpeHint) + "</span></div></div>" +
       recoveryRowHtml(d) +
       statusEstBox(d) +
@@ -13580,9 +13580,9 @@
     if (!s || !s.state || s.state === 'none') return '';
     var n = (s.changes || []).length, t;
     if (s.state === 'refining') t = '<span class="rf-spin" aria-hidden="true"></span>Refining with AI… <span class="rf-sub">Your Python draft is ready to use.</span>';
-    else if (s.state === 'ready') t = '✨ AI refinement ready · ' + plural(n, 'change') + ' <button type="button" class="rf-btn rf-btn--pri" data-rf="review">Review</button><button type="button" class="rf-btn" data-rf="dismiss">Dismiss</button>';
-    else if (s.state === 'outdated') t = 'Outdated · You edited this week after the refinement started <button type="button" class="rf-btn" data-rf="again">Refine again</button>';
-    else t = '<span class="rf-sub">AI refinement did not finish. Your Python draft is unchanged.</span> <button type="button" class="rf-btn" data-rf="again">Retry</button>';
+    else if (s.state === 'ready') t = '✨ AI refinement ready · ' + plural(n, 'change') + ' <button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf="review">Review</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="dismiss">Dismiss</button>';
+    else if (s.state === 'outdated') t = 'Outdated · You edited this week after the refinement started <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="again">Refine again</button>';
+    else t = '<span class="rf-sub">AI refinement did not finish. Your Python draft is unchanged.</span> <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="again">Retry</button>';
     return '<div class="rf-notice rf-notice--' + esc(s.state) + '" data-rf-state="' + esc(s.state) + '" role="status">' + t + '</div>';
   }
 
@@ -13608,8 +13608,8 @@
       '<div class="rf-cmp">' + side('rf-py', 'PYTHON', c.python) + '<span class="rf-arrow">→</span>' + side('rf-ai', 'AI', c.ai) + '</div>' +
       (c.reason ? '<div class="rf-why">✨ ' + esc(c.reason) + '</div>' : '') +
       (c.result ? '<div class="rf-res">' + esc(c.result) + '</div>' : '') +
-      '<div class="rf-row"><button type="button" class="rf-btn" data-rf-keep>Keep Python</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-rf-accept>Accept</button></div></div>';
+      '<div class="rf-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf-keep>Keep Python</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf-accept>Accept</button></div></div>';
   }
 
   function openDrawer(s, ws, onChange) {
@@ -13617,11 +13617,11 @@
     var ch = s.changes || [];
     var el = document.createElement('aside');
     el.id = 'rf-drawer'; el.className = 'rf-drawer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'AI refinement review');
-    el.innerHTML = '<div class="rf-dh"><b>AI refinement review</b><button type="button" class="rf-btn" data-rf-close aria-label="Close">✕</button></div>' +
+    el.innerHTML = '<div class="rf-dh"><b>AI refinement review</b><button type="button" class="rv-btn rv-btn--icon" data-rf-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="rf-body">' + ch.map(changeHtml).join('') +
       (s.dropped ? '<div class="rf-drop">' + plural(s.dropped, 'suggestion') + ' dropped: not valid for this week.</div>' : '') + '</div>' +
-      '<div class="rf-df"><button type="button" class="rf-btn" data-rf-keep-all>Keep Python for all</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-rf-accept-all>Accept all (' + ch.length + ')</button></div>';
+      '<div class="rf-df"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf-keep-all>Keep Python for all</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf-accept-all>Accept all (' + ch.length + ')</button></div>';
     document.body.appendChild(el);
     var pid = s.proposal_id;
     function done(promise, card) {
@@ -13830,7 +13830,7 @@
           return '<button type="button" class="gd-dy gd-dy--' + v + (kept ? ' is-kept' : '') + (blk ? ' is-blocked' : '') + '" data-day="' + i + '"' + (lock ? ' disabled aria-disabled="true"' : '') + ' aria-label="' + DAY_NAMES[i] + ': ' + (blk ? esc(blk) + ', blocked' : DAY_LABEL[v]) + (kept ? ', kept session' : '') + (lk ? ', locked, ' + (lk.state === 'done' ? 'done' : 'past') : '') + '"><small>' + DAY_NAMES[i] + '</small>' + txt + (lk ? '<em>🔒 ' + (lk.state === 'done' ? 'Done' : 'Past') + '</em>' : kept ? '<em>kept</em>' : '') + '</button>';
         }).join('') + '</div><div class="gd-sm">Run → Long run → Rest → Can’t train</div></div>' +
         '<div class="gd-two"><div><div class="gd-ql">Strength sessions</div>' + seg('strength', [0, 1, 2].map(function (n) { return [n, String(n)]; }), a.strength_sessions, 'Strength sessions') + '</div>' +
-        '<div><div class="gd-ql">Hours this week</div>' + (d.hours != null ? '<div class="gd-stp"><button type="button" data-hrs="-0.5" aria-label="Fewer hours">−</button><b aria-live="polite">' + esc(String(a.hours)) + ' h</b><button type="button" data-hrs="0.5" aria-label="More hours">+</button></div>' : '<div class="gd-sm">Set your weekly hours in Plan settings.</div>') + '</div></div></div>';
+        '<div><div class="gd-ql">Hours this week</div>' + (d.hours != null ? '<div class="gd-stp"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-hrs="-0.5" aria-label="Fewer hours">−</button><b aria-live="polite">' + esc(String(a.hours)) + ' h</b><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-hrs="0.5" aria-label="More hours">+</button></div>' : '<div class="gd-sm">Set your weekly hours in Plan settings.</div>') + '</div></div></div>';
     }
     function step2() {
       var a = S.a, d = S.d, max = d.max_quality, full = a.quality.length >= max;
@@ -13871,16 +13871,16 @@
         ((P.draft_notes || []).length ? '<ul class="gd-notes">' + P.draft_notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
     }
     function footHtml() {
-      if (S.confirm) return '<div class="gd-ft" role="alertdialog" aria-label="Discard your answers"><span class="gd-grow gd-strong">Close without creating a draft? Your answers will be lost.</span><button type="button" class="gd-btn" id="gd-keep">Keep editing</button><button type="button" class="gd-btn gd-btn--danger" id="gd-discard">Close</button></div>';
+      if (S.confirm) return '<div class="gd-ft" role="alertdialog" aria-label="Discard your answers"><span class="gd-grow gd-strong">Close without creating a draft? Your answers will be lost.</span><button type="button" class="rv-btn rv-btn--secondary" id="gd-keep">Keep editing</button><button type="button" class="rv-btn rv-btn--danger" id="gd-discard">Close</button></div>';
       var last = S.step === 2;
       return '<div class="gd-ft">' + (last ? check('gd-refine', S.refine, 'Refine with AI after', !opts.refineEnabled, opts.refineEnabled ? '' : '(AI refinement is off)') : '') + '<span class="gd-grow"></span>' +
         (S.err ? '<span class="gd-err" role="alert">' + esc(S.err) + '</span>' : '') +
-        '<button type="button" class="gd-btn" id="gd-back">' + (S.step === 0 ? 'Cancel' : 'Back') + '</button>' +
-        (last ? '<button type="button" class="gd-btn gd-btn--pri" id="gd-create"' + (S.busy || S.err || !S.prev ? ' disabled' : '') + '>' + (S.busy ? 'Creating…' : 'Create draft') + '</button>'
-          : '<button type="button" class="gd-btn gd-btn--dark" id="gd-next">Next</button>') + '</div>';
+        '<button type="button" class="rv-btn rv-btn--secondary" id="gd-back">' + (S.step === 0 ? 'Cancel' : 'Back') + '</button>' +
+        (last ? '<button type="button" class="rv-btn rv-btn--primary" id="gd-create"' + (S.busy || S.err || !S.prev ? ' disabled' : '') + '>' + (S.busy ? 'Creating…' : 'Create draft') + '</button>'
+          : '<button type="button" class="rv-btn rv-btn--primary" id="gd-next">Next</button>') + '</div>';
     }
     function paintShell() {
-      dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft · ' + esc(opts.weekLabel || week) + '</h3>' + stepper() + '<button type="button" class="gd-x" id="gd-close" aria-label="Close">✕</button></div><div id="gd-body"></div><div id="gd-foot"></div>';
+      dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft · ' + esc(opts.weekLabel || week) + '</h3>' + stepper() + '<button type="button" class="rv-btn rv-btn--icon" id="gd-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="gd-body"></div><div id="gd-foot"></div>';
       paintBody();
     }
     function paintBody() {
@@ -13961,7 +13961,7 @@
     dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft</h3></div><div class="gd-pad gd-sm">Loading your defaults…</div>';
     dlg.focus();
     jfetch('/api/week-draft/defaults?week=' + encodeURIComponent(week)).then(function (r) {
-      if (!r.ok) { dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft</h3><button type="button" class="gd-x" id="gd-close" aria-label="Close">✕</button></div><div class="gd-pad gd-err" role="alert">Could not load your defaults. Try Quick draft.</div>'; dlg.querySelector('#gd-close').onclick = close; dlg.querySelector('#gd-close').focus(); return; }
+      if (!r.ok) { dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft</h3><button type="button" class="rv-btn rv-btn--icon" id="gd-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="gd-pad gd-err" role="alert">Could not load your defaults. Try Quick draft.</div>'; dlg.querySelector('#gd-close').onclick = close; dlg.querySelector('#gd-close').focus(); return; }
       S.d = r.body; S.a = { days: r.body.days.slice(), run_count: r.body.run_count, strength_sessions: r.body.strength_sessions, hours: r.body.hours, quality: r.body.quality.slice(), long_minutes: r.body.long.suggested, long_variant: r.body.long.variant || 'easy', strides: !!r.body.strides, plyo: !!r.body.plyo };
       paintShell(); fetchPreview();
     }).catch(function () { dlg.querySelector('.gd-pad').textContent = 'Could not load your defaults. Try Quick draft.'; });
@@ -14228,9 +14228,9 @@
         '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted week by week. Press Draft the week to plan this one now.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
-        '<span class="wk-more gd-wrap"><button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week" aria-haspopup="menu" aria-expanded="false">Draft the week ▾</button>' +
+        '<span class="wk-more gd-wrap"><button type="button" class="rv-btn rv-btn--primary" id="v3-draft-week" aria-haspopup="menu" aria-expanded="false">Draft the week ▾</button>' +
         (window.V3GuidedDraft ? window.V3GuidedDraft.menuHtml(rfs) : '') + '</span>' +
-        '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
+        '<span class="wk-more"><button type="button" class="rv-btn rv-btn--secondary" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
         '<div id="rf-notice-host">' + (window.RefineAI ? window.RefineAI.noticeHtml(rfs) : '') + '</div>' +
         '<div class="wk-nums">' +
@@ -14239,7 +14239,7 @@
         num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
         '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big"><span' + (plan ? ' data-count="Week target" data-val="' + plan + '"' : '') + '>' + (plan || '—') + '</span>' +
         ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a>' +
-        ' <button type="button" class="wk-link wk-link--btn wk-gear" id="v2-plan-settings-gear" aria-label="Plan settings" title="Plan settings">⚙</button>' +
+        ' <button type="button" class="rv-btn rv-btn--icon" id="v2-plan-settings-gear" aria-label="Plan settings" title="Plan settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>' +
         (raceTss ? '<div class="wk-sub">+ race ' + raceTss + '</div>' : '') + '</div></div></div>' +
         '<div class="wk-prog">' + barHtml((data.bars || {}).km, 'km', 'k') + barHtml((data.bars || {}).tss, 'tss', 't') +
         ((data.bars || {}).strength_line ? '<div class="wk-sub" id="wk-strength-line">' + esc(data.bars.strength_line) + '</div>' : '') +
@@ -14291,7 +14291,7 @@
       if (!n || !n.active) return '';
       return '<div class="wk-pain-notice" role="status" data-pain-notice>' +
         '<span class="wk-pain-text">' + esc(n.text || 'Check this: pain note') + '</span>' +
-        '<button type="button" class="rv-btn rv-btn--ghost" data-pain-clear>Clear</button></div>';
+        '<button type="button" class="rv-btn rv-btn--text" data-pain-clear>Clear</button></div>';
     }
 
     function bindPainNotice(rootEl, data) {
@@ -14481,7 +14481,7 @@
       el.id = 'rv-undo-toast';
       el.className = 'rv-undo-toast';
       el.setAttribute('role', 'status');
-      el.innerHTML = '<span>' + esc(msg) + '</span><button type="button" id="rv-undo-btn">Undo</button>';
+      el.innerHTML = '<span>' + esc(msg) + '</span><button type="button" class="rv-btn rv-btn--text rv-btn--sm" id="rv-undo-btn">Undo</button>';
       document.body.appendChild(el);
       var t = window.setTimeout(function () { el.remove(); }, 8000);
       el.querySelector('#rv-undo-btn').onclick = function () { window.clearTimeout(t); el.remove(); onUndo(); };
@@ -15618,7 +15618,7 @@
       parts.push(
         '<div class="rv-plan-callout rv-plan-callout--amber">' +
         '<span><b>' + esc(c.message) + '</b></span>' +
-        ' <button type="button" class="rv-btn rv-btn--ghost-amber" data-apply-warning="' + esc(c.id) + '">' + esc(moveLabel) + '</button></div>'
+        ' <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-apply-warning="' + esc(c.id) + '">' + esc(moveLabel) + '</button></div>'
       );
     });
     host.innerHTML = parts.length ? parts.join('') : '';

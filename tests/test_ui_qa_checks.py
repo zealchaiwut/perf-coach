@@ -33,8 +33,8 @@ def test_flags_snake_case():
 
 
 def test_flags_small_text():
-    assert ui_qa.check_items([item(size=10.5)])
-    assert not ui_qa.check_items([item(size=11)])
+    assert ui_qa.check_items([item(size=11.5)])
+    assert not ui_qa.check_items([item(size=12)])
 
 
 def test_flags_low_contrast():

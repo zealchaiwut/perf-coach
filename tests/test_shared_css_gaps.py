@@ -21,7 +21,6 @@ def test_missing_form_and_drawer_classes_exist():
         ".rv-effort-row",
         ".rv-form-set",
         ".rv-notes",
-        ".rv-btn--small",
         ".rv-chip--due",
         ".rv-chip--muted",
         ".rv-why-stale",
@@ -29,12 +28,13 @@ def test_missing_form_and_drawer_classes_exist():
         assert cls in CSS, cls
 
 
-def test_small_buttons_are_44px():
+def test_small_buttons_are_32px():
+    """#2378 supersedes the 44px small button: two heights only, 40px and 32px in rows."""
     assert ".rv-btn--sm" in CSS
-    assert ".rv-btn--small" in CSS
-    idx = CSS.find("body.rv-page .rv-btn--small")
+    assert ".rv-btn--small" not in CSS
+    idx = CSS.find("body.rv-page .rv-btn--sm {")
     assert idx >= 0
-    assert "min-height: 44px" in CSS[idx : idx + 80]
+    assert "height: 32px" in CSS[idx : idx + 120]
 
 
 def test_plan_load_bar_defined_once_at_mock_height():

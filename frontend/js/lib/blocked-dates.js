@@ -29,7 +29,7 @@
       '<div class="bd-list">' + live.map(function (x) {
         return '<span class="bd-chip"><button type="button" class="bd-edit" data-bd-edit="' + x.i + '" aria-label="Edit ' + esc(x.r.label || 'Blocked') + '">' +
           '<b>' + esc(x.r.label || o.defaultLabel || 'Blocked') + '</b> · ' + esc(fmt(String(x.r.start)) + ' – ' + fmt(String(x.r.end))) + (o.modes === false ? '' : ' · ' + MODES[modeOf(x.r)]) + '</button>' +
-          '<button type="button" class="bd-x" data-bd-del="' + x.i + '" aria-label="Remove ' + esc(x.r.label || 'Blocked') + '">✕</button></span>';
+          '<button type="button" class="rv-btn rv-btn--icon" data-bd-del="' + x.i + '" aria-label="Remove ' + esc(x.r.label || 'Blocked') + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>';
       }).join('') + '<button type="button" class="rv-btn rv-btn--secondary bd-add" data-bd-add>' + esc(o.addText || '+ Add dates') + '</button></div>' +
       '<div class="bd-host" data-bd-host></div></div>';
   }
@@ -70,9 +70,9 @@
       }).join('');
       var isFree = !opts.labels && LABELS.indexOf(st.label) < 0;
       host.innerHTML = '<div class="bd-pop" role="dialog" aria-label="Blocked dates">' +
-        '<div class="bd-nav"><button type="button" class="v3-sb" data-bd-nav="-1" aria-label="Earlier months">‹</button>' +
+        '<div class="bd-nav"><button type="button" class="rv-btn rv-btn--icon" data-bd-nav="-1" aria-label="Earlier months">‹</button>' +
         '<span class="rv-subtitle">' + (st.start ? (st.end ? fmt(st.start) + ' – ' + fmt(st.end) : 'Now click the last day') : 'Click the first day') + '</span>' +
-        '<button type="button" class="v3-sb" data-bd-nav="1" aria-label="Later months">›</button></div>' +
+        '<button type="button" class="rv-btn rv-btn--icon" data-bd-nav="1" aria-label="Later months">›</button></div>' +
         '<div class="bd-months">' + months + '</div>' +
         '<div class="bd-row">' + LABELS.map(function (l) {
           return '<button type="button" class="v3-chip-c bd-chipbtn' + (st.label === l ? ' on' : '') + '" data-bd-label="' + l + '">' + l + '</button>';

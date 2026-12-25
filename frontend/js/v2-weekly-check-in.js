@@ -102,7 +102,7 @@
     return '<div class="wci-seg" role="group" aria-label="' + esc(aria) + '">' +
       options.map(function (opt) {
         var on = String(current) === String(opt.value);
-        return '<button type="button" class="wci-seg-btn" data-field="' + esc(name) +
+        return '<button type="button" class="rv-pick" data-field="' + esc(name) +
           '" data-val="' + esc(opt.value) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
           esc(opt.label) + "</button>";
       }).join("") + "</div>";
@@ -121,7 +121,7 @@
         '<div class="wci-seg" role="group" aria-label="' + esc(c.text || "change") + ' status">' +
         [["done", "Done"], ["partly", "Partly"], ["not_yet", "Not yet"]].map(function (pair) {
           var on = st === pair[0];
-          return '<button type="button" class="wci-seg-btn" data-status="' + pair[0] +
+          return '<button type="button" class="rv-pick" data-status="' + pair[0] +
             '" aria-pressed="' + (on ? "true" : "false") + '">' + pair[1] + "</button>";
         }).join("") + "</div></div>";
     }).join("");
@@ -255,7 +255,7 @@
       '<details class="wci-prompt-text"><summary>Show the text</summary>' +
       '<pre class="wci-preview" id="wci-preview" tabindex="0" aria-label="Text to copy">' +
       esc(data.prompt_preview || "") + "</pre></details>" +
-      '<button type="button" class="rv-btn rv-btn--accent" id="wci-copy">Copy for Claude</button></section>' +
+      '<button type="button" class="rv-btn rv-btn--lime" id="wci-copy">Copy for Claude</button></section>' +
       '<section class="rv-card rv-stack">' +
       '<div class="rv-row"><h2 class="rv-label">Paste the reply</h2>' +
       '<span class="rv-subtitle">reads the CHANGES TO APPLY block</span></div>' +
@@ -297,30 +297,30 @@
       '<div class="wci-seg" role="group" aria-label="Days I can\'t train">' +
       DAYS.map(function (d, i) {
         var m = blocked[i];
-        return '<button type="button" class="wci-seg-btn" data-nw-day="' + i + '" aria-pressed="' + (m ? "true" : "false") + '">' +
+        return '<button type="button" class="rv-pick" data-nw-day="' + i + '" aria-pressed="' + (m ? "true" : "false") + '">' +
           esc(d) + (m ? '<span class="wci-tile-suf"> · ' + (m === "easy" ? "Easy only" : "No training") + "</span>" : "") + "</button>";
       }).join("") + "</div></div>" +
       '<div class="wci-score-row"><div><p class="wci-score-title">Hours available</p>' +
       '<p class="rv-subtitle">From Plan settings: ' + esc(nw.hours_default != null ? nw.hours_default + " h" : "not set") + "</p></div>" +
       '<div class="wci-seg" role="group" aria-label="Hours available">' +
-      '<button type="button" class="wci-seg-btn" data-nw-hours="-0.5" aria-label="Fewer hours">−</button>' +
+      '<button type="button" class="rv-pick" data-nw-hours="-0.5" aria-label="Fewer hours">−</button>' +
       '<span class="rv-mono wci-tile-val" id="wci-hours" data-hours="' + esc(hours == null ? "" : hours) + '">' + esc(hours == null ? "—" : hours + " h") + "</span>" +
-      '<button type="button" class="wci-seg-btn" data-nw-hours="0.5" aria-label="More hours">+</button></div></div>' +
+      '<button type="button" class="rv-pick" data-nw-hours="0.5" aria-label="More hours">+</button></div></div>' +
       '<div class="wci-score-row"><div><p class="wci-score-title">Soreness</p>' +
       '<p class="rv-subtitle">Tap an area, tap again for light / real</p></div>' +
       '<div class="wci-seg" role="group" aria-label="Soreness">' +
       (nw.soreness_areas || []).map(function (a) {
         var sv = sore[a];
-        return '<button type="button" class="wci-seg-btn" data-nw-sore="' + esc(a) + '" aria-pressed="' + (sv ? "true" : "false") + '">' +
+        return '<button type="button" class="rv-pick" data-nw-sore="' + esc(a) + '" aria-pressed="' + (sv ? "true" : "false") + '">' +
           esc(a.charAt(0).toUpperCase() + a.slice(1)) + (sv ? " · " + esc(sv) : "") + "</button>";
       }).join("") +
-      '<button type="button" class="wci-seg-btn" data-nw-sore="none" aria-pressed="' + ((nw.soreness || []).length ? "false" : "true") + '">None</button></div></div>' +
+      '<button type="button" class="rv-pick" data-nw-sore="none" aria-pressed="' + ((nw.soreness || []).length ? "false" : "true") + '">None</button></div></div>' +
       '<div class="wci-score-row"><div><p class="wci-score-title">Focus</p>' +
       '<p class="rv-subtitle">Easier ≈ −15% target · Push ≈ +5%, never past the ramp limit</p></div>' +
       segButtons("nw-focus", FOCUS.map(function (f) { return { value: f[0], label: f[1] }; }), nw.focus || "normal", "Focus") + "</div>" +
       (nw.refine_available ? '<label class="rv-row rv-subtitle" id="wci-refine-row"><input type="checkbox" id="wci-refine"' +
         (nw.refine_ai ? " checked" : "") + '> Refine with AI <span>(web only · draft stays Python until you accept)</span></label>' : "") +
-      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--accent" id="wci-complete">Complete and draft ' +
+      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--lime" id="wci-complete">Complete and draft ' +
       esc(rangeLabel(nw.week_start, nw.week_end)) + "</button>" +
       (nw.drafted ? '<span class="rv-subtitle" id="wci-drafted">Drafted</span>' : "") + "</div></section>";
     return h;

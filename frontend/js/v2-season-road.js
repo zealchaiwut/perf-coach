@@ -167,7 +167,7 @@
       return '<div class="rv-race-record">' +
         '<label class="sr-only" for="sr-actual-' + esc(row.id) + '">Finish time</label>' +
         '<input id="sr-actual-' + esc(row.id) + '" type="text" inputmode="numeric" placeholder="h:mm:ss">' +
-        '<button type="button" class="rv-btn rv-btn--accent rv-btn--sm" data-record="' + esc(row.id) + '">Record</button></div>';
+        '<button type="button" class="rv-btn rv-btn--lime rv-btn--sm" data-record="' + esc(row.id) + '">Record</button></div>';
     }
     return '<span class="rv-subtitle">—</span>';
   }
