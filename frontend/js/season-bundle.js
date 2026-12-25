@@ -164,6 +164,172 @@
     TIMEZONE: BANGKOK
   };
 })(typeof window !== 'undefined' ? window : this);
+;/* --- /js/lib/a11y.js --- */
+/* #2379 One dialog helper for every drawer, dialog and popover, plus screen-reader announcements.
+   A11y.open(el, {onClose, initialFocus, trigger, modal})  focus moves in; Tab stays in; Escape closes the top one;
+   A11y.close(el)  releases the page behind and returns focus.  A11y.announce(text, {assertive}) fills a live region. */
+(function (global) {
+  'use strict';
+  var stack = [];
+  var inertCount = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function visible(n) { return !n.hidden && !(n.closest && n.closest('[hidden]')) && (n.offsetWidth || n.offsetHeight || n.getClientRects().length); }
+  function focusables(el) { return [].slice.call(el.querySelectorAll(FOCUSABLE)).filter(visible); }
+
+  function setInert(el, on) {
+    var out = [];
+    var node = el;
+    while (node && node !== document.body && node.parentNode) {
+      [].forEach.call(node.parentNode.children, function (sib) {
+        if (sib === node || sib.tagName === 'SCRIPT' || sib.tagName === 'LINK' || sib.getAttribute('aria-live') || /backdrop|scrim/.test(sib.className || '') || sib.getAttribute('role') === 'status') return;
+        out.push(sib);
+      });
+      node = node.parentNode;
+    }
+    out.forEach(function (n) {
+      var c = (inertCount.get(n) || 0) + (on ? 1 : -1);
+      if (c < 0) c = 0;
+      inertCount.set(n, c);
+      if (c > 0) n.setAttribute('inert', ''); else n.removeAttribute('inert');
+    });
+    return out;
+  }
+
+  function top() { return stack.length ? stack[stack.length - 1] : null; }
+
+  function onKey(ev) {
+    var t = top();
+    if (!t || ev.defaultPrevented) return;
+    if (ev.key === 'Escape') {
+      if (t.opts.canClose && t.opts.canClose(ev) === false) return;
+      ev.preventDefault();
+      if (t.opts.onClose) t.opts.onClose(); else close(t.el);
+    } else if (ev.key === 'Tab') {
+      var f = focusables(t.el);
+      if (!f.length) { ev.preventDefault(); t.el.focus(); return; }
+      var first = f[0], last = f[f.length - 1], a = document.activeElement;
+      if (!t.el.contains(a)) { ev.preventDefault(); first.focus(); }
+      else if (ev.shiftKey && (a === first || a === t.el)) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && a === last) { ev.preventDefault(); first.focus(); }
+    }
+  }
+
+  function find(el) { for (var i = stack.length - 1; i >= 0; i--) if (stack[i].el === el) return i; return -1; }
+
+  function open(el, opts) {
+    if (!el) return;
+    opts = opts || {};
+    if (find(el) >= 0) return;
+    var entry = { el: el, opts: opts, trigger: opts.trigger || document.activeElement, modal: opts.modal !== false };
+    if (!el.hasAttribute('role')) el.setAttribute('role', 'dialog');
+    if (inertCount) { inertCount.set(el, 0); el.removeAttribute('inert'); } // a dialog opened on top of another must be reachable
+    if (entry.modal) { el.setAttribute('aria-modal', 'true'); if (inertCount) setInert(el, true); }
+    if (!stack.length) document.addEventListener('keydown', onKey);
+    stack.push(entry);
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+    var target = (typeof opts.initialFocus === 'string' ? el.querySelector(opts.initialFocus) : opts.initialFocus) || focusables(el)[0] || el;
+    try { target.focus(); } catch (e) { /* ignore */ }
+  }
+
+  function close(el) {
+    var i = find(el);
+    if (i < 0) return;
+    var entry = stack.splice(i, 1)[0];
+    if (entry.modal && inertCount) setInert(el, false);
+    if (!stack.length) document.removeEventListener('keydown', onKey);
+    var t = entry.trigger;
+    if (t && t.focus && document.contains(t)) { try { t.focus(); } catch (e) { /* ignore */ } }
+  }
+
+  /* Live regions: one polite, one assertive, created once. */
+  function region(assertive) {
+    var id = assertive ? 'a11y-live-assertive' : 'a11y-live-polite';
+    var r = document.getElementById(id);
+    if (!r) {
+      r = document.createElement('div');
+      r.id = id; r.className = 'sr-only';
+      r.setAttribute('role', assertive ? 'alert' : 'status');
+      r.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
+      r.setAttribute('aria-atomic', 'true');
+      document.body.appendChild(r);
+    }
+    return r;
+  }
+  function announce(text, o) {
+    var r = region(!!(o && o.assertive));
+    r.textContent = '';
+    global.setTimeout(function () { r.textContent = String(text == null ? '' : text); }, 30);
+  }
+
+  function skipLink() {
+    if (document.querySelector('.a11y-skip')) return;
+    var main = document.querySelector('main, [role="main"]');
+    if (!main) return;
+    if (!main.id) main.id = 'a11y-main';
+    var a = document.createElement('a');
+    a.className = 'a11y-skip'; a.href = '#' + main.id; a.textContent = 'Skip to content';
+    a.addEventListener('click', function () { main.setAttribute('tabindex', '-1'); main.focus(); });
+    document.body.insertBefore(a, document.body.firstChild);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', skipLink); else skipLink();
+
+  /* For hosts whose content is swapped in and out by many code paths: open when a dialog appears, close when it is gone. */
+  function watch(host, opts) {
+    if (!host || host._a11yWatch || typeof MutationObserver !== 'function') return;
+    var lastTrigger = null, active = null;
+    document.addEventListener('focusin', function (e) { if (!host.contains(e.target)) lastTrigger = e.target; });
+    function sync() {
+      var dlg = !host.hidden && host.querySelector('[role="dialog"]');
+      if (dlg && active !== dlg) {
+        if (active) close(active);
+        active = dlg;
+        open(dlg, { trigger: lastTrigger || document.activeElement, onClose: opts && opts.onClose ? opts.onClose : function () { var b = host.querySelector('[data-close]'); if (b) b.click(); else { host.hidden = true; host.innerHTML = ''; } }, canClose: opts && opts.canClose });
+      } else if (!dlg && active) { var a = active; active = null; close(a); }
+    }
+    host._a11yWatch = new MutationObserver(sync);
+    host._a11yWatch.observe(host, { childList: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  /* Structure pass: heading per card, names for focusable chart groups, hidden decoration. Runs as content renders. */
+  var CARD_LABELS = '.h4-card > .h4-lbl, .v3-card > .rv-label:first-child, .v3-card > .v3-card-h .rv-label:first-child, .v3-card-h-col > .rv-label:first-child';
+  function textOf(n) { return (n.textContent || '').replace(/\s+/g, ' ').trim(); }
+  function structure(root) {
+    root = root || document;
+    [].forEach.call(root.querySelectorAll(CARD_LABELS), function (n) {
+      if (/^H[1-6]$/.test(n.tagName) || n.getAttribute('role') === 'heading') return;
+      n.setAttribute('role', 'heading'); n.setAttribute('aria-level', '2');
+    });
+    [].forEach.call(root.querySelectorAll('svg [tabindex], svg[tabindex]'), function (g) {
+      if (!g.getAttribute('aria-label') && !g.getAttribute('aria-labelledby')) {
+        var t = g.querySelector('title');
+        var name = t ? textOf(t) : '';
+        if (name) g.setAttribute('aria-label', name);
+        else g.removeAttribute('tabindex'); // nothing to say and nothing to do: not a tab stop
+      }
+      if (g.getAttribute('aria-label') && g.getAttribute('role') === 'img' && g.hasAttribute('data-week')) g.setAttribute('role', 'button');
+    });
+    [].forEach.call(root.querySelectorAll('button svg, a svg'), function (v) { if (!v.hasAttribute('aria-hidden') && !v.querySelector('title')) v.setAttribute('aria-hidden', 'true'); });
+    [].forEach.call(root.querySelectorAll('button:not([aria-label]):not([aria-labelledby]), a[href]:not([aria-label]):not([aria-labelledby])'), function (b) {
+      if (!textOf(b) && b.getAttribute('title')) b.setAttribute('aria-label', b.getAttribute('title'));
+    });
+    [].forEach.call(root.querySelectorAll('input:not([type="hidden"]):not([aria-label]):not([aria-labelledby]), select:not([aria-label]):not([aria-labelledby]), textarea:not([aria-label]):not([aria-labelledby])'), function (f) {
+      if (f.id && document.querySelector('label[for="' + f.id + '"]')) return;
+      if (f.closest('label')) return;
+      var nm = f.getAttribute('placeholder') || f.getAttribute('title');
+      if (nm) f.setAttribute('aria-label', nm);
+    });
+  }
+  var structTimer = null;
+  function scheduleStructure() { if (structTimer) return; structTimer = global.setTimeout(function () { structTimer = null; structure(); }, 50); }
+  function startStructure() {
+    structure();
+    if (typeof MutationObserver === 'function') new MutationObserver(scheduleStructure).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startStructure); else startStructure();
+
+  global.A11y = { watch: watch, structure: structure, open: open, close: close, announce: announce, focusables: focusables, depth: function () { return stack.length; } };
+})(window);
 ;/* --- /js/lib/stryd-state.js --- */
 /* Shared Stryd state helper (#2083): one definition of "needs a password"
  * for Settings, the Training sync panel and the Home/sync chips. */
@@ -210,6 +376,7 @@
     var el = document.getElementById("rv-toast") || document.getElementById("v2-toast");
     if (!el) return;
     el.textContent = msg;
+    if (window.A11y && /fail|error|couldn|could not|can.t|unable/i.test(String(msg))) window.A11y.announce(msg, { assertive: true });
     el.classList.add("is-visible");
     setTimeout(function () { el.classList.remove("is-visible"); }, 3200);
   }
@@ -366,8 +533,8 @@
     paintPopover(lastPayload);
     positionPopover();
     if (gear) gear.setAttribute("aria-expanded", "true");
-    var first = popFocusables(pop)[0];
-    if (first) first.focus();
+    if (window.A11y) window.A11y.open(pop, { modal: false, trigger: popOpener, onClose: closePopover });
+    else { var first = popFocusables(pop)[0]; if (first) first.focus(); }
     if (!lastPayload) poll();
   }
 
@@ -379,6 +546,7 @@
     lastPopHtml = "";
     if (pop) pop.hidden = true;
     if (gear) gear.setAttribute("aria-expanded", "false");
+    if (wasOpen && pop && window.A11y) window.A11y.close(pop);
     if (wasOpen && gear && gear.focus) gear.focus();
   }
 
@@ -569,497 +737,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", load);
   else load();
 })();
-;/* --- /js/lib/v2-sync-toolbar.js --- */
-(function (global) {
-  'use strict';
-
-  var BKK = 'Asia/Bangkok';
-
-  function esc(s) {
-    return global.AppCommon ? global.AppCommon.escapeHtml(String(s)) : String(s);
-  }
-
-  function parseIso(iso) {
-    if (!iso) return null;
-    try {
-      return new Date(iso);
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function clockLabel(iso) {
-    var ts = parseIso(iso);
-    if (!ts) return '';
-    var time = new Intl.DateTimeFormat('en-GB', {
-      timeZone: BKK,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(ts);
-    var day = new Intl.DateTimeFormat('en-CA', { timeZone: BKK }).format(ts);
-    var today = global.AppCommon && global.AppCommon.todayISO
-      ? global.AppCommon.todayISO()
-      : new Intl.DateTimeFormat('en-CA', { timeZone: BKK }).format(new Date());
-    if (day === today) return time;
-    var pretty = new Intl.DateTimeFormat('en-GB', {
-      timeZone: BKK,
-      day: 'numeric',
-      month: 'short',
-    }).format(ts);
-    return pretty + ' ' + time;
-  }
-
-  function latestSuccess(providers) {
-    var best = null;
-    ['strava', 'stryd'].forEach(function (key) {
-      var iso = (providers[key] || {}).last_success_at;
-      if (!iso) return;
-      if (!best || iso > best) best = iso;
-    });
-    return best;
-  }
-
-  function providerName(key) {
-    return key === 'strava' ? 'Strava' : 'Stryd';
-  }
-
-  function failedLabel(key, p) {
-    if (key === 'stryd' && isReauth(p)) return 'Sign in again';
-    /* #2134: Strava reads the same canonical status as Stryd (sync_state / status_reason / ui_label). */
-    if (p.sync_state === 'needs_signin' || p.ui_action === 'reauth') return p.sync_word || 'Sign in again';
-    if (p.status_reason && p.sync_state === 'failed') return p.status_reason;
-    return providerName(key) + ' sync failed';
-  }
-
-  function providerStateOf(p) {
-    // #2122: one canonical status from the backend (sync_state) wins.
-    if (p.sync_state === 'needs_signin') return 'failed';
-    if (p.sync_state === 'syncing') return 'syncing';
-    if (p.sync_state === 'failed') return 'failed';
-    var ui = p.ui_state || p.state;
-    if (ui === 'attention') return 'stale';
-    return ui || 'ok';
-  }
-
-  // Settings › Connections, Stryd password field focused (settings-integrations.js reads ?focus=).
-  var STRYD_REAUTH_HREF = '/v2/settings?focus=stryd-password#integrations';
-
-  function isReauth(p) {
-    return global.StrydState ? global.StrydState.isReauth(p) : !!(p && p.needs_reauth);
-  }
-
-  function rowTime(p) {
-    if (p && p.sync_word && p.sync_word_state !== 'up_to_date') return p.sync_word;
-    if (!p || p.connected === false) return 'Not connected';
-    if (isReauth(p)) return 'Sign in again';
-    return clockLabel(p.last_success_at) || 'Never';
-  }
-
-  function mount(container, opts) {
-    opts = opts || {};
-    var onRefresh = opts.onRefresh || function () {};
-    var lastIdleSynced = null;
-    var wasRunning = false;
-    var lastDetail = null;
-    var panelOpen = false;
-
-    function toast(msg) {
-      var el = document.getElementById('v2-toast') || document.getElementById('rv-toast');
-      if (!el) return;
-      el.textContent = msg;
-      el.classList.add('is-visible');
-      setTimeout(function () { el.classList.remove('is-visible'); }, 3200);
-    }
-
-    function ensureShell() {
-      if (container.querySelector('#v2-sync-pills')) return;
-      var onLog = typeof window !== 'undefined' && window.location && window.location.pathname.indexOf('/v2/training/log') >= 0;
-      container.innerHTML =
-        '<div class="rv-sync-pills" id="v2-sync-pills"></div>' +
-        '<div class="rv-sync-widget" id="v2-sync-widget">' +
-          '<button type="button" class="rv-btn rv-btn--secondary" id="v2-sync-now" aria-expanded="false" aria-controls="v2-sync-panel" title="Show sync options">' +
-            '<span class="rv-sync-spinner" id="v2-sync-now-spin" hidden aria-hidden="true"></span>' +
-            '<span class="rv-sync-toggle-label">Sync now</span>' +
-          '</button>' +
-        '</div>' +
-        (onLog
-          ? '<button type="button" class="rv-btn rv-btn--primary" id="v2-log-strength">Log a strength session</button>'
-          : '');
-      var logStr = document.getElementById('v2-log-strength');
-      if (logStr) {
-        logStr.addEventListener('click', function () {
-          if (global.V2StrengthDrawer) global.V2StrengthDrawer.openEdit(null);
-        });
-      }
-      ensurePanel();
-      bindToggle();
-    }
-
-    function ensurePanel() {
-      if (document.getElementById('v2-sync-panel')) return;
-      var backdrop = document.createElement('div');
-      backdrop.id = 'v2-sync-backdrop';
-      backdrop.className = 'rv-sync-backdrop';
-      backdrop.hidden = true;
-      var panel = document.createElement('div');
-      panel.id = 'v2-sync-panel';
-      panel.className = 'rv-sync-panel';
-      panel.hidden = true;
-      panel.innerHTML =
-        '<div class="rv-sync-row" data-provider="strava">' +
-          '<div class="rv-sync-row-info">' +
-            '<span class="rv-sync-row-logo rv-sync-row-logo--strava">St</span>' +
-            '<div class="rv-sync-row-text">' +
-              '<span class="rv-sync-row-name">Strava</span>' +
-              '<span class="rv-sync-row-time" id="v2-sync-time-strava">…</span>' +
-            '</div>' +
-          '</div>' +
-          '<button type="button" class="rv-sync-row-btn" id="v2-sync-btn-strava">Sync new</button>' +
-        '</div>' +
-        '<div class="rv-sync-row" data-provider="stryd">' +
-          '<div class="rv-sync-row-info">' +
-            '<span class="rv-sync-row-logo rv-sync-row-logo--stryd">S</span>' +
-            '<div class="rv-sync-row-text">' +
-              '<span class="rv-sync-row-name">Stryd</span>' +
-              '<span class="rv-sync-row-time" id="v2-sync-time-stryd">…</span>' +
-            '</div>' +
-          '</div>' +
-          '<button type="button" class="rv-sync-row-btn" id="v2-sync-btn-stryd">Sync new</button>' +
-        '</div>';
-      document.body.appendChild(backdrop);
-      document.body.appendChild(panel);
-      backdrop.addEventListener('click', closePanel);
-      document.getElementById('v2-sync-btn-strava').addEventListener('click', function () {
-        closePanel();
-        startSync('/api/strava/sync', 'Strava');
-      });
-      document.getElementById('v2-sync-btn-stryd').addEventListener('click', function () {
-        closePanel();
-        if (this.getAttribute('data-reauth') === '1') { openReauthDialog(); return; }
-        startSync('/api/stryd/sync', 'Stryd');
-      });
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && panelOpen) closePanel();
-      });
-      document.addEventListener('click', function (e) {
-        if (!panelOpen) return;
-        var toggle = document.getElementById('v2-sync-now');
-        if (panel.contains(e.target) || (toggle && toggle.contains(e.target))) return;
-        closePanel();
-      });
-      window.addEventListener('resize', positionPanel);
-      window.addEventListener('scroll', positionPanel, true);
-    }
-
-
-    // ── Sign in again dialog (#2083) ────────────────────────────────────
-    function openReauthDialog() {
-      if (document.getElementById('v2-stryd-reauth')) return;
-      var overlay = document.createElement('div');
-      overlay.id = 'v2-stryd-reauth';
-      overlay.className = 'rv-reauth-overlay';
-      overlay.style.cssText = 'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px;';
-      overlay.innerHTML =
-        '<form class="rv-reauth-dialog" role="dialog" aria-modal="true" aria-labelledby="v2-reauth-title" ' +
-        'style="background:var(--rv-surface,#fff);color:inherit;border-radius:12px;padding:20px;width:100%;max-width:360px;box-sizing:border-box;">' +
-        '<h2 id="v2-reauth-title" style="margin:0 0 12px;font-size:16px;">Sign in to Stryd again</h2>' +
-        '<label for="v2-reauth-email" style="display:block;font-size:13px;margin-bottom:4px;">Email</label>' +
-        '<input id="v2-reauth-email" type="email" readonly autocomplete="username" style="width:100%;box-sizing:border-box;margin-bottom:10px;font-size:14px;padding:8px;">' +
-        '<label for="v2-reauth-password" style="display:block;font-size:13px;margin-bottom:4px;">Password</label>' +
-        '<input id="v2-reauth-password" type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;font-size:14px;padding:8px;">' +
-        '<p id="v2-reauth-error" role="alert" hidden style="color:#b3261e;font-size:13px;margin:8px 0 0;"></p>' +
-        '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">' +
-        '<button type="button" class="rv-btn rv-btn--secondary" id="v2-reauth-cancel">Cancel</button>' +
-        '<button type="submit" class="rv-btn rv-btn--primary" id="v2-reauth-submit">Sign in</button>' +
-        '</div></form>';
-      document.body.appendChild(overlay);
-      var form = overlay.querySelector('form');
-      var emailEl = document.getElementById('v2-reauth-email');
-      var pwEl = document.getElementById('v2-reauth-password');
-      var errEl = document.getElementById('v2-reauth-error');
-      var submit = document.getElementById('v2-reauth-submit');
-      function close() { overlay.remove(); }
-      function showErr(m) { errEl.textContent = m; errEl.hidden = !m; }
-      document.getElementById('v2-reauth-cancel').addEventListener('click', close);
-      overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
-      overlay.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-      fetch('/api/stryd/status').then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (st) { if (st && st.stryd_email) emailEl.value = st.stryd_email; })
-        .catch(function () {});
-      pwEl.focus();
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        showErr('');
-        if (!pwEl.value) { showErr('Enter your password.'); return; }
-        submit.disabled = true;
-        (global.ensureCsrfReady ? global.ensureCsrfReady() : Promise.resolve())
-          .then(function () {
-            return fetch('/api/stryd/connect', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email: emailEl.value, password: pwEl.value }),
-            });
-          })
-          .then(function (r) {
-            if (r.ok) {
-              close();
-              startSync('/api/stryd/sync', 'Stryd');
-              return;
-            }
-            submit.disabled = false;
-            showErr(r.status === 401 ? 'Wrong password. Try again.' : 'Stryd is unreachable. Try again later.');
-            pwEl.select();
-          })
-          .catch(function () { submit.disabled = false; showErr('Could not reach the server.'); });
-      });
-    }
-
-    function positionPanel() {
-      var panel = document.getElementById('v2-sync-panel');
-      var toggle = document.getElementById('v2-sync-now');
-      if (!panel || !toggle || panel.hidden) return;
-      var rect = toggle.getBoundingClientRect();
-      panel.style.position = 'fixed';
-      panel.style.top = (rect.bottom + 7) + 'px';
-      var panelWidth = panel.offsetWidth || 224;
-      var left = rect.left + rect.width / 2 - panelWidth / 2;
-      left = Math.max(8, Math.min(left, window.innerWidth - panelWidth - 8));
-      panel.style.right = 'auto';
-      panel.style.left = left + 'px';
-    }
-
-    function openPanel() {
-      var panel = document.getElementById('v2-sync-panel');
-      var backdrop = document.getElementById('v2-sync-backdrop');
-      var toggle = document.getElementById('v2-sync-now');
-      if (!panel || !toggle) return;
-      paintPanel(lastDetail);
-      panel.hidden = false;
-      if (backdrop) backdrop.hidden = false;
-      positionPanel();
-      toggle.setAttribute('aria-expanded', 'true');
-      panelOpen = true;
-      var first = panel.querySelector('button:not(:disabled)');
-      if (first) first.focus();
-    }
-
-    function closePanel() {
-      var panel = document.getElementById('v2-sync-panel');
-      var backdrop = document.getElementById('v2-sync-backdrop');
-      var toggle = document.getElementById('v2-sync-now');
-      var wasOpen = panelOpen;
-      if (panel) panel.hidden = true;
-      if (backdrop) backdrop.hidden = true;
-      if (toggle) toggle.setAttribute('aria-expanded', 'false');
-      panelOpen = false;
-      if (wasOpen && toggle) toggle.focus();
-    }
-
-    function bindToggle() {
-      var toggle = document.getElementById('v2-sync-now');
-      if (!toggle || toggle.dataset.bound === '1') return;
-      toggle.dataset.bound = '1';
-      toggle.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (toggle.disabled) return;
-        if (panelOpen) closePanel();
-        else openPanel();
-      });
-    }
-
-    function paintPanel(detail) {
-      var providers = (detail && detail.providers) || {};
-      var running = !!(detail && (detail.overall === 'syncing' ||
-        detail.status === 'running' || detail.status === 'pending'));
-      ['strava', 'stryd'].forEach(function (key) {
-        var p = providers[key] || {};
-        var timeEl = document.getElementById('v2-sync-time-' + key);
-        var btn = document.getElementById('v2-sync-btn-' + key);
-        if (timeEl) {
-          timeEl.textContent = key === 'stryd' && isReauth(p) ? 'Sign in again' : rowTime(p);
-        }
-        if (btn && key === 'stryd') {
-          var reauth = isReauth(p);
-          btn.textContent = reauth ? 'Sign in again' : 'Sync new';
-          btn.setAttribute('data-reauth', reauth ? '1' : '0');
-        }
-        if (btn) {
-          // needs_reauth is only true when the cached token no longer works,
-          // so a stale auth_failed_at never blocks Sync new.
-          var blocked = running || p.connected === false;
-          btn.disabled = blocked;
-        }
-      });
-    }
-
-    function renderPills(detail) {
-      ensureShell();
-      var pills = document.getElementById('v2-sync-pills');
-      if (!pills) return;
-      var providers = (detail && detail.providers) || {};
-      var parts = [];
-      var ready = !!(detail && detail.raw);
-
-      if (ready) {
-        ['strava', 'stryd'].forEach(function (key) {
-          var p = providers[key] || {};
-          var name = providerName(key);
-          var state = providerStateOf(p);
-          var when = clockLabel(p.last_success_at);
-          if (state === 'syncing') {
-            parts.push(
-              '<span class="rv-sync-pill rv-sync-pill--syncing">' +
-              '<span class="rv-sync-dot rv-sync-dot--syncing" aria-hidden="true"></span>' +
-              '<b>' + esc(name) + '</b><span>syncing…</span></span>'
-            );
-            return;
-          }
-          if (state === 'failed') {
-            var title = p.last_error ? esc(p.last_error) : '';
-            parts.push(
-              '<a class="rv-sync-pill rv-sync-pill--failed" href="' + (key === 'stryd' && isReauth(p) ? STRYD_REAUTH_HREF : '/v2/settings#integrations') + '"' +
-              (title ? ' title="' + title + '"' : '') + '>' +
-              '<span class="rv-sync-dot rv-sync-dot--red" aria-hidden="true"></span>' +
-              '<b>' + esc(name) + '</b><span>' + esc(failedLabel(key, p)) + '</span></a>'
-            );
-            return;
-          }
-          if (state === 'stale') {
-            parts.push(
-              '<a class="rv-sync-pill rv-sync-pill--stale" href="/v2/settings#integrations">' +
-              '<span class="rv-sync-dot rv-sync-dot--amber" aria-hidden="true"></span>' +
-              '<b>' + esc(name) + '</b><span>last synced ' + esc(when || 'unknown') + '</span></a>'
-            );
-            return;
-          }
-          if (p.connected === false) return;
-          parts.push(
-            '<span class="rv-sync-pill rv-sync-pill--ok">' +
-            '<span class="rv-sync-dot rv-sync-dot--green" aria-hidden="true"></span>' +
-            '<b>' + esc(name) + '</b>' +
-            (when ? '<span>synced ' + esc(when) + '</span>' : '') +
-            '</span>'
-          );
-        });
-      }
-      var cfgMissing = global.__cfgMissing || [];
-      if (cfgMissing.length) {
-        parts.unshift(
-          '<a class="rv-sync-pill rv-sync-pill--failed" href="/v2/settings#integrations">' +
-          '<span class="rv-sync-dot rv-sync-dot--red" aria-hidden="true"></span>' +
-          '<b>Config</b><span>missing ' + esc(cfgMissing.join(', ')) + '</span></a>'
-        );
-      }
-      pills.innerHTML = parts.join('');
-
-      var running = !!(detail && (detail.overall === 'syncing' ||
-        detail.status === 'running' || detail.status === 'pending'));
-      var toggle = document.getElementById('v2-sync-now');
-      if (toggle) {
-        toggle.disabled = running;
-        if (running) toggle.setAttribute('aria-busy', 'true');
-        else toggle.removeAttribute('aria-busy');
-        var label = toggle.querySelector('.rv-sync-toggle-label');
-        if (label) label.textContent = running ? 'Syncing…' : 'Sync now';
-        var spin = document.getElementById('v2-sync-now-spin');
-        if (spin) spin.hidden = !running;
-      }
-      paintPanel(detail);
-    }
-
-    function startSync(url, label) {
-      if (global.V2SyncStatus && typeof global.V2SyncStatus.startSync === 'function') {
-        global.V2SyncStatus.startSync(url, label);
-        return;
-      }
-      fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ full: false }),
-      })
-        .then(function (r) {
-          if (r.status === 409) {
-            toast('Sync already running');
-            if (global.V2SyncStatus) global.V2SyncStatus.poll();
-            return;
-          }
-          if (r.status === 422) {
-            toast(label + ' is not connected');
-            return;
-          }
-          if (!r.ok) throw new Error('sync failed');
-          toast('Syncing ' + label + '…');
-          if (global.SyncPoller) global.SyncPoller.start();
-          if (global.V2SyncStatus) global.V2SyncStatus.poll();
-        })
-        .catch(function () { toast('Could not start ' + label + ' sync'); });
-    }
-
-    function handleDetail(detail) {
-      lastDetail = detail || { status: 'idle', providers: {}, overall: 'ok' };
-      renderPills(lastDetail);
-      var running = !!(detail && (detail.overall === 'syncing' ||
-        detail.status === 'running' || detail.status === 'pending'));
-      if (wasRunning && !running) {
-        onRefresh();
-        var data = (detail && detail.raw) || {};
-        if (data.items_synced != null && data.items_synced !== lastIdleSynced) {
-          toast((data.items_synced || 0) + ' sessions synced');
-          lastIdleSynced = data.items_synced;
-        }
-      }
-      wasRunning = running;
-    }
-
-    function handleRaw(data) {
-      if (global.V2SyncStatus && data) return;
-      handleDetail({
-        status: (data && data.status) || 'idle',
-        providers: (data && data.providers) || {},
-        overall: data && (data.status === 'running' || data.status === 'pending') ? 'syncing' : 'ok',
-        raw: data,
-      });
-    }
-
-    document.addEventListener('rv:sync-status', function (ev) {
-      handleDetail(ev.detail);
-    });
-    ensureShell();
-    renderPills({ status: 'idle', providers: {}, overall: 'ok' });
-    if (global.V2SyncStatus) {
-      if (global.V2SyncStatus.lastDetail()) {
-        handleDetail(global.V2SyncStatus.lastDetail());
-      } else if (typeof global.V2SyncStatus.poll === 'function') {
-        global.V2SyncStatus.poll();
-      }
-    } else {
-      fetch('/api/sync/status').then(function (r) { return r.ok ? r.json() : null; }).then(handleRaw);
-    }
-    if (global.SyncPoller) {
-      global.SyncPoller.subscribe(handleRaw);
-    }
-
-    // #2213: name (never value) env vars missing for providers the user connected.
-    fetch('/api/health/config').then(function (r) { return r.ok ? r.json() : null; }).then(function (cfg) {
-      if (!cfg || !cfg.providers) return;
-      var checks = ['strava', 'stryd'].filter(function (k) {
-        return cfg.providers[k] && cfg.providers[k].status === 'missing';
-      });
-      if (!checks.length) return;
-      return Promise.all(checks.map(function (k) {
-        return fetch('/api/' + k + '/status').then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (st) { return st && st.connected ? cfg.providers[k].missing : []; })
-          .catch(function () { return []; });
-      })).then(function (lists) {
-        global.__cfgMissing = [].concat.apply([], lists);
-        if (global.__cfgMissing.length) renderPills({ status: 'idle', providers: {}, overall: 'ok' });
-      });
-    }).catch(function () {});
-  }
-
-  global.V2SyncToolbar = { mount: mount, clockLabel: clockLabel, rowTime: rowTime, STRYD_REAUTH_HREF: STRYD_REAUTH_HREF };
-})(window);
 ;/* --- /js/lib/csrf-fetch.js --- */
 // CSRF-aware fetch + sendJSON + /api/auth/me (revamp pages; subset of nav.js).
 (function () {
@@ -1237,6 +914,7 @@
     var el = document.getElementById("rv-toast");
     if (!el) return;
     el.textContent = message;
+    if (window.A11y && /fail|error|couldn|could not|can.t|unable/i.test(String(message))) window.A11y.announce(message, { assertive: true });
     el.classList.add("is-visible");
     window.setTimeout(function () {
       el.classList.remove("is-visible");
@@ -5765,8 +5443,7 @@
     var e = els();
     if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); }
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open'); }
-    document.removeEventListener('keydown', onKey);
-    document.addEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.open(e.drawer, { onClose: close, canClose: function () { return !document.querySelector('.v2-inline-confirm'); } });
   }
 
   var discardOk = false;
@@ -5782,11 +5459,9 @@
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
-    document.removeEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.close(e.drawer);
     dirty = false;
   }
-
-  function onKey(ev) { if (ev.key === 'Escape') close(); }
 
   function markDirty() {
     dirty = true;
@@ -7025,22 +6700,21 @@
     if (e.backdrop) { e.backdrop.hidden = false; e.backdrop.classList.add('is-open'); e.backdrop.onclick = onBackdrop; }
     if (!S.scrollLocked) { S.scrollLocked = true; S.prevOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden'; }
     if (e.drawer) { e.drawer.hidden = false; e.drawer.classList.add('is-open', 'sd-drawer'); }
-    document.removeEventListener('keydown', onKey);
-    document.addEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.open(e.drawer, { trigger: S.lastFocus, onClose: close, canClose: canEsc });
   }
   function close() {
     var e = els();
     if (e.drawer) { e.drawer.classList.remove('is-open'); e.drawer.hidden = true; }
     if (e.backdrop) { e.backdrop.classList.remove('is-open'); e.backdrop.hidden = true; }
-    document.removeEventListener('keydown', onKey);
+    if (global.A11y && e.drawer) global.A11y.close(e.drawer);
     if (S.scrollLocked) { S.scrollLocked = false; document.body.style.overflow = S.prevOverflow || ''; }
     if (S.cardEl) { S.cardEl.classList.remove('sc--open'); S.cardEl = null; }
-    if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus();
     S.seq += 1;
   }
   /* #2345: only a click on the backdrop itself closes; toasts, menus and confirms sit above and never reach it. */
   function onBackdrop(ev) { if (ev.target === ev.currentTarget) close(); }
-  function onKey(ev) { if (ev.key === 'Escape' && !ev.defaultPrevented && !document.querySelector('.v2-inline-confirm, .se-menu:not([hidden])')) close(); }
+  /* A confirm or menu above the drawer takes the Escape first; an already-handled key (defaultPrevented) never closes it. A11y also skips handled keys. */
+  function canEsc(ev) { return !(ev && ev.defaultPrevented) && !document.querySelector('.v2-inline-confirm, .se-menu:not([hidden])'); }
 
   function open(opts) {
     opts = opts || {};
@@ -7905,11 +7579,9 @@
     var b = document.getElementById("v2-perf-drawer-backdrop");
     if (d) { d.classList.remove("is-open"); d.hidden = true; }
     if (b) { b.classList.remove("is-open"); b.hidden = true; }
-    document.removeEventListener("keydown", onDrawerKey);
-    if (drawerFocus && drawerFocus.focus) drawerFocus.focus();
+    if (window.A11y && d) window.A11y.close(d);
+    else if (drawerFocus && drawerFocus.focus) drawerFocus.focus();
   }
-
-  function onDrawerKey(ev) { if (ev.key === "Escape") closeDrawer(); }
 
   function openDrawer(html) {
     var d = document.getElementById("v2-perf-drawer");
@@ -7920,9 +7592,8 @@
     body.innerHTML = html;
     d.hidden = false; d.classList.add("is-open");
     if (b) { b.hidden = false; b.classList.add("is-open"); b.onclick = closeDrawer; }
-    document.addEventListener("keydown", onDrawerKey);
-    var first = body.querySelector("input,button");
-    if (first) first.focus();
+    if (window.A11y) window.A11y.open(d, { trigger: drawerFocus, onClose: closeDrawer, initialFocus: "input,button" });
+    else { var first = body.querySelector("input,button"); if (first) first.focus(); }
     return body;
   }
 
@@ -10996,7 +10667,7 @@
       return dt.toISOString().slice(0, 10);
     }
 
-    var svg = '<svg class="v3-svg v3-plan-svg" viewBox="0 0 1440 660" role="img" aria-label="Weekly load plan" style="--v3-chart-w:' + chartW.toFixed(2) + '%">';
+    var svg = '<svg class="v3-svg v3-plan-svg" viewBox="0 0 1440 660" role="group" aria-label="Weekly load plan" style="--v3-chart-w:' + chartW.toFixed(2) + '%">';
     svg += '<defs><pattern id="v3st" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">';
     svg += '<rect width="7" height="7" fill="#ffd2bf"></rect><rect width="3" height="7" fill="#FF6F3C" opacity="0.45"></rect></pattern></defs>';
     if (past.length) {
@@ -11410,7 +11081,7 @@
   }
 
   function fullList(race, rd, hooks) {
-    var inner = '<div class="v3-rd-mh"><div><span class="rv-label">Race readiness</span><h3 class="v3-rd-title">' + esc(race.name) + "</h3></div>" +
+    var inner = '<div class="v3-rd-mh"><div><span class="rv-label">Race readiness</span><h2 class="v3-rd-title">' + esc(race.name) + "</h2></div>" +
       '<button type="button" class="rv-btn rv-btn--icon" data-rd-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<p class="v3-rd-sub"><b>' + esc(rd.verdict) + "</b> · " + esc(rd.ready_count) + " of " + esc(rd.counted) + " ready</p>" +
       '<ul class="v3-rd-list">' + (rd.checks || []).map(function (c) {
@@ -11449,7 +11120,7 @@
   }
 
   function compare(race, otherId) {
-    var m = modal('<div class="v3-rd-mh"><div><span class="rv-label">Compare race eves</span><h3 class="v3-rd-title">' + esc(race.name) + "</h3></div>" +
+    var m = modal('<div class="v3-rd-mh"><div><span class="rv-label">Compare race eves</span><h2 class="v3-rd-title">' + esc(race.name) + "</h2></div>" +
       '<button type="button" class="rv-btn rv-btn--icon" data-rd-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div data-cmp-host><p class="v3-sm">Loading…</p></div>', "Compare");
     function load(oid) {
       var host = m.el.querySelector("[data-cmp-host]");
@@ -12199,7 +11870,7 @@
   function renderQualityLadders() {
     var q = ov().quality_ladders || {};
     if (!(q.ladders || []).length) return "";
-    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><div class="v3-ql-hd"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><div class="v3-ql-hd"><h2 class="rv-label v3-ql-title">Quality ladders</h2>' +
       '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-ql-how" aria-expanded="false" aria-controls="v3-ql-rules">How steps move</button></div>' + ladderSummaryHtml(q) +
       '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
@@ -13297,6 +12968,12 @@
     return !!state.draft && JSON.stringify(state.draft) !== state.draftBase;
   }
 
+  function watchDrawerHost() {
+    if (global.A11y) global.A11y.watch(document.getElementById("v3-drawer-host"), { onClose: function () {
+      if (document.getElementById("v3-r-save")) { var h = document.getElementById("v3-drawer-host"); h.hidden = true; h.innerHTML = ""; } else requestClose();
+    }, canClose: function () { return !document.querySelector(".v2-inline-confirm"); } });
+  }
+
   function closeDrawer() {
     var host = document.getElementById("v3-drawer-host");
     state.draft = null;
@@ -13396,7 +13073,7 @@
     var st = gl.setup, bq = gl.bq, f = function (l, inner) { return '<div class="v3-gl-fld"><label>' + l + "</label>" + inner + "</div>"; };
     var yearOpts = st.years.map(function (y) { return '<option value="y' + y + '"' + (gl.race === "" && gl.year === y ? " selected" : "") + ">" + (gl.tile === "bq" ? "Boston " : "") + y + "</option>"; }).join("");
     var raceOpts = gl.tile === "bq" ? "" : st.races.map(function (r) { return '<option value="r' + esc(r.id) + '"' + (gl.race === r.id ? " selected" : "") + ">" + esc(r.name) + " · " + esc(r.date) + "</option>"; }).join("");
-    var target = f(gl.tile === "bq" ? "Target year" : "Target year or race", '<select class="v3-gl-inp" id="v3-gl-target">' + yearOpts + raceOpts + "</select>");
+    var target = f(gl.tile === "bq" ? "Target year" : "Target year or race", '<select class="v3-gl-inp" id="v3-gl-target" aria-label="Target year or race">' + yearOpts + raceOpts + "</select>");
     if (gl.tile === "bq") {
       var who = bq && bq.available
         ? esc(bq.category) + " · " + esc(bq.age) + ' <span class="v3-xs">from your profile</span>'
@@ -13574,6 +13251,7 @@
   function renderDrawer() {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
+    watchDrawerHost();
     host.hidden = false;
     var s = state.draft;
     var peakCtl = s.peak_ctl || 58;
@@ -13871,6 +13549,7 @@
   function openRaceModal(id) {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
+    watchDrawerHost();
     var existing = findRaceForModal(id);
     host.hidden = false;
     var r = existing || { name: "", race_date: "", distance_km: 21.1, priority: "C", planned_rpe: 6, goal_time_seconds: "", notes: "" };

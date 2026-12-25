@@ -63,6 +63,17 @@ adds a hex colour or font size outside the tokens. Existing cases live in
 - **Colours:** text, muted text, line, surface, good, watch, bad, info, session types, chart series; red/amber on navy use `--c-bad-on-navy` / `--c-watch-on-navy`.
 - **Spacing:** 4, 8, 12, 16, 24, 32. **Corners:** card 14, control 10, small 6, pill.
 
+## Keyboard, focus and names (#2379)
+
+One helper, `frontend/js/lib/a11y.js` (loaded on every v2 page), owns all of this. Do not hand-roll focus code.
+
+- **Dialogs, drawers, popovers:** `A11y.open(el, {trigger, onClose, canClose, initialFocus, modal})` moves focus in, keeps Tab inside, makes the page behind `inert`, and `A11y.close(el)` returns focus. Escape closes only the top one; `canClose` lets a confirm or menu above take the key first. `A11y.watch(host)` does the same for a host whose content is swapped by several code paths (Season drawer).
+- **Names:** every button, link, field and focusable chart group has a name. Icon-only SVG is `aria-hidden`. A chart group with no action is not a tab stop.
+- **Headings:** one H1, an H2 per card (card labels get `role=heading aria-level=2`), `role="main"` on the page shell and a *Skip to content* link.
+- **Targets:** 24 px with a mouse, 44 px on touch (`pointer: coarse`). Grow the click area with the `::before` overlay, never the text.
+- **Messages:** `A11y.announce(text, {assertive})`. Toasts are `role=status`; a message that says failed/error is also sent to the alert region.
+- Hover content must also work by click and keyboard (help marks are focusable buttons).
+
 ## Color Tokens (legacy — used by pages still on styles.css; remove when none is left)
 
 **Implemented as CSS custom properties in `frontend/css/styles.css` `:root`.**

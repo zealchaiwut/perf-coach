@@ -558,7 +558,7 @@
   function renderQualityLadders() {
     var q = ov().quality_ladders || {};
     if (!(q.ladders || []).length) return "";
-    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><div class="v3-ql-hd"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><div class="v3-ql-hd"><h2 class="rv-label v3-ql-title">Quality ladders</h2>' +
       '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-ql-how" aria-expanded="false" aria-controls="v3-ql-rules">How steps move</button></div>' + ladderSummaryHtml(q) +
       '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
@@ -1656,6 +1656,12 @@
     return !!state.draft && JSON.stringify(state.draft) !== state.draftBase;
   }
 
+  function watchDrawerHost() {
+    if (global.A11y) global.A11y.watch(document.getElementById("v3-drawer-host"), { onClose: function () {
+      if (document.getElementById("v3-r-save")) { var h = document.getElementById("v3-drawer-host"); h.hidden = true; h.innerHTML = ""; } else requestClose();
+    }, canClose: function () { return !document.querySelector(".v2-inline-confirm"); } });
+  }
+
   function closeDrawer() {
     var host = document.getElementById("v3-drawer-host");
     state.draft = null;
@@ -1755,7 +1761,7 @@
     var st = gl.setup, bq = gl.bq, f = function (l, inner) { return '<div class="v3-gl-fld"><label>' + l + "</label>" + inner + "</div>"; };
     var yearOpts = st.years.map(function (y) { return '<option value="y' + y + '"' + (gl.race === "" && gl.year === y ? " selected" : "") + ">" + (gl.tile === "bq" ? "Boston " : "") + y + "</option>"; }).join("");
     var raceOpts = gl.tile === "bq" ? "" : st.races.map(function (r) { return '<option value="r' + esc(r.id) + '"' + (gl.race === r.id ? " selected" : "") + ">" + esc(r.name) + " · " + esc(r.date) + "</option>"; }).join("");
-    var target = f(gl.tile === "bq" ? "Target year" : "Target year or race", '<select class="v3-gl-inp" id="v3-gl-target">' + yearOpts + raceOpts + "</select>");
+    var target = f(gl.tile === "bq" ? "Target year" : "Target year or race", '<select class="v3-gl-inp" id="v3-gl-target" aria-label="Target year or race">' + yearOpts + raceOpts + "</select>");
     if (gl.tile === "bq") {
       var who = bq && bq.available
         ? esc(bq.category) + " · " + esc(bq.age) + ' <span class="v3-xs">from your profile</span>'
@@ -1933,6 +1939,7 @@
   function renderDrawer() {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
+    watchDrawerHost();
     host.hidden = false;
     var s = state.draft;
     var peakCtl = s.peak_ctl || 58;
@@ -2230,6 +2237,7 @@
   function openRaceModal(id) {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
+    watchDrawerHost();
     var existing = findRaceForModal(id);
     host.hidden = false;
     var r = existing || { name: "", race_date: "", distance_km: 21.1, priority: "C", planned_rpe: 6, goal_time_seconds: "", notes: "" };

@@ -64,7 +64,7 @@
   }
 
   function fullList(race, rd, hooks) {
-    var inner = '<div class="v3-rd-mh"><div><span class="rv-label">Race readiness</span><h3 class="v3-rd-title">' + esc(race.name) + "</h3></div>" +
+    var inner = '<div class="v3-rd-mh"><div><span class="rv-label">Race readiness</span><h2 class="v3-rd-title">' + esc(race.name) + "</h2></div>" +
       '<button type="button" class="rv-btn rv-btn--icon" data-rd-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<p class="v3-rd-sub"><b>' + esc(rd.verdict) + "</b> · " + esc(rd.ready_count) + " of " + esc(rd.counted) + " ready</p>" +
       '<ul class="v3-rd-list">' + (rd.checks || []).map(function (c) {
@@ -103,7 +103,7 @@
   }
 
   function compare(race, otherId) {
-    var m = modal('<div class="v3-rd-mh"><div><span class="rv-label">Compare race eves</span><h3 class="v3-rd-title">' + esc(race.name) + "</h3></div>" +
+    var m = modal('<div class="v3-rd-mh"><div><span class="rv-label">Compare race eves</span><h2 class="v3-rd-title">' + esc(race.name) + "</h2></div>" +
       '<button type="button" class="rv-btn rv-btn--icon" data-rd-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div data-cmp-host><p class="v3-sm">Loading…</p></div>', "Compare");
     function load(oid) {
       var host = m.el.querySelector("[data-cmp-host]");

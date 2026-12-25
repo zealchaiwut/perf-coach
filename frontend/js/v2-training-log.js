@@ -134,7 +134,7 @@
       loadMonth();
     };
 
-    var html = ['<div class="rv-month-grid" role="grid">'];
+    var html = ['<div class="rv-month-grid" role="group" aria-label="Month calendar">'];
     ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(function (h) {
       html.push('<div class="rv-month-head">' + h + '</div>');
     });
@@ -151,7 +151,7 @@
         var cls = 'rv-month-day';
         if (!day.in_month) cls += ' rv-month-day--out';
         if (day.is_today) cls += ' rv-month-day--today';
-        html.push('<div class="' + cls + '" role="gridcell">');
+        html.push('<div class="' + cls + '">');
         html.push(
           '<div class="rv-month-daynum">' +
           esc(String(parseInt(day.date.slice(-2), 10))) +
@@ -185,7 +185,7 @@
       var capTone = '';
       var km = Number(r.distance_km) || 0;
       html.push(
-        '<div class="rv-month-week" role="gridcell">' +
+        '<div class="rv-month-week">' +
         '<span class="rv-mono rv-month-week-lines"><span>' + Math.round(r.tss_total || 0) + ' TSS</span><span>' + (Math.round(km * 10) / 10) + ' km</span></span>' +
         '</div>'
       );
@@ -863,7 +863,7 @@
     var wd = WEEKDAYS_SHORT[weekdayIndex(entry.date)] || '';
     var meta = sessionMeta(entry);
     var attrs = (run || str)
-      ? ' data-run-id="' + esc(entry.id) + '" data-workout-type="' + esc(entry.type || '') + '" tabindex="0" role="button"'
+      ? ' data-run-id="' + esc(entry.id) + '" data-workout-type="' + esc(entry.type || '') + '" tabindex="0" role="group" aria-label="' + esc(entry.name || entry.type || 'Session') + ', open details"'
       : '';
     var feel = '';
     if (!missed && !skipped && entry.id && String(entry.id).indexOf('plan:') !== 0) {
