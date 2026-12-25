@@ -106,6 +106,11 @@
       navItem.classList.add("active");
       navItem.setAttribute("aria-selected", "true");
       navItem.setAttribute("tabindex", "0");
+      // #2386: on phones the tab row scrolls sideways; keep the active tab in view.
+      var nav = navItem.parentNode;
+      if (nav && nav.scrollWidth > nav.clientWidth) {
+        nav.scrollLeft = navItem.offsetLeft - (nav.clientWidth - navItem.offsetWidth) / 2;
+      }
     });
     if (sectionId === "queue" && !queueLoaded) loadQueue();
     if (sectionId === "integrations" && window._v2SettingsRefreshIntegrations) {

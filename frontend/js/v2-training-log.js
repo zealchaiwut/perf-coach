@@ -32,6 +32,7 @@
     weekCache: {},
     weekInflight: {},
     monthSeq: 0,
+    miniOpen: false,
     chartSeq: 0,
     listSeq: 0,
     weekRollupSeq: {},
@@ -173,7 +174,8 @@
             tss: skipped || item.tss == null ? null : Number(item.tss), approx: item.status !== 'done' && item.kind !== 'race',
             percent: item.percent, movedFrom: item.moved_from ? item.moved_from.label : null,
             planName: item.instead_of ? item.instead_of.name : (item.status === 'done' && item.plan_name && item.plan_name !== item.name ? item.plan_name : null),
-            skipReason: item.skip_reason, priority: item.priority
+            skipReason: item.skip_reason, priority: item.priority,
+            brief: skipped ? null : (item.distance_km != null ? (Math.round(Number(item.distance_km) * 10) / 10) + ' km' : (item.duration_min ? Math.round(item.duration_min) + ' min' : null))
           }));
         });
         (day.ghosts || []).forEach(function (g) { html.push(window.SessionCard.ghostHtml(g)); });
@@ -190,8 +192,10 @@
         '</div>'
       );
     });
+    html.push('</div>');
+    html.push(miniMonthHtml(data));
     html.push(
-      '</div><div class="rv-month-legend">' +
+      '<div class="rv-month-legend">' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--run"></i>Easy / Long</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--quality"></i>Intervals / Tempo</span>' +
       '<span class="rv-key"><i class="rv-swatch rv-swatch--support"></i>Strength / Plyo / Mobility</span>' +
@@ -202,6 +206,7 @@
             '<label class="rv-key rv-key--toggle"><input type="checkbox" data-show-skipped-toggle' + (state.showSkipped ? ' checked' : '') + '> Show skipped</label></div>'
     );
     body.innerHTML = html.join('');
+    bindMiniMonth(body);
     var skTog = body.querySelector('[data-show-skipped-toggle]');
     if (skTog) skTog.addEventListener('change', function () { state.showSkipped = skTog.checked; loadMonth(); });
     window.SessionCard.bind(body, {
@@ -220,6 +225,75 @@
         else window.SessionCard.open(el, { runIds: state.runIds, onSaved: function () { loadMonth(); } });
       }
     });
+  }
+
+  /* #2383 phone month: seven equal columns, day number + up to three dots + race mark. Closed = current week only. */
+  var DOT_KIND = { run: 'Run', quality: 'Quality run', support: 'Strength', race: 'Race' };
+  function dotKind(item) {
+    if (item.kind === 'race') return 'race';
+    var lbl = String(item.kind_label || item.type_label || item.kind || '').toLowerCase();
+    if (/strength|plyo|mobility|support|lift/.test(lbl)) return 'support';
+    if (/interval|tempo|quality|threshold/.test(lbl) || item.kind === 'quality_run') return 'quality';
+    return 'run';
+  }
+  function miniMonthHtml(data) {
+    var today = todayISO();
+    var thisMon = mondayISO(today);
+    var h = ['<div class="rv-mini" id="v2-mini-month" data-open="' + (state.miniOpen ? '1' : '0') + '">'];
+    h.push('<div class="rv-mini-grid" role="group" aria-label="Month, tap a day to jump to it in the list">');
+    ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (d, i) {
+      h.push('<span class="rv-mini-head" aria-hidden="true">' + d + '</span>');
+    });
+    (data.weeks || []).forEach(function (week) {
+      var isCur = (week.days || []).some(function (d) { return d.date === today; }) ||
+        ((week.days && week.days[0]) ? week.days[0].date === thisMon : false);
+      week.days.forEach(function (day) {
+        var items = (day.items || []).filter(function (it) { return it.status !== 'skipped' && it.state !== 'skipped'; });
+        var kinds = items.map(dotKind);
+        var race = kinds.indexOf('race') >= 0;
+        var names = items.map(function (it) { return it.kind_label || it.type_label || it.name || 'Session'; });
+        var d = new Date(day.date + 'T00:00:00');
+        var spoken = d.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' }) +
+          (day.is_today ? ', today' : '') + ': ' +
+          (items.length ? items.length + (items.length === 1 ? ' session, ' : ' sessions, ') + names.join(', ') + (race ? ', race day' : '') : 'no sessions');
+        var cls = 'rv-mini-day' + (day.in_month ? '' : ' is-out') + (day.is_today ? ' is-today' : '') + (race ? ' is-race' : '') + (isCur ? ' is-cur' : '');
+        var dots = kinds.slice(0, 3).map(function (k) { return '<i class="rv-mini-dot rv-mini-dot--' + k + '" aria-hidden="true"></i>'; }).join('');
+        h.push('<button type="button" class="' + cls + '" data-mini-date="' + esc(day.date) + '" aria-label="' + esc(spoken) + '">' +
+          '<span class="rv-mini-num" aria-hidden="true">' + esc(String(parseInt(day.date.slice(-2), 10))) + '</span>' +
+          '<span class="rv-mini-dots" aria-hidden="true">' + dots + '</span>' +
+          (race ? '<span class="rv-mini-race" aria-hidden="true">R</span>' : '') + '</button>');
+      });
+    });
+    h.push('</div><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm rv-mini-toggle" id="v2-mini-toggle" aria-expanded="' + (state.miniOpen ? 'true' : 'false') + '" aria-controls="v2-mini-month">' +
+      (state.miniOpen ? 'Show this week only' : 'Show whole month') + '</button></div>');
+    return h.join('');
+  }
+  function bindMiniMonth(body) {
+    var mini = body.querySelector('#v2-mini-month');
+    if (!mini) return;
+    var tg = mini.querySelector('#v2-mini-toggle');
+    tg.addEventListener('click', function () {
+      state.miniOpen = !state.miniOpen;
+      mini.setAttribute('data-open', state.miniOpen ? '1' : '0');
+      tg.setAttribute('aria-expanded', state.miniOpen ? 'true' : 'false');
+      tg.textContent = state.miniOpen ? 'Show this week only' : 'Show whole month';
+    });
+    mini.querySelectorAll('[data-mini-date]').forEach(function (b) {
+      b.addEventListener('click', function () { jumpToDay(b.getAttribute('data-mini-date')); });
+    });
+  }
+  function jumpToDay(date) {
+    var ws = mondayISO(date);
+    var go = function () {
+      var el = document.querySelector('#v2-list-body [data-day="' + date + '"]') || document.getElementById('week-' + ws);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (el.focus) el.focus({ preventScroll: true });
+    };
+    if (state.expandedWeeks[ws] && document.getElementById('week-' + ws)) return go();
+    state.expandedWeeks[ws] = true;
+    var p = fetchWeek(ws);
+    (p && p.then ? p : Promise.resolve()).then(function () { setTimeout(go, 0); });
   }
 
   document.addEventListener('plan:changed', function () { loadMonth(); });
@@ -899,7 +973,7 @@
         '</span></span>';
     }
     return (
-      '<div class="' + rowCls + '"' + attrs + '>' +
+      '<div class="' + rowCls + '"' + attrs + ' data-day="' + esc(entry.date) + '">' +
       '<span class="rv-session-date"><span class="rv-session-day">' + esc(String(day)) + '</span><span class="rv-session-wd">' + esc(wd) + '</span></span>' +
       '<div class="rv-session-main">' +
       '<div class="rv-session-title-row"><strong class="rv-session-title">' + esc(entry.title || 'Session') + '</strong>' + badgeChips(entry, roll) + '</div>' +
@@ -1232,7 +1306,8 @@
         var on = state.filter === f ? ' is-on' : '';
         return '<button type="button" class="rv-chip' + on + '" data-filter="' + f + '">' + labels[f] + '</button>';
       }).join('') + '</div>' +
-      '<div class="rv-list-filter-tools">' +
+      '<button type="button" class="rv-btn rv-btn--icon rv-list-search-btn" id="v2-search-open" aria-label="Search sessions" aria-expanded="' + (state.search ? 'true' : 'false') + '" aria-controls="v2-search"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></button>' +
+      '<div class="rv-list-filter-tools' + (state.search ? ' is-open' : '') + '">' +
       '<label class="sr-only" for="v2-search">Search sessions</label>' +
       '<input type="search" class="rv-input rv-list-search" id="v2-search" placeholder="Search sessions" value="' + esc(state.search) + '"/>' +
       '<label class="sr-only" for="v2-range">Date range</label>' +
@@ -1242,6 +1317,13 @@
     var rangeEl = document.getElementById('v2-range');
     if (state.range === 'block' && !state.blockStart) state.range = '8w';
     rangeEl.value = state.range;
+    var sOpen = document.getElementById('v2-search-open');
+    sOpen.addEventListener('click', function () {
+      var tools = el.querySelector('.rv-list-filter-tools');
+      var on = tools.classList.toggle('is-open');
+      sOpen.setAttribute('aria-expanded', on ? 'true' : 'false');
+      if (on) document.getElementById('v2-search').focus();
+    });
     el.querySelectorAll('[data-filter]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.filter = btn.getAttribute('data-filter');

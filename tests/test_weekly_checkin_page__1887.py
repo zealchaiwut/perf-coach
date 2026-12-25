@@ -16,7 +16,7 @@ def test_page_route_registered():
 def test_step_bar_and_layout_at_390():
     assert "wci-steps" in HTML and "Last week's changes" in HTML
     assert "wci-layout" in CSS
-    assert "@media (max-width: 900px)" in CSS
+    assert "@media (max-width: 1024px)" in CSS
 
 
 def test_four_steps_and_api_wiring():

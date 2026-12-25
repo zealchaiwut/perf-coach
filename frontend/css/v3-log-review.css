@@ -72,7 +72,7 @@ body.rv-page .lr-save { position: relative; overflow: hidden; width: 100%; min-h
 @keyframes lr-breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(31, 59, 138, .0); } 50% { box-shadow: 0 0 0 4px rgba(31, 59, 138, .18); } }
 .lr-breathe--green { animation-name: lr-breathe-g; }
 @keyframes lr-breathe-g { 0%, 100% { box-shadow: 0 0 0 0 rgba(45, 138, 62, 0); } 50% { box-shadow: 0 0 0 4px rgba(45, 138, 62, .2); } }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .lr-card { grid-template-columns: minmax(0, 1fr); }
   .lr-mid, .lr-acts { grid-column: 1 / -1; }
   .lr-acts { width: auto; }

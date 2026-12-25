@@ -98,7 +98,7 @@ def test_week_bar_css_tokens_and_phone_stack():
     assert "width: 220px" in CSS
     assert "height: 8px" in CSS
     assert "rgba(255, 255, 255, 0.16)" in CSS
-    assert "@media (max-width: 600px)" in CSS
+    assert "@media (max-width: 640px)" in CSS
     assert "rv-log-wkbar-meter" in CSS
     assert "rv-log-wkbar-delta--down" in CSS
     assert "width: 100%" in CSS

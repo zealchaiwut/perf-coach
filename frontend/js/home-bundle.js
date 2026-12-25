@@ -6399,6 +6399,9 @@
       linesHtml(c) +
       (metaLine(c) ? '<span class="sc-meta">' + esc(metaLine(c)) + '</span>' : '') +
       noteHtml(c) + tail;
+    /* #2383: tablet month cell shows only type + minutes or km (CSS hides the rest). */
+    var brief = c.brief ? '<span class="sc-brief">' + esc(c.brief) + '</span>' : '';
+    inner += brief;
     var drag = c.draggable ? ' draggable="true"' : '';
     // Draft/missed carry nested buttons, so the card is a div[role=button]; the rest are real buttons.
     var card;

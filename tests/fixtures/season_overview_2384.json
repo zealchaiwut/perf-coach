@@ -1,0 +1,1237 @@
+{
+"today": "2026-12-25",
+"subtitle": "Friday 25 December \u00b7 Boston Athletic Association Marathon 2027 season \u00b7 Build",
+"seasons": [
+{
+"index": 0,
+"name": "Osaka Marathon 2026 season",
+"start": "2026-04-26",
+"end": "2026-10-26",
+"a_race_id": "fe22dc80-557f-4627-a5f0-fa9b1b7f321e",
+"a_race_name": "Osaka Marathon 2026",
+"recovery": {
+"start": "2026-10-27",
+"end": "2026-11-09"
+},
+"days_to_a": null,
+"is_current": false,
+"is_past": true
+},
+{
+"index": 1,
+"name": "Boston Athletic Association Marathon 2027 season",
+"start": "2026-11-10",
+"end": "2027-03-19",
+"a_race_id": "692578d2-afe8-422d-9ad7-a75d827ae16d",
+"a_race_name": "Boston Athletic Association Marathon 2027",
+"recovery": {
+"start": "2027-03-20",
+"end": "2027-04-02"
+},
+"days_to_a": 84,
+"is_current": true,
+"is_past": false
+}
+],
+"current": {
+"index": 1,
+"name": "Boston Athletic Association Marathon 2027 season",
+"start": "2026-11-10",
+"end": "2027-03-19",
+"a_race_id": "692578d2-afe8-422d-9ad7-a75d827ae16d",
+"a_race_name": "Boston Athletic Association Marathon 2027",
+"recovery": {
+"start": "2027-03-20",
+"end": "2027-04-02"
+},
+"days_to_a": 84,
+"is_current": true,
+"is_past": false
+},
+"races": [
+{
+"chip_time_seconds": 12300,
+"chip_time": "3:25:00",
+"estimate_seconds": null,
+"estimate": null,
+"estimate_source": null,
+"estimate_error_pct": null,
+"calibration_weight": null,
+"calibration_used": false,
+"calibration_excluded": false,
+"has_calibration": false,
+"workout_id": null,
+"id": "fe22dc80-557f-4627-a5f0-fa9b1b7f321e",
+"name": "Osaka Marathon 2026",
+"priority": "A",
+"date": "2026-10-26",
+"date_label": "26 Oct",
+"distance_km": 42.195,
+"distance_label": "42.2",
+"role": "PB attempt",
+"run_as": "PB attempt",
+"planned_rpe": 8,
+"pacing_plan_label": null,
+"if": 0.8,
+"goal_time": "3:20:00",
+"goal_sec": 12000,
+"estimate_sec": null,
+"estimate_range_sec": null,
+"estimate_guard": null,
+"tss": 213,
+"tss_source": "estimated",
+"done": true,
+"result_time": "3:25:00",
+"result_sec": 12300,
+"notes": "peak + 3-week taper",
+"season_start": null,
+"days": -60,
+"estimate_move": null
+},
+{
+"id": "ae801fa6-2243-49e6-92dc-311b1b33d46b",
+"name": "Neighbourhood 10K fun run",
+"priority": "C",
+"date": "2027-01-08",
+"date_label": "8 Jan",
+"distance_km": 10.0,
+"distance_label": "10",
+"role": "PB attempt",
+"run_as": "long run",
+"planned_rpe": 6,
+"pacing_plan_label": null,
+"if": 0.76,
+"goal_time": "45:00",
+"goal_sec": 2700,
+"estimate": null,
+"estimate_sec": null,
+"estimate_range_sec": null,
+"estimate_guard": null,
+"tss": 43,
+"tss_source": "estimated",
+"done": false,
+"result_time": null,
+"result_sec": null,
+"notes": "replaces the long run",
+"season_start": null,
+"days": 14,
+"estimate_move": null
+},
+{
+"id": "6d78eee5-33ac-40a9-a64e-7a8e7969709a",
+"name": "Bangsaen21 Half Marathon",
+"priority": "B",
+"date": "2027-01-29",
+"date_label": "29 Jan",
+"distance_km": 21.1,
+"distance_label": "21.1",
+"role": "PB attempt",
+"run_as": "PB attempt",
+"planned_rpe": 9,
+"pacing_plan_label": null,
+"if": 0.9,
+"goal_time": "1:30:00",
+"goal_sec": 5400,
+"estimate": "1:38:20",
+"estimate_sec": 5900,
+"estimate_range_sec": 174,
+"estimate_guard": null,
+"tss": 133,
+"tss_source": "estimated",
+"done": false,
+"result_time": null,
+"result_sec": null,
+"notes": "5-day mini-taper, recalibrates",
+"season_start": null,
+"days": 35,
+"estimate_move": null
+},
+{
+"based_on": null,
+"id": "692578d2-afe8-422d-9ad7-a75d827ae16d",
+"name": "Boston Athletic Association Marathon 2027",
+"priority": "A",
+"date": "2027-03-19",
+"date_label": "19 Mar",
+"distance_km": 42.195,
+"distance_label": "42.2",
+"role": "PB attempt",
+"run_as": "PB attempt",
+"planned_rpe": 8,
+"pacing_plan_label": null,
+"if": 0.8,
+"goal_time": "3:10:00",
+"goal_sec": 11400,
+"estimate": "3:25:00",
+"estimate_sec": 12300,
+"estimate_range_sec": 563,
+"estimate_guard": null,
+"tss": 219,
+"tss_source": "estimated",
+"done": false,
+"result_time": null,
+"result_sec": null,
+"notes": "peak + 3-week taper",
+"season_start": null,
+"days": 84,
+"estimate_move": null
+}
+],
+"race_warnings": {
+"6d78eee5-33ac-40a9-a64e-7a8e7969709a": {
+"level": "red"
+}
+},
+"race_tss_totals": {
+"done": 213,
+"estimated": 395
+},
+"weeks": [
+{
+"week_start": "2026-11-09",
+"week_end": "2026-11-15",
+"phase": "Build",
+"phase_key": "build",
+"phase_label": "Build",
+"training_tss": 380,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 50,
+"ctl_end": 50,
+"tsb_end": -2.8,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 31.7,
+"done_tss": 383,
+"done_race_tss": 0
+},
+{
+"week_start": "2026-11-16",
+"week_end": "2026-11-22",
+"phase": "Build",
+"phase_key": "build",
+"phase_label": "Build",
+"training_tss": 399,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 51,
+"ctl_end": 51,
+"tsb_end": -4.7,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 33.3,
+"done_tss": 402,
+"done_race_tss": 0
+},
+{
+"week_start": "2026-11-23",
+"week_end": "2026-11-29",
+"phase": "Deload",
+"phase_key": "easier",
+"phase_label": "Deload",
+"training_tss": 314,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 50,
+"ctl_end": 50,
+"tsb_end": 1.4,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 26.2,
+"done_tss": 319,
+"done_race_tss": 0
+},
+{
+"week_start": "2026-11-30",
+"week_end": "2026-12-06",
+"phase": "Build",
+"phase_key": "build",
+"phase_label": "Build",
+"training_tss": 440,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 52,
+"ctl_end": 52,
+"tsb_end": -6.1,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 36.7,
+"done_tss": 408,
+"done_race_tss": 0
+},
+{
+"week_start": "2026-12-07",
+"week_end": "2026-12-13",
+"phase": "Build",
+"phase_key": "build",
+"phase_label": "Build",
+"training_tss": 420,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 53,
+"ctl_end": 53,
+"tsb_end": -6.2,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 35.0,
+"done_tss": 328,
+"done_race_tss": 0
+},
+{
+"week_start": "2026-12-14",
+"week_end": "2026-12-20",
+"phase": "Deload",
+"phase_key": "easier",
+"phase_label": "Deload",
+"training_tss": 330,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 52,
+"ctl_end": 52,
+"tsb_end": 0.9,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 27.5,
+"done_tss": 367,
+"done_race_tss": 0
+},
+{
+"week_start": "2026-12-21",
+"week_end": "2026-12-27",
+"phase": "Build",
+"phase_key": "build",
+"phase_label": "Build",
+"training_tss": 440,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 54,
+"ctl_end": 54,
+"tsb_end": -5.1,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 36.7,
+"done_tss": 196,
+"done_race_tss": 0
+},
+{
+"week_start": "2026-12-28",
+"week_end": "2027-01-03",
+"phase": "Build",
+"phase_key": "build",
+"phase_label": "Build",
+"training_tss": 420,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 55,
+"ctl_end": 55,
+"tsb_end": -4.8,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 35.0,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-01-04",
+"week_end": "2027-01-10",
+"phase": "Deload",
+"phase_key": "easier",
+"phase_label": "Deload",
+"training_tss": 287,
+"race_tss": 43,
+"race_id": "ae801fa6-2243-49e6-92dc-311b1b33d46b",
+"ctl_projected": 53,
+"ctl_end": 53,
+"tsb_end": 5.3,
+"key_sessions": "Neighbourhood 10K fun run",
+"blocked_reason": null,
+"races": [
+{
+"name": "Neighbourhood 10K fun run",
+"priority": "C",
+"tss": 43.0
+}
+],
+"planned_km": 23.9,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-01-11",
+"week_end": "2027-01-17",
+"phase": "Build",
+"phase_key": "build",
+"phase_label": "Build",
+"training_tss": 440,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 54,
+"ctl_end": 54,
+"tsb_end": -3.3,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 36.7,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-01-18",
+"week_end": "2027-01-24",
+"phase": "Build",
+"phase_key": "build",
+"phase_label": "Build",
+"training_tss": 420,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 55,
+"ctl_end": 55,
+"tsb_end": -4.0,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 35.0,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-01-25",
+"week_end": "2027-01-31",
+"phase": "Recovery",
+"phase_key": "recovery",
+"phase_label": "Mini-taper Mon\u2013Fri \u00b7 Recovery Sat\u2013Sun",
+"training_tss": 235,
+"race_tss": 133,
+"race_id": "6d78eee5-33ac-40a9-a64e-7a8e7969709a",
+"ctl_projected": 52,
+"ctl_end": 52,
+"tsb_end": 9.5,
+"key_sessions": "Bangsaen21 Half Marathon",
+"blocked_reason": null,
+"races": [
+{
+"name": "Bangsaen21 Half Marathon",
+"priority": "B",
+"tss": 133.0
+}
+],
+"planned_km": 19.6,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-02-01",
+"week_end": "2027-02-07",
+"phase": "Recovery",
+"phase_key": "recovery",
+"phase_label": "Recovery Mon\u2013Tue \u00b7 Build Wed\u2013Sun",
+"training_tss": 405,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 53,
+"ctl_end": 53,
+"tsb_end": 0.2,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 33.7,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-02-08",
+"week_end": "2027-02-14",
+"phase": "Deload",
+"phase_key": "easier",
+"phase_label": "Deload",
+"training_tss": 330,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 52,
+"ctl_end": 52,
+"tsb_end": 2.9,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 27.5,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-02-15",
+"week_end": "2027-02-21",
+"phase": "Peak",
+"phase_key": "peak",
+"phase_label": "Peak",
+"training_tss": 440,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 54,
+"ctl_end": 54,
+"tsb_end": -4.6,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 36.7,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-02-22",
+"week_end": "2027-02-28",
+"phase": "Peak",
+"phase_key": "peak",
+"phase_label": "Peak",
+"training_tss": 420,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 55,
+"ctl_end": 55,
+"tsb_end": -4.8,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 35.0,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-03-01",
+"week_end": "2027-03-07",
+"phase": "Taper",
+"phase_key": "taper",
+"phase_label": "Taper",
+"training_tss": 339,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 54,
+"ctl_end": 54,
+"tsb_end": 1.5,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 28.2,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-03-08",
+"week_end": "2027-03-14",
+"phase": "Taper",
+"phase_key": "taper",
+"phase_label": "Taper",
+"training_tss": 268,
+"race_tss": 0,
+"race_id": null,
+"ctl_projected": 51,
+"ctl_end": 51,
+"tsb_end": 8.2,
+"key_sessions": "Quality \u00b7 long \u00b7 2 strength",
+"blocked_reason": null,
+"races": [],
+"planned_km": 22.4,
+"done_tss": null,
+"done_race_tss": 0
+},
+{
+"week_start": "2027-03-15",
+"week_end": "2027-03-21",
+"phase": "Race week",
+"phase_key": "race_week",
+"phase_label": "Race week",
+"training_tss": 172,
+"race_tss": 219,
+"race_id": "692578d2-afe8-422d-9ad7-a75d827ae16d",
+"ctl_projected": 47,
+"ctl_end": 47,
+"tsb_end": 16.3,
+"key_sessions": "Boston Athletic Association Marathon 2027",
+"blocked_reason": null,
+"races": [
+{
+"name": "Boston Athletic Association Marathon 2027",
+"priority": "A",
+"tss": 219.0
+}
+],
+"planned_km": 14.3,
+"done_tss": null,
+"done_race_tss": 0
+}
+],
+"current_week": {
+"week_start": "2026-12-21",
+"week_end": "2026-12-27",
+"phase": "",
+"span": "21 \u2013 27 DEC",
+"target_tss": null,
+"done_tss": 197,
+"planned_remaining_tss": 0,
+"missed_tss": 0,
+"race_tss": 0,
+"planned_to_date_tss": 0,
+"pace": "ahead",
+"pace_pct": 0,
+"today_index": 4,
+"draft_tss": 0,
+"days": [
+{
+"date": "2026-12-21",
+"letter": "M",
+"done_tss": 0,
+"planned_tss": 0,
+"race_tss": 0,
+"draft_tss": 0,
+"state": "empty"
+},
+{
+"date": "2026-12-22",
+"letter": "T",
+"done_tss": 71,
+"planned_tss": 0,
+"race_tss": 0,
+"draft_tss": 0,
+"state": "done"
+},
+{
+"date": "2026-12-23",
+"letter": "W",
+"done_tss": 35,
+"planned_tss": 0,
+"race_tss": 0,
+"draft_tss": 0,
+"state": "done"
+},
+{
+"date": "2026-12-24",
+"letter": "T",
+"done_tss": 66,
+"planned_tss": 0,
+"race_tss": 0,
+"draft_tss": 0,
+"state": "done"
+},
+{
+"date": "2026-12-25",
+"letter": "F",
+"done_tss": 25,
+"planned_tss": 0,
+"race_tss": 0,
+"draft_tss": 0,
+"state": "done"
+},
+{
+"date": "2026-12-26",
+"letter": "S",
+"done_tss": 0,
+"planned_tss": 0,
+"race_tss": 0,
+"draft_tss": 0,
+"state": "empty"
+},
+{
+"date": "2026-12-27",
+"letter": "S",
+"done_tss": 0,
+"planned_tss": 0,
+"race_tss": 0,
+"draft_tss": 0,
+"state": "empty"
+}
+]
+},
+"quality_ladders": {
+"ladders": [
+{
+"slot": "threshold",
+"current": "T1",
+"next": "T2",
+"source": "suggested",
+"steps": [
+{
+"id": "T1",
+"label": "20 min tempo",
+"short": "20\u2032",
+"detail": {
+"id": "T1",
+"title": "20 min tempo",
+"at": "",
+"words": "20 min tempo",
+"minutes": 45,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"20 min tempo",
+"Cool-down"
+]
+},
+"status": "current"
+},
+{
+"id": "T2",
+"label": "2\u00d712 min",
+"short": "2\u00d712\u2032",
+"detail": {
+"id": "T2",
+"title": "2 \u00d7 12 min tempo",
+"at": "",
+"words": "2 \u00d7 12 min tempo",
+"minutes": 51,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"2 \u00d7 12 min tempo",
+"Cool-down"
+]
+},
+"status": "next"
+},
+{
+"id": "T3",
+"label": "2\u00d715 min",
+"short": "2\u00d715\u2032",
+"detail": {
+"id": "T3",
+"title": "2 \u00d7 15 min tempo",
+"at": "",
+"words": "2 \u00d7 15 min tempo",
+"minutes": 57,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"2 \u00d7 15 min tempo",
+"Cool-down"
+]
+},
+"status": "later"
+},
+{
+"id": "T4",
+"label": "5\u00d76 min threshold",
+"short": "5\u00d76\u2032",
+"detail": {
+"id": "T4",
+"title": "5 \u00d7 6 min threshold",
+"at": "",
+"words": "5 \u00d7 6 min threshold",
+"minutes": 61,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"5 \u00d7 6 min threshold",
+"Cool-down"
+]
+},
+"status": "later"
+},
+{
+"id": "T5",
+"label": "4\u00d78 min threshold",
+"short": "4\u00d78\u2032",
+"detail": {
+"id": "T5",
+"title": "4 \u00d7 8 min threshold",
+"at": "",
+"words": "4 \u00d7 8 min threshold",
+"minutes": 63,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"4 \u00d7 8 min threshold",
+"Cool-down"
+]
+},
+"status": "later"
+},
+{
+"id": "T6",
+"label": "3\u00d710 min threshold",
+"short": "3\u00d710\u2032",
+"detail": {
+"id": "T6",
+"title": "3 \u00d7 10 min threshold",
+"at": "",
+"words": "3 \u00d7 10 min threshold",
+"minutes": 60,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"3 \u00d7 10 min threshold",
+"Cool-down"
+]
+},
+"status": "later"
+},
+{
+"id": "T7",
+"label": "2\u00d720 min threshold",
+"short": "2\u00d720\u2032",
+"detail": {
+"id": "T7",
+"title": "2 \u00d7 20 min threshold",
+"at": "",
+"words": "2 \u00d7 20 min threshold",
+"minutes": 68,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"2 \u00d7 20 min threshold",
+"Cool-down"
+]
+},
+"status": "later"
+}
+],
+"unconfirmed": true,
+"now_text": "T1 \u00b7 20 min tempo",
+"next_text": "T2 \u00b7 2 \u00d7 12 min tempo",
+"last": null,
+"decision_chip": {
+"symbol": "",
+"text": "",
+"kind": "none"
+},
+"next_planned": null,
+"plan": {
+"status": "none",
+"can_add": true,
+"suggested_from": "2026-12-21"
+},
+"description": "Tempo and threshold reps that build time at your threshold.",
+"title": "Threshold"
+},
+{
+"slot": "intervals",
+"current": "I1",
+"next": "I2",
+"source": "suggested",
+"steps": [
+{
+"id": "I1",
+"label": "8\u00d760 s hills or 8\u00d7400 m",
+"short": "8\u00d760\u2033",
+"detail": {
+"id": "I1",
+"title": "8 \u00d7 60 s",
+"at": "",
+"words": "8 \u00d7 60 s",
+"minutes": 44,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"8 \u00d7 60 s",
+"Cool-down"
+]
+},
+"status": "current"
+},
+{
+"id": "I2",
+"label": "6\u00d7800 m",
+"short": "6\u00d7800",
+"detail": {
+"id": "I2",
+"title": "6 \u00d7 800 m",
+"at": "",
+"words": "6 \u00d7 800 m",
+"minutes": 61,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"6 \u00d7 800 m",
+"Cool-down"
+]
+},
+"status": "next"
+},
+{
+"id": "I3",
+"label": "5\u00d71 km",
+"short": "5\u00d71 km",
+"detail": {
+"id": "I3",
+"title": "5 \u00d7 1 km",
+"at": "",
+"words": "5 \u00d7 1 km",
+"minutes": 62,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"5 \u00d7 1 km",
+"Cool-down"
+]
+},
+"status": "later"
+},
+{
+"id": "I4",
+"label": "4\u00d71.2 km",
+"short": "4\u00d71.2 km",
+"detail": {
+"id": "I4",
+"title": "4 \u00d7 1.2 km",
+"at": "",
+"words": "4 \u00d7 1.2 km",
+"minutes": 59,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"4 \u00d7 1.2 km",
+"Cool-down"
+]
+},
+"status": "later"
+},
+{
+"id": "I5",
+"label": "5\u00d71.2 km",
+"short": "5\u00d71.2 km",
+"detail": {
+"id": "I5",
+"title": "5 \u00d7 1.2 km",
+"at": "",
+"words": "5 \u00d7 1.2 km",
+"minutes": 68,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"5 \u00d7 1.2 km",
+"Cool-down"
+]
+},
+"status": "later"
+},
+{
+"id": "I6",
+"label": "3\u00d71.6 km",
+"short": "3\u00d71.6 km",
+"detail": {
+"id": "I6",
+"title": "3 \u00d7 1.6 km",
+"at": "",
+"words": "3 \u00d7 1.6 km",
+"minutes": 57,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"3 \u00d7 1.6 km",
+"Cool-down"
+]
+},
+"status": "later"
+}
+],
+"unconfirmed": true,
+"now_text": "I1 \u00b7 8 \u00d7 60 s",
+"next_text": "I2 \u00b7 6 \u00d7 800 m",
+"last": null,
+"decision_chip": {
+"symbol": "",
+"text": "",
+"kind": "none"
+},
+"next_planned": null,
+"plan": {
+"status": "none",
+"can_add": true,
+"suggested_from": "2026-12-21"
+},
+"description": "Short fast reps that lift your top end.",
+"title": "Intervals"
+},
+{
+"slot": "race_pace",
+"current": "R1",
+"next": "R2",
+"source": "suggested",
+"steps": [
+{
+"id": "R1",
+"label": "2\u00d715 min marathon pace",
+"short": "2\u00d715\u2032",
+"detail": {
+"id": "R1",
+"title": "2 \u00d7 15 min at race pace",
+"at": "4:25\u20134:35/km",
+"words": "2 \u00d7 15 min at race pace at 4:25\u20134:35/km",
+"minutes": 58,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"2 \u00d7 15 min at race pace \u00b7 4:25\u20134:35/km",
+"Cool-down"
+]
+},
+"status": "current"
+},
+{
+"id": "R2",
+"label": "3\u00d715 min marathon pace",
+"short": "3\u00d715\u2032",
+"detail": {
+"id": "R2",
+"title": "3 \u00d7 15 min at race pace",
+"at": "4:25\u20134:35/km",
+"words": "3 \u00d7 15 min at race pace at 4:25\u20134:35/km",
+"minutes": 76,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"3 \u00d7 15 min at race pace \u00b7 4:25\u20134:35/km",
+"Cool-down"
+]
+},
+"status": "next"
+},
+{
+"id": "R3",
+"label": "2\u00d725 min marathon pace",
+"short": "2\u00d725\u2032",
+"detail": {
+"id": "R3",
+"title": "2 \u00d7 25 min at race pace",
+"at": "4:25\u20134:35/km",
+"words": "2 \u00d7 25 min at race pace at 4:25\u20134:35/km",
+"minutes": 79,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"2 \u00d7 25 min at race pace \u00b7 4:25\u20134:35/km",
+"Cool-down"
+]
+},
+"status": "later"
+},
+{
+"id": "R4",
+"label": "40 min continuous marathon pace",
+"short": "40\u2032",
+"detail": {
+"id": "R4",
+"title": "40 min at race pace",
+"at": "4:25\u20134:35/km",
+"words": "40 min at race pace at 4:25\u20134:35/km",
+"minutes": 65,
+"km": 0.0,
+"lines": [
+"Warm-up",
+"40 min at race pace \u00b7 4:25\u20134:35/km",
+"Cool-down"
+]
+},
+"status": "later"
+}
+],
+"unconfirmed": true,
+"now_text": "R1 \u00b7 2 \u00d7 15 min at race pace at 4:25\u20134:35/km",
+"next_text": "R2 \u00b7 3 \u00d7 15 min at race pace",
+"last": null,
+"decision_chip": {
+"symbol": "",
+"text": "",
+"kind": "none"
+},
+"next_planned": null,
+"plan": {
+"status": "none",
+"can_add": true,
+"suggested_from": "2026-12-21"
+},
+"description": "Blocks at your goal race pace for the next A race.",
+"title": "Race pace"
+}
+],
+"rules": "Step up: \u2265 80% reps on target and RPE \u2264 plan \u00b7 Repeat: 60\u201380% or RPE +1\u20132 \u00b7 Step back: < 60%, RPE +3 or a pain note \u00b7 break > 10 days: 2 steps back.",
+"banner": {
+"steps": {
+"threshold": "T1",
+"intervals": "I1",
+"race_pace": "R1"
+},
+"sources": [
+"Threshold: no usable quality session in 8 weeks, start at the first step",
+"Intervals: no usable quality session in 8 weeks, start at the first step",
+"Race pace: no usable quality session in 8 weeks, start at the first step"
+],
+"sessions": {
+"threshold": [],
+"intervals": [],
+"race_pace": []
+},
+"text": "We suggest T1 \u00b7 I1 \u00b7 R1 from your last 8 weeks"
+}
+},
+"summary": {
+"peak_ctl": 55,
+"peak_ctl_week": "2027-02-22",
+"race_day_tsb": 16,
+"biggest_week": 440,
+"longest_run_km": 24.4,
+"longest_run_date": "2026-12-19",
+"planned_longest_km": null,
+"planned_longest_date": null,
+"applied_to_training_at": null,
+"starting_ctl": 48.75
+},
+"settings": {
+"peak_ctl": 58.0,
+"max_ramp_ctl": 4.0,
+"easier_every": 3,
+"a_taper_weeks": 3,
+"a_taper_steps": [
+77,
+61,
+39
+],
+"a_taper_factors": [
+0.77,
+0.61,
+0.39
+],
+"b_mini_taper_days": 5,
+"b_mini_taper_pct": 0.3,
+"b_mini_taper_cut": 30,
+"blocked_ranges": [],
+"day_roles": [
+"strength",
+"strength",
+"quality",
+"run",
+"rest",
+"run",
+"long"
+],
+"hours_available": 8,
+"strength_count": 2,
+"plyo_count": 1
+},
+"projections": [
+{
+"race_id": "6d78eee5-33ac-40a9-a64e-7a8e7969709a",
+"series": [],
+"forecast_sec": 5900,
+"range_low_sec": 5726,
+"range_high_sec": 6074,
+"goal_sec": 5400,
+"results": [
+{
+"date": "2026-10-26",
+"distance_km": 42.195,
+"real_time": "3:25:00",
+"equivalent_sec": 5900,
+"marathon_sec": 12300,
+"actual_sec": 12300
+}
+],
+"how": {
+"endurance": null,
+"speed": null,
+"blend_weight": 0.0,
+"race_day_fitness": 1.05,
+"model_correction": 1.0,
+"last_recalibration": null,
+"base_endurance_pace": null,
+"base_speed_pace": null,
+"blend_pace": null
+},
+"x_start": "2026-10-02",
+"x_end": "2027-01-29",
+"history_start": null
+},
+{
+"race_id": "692578d2-afe8-422d-9ad7-a75d827ae16d",
+"series": [],
+"forecast_sec": 12300,
+"range_low_sec": 11737,
+"range_high_sec": 12863,
+"goal_sec": 11400,
+"results": [
+{
+"date": "2026-10-26",
+"distance_km": 42.195,
+"real_time": "3:25:00",
+"equivalent_sec": 12300,
+"marathon_sec": 12300,
+"actual_sec": 12300
+}
+],
+"how": {
+"endurance": null,
+"speed": null,
+"blend_weight": 0.0,
+"race_day_fitness": 1.05,
+"model_correction": 1.0,
+"last_recalibration": null,
+"base_endurance_pace": null,
+"base_speed_pace": null,
+"blend_pace": null
+},
+"x_start": "2026-10-02",
+"x_end": "2027-03-19",
+"history_start": null
+}
+],
+"goal_checks": [
+{
+"race_id": "6d78eee5-33ac-40a9-a64e-7a8e7969709a",
+"name": "Bangsaen21 Half Marathon",
+"gap_sec": 500,
+"goal_sec": 5400,
+"estimate_sec": 5900,
+"suggested_sec": 5880,
+"range_sec": 157,
+"rpe": 9,
+"tss": 133,
+"taper_note": "5-day mini-taper, recalibrates",
+"reason": "Goal looks out of reach. 1:30:00 is 8 min under the estimate (1:38:20). 5 weeks can't close 8:20. 1:38:00 is a real attempt if Neighbourhood 10K fun run on 8 Jan stays at RPE 6."
+},
+{
+"race_id": "692578d2-afe8-422d-9ad7-a75d827ae16d",
+"name": "Boston Athletic Association Marathon 2027",
+"gap_sec": 900,
+"goal_sec": 11400,
+"estimate_sec": 12300,
+"suggested_sec": 12300,
+"range_sec": 157,
+"rpe": 8,
+"tss": 219,
+"taper_note": "peak + 3-week taper",
+"reason": "Goal looks out of reach. 3:10:00 is 15 min under the estimate (3:25:00). 12 weeks can't close 15:00. your 26 Oct race was about 3:25:00. 3:25:00 is a real attempt."
+}
+],
+"ui": {
+"show_c_race_targets": false,
+"show_completed_races": false,
+"goal_check_keep": {}
+},
+"plan": {
+"season_name": "Boston Athletic Association Marathon 2027 season",
+"season_start": "2026-11-10",
+"season_end": "2027-03-19",
+"applied_on": null,
+"race_day_tsb": 16.3,
+"peak_week_tss": 440.0,
+"starting_ctl": 48.75,
+"settings": {
+"peak_ctl": 58.0,
+"max_ramp_ctl": 4.0,
+"a_taper_factors": [
+0.77,
+0.61,
+0.39
+]
+},
+"warnings": [
+"18 Jan \u00b7 load held back to fit the 8 h/wk you have available (CTL 55.1 instead of 58.0).",
+"22 Feb \u00b7 load held back to fit the 8 h/wk you have available (CTL 54.6 instead of 57.6)."
+]
+}
+}
