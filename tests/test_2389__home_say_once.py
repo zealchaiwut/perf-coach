@@ -76,3 +76,12 @@ def test_your_days_and_this_week_list_the_same_sessions(monkeypatch):  # AC same
     assert ("2026-12-24", "Threshold", True) in mine  # today's draft shows beside the planned session
     assert theirs <= mine
     assert len(theirs) == 4
+
+
+def test_checkin_live_sync_does_not_repeat_weight_in_days_line():
+    """The live sync in home-v4-checkin.js must not write the weight into the Your days line (check-in card owns it)."""
+    from pathlib import Path
+    src = Path("frontend/js/home-v4-checkin.js").read_text()
+    line = [l for l in src.splitlines() if "sm.textContent" in l][0]
+    assert "weight_kg" not in line
+    assert "weight_kg" not in Path("frontend/js/home-v4-days.js").read_text().split("function sumText")[1].split("\n")[0]
