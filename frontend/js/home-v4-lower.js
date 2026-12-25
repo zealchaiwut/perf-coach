@@ -44,6 +44,9 @@
   }
   function signal(s) {
     var f = s.focus, mv = (s.moved || []).map(function (m) { return "<b class=\"h4-up\">" + esc(m.label + " " + m.delta) + "</b>"; }).join(", ");
+    var empty = !(s.axes || []).some(function (a) { return a.now != null; });
+    $("signal").hidden = empty; // #2389: nothing to say yet -> one line high
+    if (empty) return;
     $("signal").innerHTML = head("Fitness signal", "/v2/performance", "Status ›") + '<div class="h4-rwrap">' + radar(s) + "</div>" +
       '<div class="h4-hrow h4-leg"><span><i class="h4-sq"></i> now</span><span><i class="h4-ds"></i> last week</span>' +
       (s.no_data && s.no_data.length ? "<span>" + esc(s.no_data.join(", ")) + ": no data yet</span>" : "") + "</div>" +

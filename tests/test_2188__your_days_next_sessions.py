@@ -37,9 +37,10 @@ def test_up_to_three_days_ahead_drafts_and_kept():
     b = _board([_it("2026-12-16", "Tempo"), _it("2026-12-18", "Far")],
                [{**_it("2026-12-17", "Draft run", status="draft"), "planned_id": "d1"}])
     g = _next(b, _board(start=date(2026, 12, 21)))
-    assert [d["date"] for d in g["days"]] == ["2026-12-16", "2026-12-17"]  # 18 Dec is 4 days out
+    # #2389: Your days runs to the end of the board's week (Sun 20 Dec), like This week, so 18 Dec shows too
+    assert [d["date"] for d in g["days"]] == ["2026-12-16", "2026-12-17", "2026-12-18"]
     st = {i["name"]: i["state"] for i in g["items"]}
-    assert st == {"Tempo": "kept", "Draft run": "draft"}
+    assert st == {"Tempo": "kept", "Draft run": "draft", "Far": "kept"}
 
 
 def test_spills_into_next_week_board():
@@ -50,9 +51,12 @@ def test_spills_into_next_week_board():
 
 
 def test_empty_state_names_next_planned_day():
+    # #2389: a session later this week is listed (same days as This week); "empty" starts after the week
     g = _next(_board([_it("2026-12-19", "Later")]), _board(start=date(2026, 12, 21)))
+    assert not g["empty"] and [d["date"] for d in g["days"]] == ["2026-12-19"]
+    g = _next(_board(), _board([_it("2026-12-24", "Next week run")], start=date(2026, 12, 21)))
     assert g["empty"] and g["days"] == []
-    assert g["until"] == "2026-12-19" and g["until_label"] == "Sat 19 Dec"
+    assert g["until"] == "2026-12-24" and g["until_label"] == "Thu 24 Dec"
     assert g["draft_week"] == "2026-12-14"
 
 

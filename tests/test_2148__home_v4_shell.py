@@ -15,15 +15,15 @@ MCSS = (R / "frontend/css/home-v4-motion.css").read_text()
 
 def test_grid_rows_and_order():
     ids = re.findall(r'<section class="[^"]*" id="([a-z-]+)"', HTML)
-    assert ids == ["your-days", "next-race", "week", "checkin", "signal", "load", "trend", "anchors", "results"]
-    for span in ("h4-r3a{grid-column:span 8}", "h4-r3b{grid-column:span 4}", "h4-r5a{grid-column:span 5}",
+    assert ids == ["your-days", "checkin", "week", "next-race", "signal", "load", "trend", "anchors", "results"]
+    for span in ("h4-r3a{grid-column:span 7}", "h4-r3b{grid-column:span 5}", "h4-r5a{grid-column:span 5}",
                  "h4-r5b{grid-column:span 4}", "h4-r5c{grid-column:span 3}", "h4-r6a{grid-column:span 6}"):
         assert span in CSS
     assert "repeat(12,minmax(0,1fr))" in CSS and "h4-c2{grid-column:span 6}" in CSS  # 2 x 3 phone
 
 
 def test_skeletons_have_final_sizes_and_old_markup_removed():
-    assert HTML.count('class="h4-card h4-kpi h4-c2"') == 6
+    assert HTML.count('class="h4-card h4-kpi h4-c2"') == 5  # #2389: weight tile removed
     assert "min-height:132px" in CSS and ".h4-slot{min-height" in CSS
     assert "v3-home" not in HTML and "rv-home-today" not in HTML
     assert not (R / "frontend/js/v3-home.js").exists()
@@ -66,7 +66,7 @@ def test_signed_and_kpi_lines():
     L = kl.kpi_lines(k)
     assert L["fitness"] == "+5 in 1 weeks" and L["fatigue"] == "easing"
     assert L["week"] == {"sub": "11.8 km · race 121 apart", "of": 196, "pct": 55}
-    assert L["race"]["sub"] == "B · est 1:58:20 · goal 1:55:00" and L["race"]["pct"] == 82
+    assert L["race"]["sub"] == "open the race" and L["race"]["pct"] == 82
     assert L["weight"]["sub"] == "−0.4 kg this week"
 
 

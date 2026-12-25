@@ -47,10 +47,9 @@ def kpi_lines(k: dict[str, Any]) -> dict[str, Any]:
     race = k.get("race")
     if race:
         est = (race.get("estimate") or {})
-        bits = [race.get("priority"), f"est {format_race_time(est['est_sec'])}" if est.get("est_sec") else None,
-                f"goal {race['goal_label']}" if race.get("goal_label") else None]
         d = race.get("days_to_race")
-        out["race"] = {"sub": " · ".join(b for b in bits if b),
+        # #2389: goal and estimate live in the race card; the tile only points to it.
+        out["race"] = {"sub": "open the race",
                        "pct": max(0, min(100, round(100 * (V4_RACE_BAR_DAYS - d) / V4_RACE_BAR_DAYS))) if d is not None else 0}
     w = k.get("weight") or {}
     rate = w.get("weekly_rate_kg")

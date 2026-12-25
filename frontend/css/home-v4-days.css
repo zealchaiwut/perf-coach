@@ -6,7 +6,7 @@
 @media (prefers-reduced-motion:reduce){.h4-dact{transition:none}}
 
 /* #2198: content-height panels, check-in line, pulse, shared popover */
-@media (min-width:641px){.h4-r3a,.h4-r3b{align-self:start}}
+@media (min-width:1025px){#h4-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}#h4-kpis .h4-c2{grid-column:span 1}}
 .h4-ckline{margin-left:auto;display:inline-flex;align-items:center}.h4-ckline [hidden]{display:none}
 .h4-cklink{font-size:13px;font-weight:600;color:#1f3b8a;text-decoration:underline}
 .h4-card.h4-pulse::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px #e4ff52,0 0 0 3px #e4ff52;pointer-events:none;animation:h4pulse 1.2s ease-out forwards}
@@ -32,3 +32,19 @@
 .h4-drop{animation:h4-dropin .28s both;animation-delay:calc(var(--si,0) * 60ms)}
 @keyframes h4-dropin{from{opacity:0;transform:translateY(-10px)}}
 @media (prefers-reduced-motion:reduce){.h4-q.is-pending::after,.h4-q.is-error,.h4-q--draft.is-saved,.h4-drop,.sd-sk *::after,.sd-sk>*::after,.h4-card.h4-refreshing::after{animation:none!important}.h4-q.is-saved::after{animation:none;opacity:1}.h4-card.h4-refreshing::after{opacity:.35}.h4-leave,.h4-shrink{transition:none}}
+
+/* #2389: session names wrap to two lines instead of being cut */
+.h4-wi .h4-win{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+
+/* #2389: a card with nothing to say today is one line high */
+.h4-card.h4-slim{align-self:start}
+.h4-radar{max-height:340px}
+#signal[hidden]{display:none}
+@media (min-width:1025px){#signal[hidden]~#load{grid-column:span 7}}
+#your-days .h4-tl{padding-bottom:8px}
+#your-days .h4-q{padding:6px 10px;min-height:0}#your-days .h4-tl{gap:4px}#your-days .h4-qt{min-width:120px}
+#checkin{align-self:stretch}
+@media (min-width:1025px){.h4-wd{min-height:72px}#week .h4-wkkey{display:none}}
+/* #2389: five tiles fill their rows (no orphan) */
+@media (max-width:640px){#h4-kpis .h4-c2:last-child{grid-column:span 12}}
+@media (min-width:641px) and (max-width:1024px){#h4-kpis .h4-c2:nth-child(n+4){grid-column:span 6}}
