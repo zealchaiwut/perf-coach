@@ -69,6 +69,14 @@
     return t.length && t.length < 40 ? t.toLowerCase() : "";
   }
   function annotate(root) {
+    var svgs = (root || document).querySelectorAll("svg text");
+    for (var k = 0; k < svgs.length; k++) {
+      var tx = svgs[k];
+      if (tx.children.length || !DASHES[(tx.textContent || "").trim()]) continue;
+      var tt = document.createElementNS("http://www.w3.org/2000/svg", "title");
+      tt.textContent = "No value yet for this axis";
+      tx.appendChild(tt);
+    }
     var els = (root || document).querySelectorAll("b,span,td,dd,div,strong");
     for (var i = 0; i < els.length; i++) {
       var el = els[i];

@@ -271,7 +271,7 @@
     var foot =
       '<div class="rv-row rv-trends-load-foot"><span class="rv-subtitle">Average across the block</span>' +
       '<span class="rv-mono" style="font-size:15px;font-weight:600">' + esc(Math.round(avg.tss_total || 0)) + " TSS · " +
-      esc(avg.distance_km != null ? avg.distance_km : 0) + " km · " + esc(avg.hours != null ? avg.hours : 0) + " h</span></div>";
+      esc(avg.distance_km != null ? avg.distance_km : 0) + " km · " + esc(RvWords.duration((avg.hours != null ? Number(avg.hours) : 0) * 60)) + "</span></div>";
     return '<section class="rv-card rv-stack" data-trends-load><div><span class="rv-label">Weekly load</span>' +
       '<p class="rv-subtitle">TSS per week · tick marks the plan target' +
       (weeks.some(function (w) { return w.planned_down_week; }) ? " · lighter bars are planned down weeks" : "") + '</p></div>' +

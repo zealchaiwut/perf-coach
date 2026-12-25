@@ -77,3 +77,10 @@ def test_phone_css_under_30kb():
     css = (ROOT / "frontend/css/m-v3.css").read_text()
     mini = re.sub(r"\s+", " ", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
     assert len(mini.encode()) < 30 * 1024
+
+
+def test_hours_use_duration_rule_in_trends_and_season():
+    t = (ROOT / "frontend/js/v2-training-trends.js").read_text()
+    s = (ROOT / "frontend/js/v3-season.js").read_text()
+    assert '" h</span>' not in t and "RvWords.duration(" in t
+    assert '+ " h")' not in s and "RvWords.duration(" in s
