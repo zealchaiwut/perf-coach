@@ -8,8 +8,8 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Settings – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=d0005cfb">
-  <link rel="stylesheet" href="/css/v3.css?v=a55bf5ee">
+  <link rel="stylesheet" href="/css/revamp.css?v=f1b3aed5">
+  <link rel="stylesheet" href="/css/v3.css?v=28f49e5a">
   <link rel="stylesheet" href="/css/v2-settings.css?v=18742eab">
 </head>
 <body class="rv-page rv-settings-page">
@@ -60,7 +60,7 @@
           <label class="profile-label" for="profile-user-id">User ID</label>
           <div class="profile-id-row">
             <input type="text" id="profile-user-id" class="profile-input" style="font-family:'JetBrains Mono',monospace;font-size:13px" readonly aria-readonly="true" autocomplete="off">
-            <button type="button" class="profile-id-copy" id="profile-user-id-copy" aria-label="Copy user ID" title="Copy user ID">Copy</button>
+            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="profile-user-id-copy" aria-label="Copy user ID" title="Copy user ID">Copy</button>
           </div>
         </div>
         <div class="profile-form-group">
@@ -140,7 +140,7 @@
         </div>
 
         <div class="profile-actions-row">
-          <button class="rv-btn rv-btn--primary settings-save-btn" id="profile-save-btn" type="button" disabled>Save</button>
+          <button class="rv-btn rv-btn--primary" id="profile-save-btn" type="button" disabled>Save</button>
           <div class="settings-feedback" id="profile-feedback" aria-live="polite"></div>
         </div>
       </div>
@@ -156,7 +156,7 @@
             <input type="number" id="thresholds-ftp" class="profile-input thresholds-input"
               min="50" max="600" placeholder="(default: 280W)">
             <span class="thresholds-unit-label">W</span>
-            <button type="button" class="thresholds-default-btn" data-field="ftp">Use default</button>
+            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-threshold-default data-field="ftp">Use default</button>
           </div>
           <div class="thresholds-suggestion-banner" id="thresholds-ftp-suggestion" aria-live="polite"></div>
           <p class="thresholds-last-set" id="thresholds-ftp-last-set"></p>
@@ -173,7 +173,7 @@
             <input type="number" id="thresholds-hr" class="profile-input thresholds-input"
               min="100" max="220" placeholder="(default: 170 bpm)">
             <span class="thresholds-unit-label">bpm</span>
-            <button type="button" class="thresholds-default-btn" data-field="hr">Use default</button>
+            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-threshold-default data-field="hr">Use default</button>
           </div>
           <div class="thresholds-suggestion-banner" id="thresholds-hr-suggestion" aria-live="polite"></div>
           <p class="thresholds-last-set" id="thresholds-hr-last-set"></p>
@@ -188,7 +188,7 @@
             <input type="number" id="thresholds-max-hr" class="profile-input thresholds-input"
               min="120" max="230" placeholder="(default: 190)">
             <span class="thresholds-unit-label">bpm</span>
-            <button type="button" class="thresholds-default-btn" data-field="max-hr">Use default</button>
+            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-threshold-default data-field="max-hr">Use default</button>
           </div>
           <p class="thresholds-desc">Your maximum heart rate (bpm). Used to define training zones. Estimate as 220 − age, or from a maximal-effort test.</p>
           <div class="profile-field-error" id="thresholds-max-hr-error"></div>
@@ -201,7 +201,7 @@
             <input type="number" id="thresholds-pace" class="profile-input thresholds-input"
               min="180" max="540" placeholder="sec/km (e.g. 240)">
             <span class="thresholds-unit-label">sec/km</span>
-            <button type="button" class="thresholds-default-btn" data-field="pace">Use default</button>
+            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-threshold-default data-field="pace">Use default</button>
           </div>
           <div class="thresholds-suggestion-banner" id="thresholds-pace-suggestion" aria-live="polite"></div>
           <p class="thresholds-last-set" id="thresholds-pace-last-set"></p>
@@ -225,7 +225,7 @@
         </div>
 
         <div class="profile-actions-row">
-          <button type="button" id="thresholds-save-btn" class="rv-btn rv-btn--primary settings-save-btn">Save</button>
+          <button type="button" id="thresholds-save-btn" class="rv-btn rv-btn--primary">Save</button>
           <span id="thresholds-feedback" class="settings-feedback" aria-live="polite"></span>
         </div>
 
@@ -271,12 +271,12 @@
               <option value="stryd">Stryd</option>
             </select>
           </label>
-          <button type="button" class="rv-btn rv-btn--primary settings-save-btn" id="v2-settings-tss-save">Save</button>
+          <button type="button" class="rv-btn rv-btn--primary" id="v2-settings-tss-save">Save</button>
         </div>
         <div class="rv-card rv-stack" style="margin-top:20px;border:none;padding:0;box-shadow:none">
           <h2 class="rv-card-title" style="font-size:18px">Plan &amp; my rules</h2>
           <p class="queue-intro">Rest days, consecutive-day cap, and block load live in plan settings.</p>
-          <a class="integration-btn integration-btn--secondary" href="/v2/performance?tab=season&settings=1">Open plan settings</a>
+          <a class="rv-btn rv-btn--secondary" href="/v2/performance?tab=season&settings=1">Open plan settings</a>
         </div>
       </div>
 
@@ -288,7 +288,7 @@
         <details class="integration-log" id="integration-log">
           <summary class="integration-log-title">Sync log</summary>
           <div class="integration-log-header">
-            <button type="button" class="integration-log-clear" id="integration-log-clear">Clear</button>
+            <button type="button" class="rv-btn rv-btn--text rv-btn--sm" id="integration-log-clear">Clear</button>
           </div>
           <div class="integration-log-body" id="integration-log-body" aria-live="polite">
             <div class="integration-log-empty">No activity yet. Connect or sync to see data here.</div>
@@ -428,7 +428,7 @@
             <label class="u-strong-13" style="display:block;margin-bottom:4px;" for="drive-sleep-folder-input">Sleep CSV folder ID or URL</label>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <input type="text" id="drive-sleep-folder-input" class="profile-input" placeholder="Paste folder ID or Drive URL…" style="flex:1;min-width:200px;">
-              <button type="button" id="drive-sleep-folder-save" class="integration-btn integration-btn--primary">Save</button>
+              <button type="button" id="drive-sleep-folder-save" class="rv-btn rv-btn--primary">Save</button>
             </div>
             <div id="drive-sleep-folder-feedback" class="u-muted-12" style="margin-top:6px;min-height:16px;"></div>
           </div>
@@ -487,10 +487,10 @@
   <script src="/js/lib/sync-poller.js?v=1278541e"></script>
   <script src="/js/settings-fmt.js?v=c7950a2a"></script>
   <script src="/js/settings-field-errors.js?v=eba12a84"></script>
-  <script src="/js/settings-profile.js?v=8136ae9f"></script>
-  <script src="/js/settings-thresholds.js?v=b1ab318d"></script>
+  <script src="/js/settings-profile.js?v=4378f6c3"></script>
+  <script src="/js/settings-thresholds.js?v=a2782f84"></script>
   <script src="/js/v2-settings-rules.js?v=4923cad4"></script>
-  <script src="/js/settings-integrations.js?v=98042911"></script>
+  <script src="/js/settings-integrations.js?v=2c102583"></script>
   <script src="/js/settings-about.js?v=32f5b14b"></script>
   <script src="/js/v2-settings-sections.js?v=4ee85402"></script>
   <script src="/js/v2-settings-legacy.js?v=a69bc862"></script>

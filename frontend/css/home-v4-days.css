@@ -25,7 +25,6 @@
 .h4-q.is-error{animation:h4-shake .3s}
 @keyframes h4-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 .h4-retry{font-size:13px;min-height:32px;padding:3px 10px;border-radius:9px;border:1px solid #c0392b;background:#fff;color:#c0392b}.h4-retry[hidden]{display:none}
-.h4-btn.is-pending{transform:scale(.97);opacity:.7}
 .h4-q--draft.is-saved{border-style:solid;animation:h4-pop .25s}
 @keyframes h4-pop{50%{transform:scale(1.015)}}
 .h4-leave{opacity:0;transform:translateX(12px)}.h4-shrink{display:inline-block;transform:scale(0);opacity:0}

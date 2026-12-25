@@ -250,7 +250,7 @@
               row.querySelector('.rv-hint').textContent = 'Last seen ' + last;
               var btn = document.createElement('button');
               btn.type = 'button';
-              btn.className = 'rv-btn rv-btn--ghost';
+              btn.className = 'rv-btn rv-btn--text';
               btn.textContent = 'Sign out device';
               btn.addEventListener('click', function () {
                 fetch('/api/mobile/devices/' + encodeURIComponent(d.id), { method: 'DELETE' })
@@ -258,7 +258,7 @@
               });
               var ren = document.createElement('button');
               ren.type = 'button';
-              ren.className = 'rv-btn rv-btn--ghost';
+              ren.className = 'rv-btn rv-btn--text';
               ren.textContent = 'Rename';
               ren.addEventListener('click', function () {
                 var name = window.prompt('Device name', d.label || 'Phone');

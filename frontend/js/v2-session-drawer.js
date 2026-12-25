@@ -122,7 +122,7 @@
     var c = S.ctx || {};
     try { console.error('[session-drawer] load failed', { session: c.plannedId || c.workoutId, date: c.date, reason: msg, error: err && (err.response || err.message || String(err)) }); } catch (e) { /* ignore */ }
     frame('loading', '<p class="sd-sub" role="alert">Could not load session: ' + esc(msg) + '</p>' +
-      '<p><button type="button" class="sd-btn sd-btnp" data-sd-act="retry">Retry</button></p>');
+      '<p><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="retry">Retry</button></p>');
   }
   function reason(e) {
     var m = (e && e.message) || '';
@@ -510,8 +510,8 @@
     if (!foot) return;
     var old = foot.querySelector('.sd-race-menu'); if (old) { old.remove(); return; }
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
-    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-more-act="dup">Duplicate</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-more-act="copy">Copy session id</button>';
+    m.innerHTML = '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-more-act="dup">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-more-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-more-act'); if (!a) return;
@@ -526,10 +526,10 @@
     var r = S.data.race, foot = document.querySelector('.sd-more');
     if (!foot || foot.querySelector('.sd-race-menu')) return;
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
-    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="relink">Link another run</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="copy">Copy session id</button>';
+    m.innerHTML = '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="relink">Link another run</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="dup">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-race-act'); if (!a) return;

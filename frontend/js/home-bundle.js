@@ -5362,7 +5362,7 @@
       '<label><span>Reps</span><input inputmode="numeric" data-f="reps" value="' + esc(String(s.reps)) + '"></label>' +
       '<label><span>kg</span><input inputmode="decimal" data-f="kg" value="' + esc(String(s.kg)) + '"></label>' +
       '<label><span>Rest s</span><input inputmode="numeric" data-f="rest" value="' + esc(String(s.rest)) + '"></label>' +
-      '<button type="button" class="v3-str-x" data-rm-set aria-label="Remove set ' + (si + 1) + '">×</button></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-rm-set aria-label="Remove set ' + (si + 1) + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
   }
 
   function exerciseCard(ex, ei) {
@@ -5371,11 +5371,11 @@
       '<div class="v3-str-exhead"><span class="v3-str-grip" aria-hidden="true">⋮⋮</span>' +
       (grouped ? '<span class="v3-str-superset-tag">' + esc(ex.pair_label || 'Superset') + '</span>' : '') +
       '<strong>' + esc(ex.name) + '</strong><span class="v3-str-spacer"></span>' +
-      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
-      '<button type="button" class="v3-str-x" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '">×</button></div>' +
+      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       ex.sets.map(function (s, si) { return setRow(ei, si, s); }).join('') +
-      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-add-set="' + ei + '">Add set</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
+      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-add-set="' + ei + '">Add set</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
   }
 
   function renderEdit() {
@@ -5400,7 +5400,7 @@
       '</section>' +
       '<section class="v3-str-card"><h3>Exercises</h3>' +
       (state.suggestion.length && !state.exercises.length
-        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--small" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
+        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
       '<div id="v2-str-exlist">' + state.exercises.map(exerciseCard).join('') + '</div>' +
       '<div class="v3-str-picker"><input id="v2-str-lib-q" placeholder="Search exercise library" autocomplete="off" role="combobox" aria-expanded="false">' +
       '<ul id="v2-str-lib-list" class="v3-str-lib" role="listbox" hidden></ul></div></section>' +
@@ -6114,7 +6114,7 @@
       tail = '<span class="sc-actions">' +
         '<button type="button" class="sc-mini sc-mini--keep" data-sc-act="keep">Keep</button>' +
         '<button type="button" class="sc-mini" data-sc-act="edit">Edit</button>' +
-        '<button type="button" class="sc-mini" data-sc-act="discard" aria-label="Discard draft">✕</button></span>';
+        '<button type="button" class="rv-btn rv-btn--icon sc-mini" data-sc-act="discard" aria-label="Discard draft"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>';
     } else if (st === 'missed') {
       top = ty + '<span class="sc-chip sc-chip--missed">Missed</span>';
       tail = '<span class="sc-actions">' +
@@ -6236,16 +6236,16 @@
   /* pager: {index, total} for the Log, null for the Week. done: consult + screenshot only work on a done session (#2332). */
   var NOT_DONE = 'Available after the session is done';
   function header(pager, done) {
-    var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
+    var left = '<button type="button" class="rv-btn rv-btn--icon" id="sd-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     if (pager && pager.total > 1) {
-      left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
+      left += '<button type="button" class="rv-btn rv-btn--icon" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
         '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
-        '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
+        '<button type="button" class="rv-btn rv-btn--icon" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
     }
     var off = done === false ? ' disabled aria-disabled="true"' : '';
     return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
-      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
-      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
   }
 
   function tile(label, valueHtml, sub) {
@@ -6263,7 +6263,7 @@
         : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
-      ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
+      ? '<button type="button" class="rv-btn rv-btn--icon" id="sd-name-edit" aria-label="Edit name" title="Edit name"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' : '';
     var when = (d.race && d.source ? d.source + ' · ' : '') + fmtDay(d.date) + (variant === 'planned' ? '' : (d.startTime ? ' · started ' + d.startTime : ''));
     return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
       '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.race ? d.race.name : (d.name || 'Session')) + '</span>' + edit + '</span>' +
@@ -6331,7 +6331,7 @@
       return '<div class="sd-card sd-empty"><span class="sd-sub">No sets logged</span> · <a href="#" data-sd-act="log-sets">Log sets</a></div>';
     }
     if (state === 'planned') {
-      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="sd-btn sd-btnp" data-sd-act="log-sets">Log sets</button></div>';
+      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="log-sets">Log sets</button></div>';
       sections.forEach(function (s) {
         pl += sectionCard({
           badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
@@ -6398,18 +6398,18 @@
       return '<option value="' + esc(r) + '"' + (a.short_reason === r ? ' selected' : '') + '>' + esc(r) + '</option>';
     }).join('');
     return '<div class="sd-plan sd-act-block"><span class="sd-between"><span>Total</span><b class="sd-mono">' + esc(a.total.text) + '</b></span>' +
-      '<select class="sd-btn sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
+      '<select class="rv-btn rv-btn--secondary rv-btn--sm sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
       '<span class="sd-row sd-end"><a href="#" class="sd-link" data-sd-act="count-done">Count as done</a>' +
-      '<button type="button" class="sd-btn" data-sd-act="unlink">Unlink</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep-partial">Keep as partial</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="unlink">Unlink</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="keep-partial">Keep as partial</button></span></div>';
   }
 
   /* Instead-of: move the planned session, or say it was a separate one. */
   function insteadBlock(a) {
     if (a.state !== 'instead_of') return '';
     return '<div class="sd-plan sd-act-block"><span class="sd-row sd-wrap">' +
-      '<button type="button" class="sd-btn" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
-      '<button type="button" class="sd-btn" data-sd-act="separate">It was a separate session</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="separate">It was a separate session</button></span></div>';
   }
 
   /* Missed: three choices, each with its week effect before confirming. a.days = [{date,label,tss}]. */
@@ -6422,11 +6422,11 @@
     var skip = (a.skip_reasons || []).map(function (r) { return '<option value="' + esc(r) + '">' + esc(String(r).replace('_', ' ')) + '</option>'; }).join('');
     return '<div class="sd-plan sd-rules">' +
       '<div class="sd-rule"><b>Log it</b><span>I did it but it didn\'t sync. Opens the session form prefilled from the plan.<span class="sd-sub sd-fx"> ' + esc(fx.log || '') + '</span></span></div>' +
-      '<div class="sd-rule"><b>Move to…</b><span><select class="sd-btn" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
-      '<div class="sd-rule"><b>Skip…</b><span><select class="sd-btn" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
-      '<span class="sd-row sd-end"><button type="button" class="sd-btn" data-sd-act="skip-plan">Skip…</button>' +
-      '<button type="button" class="sd-btn" data-sd-act="move-day">Move to…</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-sd-act="log-it">Log it</button></span>';
+      '<div class="sd-rule"><b>Move to…</b><span><select class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Skip…</b><span><select class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
+      '<span class="sd-row sd-end"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="skip-plan">Skip…</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="move-day">Move to…</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="log-it">Log it</button></span>';
   }
 
   /* #2118 planned strength: section cards, exercise names only. */
@@ -6489,12 +6489,12 @@
 
   function footer(variant, isDraft) {
     if (variant === 'planned') {
-      return '<div class="sd-foot"><button type="button" class="sd-btn sd-btn-red" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
-        '<span class="sd-row"><button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
+      return '<div class="sd-foot"><button type="button" class="rv-btn rv-btn--sm rv-btn--danger" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
+        '<span class="sd-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
     }
-    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
-      '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
+    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="edit">Edit</button></div>';
   }
 
   /* #2168 copy ids for debugging. ids: {session, workout, race, date}; missing ones are left out. */
@@ -6565,7 +6565,7 @@
       (a.href ? ' <a class="ds-alert-a" href="' + esc(a.href) + '">' + esc(a.link_label || 'Open') + '</a>' : ''), a.reason);
   }
   function failedHtml() {
-    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="sd-btn" data-sr-retry>Retry</button>', 'check_failed');
+    return alertHtml('red', '<span class="ds-alert-t">Could not check AI refinement.</span> <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-retry>Retry</button>', 'check_failed');
   }
   function changeHtml(c) {
     return '<div class="rf-chg" data-sr-change="' + esc(c.id) + '"><div class="rf-chg-t"><b>' + esc(c.kind_line) + '</b></div>' +
@@ -6576,8 +6576,8 @@
   function proposalHtml(p) {
     if (!p.changes || !p.changes.length) return '<p class="sd-sub">' + esc(p.message || 'No change proposed.') + '</p>';
     return p.changes.map(changeHtml).join('') +
-      '<div class="rf-row"><button type="button" class="rf-btn" data-sr-keep>Keep</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-sr-accept>Accept</button></div>';
+      '<div class="rf-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-keep>Keep</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sr-accept>Accept</button></div>';
   }
 
   function mount(host, row, onChange) {
@@ -6593,7 +6593,7 @@
           return;
         }
         if (!a.available) { host.innerHTML = unavailableHtml(a); return; }
-        host.innerHTML = '<div class="sr-row"><button type="button" class="sd-btn" data-sr-go>Refine with AI</button>' +
+        host.innerHTML = '<div class="sr-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sr-go>Refine with AI</button>' +
           '<label class="sd-sub"><input type="checkbox" data-sr-move> Allow moving it</label>' +
           '<span class="sd-sub">' + esc(a.used) + ' of ' + esc(a.max) + ' used this week</span></div><div data-sr-out></div>';
         var out = host.querySelector('[data-sr-out]'), pid = null;
@@ -6744,7 +6744,7 @@
     var c = S.ctx || {};
     try { console.error('[session-drawer] load failed', { session: c.plannedId || c.workoutId, date: c.date, reason: msg, error: err && (err.response || err.message || String(err)) }); } catch (e) { /* ignore */ }
     frame('loading', '<p class="sd-sub" role="alert">Could not load session: ' + esc(msg) + '</p>' +
-      '<p><button type="button" class="sd-btn sd-btnp" data-sd-act="retry">Retry</button></p>');
+      '<p><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="retry">Retry</button></p>');
   }
   function reason(e) {
     var m = (e && e.message) || '';
@@ -7132,8 +7132,8 @@
     if (!foot) return;
     var old = foot.querySelector('.sd-race-menu'); if (old) { old.remove(); return; }
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
-    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-more-act="dup">Duplicate</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-more-act="copy">Copy session id</button>';
+    m.innerHTML = '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-more-act="dup">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-more-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-more-act'); if (!a) return;
@@ -7148,10 +7148,10 @@
     var r = S.data.race, foot = document.querySelector('.sd-more');
     if (!foot || foot.querySelector('.sd-race-menu')) return;
     var m = document.createElement('div'); m.className = 'sd-race-menu'; m.setAttribute('role', 'menu');
-    m.innerHTML = '<button type="button" class="sd-btn" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="relink">Link another run</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="dup">Duplicate</button>' +
-      '<button type="button" class="sd-btn" role="menuitem" data-race-act="copy">Copy session id</button>';
+    m.innerHTML = '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="unlink">Unlink from race</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="relink">Link another run</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="dup">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" role="menuitem" data-race-act="copy">Copy session id</button>';
     foot.appendChild(m);
     m.onclick = function (ev) {
       var a = ev.target.getAttribute('data-race-act'); if (!a) return;
@@ -7562,8 +7562,8 @@
     el.innerHTML = '<div class="se-dlg" role="alertdialog" aria-modal="true" aria-labelledby="se-dlg-t" aria-describedby="se-dlg-d">' +
       '<h3 id="se-dlg-t">' + esc(opts.title) + '</h3><p id="se-dlg-d">' + esc(opts.body || '') + '</p>' +
       (opts.input != null ? '<input class="se-in se-dlg-in" id="se-dlg-in" aria-label="' + esc(opts.title) + '" value="' + esc(opts.input) + '">' : '') +
-      '<div class="se-dlg-act"><button type="button" class="sd-btn ' + (opts.danger === false ? '' : 'sd-btn-red') + '" data-dlg="yes">' + esc(opts.yes) + '</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-dlg="no">' + esc(opts.no) + '</button></div></div>';
+      '<div class="se-dlg-act"><button type="button" class="rv-btn ' + (opts.danger === false ? 'rv-btn--secondary' : 'rv-btn--danger') + ' rv-btn--sm" data-dlg="yes">' + esc(opts.yes) + '</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-dlg="no">' + esc(opts.no) + '</button></div></div>';
     DLG = { el: el, prev: document.activeElement };
     host.appendChild(el);
     document.body.classList.add('se-dlg-open');
@@ -7750,7 +7750,7 @@
   function noticeHtml(st) {
     if (!st.notice) return '';
     return '<div class="se-notice" role="status"><span>' + esc(st.notice) + '</span>' +
-      (st.undo ? '<button type="button" class="sd-btn" id="se-undo-type">Undo</button>' : '') + '</div>';
+      (st.undo ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-undo-type">Undo</button>' : '') + '</div>';
   }
 
   function runSelect(attr, si, opts, cur) {
@@ -7799,7 +7799,7 @@
     return '<button type="button" class="se-grip" data-drag="' + si + '" aria-label="Move ' + esc(label || 'section') + '. Press up or down arrow to reorder." title="Drag to reorder">⠿</button>';
   }
   function removeHtml(si, label) {
-    return '<button type="button" class="sd-btn se-rm" data-f-rmsec="' + si + '" aria-label="Remove ' + esc(label || 'section') + '">✕</button>';
+    return '<button type="button" class="rv-btn rv-btn--icon" data-f-rmsec="' + si + '" aria-label="Remove ' + esc(label || 'section') + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
   }
 
   function formHtml(st) {
@@ -7817,32 +7817,32 @@
         return '<div class="se-exrow"><input class="se-in" data-f-ex="' + si + ':' + xi + '" value="' + esc(x.name || '') + '" aria-label="Exercise name">' +
           '<label class="se-f se-f-n">Sets<input class="se-in" type="number" min="1" data-f-sets="' + si + ':' + xi + '" value="' + (x.sets || []).length + '"></label>' +
           (s0.time_s != null ? '' : '<label class="se-f se-f-n">Reps<input class="se-in" type="number" min="0" data-f-reps="' + si + ':' + xi + '" value="' + (s0.reps != null ? esc(s0.reps) : '') + '"></label>') +
-          '<button type="button" class="sd-btn" data-f-rm="' + si + ':' + xi + '">Remove</button></div>';
+          '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-f-rm="' + si + ':' + xi + '">Remove</button></div>';
       }).join('');
       var lbl = sec.name || (BADGE[sec.type] || BADGE.straight)[0];
       return '<div class="se-formsec" data-fsi="' + si + '"><div class="se-rowline">' + handleHtml(si, lbl) + '<div class="se-formhead">' +
         '<label class="se-f">Name<input class="se-in" data-f-name="' + si + '" value="' + esc(sec.name || '') + '"></label>' +
         '<label class="se-f">Type' + typeSel + '</label>' +
         num('rounds', 'Rounds', 'data-int-reps="' + si + '"') + num('minutes', 'Minutes') + num('work_s', 'Work s') + num('rest_s', 'Rest s') + '</div>' + removeHtml(si, lbl) + '</div>' +
-        exs + (isRunSession(st) ? '' : '<button type="button" class="sd-btn" data-f-add="' + si + '">+ Exercise</button>') + '</div>';
+        exs + (isRunSession(st) ? '' : '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-f-add="' + si + '">+ Exercise</button>') + '</div>';
     }).join('');
   }
 
   function moreMenu(st) {
     var phone = st.sessionId && st.mode === SESSION_EDITOR_MODE_PLANNED;
     return '<div class="se-menu" id="se-more-menu" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-more="duplicate">Duplicate</button>' +
-      '<button type="button" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
-      '<button type="button" role="menuitem" data-more="phone"' + (phone ? '' : ' disabled aria-disabled="true" title="Save the session first"') + '>Preview as the phone runs it</button>' +
-      '<button type="button" role="menuitem" data-more="schema">JSON schema</button>' +
-      '<button type="button" role="menuitem" data-more="format">Format</button>' +
-      '<button type="button" role="menuitem" data-more="delete" class="is-danger">Delete</button></div>';
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="duplicate">Duplicate</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="template"' + (flatExercises().length ? '' : ' disabled aria-disabled="true"') + '>Save as template</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="phone"' + (phone ? '' : ' disabled aria-disabled="true" title="Save the session first"') + '>Preview as the phone runs it</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="schema">JSON schema</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="format">Format</button>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-more="delete" class="is-danger">Delete</button></div>';
   }
 
   function sectionMenuHtml(st) {
     var run = isRunSession(st);
     return snippetsFor(st).map(function (x) {
-      return '<button type="button" role="menuitem" data-snip="' + x.key + '">' + esc(x.label) + (run ? '<small>' + esc(x.hint) + '</small>' : '') + '</button>';
+      return '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" role="menuitem" data-snip="' + x.key + '">' + esc(x.label) + (run ? '<small>' + esc(x.hint) + '</small>' : '') + '</button>';
     }).join('');
   }
 
@@ -7853,16 +7853,16 @@
     e.body.innerHTML =
       '<div class="se" data-mode="' + st.mode + '">' +
       '<header class="se-head"><input class="se-name" id="v2-se-name" aria-label="Session name" value="' + esc(st.name || '') + '" placeholder="Name this session">' +
-      '<span class="se-head-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-more" aria-haspopup="menu" aria-expanded="false">⋯ More</button>' + moreMenu(st) + '</span>' +
-      '<button type="button" class="sd-btn se-x" id="v2-se-close" aria-label="Close">✕</button></span></header>' +
+      '<span class="se-head-r"><span class="se-pop"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-more" aria-haspopup="menu" aria-expanded="false">⋯ More</button>' + moreMenu(st) + '</span>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="v2-se-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></header>' +
       '<div class="se-cols">' +
       '<span class="se-chips">' + daySelect(st) + typeSelect(st) + rpeSelect(st) + '<span class="se-est" id="se-est">' + esc(estimateText(st)) + '</span></span>' +
       '<div class="se-left"><div class="se-bar"><span class="se-seg" role="tablist">' +
       '<button type="button" role="tab" data-tab="json" class="' + (st.tab === 'json' ? 'on' : '') + '" aria-selected="' + (st.tab === 'json') + '">JSON</button>' +
       '<button type="button" role="tab" data-tab="form" class="' + (st.tab === 'form' ? 'on' : '') + '" aria-selected="' + (st.tab === 'form') + '">Form</button></span>' +
-      '<span class="se-bar-r"><span class="se-pop"><button type="button" class="sd-btn" id="se-add-sec" aria-haspopup="menu">+ Section ▾</button>' +
+      '<span class="se-bar-r"><span class="se-pop"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-add-sec" aria-haspopup="menu">+ Section ▾</button>' +
       '<div class="se-menu" id="se-sec-menu" role="menu" hidden>' + sectionMenuHtml(st) + '</div></span>' +
-      '<span class="se-pop"><button type="button" class="sd-btn" id="se-add-ex"' + (isRunSession(st) ? ' hidden' : '') + '>+ Exercise</button>' +
+      '<span class="se-pop"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-add-ex"' + (isRunSession(st) ? ' hidden' : '') + '>+ Exercise</button>' +
       '</span></span></div>' +
       '<div class="se-menu se-lib se-picker" id="se-picker" role="dialog" aria-label="Exercise picker" hidden><input class="se-in" id="se-pk-q" placeholder="Search exercises" aria-label="Search exercises" role="combobox" aria-expanded="true" aria-controls="se-pk-list" autocomplete="off"><div id="se-pk-list" role="listbox"></div></div>' +
       '<div class="se-json" id="se-json-wrap"' + (st.tab === 'json' ? '' : ' hidden') + '><div class="se-hl" id="se-hl" hidden></div><pre class="se-gutter" id="se-gutter" aria-hidden="true">' + gutterHtml(st.text) + '</pre>' +
@@ -7873,8 +7873,8 @@
       '<div class="se-estblock' + ((st.syntax || st.schema) ? ' is-stale' : '') + '" id="se-estblock">' + estimateBlockHtml(st) + '</div>' +
       '<div class="se-status" id="se-status" role="status">' + statusHtml(st) + saveErrorHtml(st) + '</div>' +
       '</div></div>' +
-      '<footer class="se-foot"><span class="se-foot-r"><button type="button" class="sd-btn" id="v2-se-cancel">Cancel</button>' +
-      '<button type="button" class="sd-btn sd-btnp" id="v2-se-save"' + (canSave(st) ? '' : ' disabled') + '>Save</button></span></footer></div>';
+      '<footer class="se-foot"><span class="se-foot-r"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v2-se-cancel">Cancel</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" id="v2-se-save"' + (canSave(st) ? '' : ' disabled') + '>Save</button></span></footer></div>';
     wire();
   }
 
@@ -8338,7 +8338,7 @@
   function schemaPanel() {
     var panel = document.createElement('div');
     panel.className = 'se-schema';
-    panel.innerHTML = '<div class="se-schema-card" role="dialog" aria-label="JSON schema"><div class="se-schema-h"><b>JSON schema</b><button type="button" class="sd-btn" data-x>✕</button></div><pre>' + esc(
+    panel.innerHTML = '<div class="se-schema-card" role="dialog" aria-label="JSON schema"><div class="se-schema-h"><b>JSON schema</b><button type="button" class="rv-btn rv-btn--icon" data-x><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><pre>' + esc(
       '{\n  "sections": [\n    {\n      "type": "warmup | straight | superset | interval | emom | circuit | cooldown",\n' +
       '      "name": "text",\n      "params": { "minutes": n, "rounds": n, "rest_s": n, "work_s": n },\n' +
       '      "exercises": [ { "name": "text", "sets": [ { "reps": n, "kg": n, "time_s": n, "side": "each" } ] } ]\n    }\n  ],\n' +
@@ -8701,7 +8701,7 @@
     var e = els();
     if (!e.body) return;
     e.body.innerHTML = '<div class="se"><div class="se-loading"><p class="se-bad" role="alert">' + esc(msg) + '</p>' +
-      '<span class="se-foot-r"><button type="button" class="sd-btn sd-btnp" id="se-retry">Retry</button><button type="button" class="sd-btn" id="se-fail-close">Close</button></span></div></div>';
+      '<span class="se-foot-r"><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" id="se-retry">Retry</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="se-fail-close">Close</button></span></div></div>';
     $('#se-retry').onclick = retry;
     $('#se-fail-close').onclick = close;
   }
@@ -8850,7 +8850,7 @@
   function suggested(it) {
     if (!it.rpe_suggested || !it.workout_id) return "";
     return '<span class="h4-rpe-sug" data-rpe-suggested><span class="h4-rpe-sug__pill">RPE ' + esc(it.suggested_rpe) + ' · suggested</span>' +
-      '<button type="button" class="h4-btn" data-confirm-rpe="' + esc(it.workout_id) + '">Confirm</button></span>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-confirm-rpe="' + esc(it.workout_id) + '">Confirm</button></span>';
   }
   function when(it) {
     if (!it.start_label) return "";
@@ -8859,13 +8859,13 @@
   /* #2168 low-key copy-ids button; ids come from the row as given. */
   function copyBtn(it) {
     var o = { session: it.planned_id || (it.workout_id ? "" : (it.kind === "race" ? "" : it.id)), workout: it.workout_id, race: it.race_id, date: it.date };
-    return '<button type="button" class="h4-ids" data-copy-ids="' + esc(JSON.stringify(o)) + '" aria-label="Copy ids" title="Copy ids">⋯</button>';
+    return '<button type="button" class="rv-btn rv-btn--icon" data-copy-ids="' + esc(JSON.stringify(o)) + '" aria-label="Copy ids" title="Copy ids"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>';
   }
   function raceCard(it) {
     return '<div class="h4-q h4-q--dark" data-race-item="' + esc(it.race_id || "") + '"' + (it.workout_id ? ' data-race-wid="' + esc(it.workout_id) + '"' : "") + ' data-race-date="' + esc(it.date || "") + '"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race</span>' +
       '<div class="h4-qt"><b>' + esc(it.name || "Race") + "</b>" + when(it) + '<span class="h4-sm">' + esc(it.metrics_line || "") + "</span></div>" +
       (it.tss_label ? '<b class="h4-mono">' + esc(it.tss_label) + "</b>" : "") +
-      '<button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button>' + copyBtn(it) + '</div>';
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button>' + copyBtn(it) + '</div>';
   }
   function row(it, review) {
     var strength = /strength|plyo|lift|mobility/i.test(it.kind || it.type || "");
@@ -8873,7 +8873,7 @@
     var id = it.workout_id || it.id;
     return '<div class="h4-q' + (review ? " h4-q--rev" : "") + '" data-wid="' + esc(id) + '"' + (it.workout_id ? ' data-open-wid="' + esc(it.workout_id) + '"' : "") + '><div class="h4-qt"><b>' + esc(it.name || "Session") +
       (review ? ' <span class="h4-tag">to review</span>' : "") + '</b><span class="h4-sm">' + esc(sub) + "</span>" + when(it) + "</div>" + pills(it, review) + suggested(it) +
-      (strength ? '<button type="button" class="h4-btn" data-logsets="' + esc(id) + '">Log sets</button>' :
+      (strength ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-logsets="' + esc(id) + '">Log sets</button>' :
         '<b class="h4-tss">' + esc(it.tss_label ? it.tss_label.replace(" TSS", "") : "") + ' <span class="h4-sm">' + (it.tss_label ? "TSS" : "") + "</span></b>") + copyBtn(it) + "</div>";
   }
   function node(cls, head, sub, body) {
@@ -8887,7 +8887,7 @@
     var w = st && st.weight_kg != null ? st.weight_kg : sum.weight_kg, ft = st && st.feet != null ? st.feet : sum.feet;
     var done = w != null || ft != null || !!sum.logged;
     return '<span class="h4-ckline" data-ck-line>' +
-      '<button type="button" class="h4-btn" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
       '<a class="h4-cklink" href="#checkin" data-ck-jump data-ck-done' + (done ? "" : " hidden") + '>Check-in done <span data-ck-sum>' + esc(sumText(w, ft)) + "</span></a></span>";
   }
   function sumText(w, ft) { return [w != null ? w + " kg" : null, ft != null ? "feet " + ft : null].filter(Boolean).join(", "); }
@@ -8907,22 +8907,22 @@
     if (it.state !== "draft") return r;
     var id = esc(it.planned_id || it.id);
     return r.replace('<div class="h4-q"', '<div class="h4-q h4-q--draft" data-draft-row="' + id + '"').replace(/<\/div>$/,
-      '<span class="h4-dact"><button type="button" class="h4-btn" data-keep-draft="' + id + '">Keep</button>' +
-      '<button type="button" class="h4-btn" data-edit-draft="' + id + '" data-date="' + esc(it.date) + '">Edit</button>' +
-      '<button type="button" class="h4-btn" data-drop-draft="' + id + '" aria-label="Remove draft">✕</button></span></div>');
+      '<span class="h4-dact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-keep-draft="' + id + '">Keep</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-edit-draft="' + id + '" data-date="' + esc(it.date) + '">Edit</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-drop-draft="' + id + '" aria-label="Remove draft"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>');
   }
   function nextDays(g) {
     if (g.empty) {
       return node("", g.until_label ? "Nothing planned until " + g.until_label : "Nothing planned", "next days",
         '<div class="h4-q h4-q--empty"><div class="h4-qt"><b>Nothing planned until ' + esc(g.until_label || "later") + '</b><span class="h4-sm">Draft the rest of the week</span></div>' +
-        '<button type="button" class="h4-btn h4-btn--lime" data-draft-week="' + esc(g.draft_week || "") + '">Draft the rest of the week</button></div>');
+        '<button type="button" class="rv-btn rv-btn--sm rv-btn--lime" data-draft-week="' + esc(g.draft_week || "") + '">Draft the rest of the week</button></div>');
     }
     return (g.days || []).map(function (d) {
       var r = d.race, p = r && r.panel || {}, it = (d.items || [])[0] || {};
       if (r) {
         return node("", d.label, "planned", '<div class="h4-q h4-q--dark"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race' + (r.priority ? " · " + esc(r.priority) : "") +
           '</span><div class="h4-qt"><b>' + esc(it.name || p.race_name) + '</b><span class="h4-sm">' + esc(r.line || "") + '</span></div><b class="h4-mono">' + esc(r.est_label || "") +
-          '</b><button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(p.race_id || "") + '">Race plan</button></div>');
+          '</b><button type="button" class="rv-btn rv-btn--sm rv-btn--lime" data-raceplan="' + esc(p.race_id || "") + '">Race plan</button></div>');
       }
       return node("", d.label, "planned", d.items.map(draftRow).join(""));
     }).join("");
@@ -9206,9 +9206,9 @@
     if (!s || !s.state || s.state === 'none') return '';
     var n = (s.changes || []).length, t;
     if (s.state === 'refining') t = '<span class="rf-spin" aria-hidden="true"></span>Refining with AI… <span class="rf-sub">Your Python draft is ready to use.</span>';
-    else if (s.state === 'ready') t = '✨ AI refinement ready · ' + plural(n, 'change') + ' <button type="button" class="rf-btn rf-btn--pri" data-rf="review">Review</button><button type="button" class="rf-btn" data-rf="dismiss">Dismiss</button>';
-    else if (s.state === 'outdated') t = 'Outdated · You edited this week after the refinement started <button type="button" class="rf-btn" data-rf="again">Refine again</button>';
-    else t = '<span class="rf-sub">AI refinement did not finish. Your Python draft is unchanged.</span> <button type="button" class="rf-btn" data-rf="again">Retry</button>';
+    else if (s.state === 'ready') t = '✨ AI refinement ready · ' + plural(n, 'change') + ' <button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf="review">Review</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="dismiss">Dismiss</button>';
+    else if (s.state === 'outdated') t = 'Outdated · You edited this week after the refinement started <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="again">Refine again</button>';
+    else t = '<span class="rf-sub">AI refinement did not finish. Your Python draft is unchanged.</span> <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="again">Retry</button>';
     return '<div class="rf-notice rf-notice--' + esc(s.state) + '" data-rf-state="' + esc(s.state) + '" role="status">' + t + '</div>';
   }
 
@@ -9234,8 +9234,8 @@
       '<div class="rf-cmp">' + side('rf-py', 'PYTHON', c.python) + '<span class="rf-arrow">→</span>' + side('rf-ai', 'AI', c.ai) + '</div>' +
       (c.reason ? '<div class="rf-why">✨ ' + esc(c.reason) + '</div>' : '') +
       (c.result ? '<div class="rf-res">' + esc(c.result) + '</div>' : '') +
-      '<div class="rf-row"><button type="button" class="rf-btn" data-rf-keep>Keep Python</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-rf-accept>Accept</button></div></div>';
+      '<div class="rf-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf-keep>Keep Python</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf-accept>Accept</button></div></div>';
   }
 
   function openDrawer(s, ws, onChange) {
@@ -9243,11 +9243,11 @@
     var ch = s.changes || [];
     var el = document.createElement('aside');
     el.id = 'rf-drawer'; el.className = 'rf-drawer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'AI refinement review');
-    el.innerHTML = '<div class="rf-dh"><b>AI refinement review</b><button type="button" class="rf-btn" data-rf-close aria-label="Close">✕</button></div>' +
+    el.innerHTML = '<div class="rf-dh"><b>AI refinement review</b><button type="button" class="rv-btn rv-btn--icon" data-rf-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="rf-body">' + ch.map(changeHtml).join('') +
       (s.dropped ? '<div class="rf-drop">' + plural(s.dropped, 'suggestion') + ' dropped: not valid for this week.</div>' : '') + '</div>' +
-      '<div class="rf-df"><button type="button" class="rf-btn" data-rf-keep-all>Keep Python for all</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-rf-accept-all>Accept all (' + ch.length + ')</button></div>';
+      '<div class="rf-df"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf-keep-all>Keep Python for all</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf-accept-all>Accept all (' + ch.length + ')</button></div>';
     document.body.appendChild(el);
     var pid = s.proposal_id;
     function done(promise, card) {
@@ -9437,7 +9437,7 @@
   function status(k) { return '<span class="h4-st2" data-ck-status="' + k + '" aria-live="polite"></span>'; }
   function weightCtl() {
     return '<span class="h4-wctl"><input class="h4-inp" data-ck-weight inputmode="decimal" enterkeyhint="done" aria-label="' + esc(label("weight_kg", "Weight (kg)")) + '">' +
-      '<button type="button" class="h4-btn h4-savebtn" data-ck-save hidden>Save</button></span>' + status("weight_kg");
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-ck-save hidden>Save</button></span>' + status("weight_kg");
   }
   function validWeight(txt) {
     var f = fdef("weight_kg"), t = String(txt).trim().replace(",", ".");
@@ -9516,7 +9516,7 @@
     if (!view || (!view.title && !plan)) return "";
     var hasGoal = !!plan;
     return '<div class="h4-ln"></div><div class="h4-sp"><div><div class="h4-big2" data-ck-title>' + esc(view.title || "Weight") + '</div><div class="h4-sub">' + esc(view.subtitle || "") + "</div></div>" +
-      (hasGoal ? '<button type="button" class="h4-btn h4-btn--sm" data-ck-plan-edit>Edit plan</button>' : "") + "</div>" +
+      (hasGoal ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ck-plan-edit>Edit plan</button>' : "") + "</div>" +
       (hasGoal ? phaseBar() : "") + chart() +
       (message ? '<div class="h4-msg" data-ck-msg>' + esc(message) + "</div>" : "");
   }
@@ -9525,13 +9525,13 @@
     return '<div class="h4-sp h4-toprow"><div class="h4-wcol"><div class="h4-sub">' + lab("weight_kg", "Weight (kg)") + '</div><div class="h4-wbox"><button type="button" class="h4-stp" data-ck-step="-0.1" aria-label="Minus 0.1 kg">−</button>' +
       '<input class="h4-inp h4-winp" data-ck-weight inputmode="decimal" enterkeyhint="done" aria-label="' + esc(label("weight_kg", "Weight (kg)")) + '" value="' + (w == null ? "" : esc(w)) + '" placeholder="kg">' +
       '<span class="h4-kg">kg</span><button type="button" class="h4-stp" data-ck-step="0.1" aria-label="Plus 0.1 kg">+</button></div></div>' +
-      '<span class="h4-wsave">' + status("weight_kg") + '<button type="button" class="h4-btn h4-savebtn" data-ck-save hidden>Save</button></span>' +
+      '<span class="h4-wsave">' + status("weight_kg") + '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-ck-save hidden>Save</button></span>' +
       '<div class="h4-feet"><div class="h4-sub">' + lab("feet", "Feet numbness") + "</div>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div></div>";
   }
   function editPanel() {
     var e = editing, ph = (view && view.phases) || [], av = (checklist && checklist.available) || [];
     var rl = plan.reach_labels && plan.reach_labels[String(e.speed)];
-    return '<div class="h4-hrow"><span class="h4-lbl">Weight plan</span><button type="button" class="h4-btn h4-btn--sm" data-ck-plan-cancel aria-label="Close">✕</button></div>' +
+    return '<div class="h4-hrow"><span class="h4-lbl">Weight plan</span><button type="button" class="rv-btn rv-btn--icon" data-ck-plan-cancel aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="h4-sp"><div><div class="h4-big2">Goal <span data-ck-goal-num>' + esc(e.goal) + '</span> kg</div><div class="h4-sub" data-ck-reach>' +
       (rl ? "You reach it around " + esc(rl) + "." : "Not reached inside your season at this speed.") + '</div></div>' +
       '<div class="h4-wbox"><button type="button" class="h4-stp" data-ck-goal="-0.5" aria-label="Goal minus 0.5 kg">−</button><b class="h4-kg2">' + esc(e.goal) + ' kg</b><button type="button" class="h4-stp" data-ck-goal="0.5" aria-label="Goal plus 0.5 kg">+</button></div></div>' +
@@ -9546,7 +9546,7 @@
         var on = e.items.indexOf(a.key) >= 0;
         return '<button type="button" class="h4-chip2' + (on ? " on" : "") + '" data-ck-item="' + esc(a.key) + '" aria-pressed="' + (on ? "true" : "false") + '">' + esc(a.label) + "</button>";
       }).join("") + '</div><div class="h4-st2 h4-st2--error" data-ck-edit-err aria-live="polite"></div>' +
-      '<div class="h4-actions"><button type="button" class="h4-btn" data-ck-plan-cancel>Cancel</button><button type="button" class="h4-btn h4-btn--navy" data-ck-plan-save>Save plan</button></div>';
+      '<div class="h4-actions"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ck-plan-cancel>Cancel</button><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-ck-plan-save>Save plan</button></div>';
   }
   var OPT = "";
 
@@ -9564,7 +9564,7 @@
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Daily check-in</span>' + count + "</div>" + weightRow() + tiles() +
       (c.steps_label != null ? '<div class="h4-sub h4-stepsline" data-ck-steps>Steps <b class="h4-mono">' + esc(c.steps_label) + "</b> from the watch</div>" : "") +
       planPart() +
-      (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="h4-btn h4-btn--navy" data-ck-weekly href="' +
+      (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="rv-btn rv-btn--sm rv-btn--primary" data-ck-weekly href="' +
         esc(c.weekly_href) + '">Do check-in</a></div>' : "");
     host.classList.remove("h4-slot");
     sync();
@@ -10137,7 +10137,7 @@
       var host = SECTION_HOST[name] && $(SECTION_HOST[name]);
       if (!host) return;
       host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
-        '<button type="button" data-h4-section-retry="' + esc(name) + '">Retry</button></p>';
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-h4-section-retry="' + esc(name) + '">Retry</button></p>';
       host.querySelector("[data-h4-section-retry]").addEventListener("click", function () { load(true); });
     });
   }
@@ -10163,7 +10163,7 @@
     $("h4-root").setAttribute("aria-busy", "false");
   }
   function fail() {
-    $("h4-kpis").innerHTML = '<p class="h4-err" style="grid-column:1/-1">Could not load Home. <button type="button" id="h4-retry">Retry</button></p>';
+    $("h4-kpis").innerHTML = '<p class="h4-err" style="grid-column:1/-1">Could not load Home. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="h4-retry">Retry</button></p>';
     $("h4-retry").addEventListener("click", function () { load(true); });
   }
   function getPart(url, tag, force) {
@@ -10186,7 +10186,7 @@
     ["trend", "signal", "load", "anchors", "results"].forEach(function (id) {
       var host = $(id); if (!host || host.querySelector(".h4-err")) return;
       host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
-        '<button type="button" data-h4-slow-retry>Retry</button></p>';
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-h4-slow-retry>Retry</button></p>';
       host.querySelector("[data-h4-slow-retry]").addEventListener("click", function () { load(true); });
     });
     $("h4-root").setAttribute("aria-busy", "false");

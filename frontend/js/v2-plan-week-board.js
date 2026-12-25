@@ -255,9 +255,9 @@
         '<span class="wk-sub" id="v2-week-sub">' + esc(sub) + ((data.days || []).some(function (d) { return d.recovery; }) ? ' \u00b7 <button type="button" class="wk-link wk-link--btn" data-rec-open="">Change recovery</button>' : '') + (nothing ? (sub ? ' · ' : '') + (farOut(data.week_start, today) ? 'Sessions are drafted week by week. Press Draft the week to plan this one now.' : 'Nothing planned yet') : '') + '</span></div>' +
         '</div>' +
         '<div class="wk-tools">' +
-        '<span class="wk-more gd-wrap"><button type="button" class="wk-btn wk-btn--primary" id="v3-draft-week" aria-haspopup="menu" aria-expanded="false">Draft the week ▾</button>' +
+        '<span class="wk-more gd-wrap"><button type="button" class="rv-btn rv-btn--primary" id="v3-draft-week" aria-haspopup="menu" aria-expanded="false">Draft the week ▾</button>' +
         (window.V3GuidedDraft ? window.V3GuidedDraft.menuHtml(rfs) : '') + '</span>' +
-        '<span class="wk-more"><button type="button" class="wk-btn" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
+        '<span class="wk-more"><button type="button" class="rv-btn rv-btn--secondary" id="v2-week-more" aria-haspopup="menu" aria-expanded="false" aria-label="More week actions">More ▾</button>' + menu + '</span>' +
         '</div></div>' +
         '<div id="rf-notice-host">' + (window.RefineAI ? window.RefineAI.noticeHtml(rfs) : '') + '</div>' +
         '<div class="wk-nums">' +
@@ -266,7 +266,7 @@
         num('Race', raceTss || '—', '<span class="wk-unit">' + esc(raceSub) + '</span>') +
         '<div class="wk-num"><span class="wk-lbl">Week target</span><div class="wk-big"><span' + (plan ? ' data-count="Week target" data-val="' + plan + '"' : '') + '>' + (plan || '—') + '</span>' +
         ' <a class="wk-link" href="/v2/performance?tab=season">from Season ›</a>' +
-        ' <button type="button" class="wk-link wk-link--btn wk-gear" id="v2-plan-settings-gear" aria-label="Plan settings" title="Plan settings">⚙</button>' +
+        ' <button type="button" class="rv-btn rv-btn--icon" id="v2-plan-settings-gear" aria-label="Plan settings" title="Plan settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>' +
         (raceTss ? '<div class="wk-sub">+ race ' + raceTss + '</div>' : '') + '</div></div></div>' +
         '<div class="wk-prog">' + barHtml((data.bars || {}).km, 'km', 'k') + barHtml((data.bars || {}).tss, 'tss', 't') +
         ((data.bars || {}).strength_line ? '<div class="wk-sub" id="wk-strength-line">' + esc(data.bars.strength_line) + '</div>' : '') +
@@ -318,7 +318,7 @@
       if (!n || !n.active) return '';
       return '<div class="wk-pain-notice" role="status" data-pain-notice>' +
         '<span class="wk-pain-text">' + esc(n.text || 'Check this: pain note') + '</span>' +
-        '<button type="button" class="rv-btn rv-btn--ghost" data-pain-clear>Clear</button></div>';
+        '<button type="button" class="rv-btn rv-btn--text" data-pain-clear>Clear</button></div>';
     }
 
     function bindPainNotice(rootEl, data) {
@@ -498,7 +498,7 @@
       el.id = 'rv-undo-toast';
       el.className = 'rv-undo-toast';
       el.setAttribute('role', 'status');
-      el.innerHTML = '<span>' + esc(msg) + '</span><button type="button" id="rv-undo-btn">Undo</button>';
+      el.innerHTML = '<span>' + esc(msg) + '</span><button type="button" class="rv-btn rv-btn--text rv-btn--sm" id="rv-undo-btn">Undo</button>';
       document.body.appendChild(el);
       var t = window.setTimeout(function () { el.remove(); }, 8000);
       el.querySelector('#rv-undo-btn').onclick = function () { window.clearTimeout(t); el.remove(); onUndo(); };

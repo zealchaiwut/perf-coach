@@ -233,7 +233,7 @@
       '<label><span>Reps</span><input inputmode="numeric" data-f="reps" value="' + esc(String(s.reps)) + '"></label>' +
       '<label><span>kg</span><input inputmode="decimal" data-f="kg" value="' + esc(String(s.kg)) + '"></label>' +
       '<label><span>Rest s</span><input inputmode="numeric" data-f="rest" value="' + esc(String(s.rest)) + '"></label>' +
-      '<button type="button" class="v3-str-x" data-rm-set aria-label="Remove set ' + (si + 1) + '">×</button></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-rm-set aria-label="Remove set ' + (si + 1) + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
   }
 
   function exerciseCard(ex, ei) {
@@ -242,11 +242,11 @@
       '<div class="v3-str-exhead"><span class="v3-str-grip" aria-hidden="true">⋮⋮</span>' +
       (grouped ? '<span class="v3-str-superset-tag">' + esc(ex.pair_label || 'Superset') + '</span>' : '') +
       '<strong>' + esc(ex.name) + '</strong><span class="v3-str-spacer"></span>' +
-      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
-      '<button type="button" class="v3-str-x" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '">×</button></div>' +
+      (ei > 0 ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-group="' + ei + '">' + (grouped && state.exercises[ei - 1].section_id === ex.section_id ? 'Ungroup' : 'Group') + '</button>' : '') +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rm-ex="' + ei + '" aria-label="Remove ' + esc(ex.name) + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       ex.sets.map(function (s, si) { return setRow(ei, si, s); }).join('') +
-      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-add-set="' + ei + '">Add set</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--small" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
+      '<div class="v3-str-setbtns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-add-set="' + ei + '">Add set</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-dup-set="' + ei + '"' + (ex.sets.length ? '' : ' disabled') + '>Duplicate last set</button></div></div>';
   }
 
   function renderEdit() {
@@ -271,7 +271,7 @@
       '</section>' +
       '<section class="v3-str-card"><h3>Exercises</h3>' +
       (state.suggestion.length && !state.exercises.length
-        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--small" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
+        ? '<p class="v3-str-backfill">Notes name ' + esc(state.suggestion.join(', ')) + '. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v2-str-backfill">Turn notes into exercises</button></p>' : '') +
       '<div id="v2-str-exlist">' + state.exercises.map(exerciseCard).join('') + '</div>' +
       '<div class="v3-str-picker"><input id="v2-str-lib-q" placeholder="Search exercise library" autocomplete="off" role="combobox" aria-expanded="false">' +
       '<ul id="v2-str-lib-list" class="v3-str-lib" role="listbox" hidden></ul></div></section>' +

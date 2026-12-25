@@ -216,19 +216,19 @@
       return '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
         '<span class="rv-anchor-name">' + esc(a.label) + "</span>" +
         '<span class="rv-anchor-best">' + best + "</span>" +
-        '<span class="rv-anchor-step"><button type="button" data-anchor-dec="' + i + '" aria-label="Lower target by 2.5 kg">−</button>' +
+        '<span class="rv-anchor-step"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-dec="' + i + '" aria-label="Lower target by 2.5 kg">−</button>' +
         '<input type="number" step="0.5" min="1" class="rv-mono rv-anchor-input" data-anchor-kg="' + i + '" value="' + esc(String(tgtKg)) + '" aria-label="' + esc(a.label) + ' target in kg">' +
         '<span class="rv-mono">kg</span>' +
-        '<button type="button" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
         '<span class="rv-anchor-factor" data-anchor-factor-lab="' + i + '">' + esc(a.basis_label || (fac + " × body weight")) + (pb ? "" : " (" + esc(mass ? kg(mass) : "—") + ")") + "</span>" +
         '<span class="rv-anchor-score"><span class="rv-mono" data-anchor-score="' + i + '">' + (sc != null ? esc(String(sc)) : "—") + "</span>" +
         '<span class="rv-anchor-bar" aria-hidden="true"><span style="width:' + (sc != null ? sc : 0) + '%"></span></span></span>' +
-        '<span class="rv-anchor-actions"><button type="button" data-anchor-reset="' + i + '">Reset</button>' +
-        '<button type="button" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></span></div>';
+        '<span class="rv-anchor-actions"><button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-reset="' + i + '">Reset</button>' +
+        '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></span></div>';
     }).join("");
     var add =
       '<div class="rv-anchor-add"><input type="search" data-anchor-add-q placeholder="Add a lift from the library" aria-label="Add a lift from the library" list="v2-anchor-lib">' +
-      '<datalist id="v2-anchor-lib"></datalist><button type="button" data-anchor-add>Add lift</button></div>';
+      '<datalist id="v2-anchor-lib"></datalist><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-add>Add lift</button></div>';
     host.innerHTML = head + rows + add;
 
     function payload(mutate) {
@@ -477,7 +477,7 @@
       action = '<span class="rv-chip" data-testid="focus-queued">Queued for week of ' + esc(queuedItem.earliest_week) + "</span>";
     } else {
       action = '<div class="rv-row" style="flex-wrap:wrap;align-items:center;gap:10px">' +
-        '<button type="button" class="rv-btn rv-btn--accent" id="v2-focus-queue">' + weekLbl + "</button>" + tss + "</div>";
+        '<button type="button" class="rv-btn rv-btn--lime" id="v2-focus-queue">' + weekLbl + "</button>" + tss + "</div>";
     }
     var whyTitle = "Why " + focus.label + " and not the others";
     var dist = data.distance_class || "marathon";
@@ -824,7 +824,7 @@
       esc(Math.round(work.tss_estimate)) + " TSS / wk</span>" : "";
     var action = "";
     if (work.queueable && !queuedItem) {
-      action = '<button type="button" class="rv-btn rv-btn--accent" id="v2-focus-queue">Queue this work</button>';
+      action = '<button type="button" class="rv-btn rv-btn--lime" id="v2-focus-queue">Queue this work</button>';
     } else if (queuedItem) {
       action = '<span class="rv-chip" data-testid="focus-queued">Queued for week of ' + esc(queuedItem.earliest_week) + "</span>";
     }
@@ -901,7 +901,7 @@
         (a.axis === "power_to_weight" ? "CP is fresh. Weight trend is still read daily." : "this axis is fresh.") +
         "</p>" +
         (a.axis === "power_to_weight"
-          ? '<a class="rv-btn rv-btn--secondary" href="/v2/settings#thresholds">Update CP</a>'
+          ? '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds">Update CP</a>'
           : "");
     }
     if (mode === "focus") {
@@ -1057,7 +1057,7 @@
         ? '<span class="rv-work-on-tss">+' + esc(Math.round(work.tss_estimate)) + " TSS / wk</span>" : "";
       var qBtn = "";
       if (work.queueable && !queuedItem) {
-        qBtn = '<button type="button" class="rv-btn rv-btn--accent rv-btn--sm" data-queue-focus>Queue this work</button>';
+        qBtn = '<button type="button" class="rv-btn rv-btn--lime rv-btn--sm" data-queue-focus>Queue this work</button>';
       } else if (queuedItem) {
         qBtn = '<span class="rv-chip" data-testid="focus-queued">in this week\'s plan · ' + esc(prettyIso(queuedItem.earliest_week)) + "</span>";
       }
@@ -1309,8 +1309,8 @@
     }
     var items = sorted.map(function (it) {
       var action = "";
-      if (it.action === "update_cp") {
-        action = '<a class="rv-btn rv-btn--secondary" href="/v2/settings#thresholds" data-readiness-action="update-cp" style="min-height:36px">Update CP</a>';
+      if (it.action === "update_cp" && it.state !== "done") {
+        action = '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds" data-readiness-action="update-cp">Update CP</a>';
       } else if (it.state !== "done" && (it.next_step || it.next_href)) {
         action = '<a href="' + esc(it.next_href || "/v2/training/plan") + '">' + esc(it.next_step || "See the plan") + "</a>";
       }
@@ -2063,7 +2063,7 @@
       '<label class="sr-only" for="actual-' + esc(r.id) + '">Finish time</label>' +
       '<input id="actual-' + esc(r.id) + '" type="text" inputmode="numeric" placeholder="h:mm:ss" data-actual-input value="' +
       esc(sug ? fmtHMS(sug.moving_seconds) : "") + '">' +
-      '<button type="button" class="rv-btn rv-btn--accent rv-btn--sm" data-record="' + esc(r.id) + '">Record</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--lime rv-btn--sm" data-record="' + esc(r.id) + '">Record</button></div>' +
       raceRowIcons(r) + "</div></div>";
   }
 
@@ -2682,7 +2682,7 @@
         '<div class="rv-row"><span style="font-size:14px;font-weight:700">Review due \u00b7 decided ' + esc(review.decided_on) + "</span>" + dueChip + "</div>" +
         ((review.review_lines || []).map(function (l) { return "<p class=\"rv-subtitle\">" + esc(l) + "</p>"; }).join("") || "") +
         '<label class="rv-label">Outcome<textarea data-outcome-text rows="3" maxlength="1000" style="width:100%" placeholder="What actually happened"></textarea></label>' +
-        '<div class="rv-row"><button type="button" class="rv-btn rv-btn--accent" data-save-outcome>Save outcome</button>' +
+        '<div class="rv-row"><button type="button" class="rv-btn rv-btn--lime" data-save-outcome>Save outcome</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" data-not-applied>Didn\u2019t apply it</button></div></div>';
     }
     var hist = (data.history || []).map(function (h) {

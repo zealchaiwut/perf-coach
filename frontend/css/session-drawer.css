@@ -6,14 +6,11 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-row { display: inline-flex; gap: 6px; align-items: center; }
 .sd-wrap { flex-wrap: wrap; }
 .sd-gap14 { gap: 14px; }
-.sd-ibn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid #c9d2e3; background: #fff; display: inline-flex; align-items: center; justify-content: center; color: #0b1530; cursor: pointer; font: inherit; font-size: 15px; padding: 0; }
-.sd-ibn:disabled { opacity: .4; cursor: default; }
 .sd-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
 .sd-title { display: flex; flex-direction: column; gap: 6px; }
 .sd-name-row { display: flex; align-items: center; gap: 8px; }
 .sd-name { font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
 .sd-name-in { flex: 1; font-size: 18px; font-weight: 700; }
-.sd-edit-name { border: 0; background: transparent; color: #56627f; cursor: pointer; font-size: 16px; padding: 4px; }
 .sd-sub { font-size: 13px; color: #56627f; line-height: 1.5; }
 .sd-sp { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #56627f; }
 .sd-chip { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
@@ -58,8 +55,6 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-tbl th, .sd-tbl td { text-align: left; padding: 4px 6px; }
 /* Footer pinned to the bottom of the drawer: no empty band beneath it. */
 .sd-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 24px; border-top: 1px solid #dfe5f1; background: #fff; flex-shrink: 0; position: sticky; bottom: 0; }
-.sd-btn { appearance: none; font: inherit; font-size: 13px; font-weight: 700; border-radius: 10px; min-height: 36px; padding: 7px 12px; background: #fff; color: #0b1530; border: 1px solid #c9d2e3; cursor: pointer; white-space: nowrap; }
-.sd-btnp { background: #0b1530; color: #fff; border-color: #0b1530; }
 .sd-link { font-size: 13px; font-weight: 700; text-decoration: none; color: #0b1530; }
 .sd-danger { color: #b91c1c; }
 .sd-foot .sd-row { gap: 8px; }
@@ -143,8 +138,6 @@ body.rv-page .sd-pills.rv-session-tags { justify-content: flex-start; max-width:
 @media (prefers-reduced-motion:reduce){.sd-sk *::after,.sd-sk>*::after{animation:none!important}}
 
 /* #2332 board 22a: one footer, all buttons one size; disabled header buttons; read-only values; design-system alerts */
-.sd-foot .sd-btn { min-width: 86px; min-height: 40px; text-align: center; }
-.sd-btn-red { background: #fff; color: #b91c1c; border-color: #b91c1c; }
 .sd-ibn:disabled, .sd-ibn[aria-disabled="true"] { background: #f2f4f9; border-color: #e6eaf3; color: #b6bfd1; opacity: 1; cursor: not-allowed; }
 .sd-dayval { font-size: 18px; font-weight: 800; color: #0b1530; }
 .sd-sum { font-weight: 600; color: #5b6784; text-transform: none; letter-spacing: 0; }

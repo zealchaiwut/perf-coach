@@ -15,7 +15,7 @@
   function suggested(it) {
     if (!it.rpe_suggested || !it.workout_id) return "";
     return '<span class="h4-rpe-sug" data-rpe-suggested><span class="h4-rpe-sug__pill">RPE ' + esc(it.suggested_rpe) + ' · suggested</span>' +
-      '<button type="button" class="h4-btn" data-confirm-rpe="' + esc(it.workout_id) + '">Confirm</button></span>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-confirm-rpe="' + esc(it.workout_id) + '">Confirm</button></span>';
   }
   function when(it) {
     if (!it.start_label) return "";
@@ -24,13 +24,13 @@
   /* #2168 low-key copy-ids button; ids come from the row as given. */
   function copyBtn(it) {
     var o = { session: it.planned_id || (it.workout_id ? "" : (it.kind === "race" ? "" : it.id)), workout: it.workout_id, race: it.race_id, date: it.date };
-    return '<button type="button" class="h4-ids" data-copy-ids="' + esc(JSON.stringify(o)) + '" aria-label="Copy ids" title="Copy ids">⋯</button>';
+    return '<button type="button" class="rv-btn rv-btn--icon" data-copy-ids="' + esc(JSON.stringify(o)) + '" aria-label="Copy ids" title="Copy ids"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>';
   }
   function raceCard(it) {
     return '<div class="h4-q h4-q--dark" data-race-item="' + esc(it.race_id || "") + '"' + (it.workout_id ? ' data-race-wid="' + esc(it.workout_id) + '"' : "") + ' data-race-date="' + esc(it.date || "") + '"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race</span>' +
       '<div class="h4-qt"><b>' + esc(it.name || "Race") + "</b>" + when(it) + '<span class="h4-sm">' + esc(it.metrics_line || "") + "</span></div>" +
       (it.tss_label ? '<b class="h4-mono">' + esc(it.tss_label) + "</b>" : "") +
-      '<button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button>' + copyBtn(it) + '</div>';
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--lime" data-raceplan="' + esc(it.race_id || "") + '">Race plan</button>' + copyBtn(it) + '</div>';
   }
   function row(it, review) {
     var strength = /strength|plyo|lift|mobility/i.test(it.kind || it.type || "");
@@ -38,7 +38,7 @@
     var id = it.workout_id || it.id;
     return '<div class="h4-q' + (review ? " h4-q--rev" : "") + '" data-wid="' + esc(id) + '"' + (it.workout_id ? ' data-open-wid="' + esc(it.workout_id) + '"' : "") + '><div class="h4-qt"><b>' + esc(it.name || "Session") +
       (review ? ' <span class="h4-tag">to review</span>' : "") + '</b><span class="h4-sm">' + esc(sub) + "</span>" + when(it) + "</div>" + pills(it, review) + suggested(it) +
-      (strength ? '<button type="button" class="h4-btn" data-logsets="' + esc(id) + '">Log sets</button>' :
+      (strength ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-logsets="' + esc(id) + '">Log sets</button>' :
         '<b class="h4-tss">' + esc(it.tss_label ? it.tss_label.replace(" TSS", "") : "") + ' <span class="h4-sm">' + (it.tss_label ? "TSS" : "") + "</span></b>") + copyBtn(it) + "</div>";
   }
   function node(cls, head, sub, body) {
@@ -52,7 +52,7 @@
     var w = st && st.weight_kg != null ? st.weight_kg : sum.weight_kg, ft = st && st.feet != null ? st.feet : sum.feet;
     var done = w != null || ft != null || !!sum.logged;
     return '<span class="h4-ckline" data-ck-line>' +
-      '<button type="button" class="h4-btn" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
       '<a class="h4-cklink" href="#checkin" data-ck-jump data-ck-done' + (done ? "" : " hidden") + '>Check-in done <span data-ck-sum>' + esc(sumText(w, ft)) + "</span></a></span>";
   }
   function sumText(w, ft) { return [w != null ? w + " kg" : null, ft != null ? "feet " + ft : null].filter(Boolean).join(", "); }
@@ -72,22 +72,22 @@
     if (it.state !== "draft") return r;
     var id = esc(it.planned_id || it.id);
     return r.replace('<div class="h4-q"', '<div class="h4-q h4-q--draft" data-draft-row="' + id + '"').replace(/<\/div>$/,
-      '<span class="h4-dact"><button type="button" class="h4-btn" data-keep-draft="' + id + '">Keep</button>' +
-      '<button type="button" class="h4-btn" data-edit-draft="' + id + '" data-date="' + esc(it.date) + '">Edit</button>' +
-      '<button type="button" class="h4-btn" data-drop-draft="' + id + '" aria-label="Remove draft">✕</button></span></div>');
+      '<span class="h4-dact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-keep-draft="' + id + '">Keep</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-edit-draft="' + id + '" data-date="' + esc(it.date) + '">Edit</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-drop-draft="' + id + '" aria-label="Remove draft"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>');
   }
   function nextDays(g) {
     if (g.empty) {
       return node("", g.until_label ? "Nothing planned until " + g.until_label : "Nothing planned", "next days",
         '<div class="h4-q h4-q--empty"><div class="h4-qt"><b>Nothing planned until ' + esc(g.until_label || "later") + '</b><span class="h4-sm">Draft the rest of the week</span></div>' +
-        '<button type="button" class="h4-btn h4-btn--lime" data-draft-week="' + esc(g.draft_week || "") + '">Draft the rest of the week</button></div>');
+        '<button type="button" class="rv-btn rv-btn--sm rv-btn--lime" data-draft-week="' + esc(g.draft_week || "") + '">Draft the rest of the week</button></div>');
     }
     return (g.days || []).map(function (d) {
       var r = d.race, p = r && r.panel || {}, it = (d.items || [])[0] || {};
       if (r) {
         return node("", d.label, "planned", '<div class="h4-q h4-q--dark"><i class="h4-beam" aria-hidden="true"></i><span class="h4-ty">Race' + (r.priority ? " · " + esc(r.priority) : "") +
           '</span><div class="h4-qt"><b>' + esc(it.name || p.race_name) + '</b><span class="h4-sm">' + esc(r.line || "") + '</span></div><b class="h4-mono">' + esc(r.est_label || "") +
-          '</b><button type="button" class="h4-btn h4-btn--lime" data-raceplan="' + esc(p.race_id || "") + '">Race plan</button></div>');
+          '</b><button type="button" class="rv-btn rv-btn--sm rv-btn--lime" data-raceplan="' + esc(p.race_id || "") + '">Race plan</button></div>');
       }
       return node("", d.label, "planned", d.items.map(draftRow).join(""));
     }).join("");

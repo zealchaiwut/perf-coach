@@ -22,7 +22,7 @@
   function status(k) { return '<span class="h4-st2" data-ck-status="' + k + '" aria-live="polite"></span>'; }
   function weightCtl() {
     return '<span class="h4-wctl"><input class="h4-inp" data-ck-weight inputmode="decimal" enterkeyhint="done" aria-label="' + esc(label("weight_kg", "Weight (kg)")) + '">' +
-      '<button type="button" class="h4-btn h4-savebtn" data-ck-save hidden>Save</button></span>' + status("weight_kg");
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-ck-save hidden>Save</button></span>' + status("weight_kg");
   }
   function validWeight(txt) {
     var f = fdef("weight_kg"), t = String(txt).trim().replace(",", ".");
@@ -101,7 +101,7 @@
     if (!view || (!view.title && !plan)) return "";
     var hasGoal = !!plan;
     return '<div class="h4-ln"></div><div class="h4-sp"><div><div class="h4-big2" data-ck-title>' + esc(view.title || "Weight") + '</div><div class="h4-sub">' + esc(view.subtitle || "") + "</div></div>" +
-      (hasGoal ? '<button type="button" class="h4-btn h4-btn--sm" data-ck-plan-edit>Edit plan</button>' : "") + "</div>" +
+      (hasGoal ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ck-plan-edit>Edit plan</button>' : "") + "</div>" +
       (hasGoal ? phaseBar() : "") + chart() +
       (message ? '<div class="h4-msg" data-ck-msg>' + esc(message) + "</div>" : "");
   }
@@ -110,13 +110,13 @@
     return '<div class="h4-sp h4-toprow"><div class="h4-wcol"><div class="h4-sub">' + lab("weight_kg", "Weight (kg)") + '</div><div class="h4-wbox"><button type="button" class="h4-stp" data-ck-step="-0.1" aria-label="Minus 0.1 kg">−</button>' +
       '<input class="h4-inp h4-winp" data-ck-weight inputmode="decimal" enterkeyhint="done" aria-label="' + esc(label("weight_kg", "Weight (kg)")) + '" value="' + (w == null ? "" : esc(w)) + '" placeholder="kg">' +
       '<span class="h4-kg">kg</span><button type="button" class="h4-stp" data-ck-step="0.1" aria-label="Plus 0.1 kg">+</button></div></div>' +
-      '<span class="h4-wsave">' + status("weight_kg") + '<button type="button" class="h4-btn h4-savebtn" data-ck-save hidden>Save</button></span>' +
+      '<span class="h4-wsave">' + status("weight_kg") + '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-ck-save hidden>Save</button></span>' +
       '<div class="h4-feet"><div class="h4-sub">' + lab("feet", "Feet numbness") + "</div>" + seg("data-feet", state.feet, [[0, 0, "0"], [1, 1, "1"], [2, 2, "2"], [3, 3, "3"]]) + "</div></div>";
   }
   function editPanel() {
     var e = editing, ph = (view && view.phases) || [], av = (checklist && checklist.available) || [];
     var rl = plan.reach_labels && plan.reach_labels[String(e.speed)];
-    return '<div class="h4-hrow"><span class="h4-lbl">Weight plan</span><button type="button" class="h4-btn h4-btn--sm" data-ck-plan-cancel aria-label="Close">✕</button></div>' +
+    return '<div class="h4-hrow"><span class="h4-lbl">Weight plan</span><button type="button" class="rv-btn rv-btn--icon" data-ck-plan-cancel aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="h4-sp"><div><div class="h4-big2">Goal <span data-ck-goal-num>' + esc(e.goal) + '</span> kg</div><div class="h4-sub" data-ck-reach>' +
       (rl ? "You reach it around " + esc(rl) + "." : "Not reached inside your season at this speed.") + '</div></div>' +
       '<div class="h4-wbox"><button type="button" class="h4-stp" data-ck-goal="-0.5" aria-label="Goal minus 0.5 kg">−</button><b class="h4-kg2">' + esc(e.goal) + ' kg</b><button type="button" class="h4-stp" data-ck-goal="0.5" aria-label="Goal plus 0.5 kg">+</button></div></div>' +
@@ -131,7 +131,7 @@
         var on = e.items.indexOf(a.key) >= 0;
         return '<button type="button" class="h4-chip2' + (on ? " on" : "") + '" data-ck-item="' + esc(a.key) + '" aria-pressed="' + (on ? "true" : "false") + '">' + esc(a.label) + "</button>";
       }).join("") + '</div><div class="h4-st2 h4-st2--error" data-ck-edit-err aria-live="polite"></div>' +
-      '<div class="h4-actions"><button type="button" class="h4-btn" data-ck-plan-cancel>Cancel</button><button type="button" class="h4-btn h4-btn--navy" data-ck-plan-save>Save plan</button></div>';
+      '<div class="h4-actions"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ck-plan-cancel>Cancel</button><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-ck-plan-save>Save plan</button></div>';
   }
   var OPT = "";
 
@@ -149,7 +149,7 @@
     host.innerHTML = '<div class="h4-hrow"><span class="h4-lbl">Daily check-in</span>' + count + "</div>" + weightRow() + tiles() +
       (c.steps_label != null ? '<div class="h4-sub h4-stepsline" data-ck-steps>Steps <b class="h4-mono">' + esc(c.steps_label) + "</b> from the watch</div>" : "") +
       planPart() +
-      (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="h4-btn h4-btn--navy" data-ck-weekly href="' +
+      (c.weekly_due ? '<div class="h4-hrow h4-ckwk"><span class="h4-sub">Weekly check-in is due — sleep, stress, niggles, 1 min</span><a class="rv-btn rv-btn--sm rv-btn--primary" data-ck-weekly href="' +
         esc(c.weekly_href) + '">Do check-in</a></div>' : "");
     host.classList.remove("h4-slot");
     sync();

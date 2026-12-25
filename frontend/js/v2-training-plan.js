@@ -367,7 +367,7 @@
       parts.push(
         '<div class="rv-plan-callout rv-plan-callout--amber">' +
         '<span><b>' + esc(c.message) + '</b></span>' +
-        ' <button type="button" class="rv-btn rv-btn--ghost-amber" data-apply-warning="' + esc(c.id) + '">' + esc(moveLabel) + '</button></div>'
+        ' <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-apply-warning="' + esc(c.id) + '">' + esc(moveLabel) + '</button></div>'
       );
     });
     host.innerHTML = parts.length ? parts.join('') : '';

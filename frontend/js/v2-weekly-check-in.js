@@ -255,7 +255,7 @@
       '<details class="wci-prompt-text"><summary>Show the text</summary>' +
       '<pre class="wci-preview" id="wci-preview" tabindex="0" aria-label="Text to copy">' +
       esc(data.prompt_preview || "") + "</pre></details>" +
-      '<button type="button" class="rv-btn rv-btn--accent" id="wci-copy">Copy for Claude</button></section>' +
+      '<button type="button" class="rv-btn rv-btn--lime" id="wci-copy">Copy for Claude</button></section>' +
       '<section class="rv-card rv-stack">' +
       '<div class="rv-row"><h2 class="rv-label">Paste the reply</h2>' +
       '<span class="rv-subtitle">reads the CHANGES TO APPLY block</span></div>' +
@@ -320,7 +320,7 @@
       segButtons("nw-focus", FOCUS.map(function (f) { return { value: f[0], label: f[1] }; }), nw.focus || "normal", "Focus") + "</div>" +
       (nw.refine_available ? '<label class="rv-row rv-subtitle" id="wci-refine-row"><input type="checkbox" id="wci-refine"' +
         (nw.refine_ai ? " checked" : "") + '> Refine with AI <span>(web only · draft stays Python until you accept)</span></label>' : "") +
-      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--accent" id="wci-complete">Complete and draft ' +
+      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--lime" id="wci-complete">Complete and draft ' +
       esc(rangeLabel(nw.week_start, nw.week_end)) + "</button>" +
       (nw.drafted ? '<span class="rv-subtitle" id="wci-drafted">Drafted</span>' : "") + "</div></section>";
     return h;
