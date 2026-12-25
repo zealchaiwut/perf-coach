@@ -2346,9 +2346,24 @@
     return { cls: 'none', text: '—' };
   }
 
+  /* #2387 movedOnly: full axis names, only the axes that moved, or "No change". */
+  function renderMoved(rows, opts) {
+    var moved = rows.filter(function (r) { return MOVED[r.status] && Math.round(Number(r.delta) || 0) !== 0; }); /* same rule as run_drawer.signal_block */
+    var head = '<div class="fst-head"><span class="fst-lbl">Fitness signal</span><a class="fst-go" href="/v2/performance">Performance ›</a></div>';
+    if (!moved.length) return '<section class="fst fst--moved">' + head + '<p class="fst-none">No change</p></section>';
+    var items = moved.map(function (r) {
+      var name = FULL[r.axis] || r.label || r.axis, d = deltaCell(r);
+      var reason = name + ': ' + (r.reason || '');
+      return '<li class="fst-m" title="' + esc(reason) + '"><span class="fst-mn">' + esc(name) + '</span> <b class="fst-d fst-d--' + d.cls + '">' + esc(d.text) + '</b>' +
+        (r.reason ? '<span class="fst-mr">' + esc(r.reason) + '</span>' : '') + '</li>';
+    }).join('');
+    return '<section class="fst fst--moved">' + head + '<ul class="fst-ml">' + items + '</ul></section>';
+  }
+
   function render(w, opts) {
     var rows = (w && w.axis_signal) || [];
     if (!rows.length) return '';
+    if (opts && opts.movedOnly) return renderMoved(rows, opts);
     var summary = (w && w.axis_signal_summary) || {};
     var moved = summary.moved != null ? summary.moved : rows.filter(function (r) { return MOVED[r.status]; }).length;
     var heads = '', cells = '';
@@ -3756,11 +3771,6 @@
       var strydLatestAt = fmtSyncAt(syncMeta.strydLatest.synced_at);
       syncParts.push("Stryd " + (strydLatestAt || syncMeta.strydLatest.synced_at));
     }
-    var ids = [];
-    if (strava && strava.strava_activity_id)
-      ids.push("Strava " + strava.strava_activity_id);
-    if (stryd && stryd.stryd_activity_id)
-      ids.push("Stryd " + stryd.stryd_activity_id);
 
     var strydMissing = srcStrava && !srcStryd;
     var strydSyncAt = fmtSyncAt(
@@ -3789,9 +3799,7 @@
           '" target="_blank" rel="noopener">View on Strava</a>'
         : "") +
       (srcStryd
-        ? '<span class="rd4-srcbtn rd4-srcbtn--stryd">Stryd · TSS ' +
-          dash(stryd && stryd.tss != null ? Math.round(stryd.tss) : (w.tss != null ? Math.round(w.tss) : null)) +
-          "</span>"
+        ? ""
         : strydMissing
           ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">' +
             (strydNeedsSignin ? "Sign in again" : "No Stryd on this session") +
@@ -3799,10 +3807,63 @@
           : "") +
       "</div>" +
       missingNote +
-      '<p class="rd4-muted">Merged from ' +
-      ids.join(" · ") +
-      (syncParts.length ? " · last sync " + syncParts.join(", ") : "") +
-      "</p></section>";
+      (syncParts.length ? '<p class="rd4-muted">Last sync ' + syncParts.join(", ") + "</p>" : "") +
+      "</section>";
+
+    // #2387 answer-first drawer: laps first, everything else closed. The backend
+    // (full.run_drawer) decides which cards exist; this only draws them.
+    var answerFirst = !!syncMeta.answerFirst && full.run_drawer;
+    if (answerFirst) {
+      var rdw = full.run_drawer, shw = rdw.show || {};
+      var det = "";
+      if (shw.power_zones) det += pzBlock;
+      if (shw.efficiency) det += effSnap;
+      if (shw.decoupling && rdw.decoupling) {
+        var dc = rdw.decoupling;
+        det += '<section class="rd4-card rd4-dec' + (dc.neutral ? " rd4-dec--neutral" : "") + '"><h2 class="rd4-sec-title">Efficiency and drift</h2>' +
+          '<div class="rd4-dec-head"><span class="rd4-dec-pct">' + esc(String(dc.pct)) + '%</span><p class="rd4-dec-copy">' + esc(dc.sentence) + "</p></div>" +
+          (halves
+            ? '<div class="rd4-dec-tiles"><div class="rd4-dec-tile"><div class="rd4-dec-val">' + halves.eff1.toFixed(2) + ' W/bpm</div><div class="rd4-dec-lbl">First half</div></div>' +
+              '<div class="rd4-dec-tile"><div class="rd4-dec-val">' + halves.eff2.toFixed(2) + ' W/bpm</div><div class="rd4-dec-lbl">Second half</div></div></div>'
+            : "") +
+          "</section>";
+      }
+      if (shw.signal && win.FitnessSignalTable) det += win.FitnessSignalTable.render(w, { kind: "run", movedOnly: true });
+      if (shw.route) det += routeBlock;
+      if (syncMeta.planSectionsHtml) det += syncMeta.planSectionsHtml;
+      if (syncMeta.notesHtml) det += syncMeta.notesHtml;
+      if (shw.source_sync) {
+        det += '<section class="rd4-card rd4-src"><h2 class="rd4-sec-title">Source &amp; sync</h2>' +
+          '<div class="rd4-src-row">' +
+          (w.strava_activity_url ? '<a class="rd4-srcbtn rd4-srcbtn--strava" href="' + esc(w.strava_activity_url) + '" target="_blank" rel="noopener">View on Strava</a>' : "") +
+          (strydMissing ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">' + (strydNeedsSignin ? "Sign in again" : "No Stryd on this session") + "</a>" : "") +
+          "</div>" + missingNote +
+          (syncParts.length ? '<p class="rd4-muted">Last sync ' + esc(syncParts.join(", ")) + "</p>" : "") +
+          "</section>";
+      }
+      var detSummary = [];
+      if (shw.power_zones) detSummary.push("Power zones");
+      if (shw.efficiency || shw.decoupling) detSummary.push("Efficiency");
+      if (shw.signal) detSummary.push("Fitness signal");
+      if (shw.source_sync) detSummary.push("Source and sync");
+      return {
+        html:
+          '<div class="rd4-stack">' +
+          (shw.laps ? lapsBlock : "") +
+          (shw.interval_set ? intervalsBlock : "") +
+          (det ? '<details class="sd-acc sd-more-detail" id="sd-more-detail"><summary><span>More detail <span class="sd-sp">' + esc(detSummary.join(" · ")) + '</span></span><span class="sd-sp">▾</span></summary>' +
+          '<div class="sd-acc-in">' + det + "</div></details>" : "") +
+          "</div>",
+        lapSets: { distance: distanceLapMeta, manual: manualLapMeta },
+        hasDistanceLaps: hasDistanceLaps,
+        hasManualLaps: hasManualLaps,
+        lapSource: profileLapSource,
+        defaultLapMode: defaultLapMode,
+        tssOptions: tssOptions,
+        defaultTssId: defaultTssId,
+        workout: w,
+      };
+    }
 
     return {
       html:
@@ -6856,14 +6917,13 @@
       chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + (d.detailLabel && d.detailLabel !== d.typeLabel ? chip(d.detailLabel) : '') + (d.draft && !d.sourceLabel ? '' : chip(d.sourceLabel || 'Planned')) + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
-      chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
-        : variant === 'run' ? (d.source ? chip(d.source) : '')
-        : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
+      /* #2387: the source shows once, in the date line ("from Stryd"), not as a chip. */
+      chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) : ''; /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
       ? '<button type="button" class="rv-btn rv-btn--icon" id="sd-name-edit" aria-label="Edit name" title="Edit name"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' : '';
-    var when = (d.race && d.source ? d.source + ' · ' : '') + fmtDay(d.date) + (variant === 'planned' ? '' : (d.startTime ? ' · started ' + d.startTime : ''));
-    return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
+    var when = fmtDay(d.date) + (variant === 'planned' ? '' : (d.startTime ? ' · ' + d.startTime : '')) + (variant !== 'planned' && d.source ? ' · from ' + d.source : '');
+    return '<div class="sd-title">' + (chips ? '<span class="sd-row sd-wrap">' + chips + '</span>' : '') +
       '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.race ? d.race.name : (d.name || 'Session')) + '</span>' + edit + '</span>' +
       '<span class="sd-sub">' + esc(when) + '</span></div>';
   }
@@ -6959,7 +7019,9 @@
   /* Sections, then the fitness signal (HTML from the caller), then the anchor lift history. */
   function strengthBoard(board, signalHtml) {
     board = board || {};
-    return strengthSectionList(board.sections, board.state) + (signalHtml || '') + lastThree(board.last3);
+    /* #2387 same closed details as a run: fitness signal and last three sit behind one row. */
+    var inner = (signalHtml || '') + lastThree(board.last3);
+    return strengthSectionList(board.sections, board.state) + (inner ? moreDetail('Fitness signal · last 3', inner) : '');
   }
 
   /* #2108 plan vs done actions. Board: WeekScenarios.dc.html (drawers 1-3, cases 4-5).
@@ -7054,6 +7116,16 @@
     }).join('');
   }
 
+  /* #2387 one sentence from the backend (run_drawer.verdict): {title, text, tone}. */
+  function runVerdict(v) {
+    if (!v) return '';
+    return '<div class="sd-verdict sd-verdict--' + esc(v.tone || 'neutral') + '" id="sdVerdict"><b>' + esc(v.title) + '</b><span>' + esc(v.text) + '</span></div>';
+  }
+  /* #2387 closed "More detail" row; inner is already-built HTML. */
+  function moreDetail(summary, inner) {
+    return '<details class="sd-acc sd-more-detail" id="sdDetails"><summary><span>More detail <span class="sd-sp">' + esc(summary) + '</span></span><span class="sd-sp">▾</span></summary><div class="sd-acc-in">' + inner + '</div></details>';
+  }
+
   /* variant: 'planned' | 'run' | 'strength'. */
   function body(variant, d) {
     d = d || {};
@@ -7066,9 +7138,16 @@
     } else {
       h += '<div class="sd-pills" id="sd-pills"></div>';
       if (variant === 'run') {
+        /* #2387 order: name/date/type/RPE/plan, five tiles, TSS note, one sentence. */
         tiles = tile('Distance', '<span class="sd-km">' + (d.distanceKm != null ? String(parseFloat((+d.distanceKm).toFixed(2))) : '—') + '</span>' + (d.distanceKm != null ? ' km' : '')) +
-          tile('Duration', esc(fmtDur(d.durationSec))) +
-          tile('Avg pace', esc(d.paceSec ? fmtPace(d.paceSec) : '—'));
+          tile('Time', esc(fmtDur(d.durationSec))) +
+          tile('Pace', esc(d.paceSec ? fmtPace(d.paceSec) : '—')) +
+          tile('Heart rate', d.avgHr ? esc(String(Math.round(d.avgHr))) + ' bpm' : '—') +
+          tile('TSS', d.tss != null ? esc(String(Math.round(d.tss))) : '—');
+        h += planLine(d, variant) + '<div class="sd-tiles sd-tiles5" id="sdTiles">' + tiles + '</div>' +
+          (d.tssNote ? '<p class="sd-note">' + esc(d.tssNote) + '</p>' : '') + runVerdict(d.verdict) +
+          '<div id="sd-run-sections"></div>';
+        return h;
       } else {
         tiles = null;
       }
@@ -7134,7 +7213,7 @@
 
   global.SessionDrawerView = {
     idsText: idsText, idsFooter: idsFooter, copyText: copyText, copyIds: copyIds,
-    header: header, alertBox: alertBox, sectionName: sectionName, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
+    header: header, alertBox: alertBox, sectionName: sectionName, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles, runVerdict: runVerdict, moreDetail: moreDetail,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);
@@ -7449,6 +7528,7 @@
       tss_method: full.tss_method || w.tss_method || 'none', tss: full.tss != null ? full.tss : w.tss, tss_partial: !!full.tss_partial,
       race: full.race || null, tss_block: full.tss_block, plan_match: full.plan_match, plan_vs_actual: full.plan_vs_actual, session_signal: full.session_signal,
       aerobic_decoupling: full.aerobic_decoupling, intensity_zones: full.intensity_zones, form: full.form,
+      run_drawer: full.run_drawer || null,
     };
   }
   function clock(iso) {
@@ -7477,7 +7557,9 @@
       sections: payload.run_sections || [],
       race: payload.race ? { id: payload.race.id, name: payload.race.name, priority: payload.race.priority, estimateSeconds: payload.race.estimate_seconds, resultSeconds: payload.race.result_seconds } : null,
       plannedId: pm.planned_id || null, action: action, planName: pm.planned_name || '', movedFrom: pm.moved_from ? V.fmtDay(pm.moved_from) : '',
+      avgHr: w.avg_hr, tss: payload.tss, tssNote: (payload.run_drawer || {}).tss_note || '', verdict: (payload.run_drawer || {}).verdict || null,
     };
+    if ((payload.run_drawer || {}).source_label) d.source = payload.run_drawer.source_label;
     S.variant = 'run'; S.data = d; S.payload = payload;
     frame('run', V.body('run', d));
     bindActionFields();
@@ -7486,7 +7568,7 @@
     var detailHost = document.createElement('div');
     detailHost.id = 'v2-rd4-host'; detailHost.className = 'rd4-drawer-host';
     host.appendChild(detailHost);
-    var syncMeta = { skipHeader: true };
+    var syncMeta = { skipHeader: true, answerFirst: !!payload.run_drawer, planSectionsHtml: V.runSections(d.sections), notesHtml: notesCard(w) };
     if (global.V2SyncStatus && typeof global.V2SyncStatus.lastDetail === 'function') {
       var det = global.V2SyncStatus.lastDetail(); var prov = (det && det.providers) || {};
       if (prov.strava) syncMeta.stravaLatest = { synced_at: prov.strava.last_success_at };
@@ -7496,20 +7578,21 @@
     if (!global.RunDetailView.render(detailHost, payload, prefs, syncMeta)) {
       detailHost.innerHTML = '<p class="sd-sub">Could not render run detail.</p>'; return;
     }
+    if (payload.run_drawer) { wireRunExtras(w); return; }
     appendRunExtras(detailHost, payload, w);
   }
+  function notesCard(w) {
+    return '<section class="rd4-card"><label class="sd-lbl" for="sd-run-notes">Notes</label><textarea class="sd-ta" id="sd-run-notes" rows="2">' + esc(w.remarks || w.notes || '') + '</textarea></section>';
+  }
+  /* Old payloads without run_drawer keep the old extras. */
   function appendRunExtras(host, payload, w) {
     var extra = document.createElement('div');
     extra.className = 'sd-extra';
-    var against = payload.plan_vs_actual || payload.plan_match || {};
-    extra.innerHTML =
-      '<section class="rd4-card"><label class="sd-lbl" for="sd-run-notes">Notes</label><textarea class="sd-ta" id="sd-run-notes" rows="2">' + esc(w.remarks || w.notes || '') + '</textarea>' +
-      '<div class="sd-kv"><span>TSS</span><b>' + esc(payload.tss != null ? Math.round(payload.tss) + ' TSS' : '—') + '</b></div></section>' +
-      '<section class="rd4-card"><span class="sd-lbl">Planned vs Done</span><p>' +
-      esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
-      '</p></section>' +
-      (w.id ? '<section class="rd4-card" hidden data-pacing-url="/api/workouts/' + encodeURIComponent(w.id) + '/pacing-check"></section>' : '');
+    extra.innerHTML = notesCard(w) + (w.id ? '<section class="rd4-card" hidden data-pacing-url="/api/workouts/' + encodeURIComponent(w.id) + '/pacing-check"></section>' : '');
     host.appendChild(extra);
+    wireRunExtras(w);
+  }
+  function wireRunExtras(w) {
     var notes = document.getElementById('sd-run-notes');
     if (notes && w.id) notes.addEventListener('change', function () { json('/api/workouts/' + encodeURIComponent(w.id), 'PATCH', { remarks: notes.value }); });
   }

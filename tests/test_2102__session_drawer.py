@@ -69,11 +69,11 @@ def test_planned_editable_in_place_and_coach_readonly():
 @pytest.mark.skipif(not NODE, reason="node not installed")
 def test_done_run_version():
     h = call("SessionDrawerView.body('run', %s)" % json.dumps(RUN))
-    assert "Thu 10 Dec · started 14:57" in h
+    assert "Thu 10 Dec · 14:57 · from Strava" in h  # #2387: the source shows once, in the date line
     assert "7.15" in h and "1:02:15" in h and "7:56 /km" in h
     assert "Counts for" in h and "Intervals 6 × 2 min" in h and "moved from Wed 9 Dec" in h
     assert 'data-sd-act="unlink"' in h and "Match another plan…" in h
-    assert "Strava" in h and 'id="sd-name-edit"' in h and "<svg" in h  # #2378: SVG icon replaces the ✎ glyph
+    assert h.count("Strava") == 1 and 'id="sd-name-edit"' in h and "<svg" in h  # #2378: SVG icon replaces the ✎ glyph
     f = call("SessionDrawerView.footer('run')")
     assert "More" in f and "Edit" in f and "Done" not in f and "Skip" not in f
 

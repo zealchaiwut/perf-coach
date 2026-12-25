@@ -204,7 +204,7 @@ def test_r2_12_run_drawer_hides_id_and_uses_cp():
     assert "rd4-idrow" not in rd
     assert "CP " in rd
     drawer = (REPO / "frontend/js/v2-session-drawer.js").read_text()
-    assert "Planned vs Done" in drawer
+    assert "Planned vs Done" not in drawer  # #2387: the plan is in the header and the one sentence, not an empty card
     assert "title=" in (REPO / "frontend/js/lib/session-drawer-view.js").read_text()
 
 
