@@ -550,6 +550,25 @@
     init();
   }
 })(window);
+;/* --- /js/page-frame.js --- */
+/* #2381: one page frame. Paints the shared subtitle (date + phase) from the backend
+   into every [data-page-subtitle]; no date or phase maths here. */
+(function () {
+  "use strict";
+  function paint(text) {
+    var els = document.querySelectorAll("[data-page-subtitle]");
+    for (var i = 0; i < els.length; i++) els[i].textContent = text;
+  }
+  function load() {
+    if (!document.querySelector("[data-page-subtitle]")) return;
+    fetch("/api/page-frame", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.subtitle) paint(d.subtitle); else paint(""); })
+      .catch(function () { paint(""); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", load);
+  else load();
+})();
 ;/* --- /js/lib/v2-sync-toolbar.js --- */
 (function (global) {
   'use strict';
@@ -11053,8 +11072,6 @@
   function renderSeason() {
     var root = document.getElementById("v3-season-root");
     if (!root) return;
-    var sub = document.getElementById("v2-perf-subtitle");
-    if (sub) sub.textContent = ov().subtitle || "";
     var current = ov().current || {};
     var weeks = ov().weeks || (state.plan && state.plan.weeks) || [];
     var applied = (ov().summary && ov().summary.applied_to_training_at) || (state.plan && state.plan.applied_on);
@@ -15712,10 +15729,7 @@
     if (!sub) return;
     var ac = window.AppCommon || {};
     var today = ac.todayISO ? ac.todayISO() : new Date().toISOString().slice(0, 10);
-    sub.textContent = fmtHeaderDate(today);
-    races = races || [];
-    if (!races.length) return;
-    sub.textContent = fmtHeaderDate(today) + ' · ' + (races[0].name || 'Race');
+    // #2381: the subtitle is the shared page frame (date + phase); race names live in race cards.
   }
 
   function init() {

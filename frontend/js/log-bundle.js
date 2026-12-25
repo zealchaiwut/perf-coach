@@ -550,6 +550,25 @@
     init();
   }
 })(window);
+;/* --- /js/page-frame.js --- */
+/* #2381: one page frame. Paints the shared subtitle (date + phase) from the backend
+   into every [data-page-subtitle]; no date or phase maths here. */
+(function () {
+  "use strict";
+  function paint(text) {
+    var els = document.querySelectorAll("[data-page-subtitle]");
+    for (var i = 0; i < els.length; i++) els[i].textContent = text;
+  }
+  function load() {
+    if (!document.querySelector("[data-page-subtitle]")) return;
+    fetch("/api/page-frame", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.subtitle) paint(d.subtitle); else paint(""); })
+      .catch(function () { paint(""); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", load);
+  else load();
+})();
 ;/* --- /js/lib/visibility-poller.js --- */
 // Shared visibility-aware poller (#2205, neon-cost).
 //
@@ -10195,21 +10214,7 @@
     return rbits.join(' · ');
   }
 
-  function paintSubtitle(sessionCount) {
-    var el = document.getElementById('rv-training-subtitle');
-    if (!el) return;
-    var today = todayISO();
-    var races = state.upcomingRaces || (state.nextRace ? [state.nextRace] : []);
-    var bits = races.slice(0, 2).map(function (r) {
-      var days = r.days;
-      if (days == null && r.race_date) {
-        days = Math.round((Date.parse(r.race_date + 'T12:00:00') - Date.parse(today + 'T12:00:00')) / 86400000);
-      }
-      var pri = r.priority ? ' (' + r.priority + ')' : '';
-      return days + ' days to ' + r.name + pri;
-    });
-    el.textContent = bits.length ? bits.join(' · ') : (WEEKDAYS[weekdayIndex(today)] + ' ' + fmtDayMonth(today));
-  }
+  function paintSubtitle() { /* #2381: subtitle is the shared page frame (page-frame.js) */ }
 
   function prefillFromPlanned(entry) {
     var structure = entry.planned_structure || {};

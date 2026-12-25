@@ -224,10 +224,6 @@
         btn.hidden = true;
       });
     }
-    var sub = document.getElementById("sr-subtitle");
-    if (sub && data.hero && data.hero.race) {
-      sub.textContent = "Road to " + data.hero.race.name + " · roles, results, and projection status.";
-    }
   }
 
   function load() {

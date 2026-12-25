@@ -227,8 +227,6 @@
   function renderSeason() {
     var root = document.getElementById("v3-season-root");
     if (!root) return;
-    var sub = document.getElementById("v2-perf-subtitle");
-    if (sub) sub.textContent = ov().subtitle || "";
     var current = ov().current || {};
     var weeks = ov().weeks || (state.plan && state.plan.weeks) || [];
     var applied = (ov().summary && ov().summary.applied_to_training_at) || (state.plan && state.plan.applied_on);

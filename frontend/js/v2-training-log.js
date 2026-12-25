@@ -776,21 +776,7 @@
     return rbits.join(' · ');
   }
 
-  function paintSubtitle(sessionCount) {
-    var el = document.getElementById('rv-training-subtitle');
-    if (!el) return;
-    var today = todayISO();
-    var races = state.upcomingRaces || (state.nextRace ? [state.nextRace] : []);
-    var bits = races.slice(0, 2).map(function (r) {
-      var days = r.days;
-      if (days == null && r.race_date) {
-        days = Math.round((Date.parse(r.race_date + 'T12:00:00') - Date.parse(today + 'T12:00:00')) / 86400000);
-      }
-      var pri = r.priority ? ' (' + r.priority + ')' : '';
-      return days + ' days to ' + r.name + pri;
-    });
-    el.textContent = bits.length ? bits.join(' · ') : (WEEKDAYS[weekdayIndex(today)] + ' ' + fmtDayMonth(today));
-  }
+  function paintSubtitle() { /* #2381: subtitle is the shared page frame (page-frame.js) */ }
 
   function prefillFromPlanned(entry) {
     var structure = entry.planned_structure || {};

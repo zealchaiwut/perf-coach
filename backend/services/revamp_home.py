@@ -467,6 +467,7 @@ def build_alerts(
 # ---------------------------------------------------------------------------
 # #2064 Home v3: one payload for every card (display names, chips, form, races)
 # ---------------------------------------------------------------------------
+from backend.services.page_frame import fmt_date as _pf_fmt_date, phase_words as _pf_phase_words  # noqa: E402  #2381
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
@@ -728,18 +729,13 @@ def _v4_header(session: Session, uid: uuid.UUID, today: date, kpis: dict[str, An
     phase = None
     try:
         wl = revamp_week_load(uid, normalize_week_start(today), session=session, today=today)
-        phase = (wl.get("phase") or "").replace("_", " ").title() or None
+        phase = _pf_phase_words(wl.get("phase"))
     except Exception:
         pass
-    race = (kpis or {}).get("race") or {}
-    tail = None
-    d = race.get("days_to_race")
-    if d is not None and d <= 1:
-        tail = f"{race.get('name')} ({race.get('priority')}) " + ("today" if d == 0 else "tomorrow")
     return {
         "display_name": display_name(getattr(u, "name", None)),
-        "date_label": f"{today.strftime('%A')} {fmt_day_short(today)}",
-        "line": " · ".join(x for x in (f"{today.strftime('%A')} {fmt_day_short(today)}", phase, tail) if x),
+        "date_label": _pf_fmt_date(today),
+        "line": " · ".join(x for x in (_pf_fmt_date(today), phase) if x),
         "phase": phase,
     }
 

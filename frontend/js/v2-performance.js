@@ -148,9 +148,7 @@
   function initPerfHeader() {
     var el = document.getElementById("v2-perf-subtitle");
     if (!el) return;
-    var d = new Date();
-    var day = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-    el.textContent = day + " \u00b7 where you stand, and what work moves it";
+    // #2381: subtitle painted by page-frame.js
   }
 
   function sendJSON(method, url, body) {
@@ -2806,6 +2804,7 @@
       }
     }
     initPerfHeader();
+    if (window.V2SyncToolbar) window.V2SyncToolbar.mount(document.getElementById("v2-sync-toolbar"), {});
     setRegionLoading(document.getElementById("v2-perf-hero"), "Loading A race");
     var radarHost = document.getElementById("v2-perf-radar-chart");
     if (radarHost) radarHost.setAttribute("aria-busy", "true");

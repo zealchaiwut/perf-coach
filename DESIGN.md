@@ -145,6 +145,30 @@ Apply to every page that stacks cards (Season, Home, and any new page).
 8. **Buttons use the design-system classes** (`rv-btn`, `rv-btn--primary`, `rv-btn--secondary`, `rv-btn--sm`), never the browser's default grey button.
 9. **No text under 12 px** (see Tokens).
 
+## Page frame and words (#2381)
+
+**One frame on every main page** (Home, Training Week/Log/Trends, Performance Season/Status, Check-in, Settings): title, one subtitle line, tabs, sync status and page actions, in that order and place. Tabs and sync status sit together in one `rv-toolbar-card`.
+
+**Subtitle = today's date and the current phase** (`Thu 24 Dec · Build`), from `GET /api/page-frame` (`backend/services/page_frame.py`), painted by `frontend/js/page-frame.js` into `[data-page-subtitle]`. No race countdowns there; they live in the race cards. No date or phase maths in JS.
+
+**Empty states:** one component (`ui-empty` from `ui-states.js`): a short reason and, when useful, one action. A dash means "no value" and carries a `title` that says why. A lone dash at the end of a row is removed.
+
+**One word per idea.** On first use on a page show the short form in brackets, e.g. Fitness (CTL).
+
+| Idea | Word | Short form |
+|---|---|---|
+| Long-term load | Fitness | CTL |
+| Short-term load | Fatigue | ATL |
+| Fitness minus fatigue | Freshness | TSB |
+| Training stress | Load | TSS |
+| Target for the week | Week target | |
+| Predicted result | Estimate | |
+| What the athlete aims for | Goal | |
+
+Labels use sentence case. Dates: `Thu 24 Dec`. Durations: `45 min`, `1 h 05`, and `2:20:16` for race times.
+
+**Raw names never show:** job names, prompt versions, enum values (`peak_hold`) and ids. Map them to words in the backend.
+
 ## Layout
 
 - **Page max-width**: 1280px, centred

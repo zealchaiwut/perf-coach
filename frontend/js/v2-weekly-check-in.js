@@ -165,7 +165,6 @@
   }
 
   function renderError() {
-    if (weekLabel) weekLabel.textContent = "";
     root.removeAttribute("aria-busy");
     root.innerHTML =
       '<section class="rv-card rv-stack">' +
@@ -196,7 +195,6 @@
     if (noteEl) noteKeep = noteEl.value;
     if (pasteEl) pasteKeep = pasteEl.value;
     var snap = data.snapshot || {};
-    if (weekLabel) weekLabel.textContent = weekSubtitle(data.week_start);
     var self = data.self_report || {};
     if (noteKeep) self.note = noteKeep;
     var streak = data.streak_days_to_a_race;
