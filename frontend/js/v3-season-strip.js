@@ -106,20 +106,20 @@
     svg += '<rect width="7" height="7" fill="#ffd2bf"></rect><rect width="3" height="7" fill="#FF6F3C" opacity="0.45"></rect></pattern></defs>';
     if (past.length) {
       svg += '<rect x="' + pastX.toFixed(1) + '" y="40" width="' + pastW.toFixed(1) + '" height="550" rx="10" fill="#f4f5f7"></rect>';
-      svg += '<text x="' + (pastX + 10).toFixed(1) + '" y="58" font-size="11" font-weight="800" fill="#7a8499" letter-spacing="1.2">PAST</text>';
+      svg += '<text x="' + (pastX + 10).toFixed(1) + '" y="58" font-size="12" font-weight="800" fill="#7a8499" letter-spacing="1.2">PAST</text>';
     }
     if (current) {
       svg += '<rect data-this-week="1" x="' + thisX.toFixed(1) + '" y="30" width="' + thisW.toFixed(1) + '" height="564" rx="14" fill="#fff4ee" stroke="#FF6F3C" stroke-width="1.5"></rect>';
     }
     if (future.length) {
       svg += '<rect x="' + futX.toFixed(1) + '" y="40" width="' + futW.toFixed(1) + '" height="550" rx="10" fill="#f3f7fc"></rect>';
-      svg += '<text x="' + (futX + 10).toFixed(1) + '" y="58" font-size="11" font-weight="800" fill="#7a8499" letter-spacing="1.2">PLAN AHEAD</text>';
+      svg += '<text x="' + (futX + 10).toFixed(1) + '" y="58" font-size="12" font-weight="800" fill="#7a8499" letter-spacing="1.2">PLAN AHEAD</text>';
     }
     var grid;
     for (grid = 0; grid <= 500; grid += 100) {
       var gy = yTss(grid);
       svg += '<line x1="' + plotL + '" y1="' + gy.toFixed(1) + '" x2="' + plotR + '" y2="' + gy.toFixed(1) + '" stroke="#eef2fb" stroke-width="1"></line>';
-      svg += '<text x="48" y="' + (gy + 4).toFixed(1) + '" font-size="11" fill="#9aa6c2" text-anchor="end">' + grid + "</text>";
+      svg += '<text x="48" y="' + (gy + 4).toFixed(1) + '" font-size="12" fill="#9aa6c2" text-anchor="end">' + grid + "</text>";
     }
 
     past.forEach(function (w, i) {
@@ -147,7 +147,7 @@
       svg += '<text x="' + g.cx.toFixed(1) + '" y="' + (top - 10).toFixed(1) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#0b1530" font-family="JetBrains Mono, ui-monospace, monospace">' + Math.round(done) + "</text>";
       svg += '<text x="' + g.cx.toFixed(1) + '" y="588" text-anchor="middle" font-size="12" font-weight="600" fill="#7a8499">' + esc(fmtDay(w.week_start)) + "</text>";
       svg += '<rect x="' + (g.cx - chipW / 2).toFixed(1) + '" y="598" width="' + chipW + '" height="20" rx="10" fill="' + chipFill + '"></rect>';
-      svg += '<text x="' + g.cx.toFixed(1) + '" y="612" text-anchor="middle" font-size="11" font-weight="800" fill="' + chipInk + '" font-family="JetBrains Mono, ui-monospace, monospace">' + chip + "</text>";
+      svg += '<text x="' + g.cx.toFixed(1) + '" y="612" text-anchor="middle" font-size="12" font-weight="800" fill="' + chipInk + '" font-family="JetBrains Mono, ui-monospace, monospace">' + chip + "</text>";
       svg += "</g>";
     });
 
@@ -167,7 +167,7 @@
         var raceY = base - hTss(train) - hTss(race);
         svg += '<rect x="' + g.bx.toFixed(1) + '" y="' + raceY.toFixed(1) + '" width="' + g.bw.toFixed(1) + '" height="' + hTss(race).toFixed(1) + '" fill="#7aa6d6" rx="3"></rect>';
         if (hTss(race) >= 28) {
-          svg += '<text x="' + g.cx.toFixed(1) + '" y="' + (raceY + Math.min(hTss(race) / 2, 22) + 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">\uD83C\uDFC1 ' + Math.round(race) + "</text>";
+          svg += '<text x="' + g.cx.toFixed(1) + '" y="' + (raceY + Math.min(hTss(race) / 2, 22) + 4).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">\uD83C\uDFC1 ' + Math.round(race) + "</text>";
         }
       }
       if (total > 0) {
@@ -194,7 +194,7 @@
       var missedInk = missedN > 0 ? "#b91c1c" : "#2d8a3e";
       svg += '<g data-week="' + esc(ws) + '" tabindex="0" role="img">';
       svg += "<title>" + esc(weekTitle(current)) + "</title>";
-      svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="52" font-size="11" font-weight="800" fill="#FF6F3C">' + esc(head) + "</text>";
+      svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="52" font-size="12" font-weight="800" fill="#FF6F3C">' + esc(head) + "</text>";
       svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="84" font-size="26" font-weight="700" fill="#0b1530" font-family="JetBrains Mono, ui-monospace, monospace">' + doneN;
       svg += '<tspan font-size="14" font-weight="600" fill="#7a8499"> / ' + (planN ? planN : "\u2014") + " TSS</tspan></text>";
       if (pct != null) {
@@ -239,21 +239,21 @@
           svg += '<rect x="' + bx.toFixed(1) + '" y="' + (base - 3) + '" width="' + dayW.toFixed(1) + '" height="3" rx="1" fill="#f5c2ad"></rect>';
         } else if (state === "done") {
           svg += '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="#FF6F3C"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#0b1530">' + Math.round(val) + "</text>";
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#0b1530">' + Math.round(val) + "</text>";
         } else if (state === "planned") {
           svg += '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="url(#v3st)"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#FF6F3C">~' + Math.round(val) + "</text>";
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#FF6F3C">~' + Math.round(val) + "</text>";
         } else if (state === "draft") {
           svg += '<rect data-day-state="draft" x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="#fff4ee" stroke="#FF6F3C" stroke-width="1.5" stroke-dasharray="4 3"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#FF6F3C">~' + Math.round(val) + "</text>";
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#FF6F3C">~' + Math.round(val) + "</text>";
         } else if (state === "missed") {
           svg += '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="none" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 16).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">' + Math.round(val) + "</text>";
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">missed</text>';
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 16).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">' + Math.round(val) + "</text>";
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">missed</text>';
         } else if (state === "race") {
           svg += '<rect x="' + bx.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + dayW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="#ffffff" stroke="#FF6F3C" stroke-width="2"></rect>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y + h / 2).toFixed(1) + '" text-anchor="middle" font-size="11" fill="#FF6F3C">\uD83C\uDFC1</text>';
-          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#FF6F3C">' + Math.round(val) + "</text>";
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y + h / 2).toFixed(1) + '" text-anchor="middle" font-size="12" fill="#FF6F3C">\uD83C\uDFC1</text>';
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#FF6F3C">' + Math.round(val) + "</text>";
         }
         var onToday = todayIdx === i;
         svg += '<text x="' + cx.toFixed(1) + '" y="588" text-anchor="middle" font-size="12" font-weight="' + (onToday ? "800" : "600") + '" fill="' + (onToday ? "#FF6F3C" : "#7a8499") + '">' + esc(d.letter || "") + "</text>";
@@ -263,10 +263,10 @@
           if (lineTop < 132) lineTop = 132;
           svg += '<line x1="' + cx.toFixed(1) + '" y1="' + (lineTop + 20) + '" x2="' + cx.toFixed(1) + '" y2="' + (base + 4) + '" stroke="#FF6F3C" stroke-width="2" stroke-dasharray="2 3"></line>';
           svg += '<rect x="' + pillX.toFixed(1) + '" y="' + lineTop + '" width="' + pillW + '" height="20" rx="10" fill="#FF6F3C"></rect>';
-          svg += '<text x="' + (pillX + pillW / 2).toFixed(1) + '" y="' + (lineTop + 14) + '" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">TODAY</text>';
+          svg += '<text x="' + (pillX + pillW / 2).toFixed(1) + '" y="' + (lineTop + 14) + '" text-anchor="middle" font-size="12" font-weight="800" fill="#ffffff">TODAY</text>';
         }
       });
-      svg += '<text x="' + (thisX + thisW / 2).toFixed(1) + '" y="636" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FF6F3C">\u25cf ' + esc(fmtDay(ws)) + " \u00b7 bars here are per day</text>";
+      svg += '<text x="' + (thisX + thisW / 2).toFixed(1) + '" y="636" text-anchor="middle" font-size="12" font-weight="800" fill="#FF6F3C">\u25cf ' + esc(fmtDay(ws)) + " \u00b7 bars here are per day</text>";
       svg += "</g>";
     }
     svg += "</svg>";

@@ -399,7 +399,7 @@
     if (uniformTarget != null) {
       var ty = yTss(uniformTarget);
       parts.push('<line x1="' + LEFT + '" y1="' + r1(ty) + '" x2="' + RIGHT + '" y2="' + r1(ty) + '" stroke="#0b1530" stroke-width="1.4" stroke-dasharray="6 5"/>');
-      parts.push('<text x="' + RIGHT + '" y="' + r1(ty - 6) + '" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#0b1530">' + Math.round(uniformTarget) + '</text>');
+      parts.push('<text x="' + RIGHT + '" y="' + r1(ty - 6) + '" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#0b1530">' + Math.round(uniformTarget) + '</text>');
     }
 
     weeks.forEach(function (wk, i) {
@@ -440,7 +440,7 @@
           if (top) parts.push(topRoundRect(r1(x), r1(y), BAR_W, r1(h), 5, seg.fill));
           else parts.push('<rect x="' + r1(x) + '" y="' + r1(y) + '" width="' + BAR_W + '" height="' + r1(h) + '" fill="' + seg.fill + '"/>');
           if (seg.race && h >= 22) {
-            parts.push('<text class="rv-vol-racelabel" x="' + r1(cx(i)) + '" y="' + r1(y + h / 2 + 4) + '" text-anchor="middle" font-size="11" font-weight="800" fill="#4a5200" pointer-events="none">RACE</text>');
+            parts.push('<text class="rv-vol-racelabel" x="' + r1(cx(i)) + '" y="' + r1(y + h / 2 + 4) + '" text-anchor="middle" font-size="12" font-weight="800" fill="#4a5200" pointer-events="none">RACE</text>');
           }
           cursor = y;
         });

@@ -16,12 +16,12 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-edit-name { border: 0; background: transparent; color: #56627f; cursor: pointer; font-size: 16px; padding: 4px; }
 .sd-sub { font-size: 13px; color: #56627f; line-height: 1.5; }
 .sd-sp { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #56627f; }
-.sd-chip { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
-.sd-lbl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #5f6b84; text-transform: uppercase; }
+.sd-chip { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.sd-lbl { display: block; font-size: 12px; font-weight: 700; letter-spacing: .1em; color: #5f6b84; text-transform: uppercase; }
 .sd-pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .sd-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .sd-tile { background: #fff; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sd-tile i { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: #8792a8; text-transform: uppercase; }
+.sd-tile i { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #56627f; text-transform: uppercase; }
 .sd-tile b { font-family: 'JetBrains Mono', monospace; font-size: 19px; display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
 .sd-tile .sd-km { font-size: 19px; }
 .sd-in { height: 34px; box-sizing: border-box; border: 1px solid #c9d2e3; border-radius: 9px; padding: 0 8px; font: inherit; font-size: 14px; color: #0b1530; background: #fff; width: 64px; }
@@ -35,14 +35,14 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-sech { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #eef1f7; }
 .sd-sec .sd-sech:last-child { border-bottom: 0; }
 .sd-sect { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sd-badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: .02em; background: #e3f6dc; color: #2d5e10; }
+.sd-badge { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: .02em; background: #e3f6dc; color: #2d5e10; }
 .sd-sn { font-size: 14px; font-weight: 700; }
 .sd-ex { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; padding: 9px 12px; align-items: start; border-bottom: 1px solid #f2f4f9; }
 .sd-ex:last-child { border-bottom: 0; }
-.sd-lab { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: #8792a8; padding-top: 2px; }
+.sd-lab { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: #56627f; padding-top: 2px; }
 .sd-en { font-size: 13.5px; font-weight: 600; }
 .sd-sets { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
-.sd-set { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; padding: 3px 7px; border-radius: 6px; background: #f3f5fa; color: #33405e; font-weight: 400; }
+.sd-set { font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 3px 7px; border-radius: 6px; background: #f3f5fa; color: #33405e; font-weight: 400; }
 .sd-set.ok { background: #e3f6dc; color: #2d5e10; }
 .sd-set.sd-hint { background: transparent; color: #8a93a8; padding-left: 0; }
 .sd-set.low { background: #fde8d2; color: #7a3a10; }
@@ -83,7 +83,7 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-sechead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sd-legend { display: flex; gap: 10px; font-size: 12px; color: #56627f; }
 .sd-card { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.sd-mono { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; letter-spacing: -0.03em; }
+.sd-mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: -0.03em; }
 /* #2108 plan vs done actions */
 .sd-act-block { display: flex; flex-direction: column; gap: 10px; }
 .sd-between { display: flex; justify-content: space-between; font-size: 13px; }
@@ -109,8 +109,8 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 body.rv-page .sd-pills.rv-session-tags { justify-content: flex-start; max-width: none; display: flex; }
 /* Tiles: value + small unit on one line, one sub line, never wrap. */
 .sd-tile b { flex-wrap: nowrap; white-space: nowrap; }
-.sd-tile b .sd-unit { font-size: 11px; font-weight: 600; color: #56627f; letter-spacing: 0; }
-.sd-tile .sd-sp { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-tile b .sd-unit { font-size: 12px; font-weight: 600; color: #56627f; letter-spacing: 0; }
+.sd-tile .sd-sp { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sd-tile i { white-space: nowrap; }
 .sd-tiles5 .sd-tile { padding: 10px 8px; }
 .sd-tiles5 .sd-tile b { font-size: 16px; }
@@ -130,7 +130,7 @@ body.rv-page .sd-pills.rv-session-tags { justify-content: flex-start; max-width:
 .sd-typepill { font-size: 12px; font-weight: 700; padding: 0 12px; height: 30px; border-radius: 999px; display: inline-flex; align-items: center; background: #ece8fb; color: #4b2a9a; }
 
 /* #2168 low-key id line */
-.sd-ids { display: flex; align-items: center; gap: 8px; padding: 4px 24px; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a859f; flex-shrink: 0; }
+.sd-ids { display: flex; align-items: center; gap: 8px; padding: 4px 24px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a859f; flex-shrink: 0; }
 .sd-ids-copy { font: inherit; color: inherit; background: none; border: 0; padding: 2px 4px; cursor: pointer; text-decoration: underline; }
 .sd-ids-copy:focus-visible { outline: 2px solid #33405e; }
 

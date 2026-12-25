@@ -33,6 +33,6 @@ def test_anchor_log_a_lift_link_opens_editor():
 
 def test_detail_chart_labels_11px_first_last():
     seg = PERF.split("function historySpark")[1].split("function renderFocusStrip")[0]
-    assert "font-size:11px" in seg
+    assert "font-size:12px" in seg
     assert "font-size=\"11\"" not in seg
     assert "4 wk" not in seg and ">Now<" not in seg

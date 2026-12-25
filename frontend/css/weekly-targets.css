@@ -1,7 +1,7 @@
 /* V-3 Weekly targets card: Classic Blue #0F4C81, navy #0b1530, coral this-week #FF6F3C. */
 .wt-card { background: #fff; border: 1px solid #dfe5f1; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
 .wt-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.wt-title { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #FF6F3C; }
+.wt-title { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #FF6F3C; }
 .wt-sub { font-size: 12px; color: #5f6b84; }
 .wt-line { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; font-size: 14px; color: #0b1530; }
 .wt-v { font-family: "JetBrains Mono", ui-monospace, monospace; color: #5f6b84; }
