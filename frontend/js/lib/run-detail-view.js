@@ -1360,11 +1360,6 @@
       var strydLatestAt = fmtSyncAt(syncMeta.strydLatest.synced_at);
       syncParts.push("Stryd " + (strydLatestAt || syncMeta.strydLatest.synced_at));
     }
-    var ids = [];
-    if (strava && strava.strava_activity_id)
-      ids.push("Strava " + strava.strava_activity_id);
-    if (stryd && stryd.stryd_activity_id)
-      ids.push("Stryd " + stryd.stryd_activity_id);
 
     var strydMissing = srcStrava && !srcStryd;
     var strydSyncAt = fmtSyncAt(
@@ -1393,9 +1388,7 @@
           '" target="_blank" rel="noopener">View on Strava</a>'
         : "") +
       (srcStryd
-        ? '<span class="rd4-srcbtn rd4-srcbtn--stryd">Stryd · TSS ' +
-          dash(stryd && stryd.tss != null ? Math.round(stryd.tss) : (w.tss != null ? Math.round(w.tss) : null)) +
-          "</span>"
+        ? ""
         : strydMissing
           ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">' +
             (strydNeedsSignin ? "Sign in again" : "No Stryd on this session") +
@@ -1403,10 +1396,63 @@
           : "") +
       "</div>" +
       missingNote +
-      '<p class="rd4-muted">Merged from ' +
-      ids.join(" · ") +
-      (syncParts.length ? " · last sync " + syncParts.join(", ") : "") +
-      "</p></section>";
+      (syncParts.length ? '<p class="rd4-muted">Last sync ' + syncParts.join(", ") + "</p>" : "") +
+      "</section>";
+
+    // #2387 answer-first drawer: laps first, everything else closed. The backend
+    // (full.run_drawer) decides which cards exist; this only draws them.
+    var answerFirst = !!syncMeta.answerFirst && full.run_drawer;
+    if (answerFirst) {
+      var rdw = full.run_drawer, shw = rdw.show || {};
+      var det = "";
+      if (shw.power_zones) det += pzBlock;
+      if (shw.efficiency) det += effSnap;
+      if (shw.decoupling && rdw.decoupling) {
+        var dc = rdw.decoupling;
+        det += '<section class="rd4-card rd4-dec' + (dc.neutral ? " rd4-dec--neutral" : "") + '"><h2 class="rd4-sec-title">Efficiency and drift</h2>' +
+          '<div class="rd4-dec-head"><span class="rd4-dec-pct">' + esc(String(dc.pct)) + '%</span><p class="rd4-dec-copy">' + esc(dc.sentence) + "</p></div>" +
+          (halves
+            ? '<div class="rd4-dec-tiles"><div class="rd4-dec-tile"><div class="rd4-dec-val">' + halves.eff1.toFixed(2) + ' W/bpm</div><div class="rd4-dec-lbl">First half</div></div>' +
+              '<div class="rd4-dec-tile"><div class="rd4-dec-val">' + halves.eff2.toFixed(2) + ' W/bpm</div><div class="rd4-dec-lbl">Second half</div></div></div>'
+            : "") +
+          "</section>";
+      }
+      if (shw.signal && win.FitnessSignalTable) det += win.FitnessSignalTable.render(w, { kind: "run", movedOnly: true });
+      if (shw.route) det += routeBlock;
+      if (syncMeta.planSectionsHtml) det += syncMeta.planSectionsHtml;
+      if (syncMeta.notesHtml) det += syncMeta.notesHtml;
+      if (shw.source_sync) {
+        det += '<section class="rd4-card rd4-src"><h2 class="rd4-sec-title">Source &amp; sync</h2>' +
+          '<div class="rd4-src-row">' +
+          (w.strava_activity_url ? '<a class="rd4-srcbtn rd4-srcbtn--strava" href="' + esc(w.strava_activity_url) + '" target="_blank" rel="noopener">View on Strava</a>' : "") +
+          (strydMissing ? '<a class="rd4-srcbtn rd4-srcbtn--missing" href="/v2/settings#integrations">' + (strydNeedsSignin ? "Sign in again" : "No Stryd on this session") + "</a>" : "") +
+          "</div>" + missingNote +
+          (syncParts.length ? '<p class="rd4-muted">Last sync ' + esc(syncParts.join(", ")) + "</p>" : "") +
+          "</section>";
+      }
+      var detSummary = [];
+      if (shw.power_zones) detSummary.push("Power zones");
+      if (shw.efficiency || shw.decoupling) detSummary.push("Efficiency");
+      if (shw.signal) detSummary.push("Fitness signal");
+      if (shw.source_sync) detSummary.push("Source and sync");
+      return {
+        html:
+          '<div class="rd4-stack">' +
+          (shw.laps ? lapsBlock : "") +
+          (shw.interval_set ? intervalsBlock : "") +
+          (det ? '<details class="sd-acc sd-more-detail" id="sd-more-detail"><summary><span>More detail <span class="sd-sp">' + esc(detSummary.join(" · ")) + '</span></span><span class="sd-sp">▾</span></summary>' +
+          '<div class="sd-acc-in">' + det + "</div></details>" : "") +
+          "</div>",
+        lapSets: { distance: distanceLapMeta, manual: manualLapMeta },
+        hasDistanceLaps: hasDistanceLaps,
+        hasManualLaps: hasManualLaps,
+        lapSource: profileLapSource,
+        defaultLapMode: defaultLapMode,
+        tssOptions: tssOptions,
+        defaultTssId: defaultTssId,
+        workout: w,
+      };
+    }
 
     return {
       html:

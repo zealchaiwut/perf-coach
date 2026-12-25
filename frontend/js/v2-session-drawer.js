@@ -229,6 +229,7 @@
       tss_method: full.tss_method || w.tss_method || 'none', tss: full.tss != null ? full.tss : w.tss, tss_partial: !!full.tss_partial,
       race: full.race || null, tss_block: full.tss_block, plan_match: full.plan_match, plan_vs_actual: full.plan_vs_actual, session_signal: full.session_signal,
       aerobic_decoupling: full.aerobic_decoupling, intensity_zones: full.intensity_zones, form: full.form,
+      run_drawer: full.run_drawer || null,
     };
   }
   function clock(iso) {
@@ -257,7 +258,9 @@
       sections: payload.run_sections || [],
       race: payload.race ? { id: payload.race.id, name: payload.race.name, priority: payload.race.priority, estimateSeconds: payload.race.estimate_seconds, resultSeconds: payload.race.result_seconds } : null,
       plannedId: pm.planned_id || null, action: action, planName: pm.planned_name || '', movedFrom: pm.moved_from ? V.fmtDay(pm.moved_from) : '',
+      avgHr: w.avg_hr, tss: payload.tss, tssNote: (payload.run_drawer || {}).tss_note || '', verdict: (payload.run_drawer || {}).verdict || null,
     };
+    if ((payload.run_drawer || {}).source_label) d.source = payload.run_drawer.source_label;
     S.variant = 'run'; S.data = d; S.payload = payload;
     frame('run', V.body('run', d));
     bindActionFields();
@@ -266,7 +269,7 @@
     var detailHost = document.createElement('div');
     detailHost.id = 'v2-rd4-host'; detailHost.className = 'rd4-drawer-host';
     host.appendChild(detailHost);
-    var syncMeta = { skipHeader: true };
+    var syncMeta = { skipHeader: true, answerFirst: !!payload.run_drawer, planSectionsHtml: V.runSections(d.sections), notesHtml: notesCard(w) };
     if (global.V2SyncStatus && typeof global.V2SyncStatus.lastDetail === 'function') {
       var det = global.V2SyncStatus.lastDetail(); var prov = (det && det.providers) || {};
       if (prov.strava) syncMeta.stravaLatest = { synced_at: prov.strava.last_success_at };
@@ -276,20 +279,21 @@
     if (!global.RunDetailView.render(detailHost, payload, prefs, syncMeta)) {
       detailHost.innerHTML = '<p class="sd-sub">Could not render run detail.</p>'; return;
     }
+    if (payload.run_drawer) { wireRunExtras(w); return; }
     appendRunExtras(detailHost, payload, w);
   }
+  function notesCard(w) {
+    return '<section class="rd4-card"><label class="sd-lbl" for="sd-run-notes">Notes</label><textarea class="sd-ta" id="sd-run-notes" rows="2">' + esc(w.remarks || w.notes || '') + '</textarea></section>';
+  }
+  /* Old payloads without run_drawer keep the old extras. */
   function appendRunExtras(host, payload, w) {
     var extra = document.createElement('div');
     extra.className = 'sd-extra';
-    var against = payload.plan_vs_actual || payload.plan_match || {};
-    extra.innerHTML =
-      '<section class="rd4-card"><label class="sd-lbl" for="sd-run-notes">Notes</label><textarea class="sd-ta" id="sd-run-notes" rows="2">' + esc(w.remarks || w.notes || '') + '</textarea>' +
-      '<div class="sd-kv"><span>TSS</span><b>' + esc(payload.tss != null ? Math.round(payload.tss) + ' TSS' : '—') + '</b></div></section>' +
-      '<section class="rd4-card"><span class="sd-lbl">Planned vs Done</span><p>' +
-      esc(against.planned_name || against.planned_description || (against.planned_id ? 'Matched session' : 'Unplanned')) + '</p>' +
-      '</p></section>' +
-      (w.id ? '<section class="rd4-card" hidden data-pacing-url="/api/workouts/' + encodeURIComponent(w.id) + '/pacing-check"></section>' : '');
+    extra.innerHTML = notesCard(w) + (w.id ? '<section class="rd4-card" hidden data-pacing-url="/api/workouts/' + encodeURIComponent(w.id) + '/pacing-check"></section>' : '');
     host.appendChild(extra);
+    wireRunExtras(w);
+  }
+  function wireRunExtras(w) {
     var notes = document.getElementById('sd-run-notes');
     if (notes && w.id) notes.addEventListener('change', function () { json('/api/workouts/' + encodeURIComponent(w.id), 'PATCH', { remarks: notes.value }); });
   }
