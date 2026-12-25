@@ -965,6 +965,8 @@ frontend/js/v3-season-strip.js	#ff6f3c	17
 frontend/js/v3-season-strip.js	#ffd2bf	1
 frontend/js/v3-season-strip.js	#ffe4d6	1
 frontend/js/v3-season-strip.js	#fff4ee	2
+frontend/js/v3-season-strip.js	fs:12.5px	1
+frontend/js/v3-season-strip.js	fs:13px	1
 frontend/js/v3-season.js	#0f4c81	1
 frontend/js/v3-season.js	#0f766e	2
 frontend/js/v3-season.js	#33405e	3
@@ -991,6 +993,7 @@ frontend/js/v3-season.js	#fff	4
 frontend/js/v3-season.js	#fff1dc	1
 frontend/js/v3-season.js	fs:12.5px	1
 frontend/js/v3-season.js	fs:13px	1
+frontend/js/v3-season.js	fs:15px	3
 frontend/js/v3-season.js	fs:18px	1
 frontend/pages/v2-components.html	fs:1.1rem	1
 frontend/pages/v2-forbidden.html	fs:1.5rem	1
