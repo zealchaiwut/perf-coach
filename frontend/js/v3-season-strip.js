@@ -28,8 +28,16 @@
       else if (today && ws && ws > today) future.push(w);
       else current = w;
     });
+    var zoneGap = 6, thisMul = current ? (o.narrow ? 6 : 3.2) : 0;
+    var narrow = !!o.narrow;
     var plotL = 56, plotR = 1410, base = 570, axisTop = 70;
-    var zoneGap = 6, thisMul = current ? 3.2 : 0;
+    var slotPx = 0;
+    if (narrow) {
+      /* #2384 phones: draw for the real width, 1 unit = 1 screen px, about 6 weeks in view, the rest scrolls. */
+      var vw = Math.max(280, o.px || 340);
+      slotPx = Math.max(44, Math.floor((vw - plotL - 8) / 8.5));
+      plotR = plotL + slotPx * (past.length + thisMul + future.length) + zoneGap * 2;
+    }
     var slots = past.length + thisMul + future.length;
     if (slots < 1) slots = 1;
     var zones = (past.length ? 1 : 0) + (current ? 1 : 0) + (future.length ? 1 : 0);
@@ -53,6 +61,8 @@
     }
     var visible = 2 + 3.2 + 4;
     var chartW = o.fit ? 100 : (slots > visible ? (slots / visible * 100) : 100);
+    var vbW = narrow ? Math.round(plotR + 16) : 1440;
+    var vbH = 660;
 
     function n(v) { var x = Number(v); return isFinite(x) ? x : 0; }
     function yTss(v) {
@@ -101,7 +111,7 @@
       return dt.toISOString().slice(0, 10);
     }
 
-    var svg = '<svg class="v3-svg v3-plan-svg" viewBox="0 0 1440 660" role="group" aria-label="Weekly load plan" style="--v3-chart-w:' + chartW.toFixed(2) + '%">';
+    var svg = '<svg class="v3-svg v3-plan-svg' + (narrow ? ' v3-plan-svg--px' : '') + '" viewBox="0 0 ' + vbW + ' ' + vbH + '" role="group" aria-label="Weekly load plan" style="' + (narrow ? 'width:' + vbW + 'px;min-width:' + vbW + 'px' : '--v3-chart-w:' + chartW.toFixed(2) + '%') + '">';
     svg += '<defs><pattern id="v3st" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">';
     svg += '<rect width="7" height="7" fill="#ffd2bf"></rect><rect width="3" height="7" fill="#FF6F3C" opacity="0.45"></rect></pattern></defs>';
     if (past.length) {
@@ -212,7 +222,10 @@
       svg += '<text x="' + (thisX + 14).toFixed(1) + '" y="122" font-size="12" font-weight="600" fill="#7a8499">';
       svg += 'done <tspan fill="#FF6F3C" font-weight="700">' + doneN + "</tspan>";
       svg += ' \u00b7 planned <tspan fill="#0b1530" font-weight="700">' + plannedN + "</tspan>";
-      svg += ' \u00b7 missed <tspan fill="' + missedInk + '" font-weight="700">' + missedN + "</tspan>";
+      if (!narrow) svg += ' \u00b7 missed <tspan fill="' + missedInk + '" font-weight="700">' + missedN + "</tspan>";
+      if (narrow) {
+        svg += '</text><text x="' + (thisX + 14).toFixed(1) + '" y="140" font-size="12" font-weight="600" fill="#56627f">missed <tspan fill="' + missedInk + '" font-weight="700">' + missedN + "</tspan>";
+      }
       svg += ' \u00b7 race <tspan fill="#0b1530" font-weight="700">' + raceN + "</tspan></text>";
 
       var days = (info.days || []).slice();
