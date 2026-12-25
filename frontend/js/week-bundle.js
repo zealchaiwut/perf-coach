@@ -14615,6 +14615,7 @@
         }).join('') +
         (day.ghosts || []).map(window.SessionCard.ghostHtml).join('');
       /* #2120: past -> Nothing done; today -> empty; future -> Free day (faint). No "Rest day" text. */
+      var isEmpty = !body;  /* #2385: a day with no card is one thin line at every width below desktop */
       if (!body) body = '<div class="wk-empty' + (!past && !isToday ? ' wk-empty--faint' : '') + '">' + (past ? 'Nothing done' : (isToday ? '' : 'Free day')) + '</div>';
       if (day.recovery) {
         body = '<button type="button" class="wk-rec-tag wk-rec-tag--btn" data-recovery-tag data-rec-open="' + esc(day.date) + '">' +
@@ -14627,7 +14628,7 @@
       var add = (!past && !isToday && !hasRace)
         ? '<button type="button" class="wk-add" data-add-date="' + esc(day.date) + '" aria-label="Add a session on ' + esc(wkDay(day.date) + ' ' + MONTHS[parseInt(day.date.split('-')[1], 10) - 1]) + '">+</button>'
         : '';
-      return '<div class="wk-day' + (isToday ? ' wk-day--today' : '') + (past ? ' wk-day--past' : '') + '" data-date="' + esc(day.date) + '" data-weekday="' + day.weekday + '">' +
+      return '<div class="wk-day' + (isToday ? ' wk-day--today' : '') + (past ? ' wk-day--past' : '') + (isEmpty ? ' wk-day--empty' : '') + '" data-date="' + esc(day.date) + '" data-weekday="' + day.weekday + '">' +
         '<div class="wk-dh"><span><span class="wk-dn">' + esc((day.label || '').toUpperCase()) + '</span> <span class="wk-dd">' + esc(dayNum(day.date)) + '</span></span>' +
         (isToday ? '<span class="wk-chip-today">TODAY</span>' : add) + '</div>' + body + '</div>';
     }
@@ -15130,6 +15131,12 @@
       paintHeader();
       loadProposal(data.week_start);
       boardHost.innerHTML = boardHtml(data, today);
+      /* #2385: on a phone the days are a list that opens at today (first paint only; never after a move or refresh). */
+      if (!state.scrolledToday && !new URLSearchParams(location.search).get('highlight') &&
+          window.matchMedia && window.matchMedia('(max-width: 640px)').matches) {
+        var todayEl = boardHost.querySelector('.wk-day--today');
+        if (todayEl) { state.scrolledToday = true; todayEl.scrollIntoView({ block: 'start' }); }
+      }
       // #2336: arriving from Season "Add to plan · This week" highlights the day that received the draft.
       var hlDay = new URLSearchParams(location.search).get('highlight');
       if (hlDay) {
