@@ -6657,6 +6657,42 @@ body.rv-page .rv-mini-toggle { margin-top: 8px; width: 100%; }
   body.rv-page .rv-list-filter-tools.is-open { display: flex; }
   body.rv-page .rv-training-page .rv-list-filters:has(.rv-list-filter-tools.is-open) { flex-wrap: wrap; }
 }
+
+/* #2386 Weekly check-in on phone (board 25e): score label above its buttons, tiles wrap, four steps one compact row. */
+@media (max-width: 640px) {
+  body.rv-page .wci-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  body.rv-page .wci-step { padding: 8px 6px; align-items: center; text-align: center; gap: 2px; min-height: 44px; }
+  body.rv-page .wci-step-num { font-size: 16px; }
+  body.rv-page .wci-step-lbl { font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
+  body.rv-page .wci-score-row { grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; }
+  body.rv-page .wci-score-row > div { min-width: 0; }
+  body.rv-page .wci-tile-val { font-size: 20px; overflow-wrap: anywhere; }
+  body.rv-page .wci-tile-lbl, body.rv-page .wci-tile-suf { overflow-wrap: anywhere; }
+  body.rv-page .wci-seg .rv-btn, body.rv-page .wci-seg button { min-height: 44px; min-width: 44px; }
+  body.rv-page .wci-change { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* #2386 Status on phone (board 25e): race card = name row, then goal / estimate / gap; strength anchors stack with no scroll bar. */
+@media (max-width: 640px) {
+  body.rv-page .rv-perf-a-strip-row { gap: 10px 16px; }
+  body.rv-page .rv-perf-a-strip-row > div:first-of-type { flex: 1 1 100%; }
+  body.rv-page .rv-perf-a-strip-row [data-hero="goal"],
+  body.rv-page .rv-perf-a-strip-row [data-hero="estimate"] { flex: 0 1 auto; }
+  body.rv-page .rv-anchor-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    overflow-x: visible; white-space: normal; row-gap: 6px;
+  }
+  body.rv-page .rv-anchor-row > .rv-anchor-name { grid-column: 1 / -1; font-weight: 700; }
+  body.rv-page .rv-anchor-row > .rv-anchor-best { grid-column: 1 / -1; }
+  body.rv-page .rv-anchor-row > .rv-anchor-step { grid-column: 1 / -1; }
+  body.rv-page .rv-anchor-row > .rv-anchor-factor { grid-column: 1 / -1; }
+  body.rv-page .rv-anchor-step button { width: 44px; height: 44px; }
+  body.rv-page .rv-anchor-input { width: 88px; min-height: 44px; }
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+  body.rv-page .rv-anchor-row { display: flex; flex-wrap: wrap; overflow-x: visible; white-space: normal; row-gap: 6px; }
+  body.rv-page .rv-anchor-row > .rv-anchor-name { flex: 1 1 100%; font-weight: 700; }
+}
 /* --- /css/run-detail-v4.css --- */
 /* Run detail view v4 — Training > Log detail panel */
 
