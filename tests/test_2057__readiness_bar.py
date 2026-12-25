@@ -7,8 +7,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_readiness_bar_fills_by_done_count():
     js = (ROOT / "frontend/js/v2-performance.js").read_text()
-    assert "si < done ? \"is-done\"" in js
-    assert 'it.state === "done" ? "is-done" : "is-open"' not in js.split("var segs")[1].split("var items")[0]
+    # #2390: the segment bar is replaced by "N of M done" in the heading, open items first, done ones closed
+    assert 'done + " of " + total + " done"' in js
+    assert "data-readiness-done" in js
 
 
 def test_footer_prefers_planned_longest_and_shows_so_far():

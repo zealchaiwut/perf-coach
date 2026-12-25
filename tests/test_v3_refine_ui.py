@@ -168,8 +168,8 @@ def test_r2_4_season_drops_role_line_and_if_table():
 def test_r2_7_status_history_dates_and_anchors():
     perf = (REPO / "frontend/js/v2-performance.js").read_text()
     assert "prettyIso" in perf
-    assert "Queue the work" in perf
-    assert "Best e1RM" in perf
+    assert "Add to next week" in perf
+    assert "best " in perf and "rv-anchor-note" in perf
     assert "is-done" in perf
     css = (REPO / "frontend/css/revamp.css").read_text()
     assert "justify-content: flex-start" in css

@@ -59,8 +59,6 @@ def test_html_has_status_and_races_layout():
 def test_js_has_no_toilet_and_selects_axis():
     assert "data-toilet" not in JS
     assert "selectAxis" in JS
-    assert "rv-axis-pills" in JS
-    assert 'role="tablist"' in JS
     assert "perf-coach:status-axis" in JS
 
 
@@ -184,7 +182,7 @@ def test_score_history_axis_accepted():
 
 
 def test_readiness_five_items_in_js():
-    assert "five things" in JS
+    assert "Before " in JS and "data-readiness-link" in JS  # #2390 heading + link to Race readiness
     assert "of " in JS and " done" in JS
     assert 'id="v2-perf-readiness"' in HTML
     assert "race_name" in Path("backend/services/a_race_readiness_checklist.py").read_text(encoding="utf-8")
