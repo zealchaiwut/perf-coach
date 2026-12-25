@@ -660,7 +660,7 @@
 }
 .rd4-src-missing a { color: #1f3b8a; }
 
-@media (max-width: 599px) {
+@media (max-width: 640px) {
   .rd4-stat-grid { grid-template-columns: repeat(3, 1fr); }
   .rd4-stat { padding: 8px 6px; min-height: 48px; }
   .rd4-stat-val { font-size: 1rem; }
@@ -671,7 +671,7 @@
   .rd4-lap-table th, .rd4-lap-table td { padding: 5px 4px; }
 }
 
-@media (min-width: 880px) {
+@media (min-width: 641px) {
   .rd4-stat-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
@@ -849,7 +849,7 @@
   color: var(--text-primary, #0b1530);
 }
 
-@media (max-width: 599px) {
+@media (max-width: 640px) {
   .rd4-int-table { font-size: 12px; }
   .rd4-int-table th, .rd4-int-table td { padding: 5px 4px; }
 }
@@ -1275,7 +1275,7 @@
   margin-top: 14px;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 640px) {
   .rd4-share-heroes {
     grid-template-columns: auto 1fr;
   }

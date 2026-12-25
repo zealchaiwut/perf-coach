@@ -104,7 +104,7 @@ def test_page_route_and_static_assets():
     assert "sr-root" in html and "v2-season-road.js" in html
     assert "/api/performance/season-road" in js
     assert "data-timeline-node" in js and "data-race-role" in js
-    assert "sr-tiles" in css and "@media (max-width: 420px)" in css
+    assert "sr-tiles" in css and "@media (max-width: 640px)" in css
 
 
 def test_performance_links_to_season_road():

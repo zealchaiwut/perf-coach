@@ -108,6 +108,7 @@
         '<div class="rv-sync-widget" id="v2-sync-widget">' +
           '<button type="button" class="rv-btn rv-btn--secondary" id="v2-sync-now" aria-expanded="false" aria-controls="v2-sync-panel" title="Show sync options">' +
             '<span class="rv-sync-spinner" id="v2-sync-now-spin" hidden aria-hidden="true"></span>' +
+            '<svg class="rv-sync-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>' +
             '<span class="rv-sync-toggle-label">Sync now</span>' +
           '</button>' +
         '</div>' +

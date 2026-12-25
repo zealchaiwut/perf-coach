@@ -53,7 +53,7 @@ def test_no_plan_no_sets_is_empty():
 def test_wide_centred_sheet_css():
     assert "min(1120px" in CSS and "1180px" not in CSS
     assert "translate(-50%" in CSS
-    assert re.search(r"max-width: 760px\) \{[^}]*se-drawer[^}]*width: 100vw", CSS)
+    assert re.search(r"max-width: 640px\) \{[^}]*se-drawer[^}]*width: 100vw", CSS)
     assert "minmax(0, 3fr) minmax(0, 2fr)" in CSS  # 60:40
 
 

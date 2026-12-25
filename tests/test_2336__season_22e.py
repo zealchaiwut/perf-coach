@@ -68,7 +68,7 @@ def test_layout_order_and_one_column_under_1000():
     assert body.index("renderPlanCard") < body.index("renderRaceList()") < body.index("renderQualityLadders()") < body.index("renderRaceDetail(sel)") < body.index('id="v3-goal-ladder"')
     assert "v3-v4-cols" in body
     mob = CSS[CSS.index("#2358 Season board 24d"):]
-    assert "@media (max-width: 1000px)" in mob and "display: contents" in mob
+    assert "@media (max-width: 1024px)" in mob and "display: contents" in mob
     for sel, n in ((".v3-v4-races", 1), (".v3-v4-race-panel", 2), ("#v3-quality-ladders", 3), ("#v3-goal-ladder", 4)):
         assert re.search(re.escape(sel) + r" \{ order: %d; \}" % n, mob)  # races, race detail, quality ladders, goal ladder
 

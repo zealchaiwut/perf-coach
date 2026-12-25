@@ -78,7 +78,7 @@ body.rv-page .rv-settings-workspace .settings-nav-item.active {
   font-weight: 700;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1024px) {
   body.rv-page .rv-settings-workspace {
     grid-template-columns: 1fr;
     grid-template-areas:
@@ -140,7 +140,7 @@ body.rv-page .rv-tabnav-divider {
   list-style: none;
 }
 body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: block; }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   body.rv-page .rv-tab--util .rv-settings-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 }
 
