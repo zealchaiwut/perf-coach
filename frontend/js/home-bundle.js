@@ -9239,7 +9239,7 @@
       '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
       '<a class="h4-cklink" href="#checkin" data-ck-jump data-ck-done' + (done ? "" : " hidden") + '>Check-in done <span data-ck-sum>' + esc(sumText(w, ft)) + "</span></a></span>";
   }
-  function sumText(w, ft) { return [w != null ? w + " kg" : null, ft != null ? "feet " + ft : null].filter(Boolean).join(", "); }
+  function sumText(w, ft) { return ft != null ? "feet " + ft : ""; } /* #2389: weight is shown in the check-in card only */
   function today(g) {
     var items = g.items || [], it = items[0], view = g.view || {};
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
@@ -9261,6 +9261,7 @@
       '<button type="button" class="rv-btn rv-btn--icon" data-drop-draft="' + id + '" aria-label="Remove draft"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>');
   }
   function nextDays(g) {
+    if (g.empty && !g.until_label) return ""; /* #2389: nothing to say -> no block (the week has no more sessions) */
     if (g.empty) {
       return node("", g.until_label ? "Nothing planned until " + g.until_label : "Nothing planned", "next days",
         '<div class="h4-q h4-q--empty"><div class="h4-qt"><b>Nothing planned until ' + esc(g.until_label || "later") + '</b><span class="h4-sm">Draft the rest of the week</span></div>' +
@@ -9470,6 +9471,9 @@
   function splits(r) {
     var s = r.goal_splits || [];
     if (!s.length) return "";
+    if (r.goal_splits_line) { // even pace: one line, worded by the backend (#2389)
+      return '<div class="h4-hrow"><span class="h4-sm">Goal splits · even pace</span><b class="h4-mono h4-sm" data-splits-line>' + esc(r.goal_splits_line) + "</b></div>";
+    }
     var n = r.splits_note, full = n ? s.slice(0, -1) : s;
     return '<div class="h4-col"><div class="h4-hrow"><span class="h4-sm">Goal splits · every 5 km</span>' +
       (n ? '<span class="h4-sm">last ' + esc(n.km.toFixed(1)) + " km " + esc(n.label) + "</span>" : "") + '</div><div class="h4-splits">' +
@@ -9503,23 +9507,13 @@
     host.dataset.raceId = r.id;
     host.dataset.raceWid = r.workout_id || "";
     host.dataset.raceDate = r.race_date || "";
-    host.innerHTML = head() + '<div class="h4-rtop">' + ring(r) + title(r) + "</div>" + gap(r) + splits(r) + trend(r) + checklist(r) + season(r);
+    host.innerHTML = head() + '<div class="h4-rtop">' + ring(r) + title(r) + "</div>" + gap(r) + splits(r) + trend(r);
     host.classList.remove("h4-slot");
     var t = window.HomeV4Motion;
     if (t) t.tickerFallback(host);
     goalLine();
   }
-  function goalLine() {
-    var h = host;
-    fetch("/api/goal-ladder", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      var l = d && d.home_line;
-      if (!l || !h || h.querySelector(".h4-goalline")) return;
-      var el = document.createElement("div");
-      el.className = "h4-sm h4-goalline";
-      el.textContent = "Next step: " + l.label + (l.race_name ? " at " + l.race_name : "") + " · " + l.met + " of " + l.of + " checkpoints";
-      h.appendChild(el);
-    }).catch(function () {});
-  }
+  function goalLine() {} /* #2389: checklist, season line and the repeated race name are not on board 26c */
   window.HomeV4Race = {
     init: function (el) {
       host = el;
@@ -9991,7 +9985,7 @@
       var lg = ln.querySelector("[data-ck-log]"), dn = ln.querySelector("[data-ck-done]"), sm = ln.querySelector("[data-ck-sum]");
       if (lg) lg.hidden = done;
       if (dn) dn.hidden = !done;
-      if (sm) sm.textContent = [state.weight_kg != null ? state.weight_kg + " kg" : null, state.feet != null ? "feet " + state.feet : null].filter(Boolean).join(", ");
+      if (sm) sm.textContent = state.feet != null ? "feet " + state.feet : ""; /* #2389: weight is owned by the check-in card */
     });
     document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
     document.querySelectorAll("[data-feet]").forEach(function (b) {
@@ -10122,6 +10116,9 @@
   }
   function signal(s) {
     var f = s.focus, mv = (s.moved || []).map(function (m) { return "<b class=\"h4-up\">" + esc(m.label + " " + m.delta) + "</b>"; }).join(", ");
+    var empty = !(s.axes || []).some(function (a) { return a.now != null; });
+    $("signal").hidden = empty; // #2389: nothing to say yet -> one line high
+    if (empty) return;
     $("signal").innerHTML = head("Fitness signal", "/v2/performance", "Status ›") + '<div class="h4-rwrap">' + radar(s) + "</div>" +
       '<div class="h4-hrow h4-leg"><span><i class="h4-sq"></i> now</span><span><i class="h4-ds"></i> last week</span>' +
       (s.no_data && s.no_data.length ? "<span>" + esc(s.no_data.join(", ")) + ": no data yet</span>" : "") + "</div>" +
@@ -10431,7 +10428,7 @@
   }
   function kpiCards(k) {
     var L = k.lines || {}, out = [];
-    var fit = k.fitness || {}, fat = k.fatigue || {}, fr = k.freshness || {}, wk = k.week || {}, tot = wk.totals || {}, race = k.race, w = L.weight || {};
+    var fit = k.fitness || {}, fat = k.fatigue || {}, fr = k.freshness || {}, wk = k.week || {}, tot = wk.totals || {}, race = k.race;
     out.push(card(0, "h4-c2", "/v2/trends", '<span class="h4-lbl">Fitness</span><div class="h4-val">' + tick(fit.value, "#9dbbff") + "</div>" +
       spark(series(fit.trend), "#9dbbff") + '<span class="h4-sm">' + esc(L.fitness || "") + "</span>", "Fitness"));
     out.push(card(1, "h4-c2", "/v2/trends", '<span class="h4-lbl">Fatigue</span><div class="h4-val">' + tick(fat.value) + "</div>" +
@@ -10448,9 +10445,6 @@
       tick(race.days_to_race, "#fdba74") + '<span class="h4-sm">days</span></div><div class="h4-pbar h4-bar"><i style="--w:' + esc(rl.pct || 0) +
       '%;background:#fdba74"></i></div><span class="h4-sm">' + esc(rl.sub || "") + "</span>" :
       '<span class="h4-lbl">Next goal race</span><div class="h4-val"><span class="h4-big">–</span></div><span class="h4-sm">No race set</span>', "Next goal race"));
-    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight \u00b7 ' + esc(w.label || "7-day average") + '</span><div class="h4-val"><span class="h4-big" data-ck-weight-num>' +
-      (w.value == null ? "–" : esc(w.value)) + '</span><span class="h4-sm">kg</span></div>' +
-      spark(series(w.trend), "#5eead4") + '<span class="h4-sm">' + esc(w.sub || "") + "</span>", "Weight, open check-in"));
     return out.join("");
   }
   function chip(cls, href, label, dot) {

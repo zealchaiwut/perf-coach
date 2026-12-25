@@ -18,5 +18,5 @@ assert.doesNotMatch(host.innerHTML, /data-ck-weight|data-feet|h4-d-lunch/);
 
 win.HomeV4Days.render(g({ logged: true, weight_kg: 89.5, feet: 0 }));
 assert.match(host.innerHTML, /data-ck-log hidden/);
-assert.match(host.innerHTML, /Check-in done <span data-ck-sum>89\.5 kg, feet 0/);
+assert.match(host.innerHTML, /Check-in done <span data-ck-sum>feet 0/);
 console.log('ok');
