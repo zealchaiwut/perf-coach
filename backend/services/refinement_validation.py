@@ -102,7 +102,8 @@ def check_week(rows: list[dict], state: dict) -> Optional[str]:
     if hrs:
         mins = sum(float(r.get("minutes") or 0) for r in rows if _slot(r) != "race")
         if mins > float(hrs) * 60.0:
-            return f"week would run {mins / 60:.1f} h, over the {float(hrs):g} h available"
+            from backend.utils.duration import format_duration, format_hours
+            return f"week would run {format_duration(mins)}, over the {format_hours(hrs)} available"
     target = state.get("intensity_target")
     if target:
         runs = [(float(r["minutes"]), r.get("run_subtype"), r.get("intensity_mix"))

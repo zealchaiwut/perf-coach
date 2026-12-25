@@ -6,13 +6,16 @@ from __future__ import annotations
 from typing import Any, Optional
 
 
+from backend.utils.duration import format_duration, format_hours  # noqa: E402
+
+
 def _hours_check(items: list[dict], hours_available: Optional[float]) -> Optional[dict[str, Any]]:
     if not hours_available:
         return None
     mins = sum(float(i.get("duration_min") or 0) for i in items if i.get("status") not in ("skipped", "missed"))
     planned_h = round(mins / 60.0, 1)
     return {"key": "hours", "ok": planned_h <= float(hours_available),
-            "text": f"{planned_h:g} of {float(hours_available):g} h planned", "planned": planned_h,
+            "text": f"{format_duration(mins)} of {format_hours(hours_available)} planned", "planned": planned_h,
             "available": float(hours_available)}
 
 

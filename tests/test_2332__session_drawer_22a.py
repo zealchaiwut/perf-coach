@@ -41,7 +41,7 @@ def test_consult_camera_disabled_unless_done():
 
 def test_footer_buttons():
     f = V.split("function footer")[1].split("#2168")[0]
-    assert "sd-btn-red" in f and "Skip" in f and "Discard" in f and "Keep" in f and "Done" in f
+    assert "rv-btn--danger" in f and "Skip" in f and "Discard" in f and "Keep" in f and "Done" in f
     assert 'data-sd-act="delete"' not in f
     assert "<a " not in f.split("return '<div class=\"sd-foot\"><span class=\"sd-more\">")[0]
 

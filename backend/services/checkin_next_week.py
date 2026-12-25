@@ -304,6 +304,7 @@ def checkin_line(db: Session, user_id: uuid.UUID, ws: date) -> Optional[dict[str
 
 def build_preview(db: Session, user_id: uuid.UUID, row: WeeklyCheckIn, ci: dict[str, Any]) -> dict[str, Any]:
     from backend.services import week_draft as wd
+    from backend.utils.duration import format_duration, format_hours
     from backend.services.v3_load_plan import merge_v3_settings, settings_from_row
 
     ws = next_week_start(row)
@@ -319,9 +320,9 @@ def build_preview(db: Session, user_id: uuid.UUID, row: WeeklyCheckIn, ci: dict[
     hv = h if h is not None else default_hours
     if hv is not None:
         same = h is None or (default_hours is not None and abs(h - default_hours) < 1e-9)
-        effects.append({"key": "hours", "icon": "h", "title": f"Hours {hv:g} h",
-                        "detail": ("same as Plan settings" if same else f"Plan settings has {default_hours:g} h" if default_hours else "set for this week")
-                        + f" · the draft plans {planned_min / 60.0:.2f} h".replace(".00 h", " h")})
+        effects.append({"key": "hours", "icon": "h", "title": f"Hours {format_hours(hv)}",
+                        "detail": ("same as Plan settings" if same else f"Plan settings has {format_hours(default_hours)}" if default_hours else "set for this week")
+                        + f" · the draft plans {format_duration(planned_min)}"})
     for b in ci.get("blocked") or []:
         effects.append({"key": "blocked", "icon": "x", "title": f"{_DAY[b['day']]} · {_MODE_TXT[b['mode']]}",
                         "detail": "this week only, through blocked dates"})
