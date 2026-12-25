@@ -1224,3 +1224,32 @@ body.rv-page .wk-day--empty .wk-empty { flex: none; border: 0; justify-content: 
   body.rv-page .wk-day .sc { padding-right: 40px; }
   body.rv-page .wk-cm-i { min-height: 44px; }
 }
+
+/* #2386 Phone: the Draft menu opened off-screen to the left (370 px menu right-aligned to a half-width button). Anchor menus to the tool row instead. */
+@media (max-width: 640px) {
+  body.rv-page .wk-tools { position: relative; }
+  body.rv-page .wk-tools .gd-wrap, body.rv-page .wk-tools .wk-more { position: static; }
+  body.rv-page .wk-tools .gd-menu, body.rv-page .wk-tools .wk-menu { left: 0; right: 0; top: 100%; width: auto; max-width: none; margin-top: 6px; }
+}
+
+/* #2386 Guided draft on phone/tablet: single column must be minmax(0,1fr), day tiles and steppers shrink, footer stays reachable above the keyboard. */
+@media (max-width: 1024px) {
+  .gd-wb { grid-template-columns: minmax(0, 1fr); }
+  .gd-two, .gd-two--w { grid-template-columns: minmax(0, 1fr); }
+  .gd-dlg { min-width: 0; overscroll-behavior: contain; }
+  .gd-ft { position: sticky; bottom: 0; background: var(--c-surface, white); }
+}
+@media (max-width: 640px) {
+  .gd-back { padding: 8px; }
+  .gd-dlg { max-height: calc(100dvh - 16px); }
+  .gd-hd { flex-wrap: wrap; gap: 8px 12px; padding: 14px 16px; }
+  .gd-hd h3 { font-size: var(--fs-16); flex: 1 1 60%; }
+  .gd-q, .gd-rev, .gd-pad { padding: 14px 16px; }
+  .gd-d7 { gap: 4px; }
+  .gd-dy { padding: 8px 2px; min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
+  .gd-seg button, .gd-chip { min-height: 44px; }
+  .gd-stp button { width: 44px; height: 44px; }
+  .gd-days { grid-template-columns: minmax(0, 1fr); }
+  .gd-day { min-height: 0; }
+  .gd-pr { grid-template-columns: 40px minmax(0, 1fr) auto; }
+}

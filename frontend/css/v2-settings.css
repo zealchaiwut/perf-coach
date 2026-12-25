@@ -80,7 +80,7 @@ body.rv-page .rv-settings-workspace .settings-nav-item.active {
 
 @media (max-width: 1024px) {
   body.rv-page .rv-settings-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr); /* #2386: 1fr = minmax(auto,1fr) let the nowrap tab row widen the column to 521px */
     grid-template-areas:
       "rail"
       "main";
@@ -1330,3 +1330,14 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
 .integration-details-body { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
 .integration-details-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .integration-account-line { font-size: 12px; color: var(--text-sub); overflow-wrap: anywhere; }
+
+/* #2386 Settings on phone: cards fit, active tab stays in view (JS scrolls it), status rows wrap. */
+@media (max-width: 1024px) {
+  body.rv-page .rv-settings-workspace .settings-section,
+  body.rv-page .rv-settings-workspace .integration-card,
+  body.rv-page .rv-settings-workspace details { min-width: 0; max-width: 100%; }
+  body.rv-page .rv-settings-workspace p,
+  body.rv-page .rv-settings-workspace .integration-account-line { overflow-wrap: anywhere; }
+  body.rv-page .rv-settings-workspace .settings-sidebar nav { scroll-snap-type: x proximity; }
+  body.rv-page .rv-settings-workspace .settings-nav-item { scroll-snap-align: center; }
+}
