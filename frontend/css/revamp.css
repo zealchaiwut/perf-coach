@@ -6672,3 +6672,70 @@ body.rv-page .rv-mini-toggle { margin-top: 8px; width: 100%; }
   body.rv-page .rv-anchor-row { display: flex; flex-wrap: wrap; overflow-x: visible; white-space: normal; row-gap: 6px; }
   body.rv-page .rv-anchor-row > .rv-anchor-name { flex: 1 1 100%; font-weight: 700; }
 }
+
+/* #2390 Status: what to work on first, no scroll bars, no empty halves */
+body.rv-page .rv-perf-status-row { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
+body.rv-page .rv-perf-states { gap: 16px; height: auto; }
+body.rv-page .rv-perf-status-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+body.rv-page .rv-perf-status-radar-col [data-perf-radar] { max-width: 460px; }
+body.rv-page .rv-work-on { height: auto; max-height: none; overflow: visible; padding: 0; background: transparent; box-shadow: none; border: 0; }
+body.rv-page .rv-work-on-focus { cursor: default; gap: 12px; padding: 18px 20px; border-radius: 14px; }
+body.rv-page .rv-work-on-lab { color: var(--rv-tile); opacity: .85; font-size: 14px; }
+body.rv-page .rv-work-on-head { font-size: 26px; font-weight: 800; letter-spacing: -.03em; }
+body.rv-page .rv-work-on-why { color: var(--rv-tile); font-size: 14px; line-height: 1.5; }
+body.rv-page .rv-focus-work-chips { display: flex; flex-direction: column; gap: 8px; }
+body.rv-page .rv-focus-work-chip { display: flex; align-items: center; gap: 8px; font-size: 14px; background: none; padding: 0; color: var(--rv-accent); }
+body.rv-page .rv-focus-work-chip > span { color: var(--rv-tile); }
+body.rv-page .rv-work-on-tss { color: var(--rv-tile); opacity: .85; font-size: 14px; }
+body.rv-page .rv-need { flex: 1; display: flex; flex-direction: column; padding: 16px 20px; }
+body.rv-page .rv-need-title { font-size: 16px; padding-bottom: 8px; }
+body.rv-page .rv-need-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--rv-hairline); }
+body.rv-page .rv-need-row p { margin: 0; }
+body.rv-page .rv-perf-axis-name { font-size: 14px; color: var(--rv-label); }
+body.rv-page .rv-axis-scorerow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+body.rv-page .rv-status-score--none { color: var(--rv-muted); }
+body.rv-page .rv-axis-block { border-top: 1px solid var(--rv-hairline); padding-top: 10px; }
+body.rv-page .rv-axis-block p { margin: 2px 0 0; }
+body.rv-page .rv-spark { display: flex; gap: 6px; min-width: 0; }
+body.rv-page .rv-spark-y { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--rv-label); text-align: right; min-width: 24px; padding: 4px 0; }
+body.rv-page .rv-spark-plot { flex: 1; min-width: 0; }
+body.rv-page .rv-spark-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--rv-label); }
+body.rv-page .rv-room { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+body.rv-page .rv-room-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+body.rv-page .rv-room-name { width: 104px; flex: none; }
+body.rv-page .rv-room-bar { flex: 1; height: 8px; border-radius: 9px; background: var(--rv-panel); overflow: hidden; }
+body.rv-page .rv-room-bar > span { display: block; height: 100%; background: var(--rv-primary); }
+body.rv-page .rv-room-bar > span.is-focus { background: var(--rv-focus); }
+body.rv-page .rv-room-val { width: 36px; text-align: right; }
+/* strength anchors: one row per lift, nothing scrolls */
+body.rv-page .rv-anchor-row { grid-template-columns: minmax(110px, 170px) minmax(0, 1fr) auto auto auto; gap: 12px 16px; overflow: visible; white-space: normal; border-bottom: 0; border-top: 1px solid var(--rv-hairline); }
+body.rv-page .rv-anchor-best { display: block; }
+body.rv-page .rv-anchor-bar { height: 8px; border-radius: 9px; background: var(--rv-panel); }
+body.rv-page .rv-anchor-bar > span { border-radius: 9px; }
+body.rv-page .rv-anchor-note { display: block; font-size: 12px; color: var(--rv-label); margin-top: 4px; }
+body.rv-page .rv-anchor-target { font-size: 14px; color: var(--rv-label); text-align: right; }
+body.rv-page .rv-anchor-editor { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 0 10px; }
+body.rv-page .rv-anchor-editor[hidden] { display: none; }
+body.rv-page .rv-anchor-foot { border-top: 1px solid var(--rv-hairline); padding-top: 10px; margin: 0; font-size: 12px; }
+body.rv-page .rv-anchor-log { text-decoration: none; }
+body.rv-page .rv-readiness-head { justify-content: space-between; padding-bottom: 6px; }
+body.rv-page .rv-readiness-h { font-size: 16px; }
+body.rv-page .rv-readiness-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rv-hairline); }
+body.rv-page .rv-readiness-copy { flex: 1; min-width: 0; }
+body.rv-page .rv-rd-box { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--rv-muted); flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 900; }
+body.rv-page .rv-rd-box.is-on { background: var(--rv-ink); border-color: var(--rv-ink); color: #e4ff52; }
+body.rv-page .rv-readiness-done summary { cursor: pointer; padding: 9px 0; border-top: 1px solid var(--rv-hairline); font-size: 14px; color: var(--rv-label); }
+@media (max-width: 1024px) {
+  body.rv-page .rv-perf-status-row { grid-template-columns: minmax(0, 1fr); }
+  body.rv-page .rv-perf-status-grid { grid-template-columns: minmax(0, 1fr); }
+  body.rv-page .rv-anchor-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 6px; }
+  body.rv-page .rv-anchor-row > .rv-anchor-name { grid-column: 1 / -1; flex: none; }
+  body.rv-page .rv-anchor-row > .rv-anchor-best { grid-column: 1 / -1; }
+  body.rv-page .rv-anchor-row > .rv-anchor-target { grid-column: 1; text-align: left; }
+}
+body.rv-page .rv-readiness-row { flex-direction: row; }
+body.rv-page .rv-readiness-row > .rv-btn { flex: none; }
+body.rv-page #v2-perf-strength-anchors .rv-anchor-item { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+body.rv-page #v2-perf-strength-anchors .rv-anchor-foot { margin-top: auto; }
+body.rv-page #v2-perf-readiness { justify-content: flex-start; }
+body.rv-page .rv-work-on.rv-card { margin: 0; padding: 0; }

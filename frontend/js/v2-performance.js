@@ -187,52 +187,42 @@
 
   // ── Strength anchors (P4-4) ───────────────────────────────────────────────
 
-  var ANCHOR_STEP_KG = 2.5;
-
   function renderAnchors(host, data) {
     var anchors = (data && data.anchors) || data || [];
     if (!Array.isArray(anchors)) anchors = [];
     var mass = data && data.trend_mass_kg;
-    var score = data && data.score;
     function kg(v) { return (Math.round(Number(v) * 10) / 10) + " kg"; }
-    var head =
-      '<div class="rv-row" style="align-items:flex-start;flex-wrap:wrap"><div>' +
-      '<span class="rv-label">Strength anchors</span>' +
-      '<p class="rv-subtitle">Your Strength score compares your best lift in the last 45 days with a target based on your body weight.</p></div>' +
-      (score != null ? '<span class="rv-chip">Strength ' + esc(String(Math.round(score))) + "</span>" : "") +
-      "</div>";
     var rows = anchors.map(function (a, i) {
-      var best = a.best_e1rm_kg != null
-        ? '<span class="rv-mono">Best e1RM ' + esc(kg(a.best_e1rm_kg)) + "</span>"
-        : '<span class="rv-mono">Not logged yet</span><a class="rv-anchor-log" href="/v2/training/log?log=strength&amp;lift=' +
-          encodeURIComponent(a.label || a.key || "") + '" data-anchor-log="' + i + '">Log a lift</a>';
       var tgtKg = a.target_kg != null ? Math.round(Number(a.target_kg) * 10) / 10
         : ((mass && a.target_factor && a.basis !== "personal_best") ? Math.round(Number(a.target_factor) * Number(mass) * 10) / 10 : "");
-      var pb = a.basis === "personal_best";
-      var fac = a.target_factor != null ? Number(a.target_factor).toFixed(2) : "—";
       var sc = a.score != null ? a.score : (a.ratio != null ? Math.round(Math.min(1, Number(a.ratio)) * 100) : null);
-      return '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
-        '<span class="rv-anchor-name">' + esc(a.label) + "</span>" +
-        '<span class="rv-anchor-best">' + best + "</span>" +
-        '<span class="rv-anchor-step"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-dec="' + i + '" aria-label="Lower target by 2.5 kg">−</button>' +
-        '<input type="number" step="0.5" min="1" class="rv-mono rv-anchor-input" data-anchor-kg="' + i + '" value="' + esc(String(tgtKg)) + '" aria-label="' + esc(a.label) + ' target in kg">' +
-        '<span class="rv-mono">kg</span>' +
-        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
-        '<span class="rv-anchor-factor" data-anchor-factor-lab="' + i + '">' + esc(a.basis_label || (fac + " × body weight")) + (pb ? "" : " (" + esc(mass ? kg(mass) : "—") + ")") + "</span>" +
-        '<span class="rv-anchor-score"><span class="rv-mono" data-anchor-score="' + i + '">' + (sc != null ? esc(String(sc)) : "—") + "</span>" +
-        '<span class="rv-anchor-bar" aria-hidden="true"><span style="width:' + (sc != null ? sc : 0) + '%"></span></span></span>' +
-        '<span class="rv-anchor-actions"><button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-reset="' + i + '">Reset</button>' +
-        '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></span></div>';
+      var logged = a.best_e1rm_kg != null;
+      var lift = encodeURIComponent(a.label || a.key || "");
+      return '<div class="rv-anchor-item" data-anchor-item="' + i + '">' +
+        '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
+        '<b class="rv-anchor-name">' + esc(a.label) + "</b>" +
+        '<div class="rv-anchor-best"><span class="rv-anchor-bar" aria-hidden="true"><span style="width:' + (sc != null ? sc : 0) + '%"></span></span>' +
+        '<span class="rv-anchor-note">' + (logged ? "best " + esc(kg(a.best_e1rm_kg)) : "not logged yet") + "</span></div>" +
+        '<span class="rv-anchor-target">' + (tgtKg !== "" && logged ? 'target <b class="rv-mono">' + esc(kg(tgtKg)) + "</b>" : "set after a lift") + "</span>" +
+        '<a class="rv-btn rv-btn--secondary rv-btn--sm rv-anchor-log" href="/v2/training/log?log=strength&amp;lift=' + lift + '" data-anchor-log="' + i + '">Log a lift</a>' +
+        '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-edit="' + i + '" aria-expanded="false">Edit</button></div>' +
+        '<div class="rv-anchor-editor" data-anchor-editor="' + i + '" hidden>' +
+        '<label class="rv-anchor-edit-lab">Target <input type="number" step="0.5" min="1" class="rv-mono rv-anchor-input" data-anchor-kg="' + i + '" value="' + esc(String(tgtKg)) + '" aria-label="' + esc(a.label) + ' target in kg"> kg</label>' +
+        '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm" data-anchor-save="' + i + '">Save</button>' +
+        '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-reset="' + i + '">Reset</button>' +
+        '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></div></div>';
     }).join("");
-    var add =
-      '<div class="rv-anchor-add"><input type="search" data-anchor-add-q placeholder="Add a lift from the library" aria-label="Add a lift from the library" list="v2-anchor-lib">' +
-      '<datalist id="v2-anchor-lib"></datalist><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-add>Add lift</button></div>';
-    host.innerHTML = head + rows + add;
+    host.innerHTML =
+      '<div class="rv-row"><span class="rv-label">Strength anchors</span>' +
+      '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-add-toggle aria-expanded="false">Add a lift</button></div>' +
+      '<div class="rv-anchor-add" data-anchor-add-row hidden><input type="search" data-anchor-add-q placeholder="Add a lift from the library" aria-label="Add a lift from the library" list="v2-anchor-lib">' +
+      '<datalist id="v2-anchor-lib"></datalist><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-add>Add lift</button></div>' +
+      rows +
+      '<p class="rv-subtitle rv-anchor-foot">Best lift in the last 45 days against a target from your body weight.</p>';
 
     function payload(mutate) {
-      var next = anchors.map(function (a, j) {
-        var o = { key: a.key, label: a.label, match: a.match, target_factor: a.target_factor, default_factor: a.default_factor, basis: a.basis, laterality: a.laterality };
-        return o;
+      var next = anchors.map(function (a) {
+        return { key: a.key, label: a.label, match: a.match, target_factor: a.target_factor, default_factor: a.default_factor, basis: a.basis, laterality: a.laterality };
       });
       return mutate(next);
     }
@@ -246,42 +236,40 @@
     }
     function saveKg(i, val) {
       var v = parseFloat(val);
-      if (!isFinite(v) || v <= 0) { toast("Enter a target above 0 kg"); loadAnchors(); return; }
+      if (!isFinite(v) || v <= 0) { toast("Enter a target above 0 kg"); return; }
       save(payload(function (n) { n[i] = Object.assign(n[i], { target_kg: v, target_factor: null }); return n; }));
     }
-    host.querySelectorAll("[data-anchor-kg]").forEach(function (inp) {
-      var i = parseInt(inp.getAttribute("data-anchor-kg"), 10);
-      var orig = inp.value;
-      function commit() { if (inp.value !== orig) { orig = inp.value; saveKg(i, inp.value); } }
-      inp.addEventListener("change", commit);
-      inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); commit(); inp.blur(); } });
-    });
-    function step(i, dlt) {
-      var inp = host.querySelector('[data-anchor-kg="' + i + '"]');
-      var cur = parseFloat(inp && inp.value);
-      if (!isFinite(cur)) return;
-      var v = Math.max(ANCHOR_STEP_KG, cur + dlt);
-      inp.value = String(v);
-      saveKg(i, v);
+    function attr(name, fn) {
+      host.querySelectorAll("[" + name + "]").forEach(function (b) {
+        b.addEventListener("click", function () { fn(parseInt(b.getAttribute(name), 10), b); });
+      });
     }
-    host.querySelectorAll("[data-anchor-dec]").forEach(function (b) {
-      b.addEventListener("click", function () { step(parseInt(b.getAttribute("data-anchor-dec"), 10), -ANCHOR_STEP_KG); });
+    attr("data-anchor-edit", function (i, b) {
+      var ed = host.querySelector('[data-anchor-editor="' + i + '"]');
+      var open = ed.hidden;
+      ed.hidden = !open;
+      b.setAttribute("aria-expanded", open ? "true" : "false");
     });
-    host.querySelectorAll("[data-anchor-inc]").forEach(function (b) {
-      b.addEventListener("click", function () { step(parseInt(b.getAttribute("data-anchor-inc"), 10), ANCHOR_STEP_KG); });
+    attr("data-anchor-save", function (i) {
+      saveKg(i, host.querySelector('[data-anchor-kg="' + i + '"]').value);
     });
-    host.querySelectorAll("[data-anchor-reset]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var i = parseInt(b.getAttribute("data-anchor-reset"), 10);
-        save(payload(function (n) { if (anchors[i].default_factor) n[i].target_factor = anchors[i].default_factor; return n; }));
+    host.querySelectorAll("[data-anchor-kg]").forEach(function (inp) {
+      inp.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") { ev.preventDefault(); saveKg(parseInt(inp.getAttribute("data-anchor-kg"), 10), inp.value); }
       });
     });
-    host.querySelectorAll("[data-anchor-remove]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var i = parseInt(b.getAttribute("data-anchor-remove"), 10);
-        if (anchors.length <= 1) { toast("Keep at least one anchor lift"); return; }
-        save(payload(function (n) { n.splice(i, 1); return n; }));
-      });
+    attr("data-anchor-reset", function (i) {
+      save(payload(function (n) { if (anchors[i].default_factor) n[i].target_factor = anchors[i].default_factor; return n; }));
+    });
+    attr("data-anchor-remove", function (i) {
+      if (anchors.length <= 1) { toast("Keep at least one anchor lift"); return; }
+      save(payload(function (n) { n.splice(i, 1); return n; }));
+    });
+    var tog = host.querySelector("[data-anchor-add-toggle]");
+    var addRow = host.querySelector("[data-anchor-add-row]");
+    tog.addEventListener("click", function () {
+      addRow.hidden = !addRow.hidden;
+      tog.setAttribute("aria-expanded", addRow.hidden ? "false" : "true");
     });
     var q = host.querySelector("[data-anchor-add-q]");
     var dl = host.querySelector("#v2-anchor-lib");
@@ -301,7 +289,7 @@
       var name = q.value.trim();
       if (!name) return;
       if (anchors.some(function (a) { return a.label.toLowerCase() === name.toLowerCase(); })) { toast("Already an anchor"); return; }
-      // New anchors start at a 0.5 x body-weight target; the kg box then edits it.
+      // New anchors start at a 0.5 x body-weight target; Edit then sets the kg.
       save(payload(function (n) { n.push({ label: name, match: [name.toLowerCase()], target_factor: 0.5 }); return n; }));
     });
   }
@@ -792,16 +780,20 @@
     var lastIso = points[points.length - 1] && (points[points.length - 1].date || points[points.length - 1].display_date);
     var midIso = points[Math.max(0, points.length - Math.round(points.length / 3))] &&
       (points[Math.max(0, points.length - Math.round(points.length / 3))].date || "");
-    return '<svg viewBox="0 0 600 ' + h + '" preserveAspectRatio="none" height="' + h + '" style="width:100%;height:' + h + 'px;display:block" role="img">' +
+    var yTicks = hi === lo ? [hi] : [hi, (hi + lo) / 2, lo];
+    var yAxis = '<div class="rv-spark-y" style="height:' + h + 'px" aria-hidden="true">' +
+      yTicks.map(function (t) { return '<span class="rv-mono">' + esc(num(t)) + "</span>"; }).join("") + "</div>";
+    return '<div class="rv-spark" data-history-chart>' + yAxis + '<div class="rv-spark-plot">' +
+      '<svg viewBox="0 0 600 ' + h + '" preserveAspectRatio="none" height="' + h + '" style="width:100%;height:' + h + 'px;display:block" role="img" aria-label="History">' +
       '<path d="' + area + '" fill="#e3eaf8"></path>' +
       '<polyline points="' + pts + '" fill="none" stroke="#1f3b8a" stroke-width="2.2" stroke-linejoin="round"></polyline>' +
       marks +
       '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="5" fill="#ffffff" stroke="#1f3b8a" stroke-width="2.5"></circle>' +
       "</svg>" +
-      '<div class="rv-spark-axis" style="display:flex;justify-content:space-between;font-size:12px;color:#56627f">' +
+      '<div class="rv-spark-axis">' +
       (firstIso ? "<span>" + esc(prettyIso(firstIso).replace(/^\w+ /, "")) + "</span>" : "<span></span>") +
       (lastIso ? "<span>" + esc(prettyIso(lastIso).replace(/^\w+ /, "")) + "</span>" : "<span></span>") +
-      "</div>";
+      "</div></div></div>";
   }
   function renderFocusStrip(host, data) {
     if (!host) return;
@@ -842,138 +834,63 @@
       });
     }
   }
-  function renderAxisPills(selected) {
-    var axes = (lastRadar && lastRadar.axes) || [];
-    var html = '<div class="rv-axis-pills" role="tablist" aria-label="Axis">';
-    axes.forEach(function (a) {
-      var on = a.axis === selected;
-      var cls = "rv-axis-pill";
-      if (a.focus) cls += " rv-axis-pill--focus";
-      if (a.never_measured) cls += " rv-axis-pill--dim";
-      html += '<button type="button" role="tab" class="' + cls + '" data-axis-pill="' + esc(a.axis) +
-        '" aria-selected="' + (on ? "true" : "false") + '">' + esc(a.label) +
-        (a.never_measured ? "" : ' <span class="rv-mono">' + esc(scoreText(a)) + "</span>") +
-        "</button>";
+  function howMeasured(a) {
+    return a.how_measured || HOW_MEASURED[a.axis] || "Not measured yet.";
+  }
+  function roomBars(ranking) {
+    var rows = [];
+    if (ranking.focus) rows.push({ label: ranking.focus.label, gap: ranking.focus.weighted_gap, pct: ranking.focus.room_pct, focus: true });
+    (ranking.why_not || []).forEach(function (w) {
+      if (w.weighted_gap != null) rows.push({ label: w.label, gap: w.weighted_gap, pct: w.room_pct });
     });
-    html += "</div>";
-    return html;
+    return rows.map(function (r) {
+      return '<div class="rv-room-row"><span class="rv-room-name">' + esc(r.label) + '</span>' +
+        '<span class="rv-room-bar" aria-hidden="true"><span class="' + (r.focus ? "is-focus" : "") + '" style="width:' + esc(r.pct != null ? r.pct : 0) + '%"></span></span>' +
+        '<b class="rv-mono rv-room-val">' + esc(r.gap) + "</b></div>";
+    }).join("");
   }
   function renderDetailsState(a, mode, extras) {
     extras = extras || {};
-    var compact = !!extras.compact;
     var card = cardForAxis(a.axis) || {};
     var bd = extras.breakdown || axisBreakdownCache[a.axis] || {};
     var hist = extras.history || axisHistoryCache[a.axis];
     var score = a.score_display != null ? a.score_display : scoreText(a);
-    var scoreCls = compact ? "rv-mono rv-perf-state-score" : "rv-status-score";
     var raceDays = [];
     if (lastRaces) {
       raceDays = (lastRaces.completed || []).concat(lastRaces.upcoming || []);
     }
-    var histOpts = compact
-      ? { compact: true, dashed: mode === "stale", stroke: mode === "focus" ? "#b45309" : "#1f3b8a", fill: mode === "focus" ? "#fdebd8" : "#e3eaf8" }
-      : { height: 110, anchors: bd.anchors || card.anchors || [], races: raceDays };
+    var histOpts = { height: 110, anchors: bd.anchors || card.anchors || [], races: raceDays };
+    var head = '<span class="rv-perf-axis-name">' + esc(a.label) + "</span>";
+    var measured = '<div class="rv-axis-block"><b>How it is measured</b><p class="rv-subtitle">' + esc(howMeasured(a)) + "</p></div>";
     if (mode === "unmeasured") {
       var next = a.next_session || {};
-      return '<div class="rv-row" style="flex-wrap:wrap;justify-content:flex-start">' +
-        '<span class="rv-label" style="color:#5f6b85">' + esc(a.label) + " · not measured</span></div>" +
-        '<div style="display:flex;gap:12px;align-items:center"><span class="' + scoreCls + '" style="color:#5f6b85">—</span>' +
-        '<span class="rv-subtitle">No history yet</span></div>' +
-        '<p class="rv-subtitle" style="margin:0">' + esc(a.how_measured || HOW_MEASURED[a.axis] || "Not measured yet.") + "</p>" +
-        (next.text ? '<div class="rv-to-reach"><span class="rv-mono rv-to-reach-arrow">Next</span><span>' +
-          esc(next.text) + "</span></div>" : "") +
-        '<a class="rv-btn rv-btn--secondary" href="' + esc(next.href || "/v2/training/plan") + '">See the plan</a>';
-    }
-    if (mode === "stale") {
-      var formula = bd.formula_line || card.formula_line || "";
-      return '<div class="rv-row" style="flex-wrap:wrap;justify-content:flex-start">' +
-        '<span class="rv-label">' + esc(a.label) + " · stale</span>" +
-        '<span class="rv-chip rv-chip--warn">stale</span></div>' +
-        '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="' + scoreCls + '">' +
-        esc(score) + "</span><span class=\"rv-subtitle\">" + esc(formula) + "</span></div>" +
-        historySpark(hist, histOpts) +
-        '<p class="rv-subtitle" style="margin:0">Not ranked for focus until ' +
-        (a.axis === "power_to_weight" ? "CP is fresh. Weight trend is still read daily." : "this axis is fresh.") +
-        "</p>" +
-        (a.axis === "power_to_weight"
-          ? '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds">Update CP</a>'
-          : "");
-    }
-    if (mode === "focus") {
-      var ranking = lastFocus || {};
-      var why = (ranking.why_not || []).slice(0, 3);
-      var gapRows = "";
-      if (ranking.focus) {
-        gapRows += '<div class="rv-score-bd-row"><span class="rv-score-bd-dot" style="background:#b45309"></span>' +
-          '<span style="font-weight:700;color:#7a3a10">' + esc(ranking.focus.label) + " · gap " +
-          esc(ranking.focus.weighted_gap) + '</span><span class="rv-mono">' +
-          esc(ranking.focus.weight_pct) + "%</span></div>";
-      }
-      why.forEach(function (w) {
-        if (w.weighted_gap == null) return;
-        gapRows += '<div class="rv-score-bd-row"><span class="rv-score-bd-dot"></span><span>' +
-          esc(w.label) + " · gap " + esc(w.weighted_gap) + '</span><span class="rv-mono">' +
-          (w.weight_pct != null ? esc(w.weight_pct) + "%" : "—") + "</span></div>";
-      });
-      return '<div class="rv-row" style="flex-wrap:wrap;justify-content:flex-start">' +
-        '<span class="rv-label" style="color:#7a3a10">' + esc(a.label) + " · focus</span>" +
-        '<span class="rv-chip" style="background:#fff1dc;color:#7a3a10">most room to grow</span></div>' +
-        '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="' + scoreCls + '" style="color:#b45309">' +
-        esc(score) + "</span>" +
-        (a.delta_28d != null ? '<span class="rv-chip">' + esc(signed(a.delta_28d)) + " in 28 days</span>" : "") +
-        "</div>" +
-        historySpark(hist, histOpts) +
-        '<span class="rv-perf-tile-lbl">Why ' + esc(a.label) + " and not the others</span>" +
-        '<div class="rv-score-bd-list">' + gapRows + "</div>";
+      return head + '<div class="rv-axis-scorerow"><span class="rv-status-score rv-status-score--none">—</span>' +
+        '<span class="rv-chip">not measured</span></div>' + measured +
+        (next.text ? '<div class="rv-to-reach"><span class="rv-mono rv-to-reach-arrow">Next</span><span>' + esc(next.text) + "</span></div>" : "");
     }
     var chips = "";
+    if (mode === "stale") chips += '<span class="rv-chip rv-chip--warn">stale</span>';
     if (a.delta_28d != null) {
-      var dlt = signed(a.delta_28d);
-      chips += '<span class="rv-chip rv-chip--good">' + esc(dlt) + " in 28 days</span>";
+      chips += '<span class="rv-chip ' + (mode === "focus" ? "rv-chip--warn" : "rv-chip--good") + '">' + esc(signed(a.delta_28d)) + " in 28 days</span>";
     }
-    var anchors = card.anchors || bd.anchors || [];
-    var staleN = anchors.filter(function (x) { return x.is_stale; }).length;
-    if (staleN) chips += '<span class="rv-chip rv-chip--warn">' + staleN + " of " + anchors.length + " anchors stale</span>";
-    var rows = (bd.rows || card.breakdown_rows || []).map(function (row) {
-      var muted = row.muted ? " rv-score-bd-row--muted" : "";
-      var val;
-      if (row.key === "score") {
-        val = esc(num(row.value)) + " → " + esc(row.display != null ? row.display : score);
-      } else if (row.signed) {
-        val = (row.value > 0 ? "+" : "") + esc(num(row.value));
-      } else {
-        val = row.value == null ? "" : esc(num(row.value));
+    var out = head + '<div class="rv-axis-scorerow"><span class="rv-status-score" data-axis-score="' + esc(a.axis) + '">' + esc(score) + "</span>" + chips + "</div>" +
+      historySpark(hist, histOpts) + measured;
+    var moves = card.to_reach || bd.to_reach;
+    var work = (lastFocus && lastFocus.focus && lastFocus.focus.axis === a.axis) ? (lastFocus.focus.work || {}) : null;
+    if (moves || (work && work.advice)) {
+      out += '<div class="rv-axis-block"><b>What moves it</b><p class="rv-subtitle">' + esc(prettyCopy(moves || work.advice)) + "</p></div>";
+    }
+    if (a.axis === "power_to_weight" && mode === "stale") {
+      out += '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds">Update CP</a>';
+    }
+    if (mode === "focus" && lastFocus) {
+      var bars = roomBars(lastFocus);
+      if (bars) {
+        out += '<div class="rv-axis-block" data-why-not><b>Why ' + esc(a.label) + " and not the others</b>" +
+          '<p class="rv-subtitle">Room to grow, by weight in your race.</p><div class="rv-room">' + bars + "</div></div>";
       }
-      return '<div class="rv-score-bd-row' + muted + '"><span class="rv-score-bd-dot"></span><span>' +
-        esc(row.label) + '</span><span class="rv-mono">' + val + "</span></div>";
-    }).join("");
-    var callout = card.to_reach || bd.to_reach
-      ? '<div class="rv-to-reach">' +
-        ((card.target_score || bd.target_score) != null ? '<span class="rv-mono rv-to-reach-arrow">→ ' +
-          esc(card.target_score || bd.target_score) + "</span>" : "") +
-        "<span>" + esc(card.to_reach || bd.to_reach) + "</span></div>"
-      : "";
-    var ancRows = anchors.map(function (anc) {
-      var st = anc.is_stale
-        ? '<span class="rv-chip rv-chip--warn">Stale · decaying</span>'
-        : '<span class="rv-chip rv-chip--good">Fresh</span>';
-      return '<div class="rv-score-anc"><span class="rv-mono">' + esc(anc.display_date || fmtDayMonth(anc.date)) +
-        '</span><span class="rv-mono">' + esc(num(anc.raw_score)) + '</span><span class="rv-mono">' +
-        esc(num(anc.age_weeks)) + " wk</span><span>" + st + "</span></div>";
-    }).join("");
-    return '<div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center">' +
-      '<span class="rv-status-score" data-axis-score="' + esc(a.axis) + '">' + esc(score) + "</span>" +
-      '<div><div class="rv-status-chips">' + chips + "</div>" +
-      (card.reason || bd.reason ? '<p class="rv-score-headline" style="margin:6px 0 0">' +
-        esc(prettyCopy(card.reason || bd.reason)) + "</p>" : "") + "</div></div>" +
-      '<div><div class="rv-row"><span class="rv-perf-tile-lbl">History · 12 weeks</span></div>' +
-      historySpark(hist, histOpts) + "</div>" +
-      (rows ? '<div><span class="rv-perf-tile-lbl">Where ' + esc(score) + " comes from</span>" +
-        '<div class="rv-score-bd"><div class="rv-score-bd-list">' + rows + "</div></div></div>" : "") +
-      callout +
-      (ancRows ? '<div><span class="rv-perf-tile-lbl">Anchor efforts</span>' +
-        '<div class="rv-score-anc rv-score-anc--head"><span>Date</span><span>Raw</span><span>Age</span><span>Status</span></div>' +
-        ancRows + "</div>" : "");
+    }
+    return out;
   }
   function renderAxisDetails() {
     var host = document.getElementById("v2-perf-axis-details");
@@ -982,27 +899,7 @@
     if (!a) { host.innerHTML = ""; return; }
     var mode = axisState(a);
     fetchAxisExtras(a.axis, a);
-    host.innerHTML = renderAxisPills(a.axis) + renderDetailsState(a, mode, {});
-    host.querySelectorAll("[data-axis-pill]").forEach(function (btn) {
-      btn.addEventListener("click", function () { selectAxis(btn.getAttribute("data-axis-pill")); });
-    });
-    host.addEventListener("keydown", function onKeys(ev) {
-      if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
-      var pills = AXIS_ORDER.filter(function (id) { return axisByName(id); });
-      var i = pills.indexOf(selectedAxis);
-      if (i < 0) return;
-      var next = ev.key === "ArrowRight" ? pills[(i + 1) % pills.length] : pills[(i - 1 + pills.length) % pills.length];
-      selectAxis(next);
-      ev.preventDefault();
-    }, { once: true });
-    var q = host.querySelector("[data-queue-focus]");
-    if (q && lastFocus && lastFocus.focus) {
-      q.addEventListener("click", function () {
-        sendJSON("POST", "/api/performance/focus/queue", { axis: lastFocus.focus.axis })
-          .then(function (res) { toast("Queued for the week of " + res.item.earliest_week); loadFocus(); })
-          .catch(function (e) { toast("Could not queue: " + e.message); });
-      });
-    }
+    host.innerHTML = renderDetailsState(a, mode, {});
   }
   function flaggedWorkOnAxes(axes, weights) {
     weights = weights || {};
@@ -1017,14 +914,18 @@
     });
   }
 
+  // One action per axis that still needs a measurement; each opens a real place.
+  var NEED_ACTIONS = {
+    power_to_weight: { label: "Update CP", href: "/v2/settings#thresholds" },
+    strength: { label: "Log a lift", href: "/v2/training/log?log=strength" },
+    mobility: { label: "Do the test", drawer: true },
+    durability: { label: "Plan it", href: "/v2/training/plan" }
+  };
   function workOnAction(a) {
-    if (a.axis === "power_to_weight") return { label: "Update CP", href: "/v2/settings#thresholds" };
-    if (a.axis === "mobility") return { label: "Log a test", href: "#v2-mobility-log" };
-    if (a.action_href || a.action_label) {
-      return { label: a.action_label || "See the plan", href: a.action_href || "/v2/training/plan" };
-    }
-    return { label: "See the plan", href: "/v2/training/plan" };
+    if (NEED_ACTIONS[a.axis]) return NEED_ACTIONS[a.axis];
+    return { label: "Plan it", href: "/v2/training/plan" };
   }
+  var CHECK_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
   function renderStateCards() {
     var host = document.getElementById("v2-perf-states");
@@ -1034,78 +935,60 @@
     var flagged = flaggedWorkOnAxes(axes, weights);
     var focus = lastFocus && lastFocus.focus;
     var nFlag = flagged.length;
-    var html = '<section class="rv-card rv-work-on" data-work-on data-work-count="' + nFlag + '">' +
-      '<span class="rv-label">What to work on</span>' +
-      '<p class="rv-subtitle">Only what needs action. Queue the work to put it in next week\'s plan.</p>';
-    if (!focus && !nFlag) {
-      html += '<p class="rv-work-on-fresh" data-work-on-empty>All 7 axes are measured and fresh.</p></section>';
-      host.innerHTML = html;
-      return;
-    }
-    if (focus) {
+    var html = '<section class="rv-card rv-work-on" data-work-on data-work-count="' + nFlag + '" aria-label="What to work on">';
+    if (!focus) {
+      html += '<span class="rv-label rv-work-on-lab">What to work on</span>' +
+        (nFlag ? '<p class="rv-work-on-why">Nothing to queue yet. Measure the axes listed below first.</p>'
+          : '<p class="rv-work-on-fresh" data-work-on-empty>All 7 axes are measured and fresh.</p>') + "</section>";
+    } else {
       var work = focus.work || {};
       var queuedItem = ((lastFocus && lastFocus.queue) || {})[focus.axis];
-      var chips = (work.template_tags || []).map(function (t) {
-        return '<span class="rv-focus-work-chip">' + esc(focusChipLabel(t)) + "</span>";
+      var list = (work.template_tags || []).map(function (t) {
+        return '<div class="rv-focus-work-chip">' + CHECK_ICON + "<span>" + esc(focusChipLabel(t)) + "</span></div>";
       }).join("");
-      var tss = work.tss_estimate != null
-        ? '<span class="rv-work-on-tss">+' + esc(Math.round(work.tss_estimate)) + " TSS / wk</span>" : "";
+      var tss = work.tss_estimate ? '<span class="rv-work-on-tss">+' + esc(work.tss_estimate) + " TSS a week</span>" : "";
       var qBtn = "";
       if (work.queueable && !queuedItem) {
-        qBtn = '<button type="button" class="rv-btn rv-btn--lime rv-btn--sm" data-queue-focus>Queue this work</button>';
+        qBtn = '<button type="button" class="rv-btn rv-btn--lime" data-queue-focus>Add to next week</button>';
       } else if (queuedItem) {
         qBtn = '<span class="rv-chip" data-testid="focus-queued">in this week\'s plan · ' + esc(prettyIso(queuedItem.earliest_week)) + "</span>";
       }
-      html += '<div class="rv-work-on-focus" role="button" tabindex="0" data-work-on-focus="' + esc(focus.axis) + '">' +
-        '<span class="rv-label" style="color:#a8b6d6">Most room to grow</span>' +
-        '<div class="rv-work-on-focus-head"><strong>' + esc(focus.label) + "</strong>" +
-        '<span class="rv-mono">' + esc(scoreText(focus)) + "</span></div>" +
-        '<p class="rv-work-on-why">' + esc(focus.why_line || lastFocus.why_line || "") + "</p>" +
-        '<div class="rv-focus-work-chips">' + chips + "</div>" +
-        '<div class="rv-work-on-focus-act">' + qBtn + tss + "</div></div>";
+      var race = (lastFocus.distance_class === "half") ? "half marathon" : "marathon";
+      html += '<div class="rv-work-on-focus" data-work-on-focus="' + esc(focus.axis) + '">' +
+        '<div><span class="rv-work-on-lab">What to work on</span>' +
+        '<div class="rv-work-on-head">' + esc(focus.label) + "</div></div>" +
+        '<p class="rv-work-on-why">It has the most room to grow, and it counts for ' + esc(focus.weight_pct) + "% of your " + race + ".</p>" +
+        '<div class="rv-focus-work-chips">' + list + "</div>" +
+        '<div class="rv-work-on-focus-act">' + qBtn + tss + "</div></div></section>";
     }
     if (nFlag) {
-      html += '<div class="rv-work-on-list-head"><span class="rv-label">Not counted yet</span>' +
-        '<span class="rv-subtitle" data-flagged-count>' + nFlag + "</span></div>" +
-        '<div class="rv-work-on-list">';
+      html += '<section class="rv-card rv-need" aria-label="Needs a measurement"><b class="rv-need-title">Needs a measurement</b>' +
+        '<span hidden data-flagged-count>' + nFlag + "</span>";
       flagged.forEach(function (a) {
-        var chip = a.never_measured
-          ? '<span class="rv-chip">not measured</span>'
-          : '<span class="rv-chip rv-chip--warn">stale' +
-            (a.axis === "power_to_weight" ? " · CP 5 wk" : "") + "</span>";
-        var why = (a.next_session && a.next_session.text)
-          || a.how_measured
-          || HOW_MEASURED[a.axis]
-          || "Not measured yet.";
+        var why = a.stale && !a.never_measured ? "The last value is old"
+          : ((a.next_session && a.next_session.text) || howMeasured(a));
         var act = workOnAction(a);
-        var title = esc(a.label) + (a.never_measured || a.score == null ? "" : " " + esc(scoreText(a)));
-        html += '<button type="button" class="rv-work-on-row" data-work-on-row="' + esc(a.axis) + '">' +
-          '<div class="rv-work-on-row-top"><span class="rv-work-on-name">' + title + "</span>" + chip + "</div>" +
-          '<p class="rv-subtitle">' + esc(prettyCopy(why)) + "</p>" +
-          '<span class="rv-score-trend-link">' + esc(act.label) + " ›</span></button>";
+        var btn = act.drawer
+          ? '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-need-action="' + esc(a.axis) + '" data-need-drawer>' + esc(act.label) + "</button>"
+          : '<a class="rv-btn rv-btn--secondary rv-btn--sm" data-need-action="' + esc(a.axis) + '" href="' + esc(act.href) + '">' + esc(act.label) + "</a>";
+        html += '<div class="rv-need-row" data-work-on-row="' + esc(a.axis) + '"><div><b>' + esc(a.label) + "</b>" +
+          '<p class="rv-subtitle">' + esc(prettyCopy(why)) + "</p></div>" + btn + "</div>";
       });
-      html += "</div>";
+      html += "</section>";
     }
-    html += "</section>";
     host.innerHTML = html;
-    host.querySelectorAll("[data-work-on-row], [data-work-on-focus]").forEach(function (btn) {
-      btn.addEventListener("click", function (ev) {
-        if (ev.target && ev.target.getAttribute && ev.target.getAttribute("data-queue-focus") != null) return;
-        var ax = btn.getAttribute("data-work-on-row") || btn.getAttribute("data-work-on-focus");
-        if (ax === "mobility" && ev.target && (ev.target.textContent || "").indexOf("Log a test") >= 0) {
-          ev.preventDefault();
-          openMobilityDrawer();
-        }
-        if (ax) selectAxis(ax);
-      });
+    host.querySelectorAll("[data-need-drawer]").forEach(function (b) { b.addEventListener("click", openMobilityDrawer); });
+    host.querySelectorAll("[data-work-on-row] > div").forEach(function (d) {
+      d.addEventListener("click", function () { selectAxis(d.parentNode.getAttribute("data-work-on-row")); });
     });
     host.querySelectorAll("[data-queue-focus]").forEach(function (btn) {
       btn.addEventListener("click", function (ev) {
         ev.stopPropagation();
         if (!lastFocus || !lastFocus.focus) return;
+        btn.disabled = true;
         sendJSON("POST", "/api/performance/focus/queue", { axis: lastFocus.focus.axis })
           .then(function (res) { toast("Queued for the week of " + res.item.earliest_week); loadFocus(); })
-          .catch(function (e) { toast("Could not queue: " + e.message); });
+          .catch(function (e) { btn.disabled = false; toast("Could not queue: " + e.message); });
       });
     });
   }
@@ -1276,12 +1159,6 @@
     refetchSections("hero", function (body) { applyHero(body && body.hero); });
   }
 
-  function stateChip(state) {
-    var bg = state === "done" ? "#dcfce7" : state === "in_progress" ? "#fef3c7" : "#eef1f7";
-    var ink = state === "done" ? "#15803d" : state === "in_progress" ? "#92400e" : "#475569";
-    return '<span class="rv-chip" style="background:' + bg + ";color:" + ink + '">' + esc(state.replace("_", " ")) + "</span>";
-  }
-
   function renderReadiness(host, data) {
     if (!data || !data.available) {
       host.hidden = true;
@@ -1290,39 +1167,34 @@
     }
     host.hidden = false;
     var sum = data.summary || {};
-    var total = sum.total || (data.items || []).length || 5;
+    var items = data.items || [];
+    var total = sum.total || items.length || 5;
     var done = sum.done || 0;
-    var pct = total ? Math.round(100 * done / total) : 0;
-    var sorted = (data.items || []).slice().sort(function (a, b) {
-      var ad = a.state === "done" ? 0 : 1;
-      var bd = b.state === "done" ? 0 : 1;
-      return ad - bd;
-    });
-    var segs = "";
-    for (var si = 0; si < total; si++) {
-      segs += '<span class="' + (si < done ? "is-done" : "is-open") + '"></span>';
-    }
-    var items = sorted.map(function (it) {
-      var action = "";
-      if (it.action === "update_cp" && it.state !== "done") {
-        action = '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds" data-readiness-action="update-cp">Update CP</a>';
-      } else if (it.state !== "done" && (it.next_step || it.next_href)) {
-        action = '<a href="' + esc(it.next_href || "/v2/training/plan") + '">' + esc(it.next_step || "See the plan") + "</a>";
-      }
-      return '<div class="rv-readiness-row' + (it.state === "done" ? " is-done" : "") + '" data-readiness-item="' + esc(it.key) + '">' +
-        '<div class="rv-readiness-copy"><div class="rv-readiness-title">' + esc(it.label) + "</div>" +
-        '<div class="rv-readiness-detail">' + esc(prettyCopy(it.detail || "")) + "</div></div>" +
-        '<div class="rv-row" style="gap:8px;flex-wrap:wrap">' + stateChip(it.state) + action + "</div></div>";
-    }).join("");
+    var open = items.filter(function (it) { return it.state !== "done"; });
+    var closed = items.filter(function (it) { return it.state === "done"; });
     var raceName = data.race_name || (lastHero && lastHero.race && lastHero.race.name) || "";
-    var sub = (raceName ? raceName + " · " : "") + "five things to have done before race day.";
+    var rows = open.map(function (it) {
+      var action = "";
+      if (it.action === "update_cp") {
+        action = '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds" data-readiness-action="update-cp">Update CP</a>';
+      } else if (it.next_step || it.next_href) {
+        action = '<a class="rv-btn rv-btn--text rv-btn--sm" href="' + esc(it.next_href || "/v2/training/plan") + '">' + esc(it.next_step || "See the plan") + "</a>";
+      }
+      return '<div class="rv-readiness-row" data-readiness-item="' + esc(it.key) + '"><span class="rv-rd-box" aria-hidden="true"></span>' +
+        '<div class="rv-readiness-copy"><div class="rv-readiness-title">' + esc(it.label) + "</div>" +
+        (it.detail ? '<div class="rv-readiness-detail">' + esc(prettyCopy(it.detail)) + "</div>" : "") + "</div>" + action + "</div>";
+    }).join("");
+    var doneBlock = closed.length
+      ? '<details class="rv-readiness-done" data-readiness-done><summary>Done (' + closed.length + ")</summary>" +
+        closed.map(function (it) {
+          return '<div class="rv-readiness-row is-done" data-readiness-item="' + esc(it.key) + '"><span class="rv-rd-box is-on" aria-hidden="true">✓</span>' +
+            '<div class="rv-readiness-copy"><div class="rv-readiness-title">' + esc(it.label) + "</div></div></div>";
+        }).join("") + "</details>"
+      : "";
     host.innerHTML =
-      '<div style="display:flex;flex-direction:column;gap:10px">' +
-      '<div><span class="rv-label">A-race readiness</span>' +
-      '<p class="rv-subtitle" style="margin:4px 0 0">' + esc(sub) + "</p></div>" +
-      '<div><span class="rv-mono" style="font-size:14px;font-weight:700">' + esc(done + " of " + total + " done") +
-      '</span><span class="rv-readiness-bar" aria-hidden="true">' + segs + "</span></div></div>" +
-      items;
+      '<div class="rv-row rv-readiness-head"><b class="rv-readiness-h">' + esc((raceName ? "Before " + raceName + " · " : "") + done + " of " + total + " done") + "</b>" +
+      '<a class="rv-btn rv-btn--text rv-btn--sm" href="/v2/performance?tab=season&amp;readiness=1" data-readiness-link>Race readiness ›</a></div>' +
+      rows + doneBlock;
   }
 
   function applyReadiness(data) {

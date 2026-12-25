@@ -39,11 +39,11 @@ def test_new_target_feeds_score_immediately():
 
 
 def test_frontend_row_contract():
-    assert "best lift in the last 45 days with a target based on your body weight" in PERF
-    assert "Not logged yet" in PERF
+    assert "Best lift in the last 45 days against a target from your body weight" in PERF  # #2390 wording
+    assert "not logged yet" in PERF
     assert 'type="number"' in PERF and "data-anchor-kg" in PERF
-    assert "ANCHOR_STEP_KG = 2.5" in PERF
-    assert 'ev.key === "Enter"' in PERF and '"change"' in PERF
+    assert "data-anchor-edit" in PERF  # target editing is behind a small Edit
+    assert 'ev.key === "Enter"' in PERF
     assert "data-anchor-reset" in PERF and "data-anchor-remove" in PERF and "data-anchor-add" in PERF
     assert "/api/exercises/library-search" in PERF
 

@@ -69,7 +69,7 @@ def test_anchor_row_css_wraps_and_js_has_no_space_collision():
     css = Path("frontend/css/revamp.css").read_text()
     assert ".rv-anchor-best { display: inline-flex; flex-wrap: wrap" in css
     js = Path("frontend/js/v2-performance.js").read_text()
-    assert "a.basis_label" in js
+    assert "rv-anchor-note" in js  # #2390: basis line replaced by best/target note
 
 
 def test_calc_doc_documents_every_default_anchor():

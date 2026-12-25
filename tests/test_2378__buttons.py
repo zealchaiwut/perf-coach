@@ -95,7 +95,11 @@ def test_apply_to_training_single_when_calibrate_open():
 
 def test_update_cp_hidden_when_step_done():
     js = (FE / "js/v2-performance.js").read_text()
-    assert 'it.action === "update_cp" && it.state !== "done"' in js
+    # #2390: done items render in the closed "Done" list without actions; only open items get Update CP
+    body = js.split("function renderReadiness")[1].split("function applyReadiness")[0]
+    assert 'it.action === "update_cp"' in body.split("var open = ")[1].split("var doneBlock")[0]
+    assert "is-done" in body.split("var doneBlock")[1]
+    assert "data-readiness-action" not in body.split("var doneBlock")[1].split("host.innerHTML")[0]
 
 
 def test_components_page_shows_every_kind_in_every_state():
