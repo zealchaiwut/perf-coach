@@ -1179,3 +1179,48 @@ body.rv-page .v3-tl-list { list-style: none; margin: 8px 0 0; padding: 0; displa
   body.rv-page .v3-tl-list { display: flex; }
   body.rv-page .v3-legend-btn { align-self: flex-start; }
 }
+
+/* #2385 Week on phone and tablet (board 25d). Breakpoints 640 / 1024 only. Desktop (1025+) is untouched. */
+body.rv-page .wk-big { white-space: nowrap; }
+body.rv-page .wk-day--empty { min-height: 0; }
+body.rv-page .wk-day--empty .wk-empty { flex: none; border: 0; justify-content: flex-start; padding: 0; }
+@media (max-width: 1024px) {
+  body.rv-page .wk-head-top { align-items: stretch; }
+  body.rv-page .wk-nav { flex: 0 0 auto; }
+  body.rv-page .wk-board { align-items: start; }
+  body.rv-page .wk-day--empty { padding: 6px 10px; }
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+  body.rv-page .wk-head-top { flex-direction: row; align-items: flex-start; }
+  body.rv-page .wk-nav { flex: 1 1 auto; }
+  body.rv-page .wk-board { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  body.rv-page .wk-day { padding: 8px; gap: 6px; }
+  body.rv-page .wk-day--empty { display: flex; flex-direction: column; }
+  body.rv-page .wk-day .sc-sub, body.rv-page .wk-day .sc-line, body.rv-page .wk-day .sc-ex, body.rv-page .wk-day .sc-note,
+  body.rv-page .wk-day .sc-src, body.rv-page .wk-day .sc-detail, body.rv-page .wk-day .sc-actions, body.rv-page .wk-day .sc-why { display: none; }
+  body.rv-page .wk-day .sc { padding: 6px 7px; gap: 3px; }
+  body.rv-page .wk-day .sc-top { flex-wrap: wrap; justify-content: flex-start; gap: 4px; }
+  body.rv-page .wk-day .sc-meta { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 640px) {
+  body.rv-page .wk-nav { align-items: center; gap: 8px; }
+  body.rv-page .wk-nav #v2-week-prev { order: 1; }
+  body.rv-page .wk-nav .wk-nav-t { order: 2; flex: 1 1 auto; margin: 0; text-align: center; align-items: center; }
+  body.rv-page .wk-nav #v2-week-next { order: 3; }
+  body.rv-page .wk-nav .wk-ib { width: 44px; height: 44px; }
+  body.rv-page .wk-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  body.rv-page .wk-tools .wk-more, body.rv-page .wk-tools .gd-wrap { display: block; }
+  body.rv-page .wk-tools .rv-btn { width: 100%; min-height: 44px; justify-content: center; }
+  body.rv-page .wk-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  body.rv-page .wk-num { padding: 10px; }
+  body.rv-page .wk-big { font-size: 20px; }
+  body.rv-page .wk-board { grid-template-columns: 1fr; gap: 6px; }
+  body.rv-page .wk-day { scroll-margin-top: 8px; }
+  body.rv-page .wk-day--empty { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; min-height: 0; }
+  body.rv-page .wk-day--empty .wk-dh { min-height: 0; flex: none; gap: 8px; }
+}
+@media (hover: none) {
+  body.rv-page .wk-cm-t { min-width: 44px; min-height: 44px; top: 0; right: 0; }
+  body.rv-page .wk-day .sc { padding-right: 40px; }
+  body.rv-page .wk-cm-i { min-height: 44px; }
+}
