@@ -607,7 +607,7 @@ def build_today_view(
     parts: list[str] = []
     effort = tiles.get("effort")
     if tiles.get("duration_min"):
-        parts.append(f"{tiles['duration_min']} min" + (f" {effort.lower()}" if effort and effort != "—" else ""))
+        parts.append(__import__("backend.utils.duration", fromlist=["x"]).format_duration(tiles["duration_min"]) + (f" {effort.lower()}" if effort and effort != "—" else ""))
     if tiles.get("target_tss") is not None:
         parts.append(f"{int(round(float(tiles['target_tss'])))} TSS")
     done = sess.get("status") == "done"

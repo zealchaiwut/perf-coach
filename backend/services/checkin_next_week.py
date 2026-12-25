@@ -6,6 +6,8 @@ signals from session_builder / ladder_state. This module only maps the inputs on
 """
 from __future__ import annotations
 
+from backend.utils.duration import format_hours
+
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
@@ -281,7 +283,7 @@ def mark_defaults_drafted(db: Session, user_id: uuid.UUID, ws: date) -> None:
 def summary_parts(ci: dict[str, Any], default_hours: Optional[float] = None) -> list[str]:
     parts = []
     if ci.get("hours") is not None:
-        parts.append(f"hours {ci['hours']:g} h")
+        parts.append(f"hours {format_hours(ci['hours'])}")
     for b in ci.get("blocked") or []:
         parts.append(f"{_DAY[b['day']]} {_MODE_TXT[b['mode']]}")
     for s in ci.get("soreness") or []:
