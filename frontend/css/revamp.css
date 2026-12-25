@@ -234,7 +234,7 @@ body.rv-page .rv-card > .rv-row:first-child {
   width: 100%;
 }
 
-body.rv-page .rv-card a:not(.rv-btn):not(.rv-recent-row):not(.rv-chip) {
+body.rv-page .rv-card a:not(.rv-btn):not(.rv-recent-row):not(.rv-chip):not(.rv-segmented__item) {
   color: var(--rv-primary);
   font-size: 13px;
   font-weight: 600;
@@ -243,7 +243,7 @@ body.rv-page .rv-card a:not(.rv-btn):not(.rv-recent-row):not(.rv-chip) {
 
 
 
-body.rv-page .rv-card a:not(.rv-btn):not(.rv-recent-row):not(.rv-chip):hover {
+body.rv-page .rv-card a:not(.rv-btn):not(.rv-recent-row):not(.rv-chip):not(.rv-segmented__item):hover {
   color: var(--rv-ink);
 }
 
@@ -333,7 +333,9 @@ body.rv-page .rv-segmented__item[aria-current="page"],
 body.rv-page .rv-segmented__item[aria-pressed="true"],
 body.rv-page .rv-segmented__item[aria-checked="true"],
 body.rv-page .rv-segmented__item[aria-selected="true"],
-body.rv-page .rv-segmented__item.is-active { background: var(--rv-ink); color: var(--rv-card); }
+body.rv-page .rv-segmented__item.is-active,
+body.rv-page .rv-segmented__item[aria-current="page"]:link,
+body.rv-page .rv-segmented__item[aria-current="page"]:visited { background: var(--rv-ink); color: var(--rv-card); }
 body.rv-page .rv-segmented__item:focus-visible,
 body.rv-page .rv-segmented__item.is-focus { outline: 3px solid var(--rv-focus); outline-offset: 2px; }
 body.rv-page .rv-segmented__item:disabled { opacity: .5; cursor: not-allowed; }
@@ -1136,6 +1138,7 @@ body.rv-page .rv-toolbar-left {
 body.rv-page #v2-sync-toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 16px;
   flex: 1 1 auto;
   min-width: 0;
@@ -1346,7 +1349,9 @@ body.rv-page .rv-sync-pills {
 
 body.rv-page .rv-sync-widget {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
   margin-left: auto;
 }
 
