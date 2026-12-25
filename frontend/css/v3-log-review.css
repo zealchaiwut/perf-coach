@@ -34,7 +34,7 @@ body.rv-page .v3-review[hidden] { display: none; }
 .lr-acts-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .lr-save { appearance: none; position: relative; overflow: hidden; border: 0; border-radius: 10px; background: #e4ff52; color: #0b1530; font: inherit; font-size: 13.5px; font-weight: 800; height: 36px; width: 100%; padding: 0 12px; cursor: pointer; line-height: 1.1; }
 .lr-save .lr-check { position: static; width: auto; height: auto; margin: 0; background: none; color: inherit; font-size: 15px; opacity: 1; transform: none; display: inline; }
-.lr-key { font-size: 12px; font-weight: 700; opacity: .65; margin-left: 4px; }
+.lr-key { font-size: 12px; font-weight: 700; color: #56627f; margin-left: 4px; }
 .lr-save::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -50%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: lr-shine 700ms ease; }
 .lr-ghost { appearance: none; border: 1.5px solid #c9d2e3; background: #fff; color: #33405e; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; height: 32px; padding: 0; border-radius: 10px; line-height: 1; }
 .lr-retry { appearance: none; border: 0; background: none; color: #b91c1c; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 0 0 0 6px; }

@@ -127,7 +127,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #8792a8;
+  color: #56627f;
   margin-right: 4px;
 }
 
@@ -207,7 +207,7 @@
 }
 
 .rd4-pill--strava { background: #fc4c02; color: #fff; }
-.rd4-pill--stryd { background: #7c5cff; color: #fff; }
+.rd4-pill--stryd { background: #1f3b8a; color: #fff; }
 
 .rd4-tss-note {
   margin-top: 12px;

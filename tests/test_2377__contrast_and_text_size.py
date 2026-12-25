@@ -62,3 +62,58 @@ def test_phone_css_budget_and_colours():
     m3 = (CSS / "m-v3.css").read_text()
     assert ".m-foot { color: #ffffff;" in m3
     assert ".m-more .m-linkbtn:not(.m-signout)" in m3
+
+
+DRAWERS = ["session-drawer", "session-editor", "refine", "run-detail-v4"]  # drawers, editor, dialogs
+
+
+def test_drawers_editor_dialogs_in_scope_and_clean():
+    for n in DRAWERS:
+        assert n in SCOPE
+        text = (CSS / f"{n}.css").read_text()
+        small = [m.group(0) for m in FS.finditer(text)
+                 if float(m.group(1)) * (16 if m.group(2) != "px" else 1) < 12]
+        assert not small, (n, small)
+
+
+def test_past_done_skipped_use_muted_colour_not_opacity():
+    muted = "#56627f"
+    pairs = {
+        "revamp": [".rv-month-day--out .rv-month-card", ".rv-readiness-row.is-done", ".rv-sess--skipped"],
+        "v3": [".v3-month-card--dim", ".sc--skipped", ".v3-gl-step.future"],
+        "m-v3": [".sc--skipped"],
+    }
+    for f, sels in pairs.items():
+        text = (CSS / f"{f}.css").read_text()
+        for sel in sels:
+            m = re.search(re.escape(sel) + r"\s*\{([^}]*)\}", text)
+            assert m, (f, sel)
+            assert muted in m.group(1) and "opacity" not in m.group(1), (f, sel)
+    rev = (CSS / "revamp.css").read_text()
+    for sel in ["rv-session--skipped", "rv-sess--missed"]:
+        m = re.search(sel + r"\s*\{([^}]*)\}", rev)
+        assert m and "opacity" not in m.group(1), sel
+
+
+def test_mono_not_used_for_sentences():
+    v3 = (CSS / "v3.css").read_text()
+    rules = re.findall(r"^\.sc-line--struct\s*\{([^}]*)\}", v3, re.M)
+    assert rules and "Inter Tight" in rules[-1]
+    ex = re.search(r"\.sc-ex-row\s*\{([^}]*)\}", v3).group(1)
+    assert "JetBrains" not in ex  # exercise names stay Inter Tight; only the <b> numbers are mono
+
+
+def test_drawer_label_and_empty_colours_meet_contrast():
+    sd = (CSS / "session-drawer.css").read_text()
+    assert re.search(r"\.sd-tile i \{[^}]*color: #56627f", sd)
+    assert "#8792a8" not in sd
+    assert ".fst-sc.is-empty { color: #56627f; }" in (CSS / "fitness-signal.css").read_text()
+    assert ratio("#56627f", "#ffffff") >= 4.5
+    assert ratio("#ffffff", "#1f3b8a") >= 4.5  # STRYD pill
+    assert ".rd4-pill--stryd { background: #1f3b8a;" in (CSS / "run-detail-v4.css").read_text()
+
+
+def test_overlay_audit_script_covers_drawers_editor_dialogs():
+    src = (ROOT / "scripts/ui_qa_overlays.py").read_text()
+    for needle in ("session drawer", "editor", "dialog", "1440"):
+        assert needle in src

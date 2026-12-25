@@ -56,7 +56,7 @@ body.m-app .m-skel { height: 64px; border-radius: 14px; background: linear-gradi
 .sc--draft{background:transparent;border:2px dashed #8ba7e6}
 .sc--race{background:#f4ffb8;border:1px solid #c9dd2e}
 .sc--missed{border:1px solid #f2c6a4;background:#fffaf4}
-.sc--skipped{opacity:.55;background:#f3f5fa}
+.sc--skipped{color:#56627f;background:#f3f5fa}
 .sc--ghost{border:1px dashed #c9d2e3;background:transparent;opacity:.5;font-size:12px;color:#56627f;cursor:default;padding:6px 10px}
 .sc-actions{display:flex;gap:6px;flex-wrap:wrap}
 /* #2134: draft actions on hover / focus; always on touch */
@@ -67,7 +67,7 @@ body.m-app .m-skel { height: 64px; border-radius: 14px; background: linear-gradi
 .rv-undo-toast button{appearance:none;font:inherit;font-weight:700;background:transparent;color:#e4ff52;border:0;cursor:pointer;min-height:28px}
 .sc-mini{appearance:none;font:inherit;font-size:12px;font-weight:700;border-radius:8px;padding:5px 9px;border:1px solid #c9d2e3;background:#fff;color:#0b1530;cursor:pointer;min-height:28px}
 .sc-mini--keep{background:#0b1530;color:#fff;border-color:#0b1530}
-.sc-empty{appearance:none;font:inherit;width:100%;min-height:60px;border:1px dashed #e3e8f2;border-radius:10px;background:transparent;color:#8792a8;font-size:12px;cursor:pointer}
+.sc-empty{appearance:none;font:inherit;width:100%;min-height:60px;border:1px dashed #e3e8f2;border-radius:10px;background:transparent;color: #56627f;font-size:12px;cursor:pointer}
 .sc--moving{opacity:.3;border-style:dashed}
 .sc--lifted{transform:rotate(-2deg);box-shadow:0 16px 36px rgba(11,21,48,.35);border:2px solid #1f3b8a}
 .sc[draggable="true"]{cursor:grab}

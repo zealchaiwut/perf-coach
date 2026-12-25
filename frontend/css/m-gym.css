@@ -3,10 +3,10 @@
 .mg-mono { font-family: "JetBrains Mono", ui-monospace, monospace; letter-spacing: -0.03em; }
 .mg-card, .mg-sec { border-radius: 12px; background: #fff; border: 1px solid #e3e8f2; overflow: hidden; }
 .mg-card.now { border: 2px solid #0b1530; }
-.mg-lab { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #8792a8; padding-top: 2px; }
+.mg-lab { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #56627f; padding-top: 2px; }
 .mg-en { font-size: 13.5px; font-weight: 600; }
 .mg-sp { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; font-weight: 400; color: #56627f; }
-.mg-tick { margin-left: auto; width: 44px; height: 44px; border-radius: 10px; border: 2px solid #c9d2e3; background: #fff; color: #8792a8; font-weight: 800; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.mg-tick { margin-left: auto; width: 44px; height: 44px; border-radius: 10px; border: 2px solid #c9d2e3; background: #fff; color: #56627f; font-weight: 800; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .mg-tick.on { background: #2d8a3e; border-color: #2d8a3e; color: #fff; }
 .mg-check { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: 10px; padding: 9px 12px; align-items: center; border-bottom: 1px solid #f2f4f9; }
 .mg-chip { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; padding: 3px 7px; border-radius: 6px; background: #f3f5fa; color: #33405e; }
