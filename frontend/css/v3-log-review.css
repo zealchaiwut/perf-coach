@@ -28,8 +28,6 @@ body.rv-page .v3-review[hidden] { display: none; }
 .lr-cap { font-size: 12px; font-weight: 800; letter-spacing: .06em; line-height: 1; }
 .lr-dot { width: 8px; height: 8px; border-radius: 50%; background: #1f3b8a; flex: 0 0 auto; }
 .lr-rpes { display: flex; gap: 4px; flex-wrap: nowrap; }
-.lr-rpe { appearance: none; width: 32px; height: 32px; border-radius: 9px; border: 1px solid transparent; font: inherit; font-size: 13px; font-weight: 700; color: #0b1530; cursor: pointer; padding: 0; }
-.lr-rpe.is-on { background: #0b1530 !important; color: #e4ff52; border-color: #0b1530; }
 .lr-acts { display: flex; flex-direction: column; gap: 8px; width: 160px; }
 .lr-acts-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .lr-save { position: relative; overflow: hidden; width: 100%; }

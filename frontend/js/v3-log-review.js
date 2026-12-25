@@ -96,7 +96,7 @@
     var cur = w.session_effort || (w.rpe_suggested ? w.suggested_rpe : null);
     var html = "";
     for (var n = 1; n <= 10; n++) {
-      html += '<button type="button" class="lr-rpe' + (cur === n ? " is-on" : "") + '" data-rpe="' + n +
+      html += '<button type="button" class="rv-pick lr-rpe' + (cur === n ? " is-on" : "") + '" data-rpe="' + n +
         '" style="background:' + RPE[n - 1] + '" aria-label="RPE ' + n + '"' + (cur === n ? ' aria-pressed="true"' : "") + ">" + n + "</button>";
     }
     return html;

@@ -63,7 +63,7 @@ def test_every_button_in_v2_pages_html_is_design_system():
     for p in V2_PAGES:
         for m in re.finditer(r"<button\b[^>]*>", p.read_text()):
             tag = m.group(0)
-            assert "rv-btn" in tag or "settings-nav-item" in tag or "strava-history-toggle" in tag, (p.name, tag[:90])
+            assert any(k in tag for k in ("rv-btn", "settings-nav-item", "strava-history-toggle", "rv-segmented__item", "rv-pick")), (p.name, tag[:90])
 
 
 def test_two_heights_in_css():
@@ -118,3 +118,21 @@ def test_home_bundle_is_rebuilt():
     before = (FE / "css/home-bundle.css").read_bytes(), (FE / "js/home-bundle.js").read_bytes()
     subprocess.run([sys.executable, "-I", str(ROOT / "scripts/build_home_bundle.py")], check=True, cwd=ROOT)
     assert before == ((FE / "css/home-bundle.css").read_bytes(), (FE / "js/home-bundle.js").read_bytes())
+
+
+def test_components_page_shows_every_small_control_in_every_state():
+    html = (FE / "pages" / "v2-components.html").read_text()
+    for cls in ("rv-pill", "rv-segmented__item", "rv-pick", "rv-stepper", "rv-select", "rv-check", "rv-toggle"):
+        assert cls in html, cls
+    for state in ("is-hover", "is-focus", "is-pressed", "disabled", "aria-busy", "is-error"):
+        for cls in ("rv-segmented__item", "rv-pick", "rv-select", "rv-check", "rv-toggle"):
+            assert re.search(r'class="%s[^"]*%s|class="%s[^"]*"[^>]*%s' % (cls, state, cls, state), html), (cls, state)
+
+
+def test_tabs_rpe_settings_nav_use_shared_classes():
+    css = "\n".join(p.read_text() for p in (FE / "css").glob("*.css") if not p.name.startswith(("m", "home-bundle")))
+    for old in (".rv-segnav", ".wci-seg-btn", ".rv-race-modal__seg", ".rv-trends-range-btn ", ".lr-rpe {", ".lr-rpe.is-on", ".v3-rp.on"):
+        assert old not in css, old
+    assert "rv-segmented__item" in (FE / "pages" / "v2-settings.html").read_text()
+    assert "rv-pick" in (FE / "js" / "v3-log-review.js").read_text()
+    assert "rv-pick" in (FE / "js" / "v3-season.js").read_text()

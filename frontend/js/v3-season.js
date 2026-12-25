@@ -2375,7 +2375,7 @@
       '<span class="rv-subtitle" id="v3-r-pace"></span></label>' +
       '<div class="v3-f"><span>Planned effort · RPE</span><div class="v3-rpg" id="v3-r-rpe">' +
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
-        return '<button type="button" class="v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
+        return '<button type="button" class="rv-pick v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
       }).join("") + "</div><span class=\"rv-subtitle\" title=\"Est. TSS = time × intensity² × 100\">" + esc(rpeHint) + "</span></div></div>" +
       recoveryRowHtml(d) +
       statusEstBox(d) +

@@ -9,7 +9,7 @@
   <title>Revamp components – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/tokens.css?v=b135e5bf">
-  <link rel="stylesheet" href="/css/revamp.css?v=f1b3aed5">
+  <link rel="stylesheet" href="/css/revamp.css?v=57412d41">
 </head>
 <body class="rv-page">
   <div class="rv-shell">
@@ -130,6 +130,77 @@
         <button type="button" class="rv-btn rv-btn--icon is-error" aria-label="Error"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/></svg></button>
         <button type="button" class="rv-btn rv-btn--icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
+<span class="rv-label">Pill, segmented control, chip / RPE pick, stepper, select, checkbox, toggle: every state</span>
+<span class="rv-label">Pill</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="pill">
+  <span class="rv-pill">Pill · Default</span>
+  <span class="rv-pill">Pill · Hover</span>
+  <span class="rv-pill">Pill · Focus</span>
+  <span class="rv-pill">Pill · Pressed</span>
+  <span class="rv-pill">Pill · Disabled</span>
+  <span class="rv-pill">Pill · Loading</span>
+  <span class="rv-pill">Pill · Error</span>
+</div>
+<span class="rv-label">Segmented control</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="segmented">
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item">Week</button><button type="button" class="rv-segmented__item is-on">Log · Default</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-hover">Week</button><button type="button" class="rv-segmented__item is-on">Log · Hover</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-focus">Week</button><button type="button" class="rv-segmented__item is-on">Log · Focus</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-pressed">Week</button><button type="button" class="rv-segmented__item is-on">Log · Pressed</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item" disabled>Week</button><button type="button" class="rv-segmented__item is-on" disabled>Log · Disabled</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-loading" aria-busy="true">Week</button><button type="button" class="rv-segmented__item is-on" aria-busy="true">Log · Loading</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-error">Week</button><button type="button" class="rv-segmented__item is-on">Log · Error</button></span>
+</div>
+<span class="rv-label">Pick (chip, RPE, day)</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="pick">
+  <button type="button" class="rv-pick">6</button><button type="button" class="rv-pick is-on">7</button>
+  <button type="button" class="rv-pick is-hover">6</button><button type="button" class="rv-pick is-on is-hover">7</button>
+  <button type="button" class="rv-pick is-focus">6</button><button type="button" class="rv-pick is-on is-focus">7</button>
+  <button type="button" class="rv-pick is-pressed">6</button><button type="button" class="rv-pick is-on is-pressed">7</button>
+  <button type="button" class="rv-pick" disabled>6</button><button type="button" class="rv-pick is-on" disabled>7</button>
+  <button type="button" class="rv-pick is-loading" aria-busy="true">6</button><button type="button" class="rv-pick is-on is-loading" aria-busy="true">7</button>
+  <button type="button" class="rv-pick is-error">6</button><button type="button" class="rv-pick is-on is-error">7</button>
+</div>
+<span class="rv-label">Stepper</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="stepper">
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon" aria-label="More · Default"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-hover" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-hover" aria-label="More · Hover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-focus" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-focus" aria-label="More · Focus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-pressed" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-pressed" aria-label="More · Pressed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon" aria-label="Fewer" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon" aria-label="More · Disabled" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-loading" aria-label="Fewer" aria-busy="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-loading" aria-label="More · Loading" aria-busy="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-error" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-error" aria-label="More · Error"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+</div>
+<span class="rv-label">Select</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="select">
+  <select class="rv-select" aria-label="Select · Default"><option>Select · Default</option><option>Other</option></select>
+  <select class="rv-select is-hover" aria-label="Select · Hover"><option>Select · Hover</option><option>Other</option></select>
+  <select class="rv-select is-focus" aria-label="Select · Focus"><option>Select · Focus</option><option>Other</option></select>
+  <select class="rv-select is-pressed" aria-label="Select · Pressed"><option>Select · Pressed</option><option>Other</option></select>
+  <select class="rv-select" aria-label="Select · Disabled" disabled><option>Select · Disabled</option><option>Other</option></select>
+  <select class="rv-select is-loading" aria-label="Select · Loading" aria-busy="true"><option>Select · Loading</option><option>Other</option></select>
+  <select class="rv-select is-error" aria-label="Select · Error"><option>Select · Error</option><option>Other</option></select>
+</div>
+<span class="rv-label">Checkbox</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="checkbox">
+  <label class="rv-row"><input type="checkbox" class="rv-check" checked> Checkbox · Default</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-hover" checked> Checkbox · Hover</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-focus" checked> Checkbox · Focus</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-pressed" checked> Checkbox · Pressed</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check" checked disabled> Checkbox · Disabled</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-loading" checked aria-busy="true"> Checkbox · Loading</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-error" checked> Checkbox · Error</label>
+</div>
+<span class="rv-label">Toggle</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="toggle">
+  <label class="rv-row"><input type="checkbox" class="rv-toggle" role="switch" checked> Toggle · Default</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-hover" role="switch" checked> Toggle · Hover</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-focus" role="switch" checked> Toggle · Focus</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-pressed" role="switch" checked> Toggle · Pressed</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle" role="switch" checked disabled> Toggle · Disabled</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-loading" role="switch" checked aria-busy="true"> Toggle · Loading</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-error" role="switch" checked> Toggle · Error</label>
+</div>
       <span class="rv-label">Chips and metrics</span>
       <div class="rv-row">
         <span class="rv-chip">Easy run</span>

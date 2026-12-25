@@ -2446,7 +2446,7 @@
     var priBtns = PRIORITY_OPTS.map(function (o) {
       var on = o.value === priority;
       return '<button type="button" role="radio" aria-checked="' + (on ? "true" : "false") + '"' +
-        (on ? ' class="is-on"' : "") + ' tabindex="' + (on ? "0" : "-1") + '" data-value="' + o.value + '">' +
+        (on ? ' class="rv-segmented__item is-on"' : ' class="rv-segmented__item"') + ' tabindex="' + (on ? "0" : "-1") + '" data-value="' + o.value + '">' +
         esc(o.label) + "</button>";
     }).join("");
     var roleBtns = (roles || FALLBACK_ROLES).map(function (r) {
@@ -2487,7 +2487,7 @@
       '<p class="rv-race-modal__field-error" id="v2-race-goal-error" hidden></p></div>' +
       '<div class="rv-race-modal__field"><span class="rv-race-modal__label" id="v2-race-pri-lbl">Priority</span>' +
       '<input type="hidden" name="priority" value="' + esc(priority) + '">' +
-      '<div class="rv-race-modal__seg" role="radiogroup" aria-labelledby="v2-race-pri-lbl" data-field="priority">' +
+      '<div class="rv-segmented" role="radiogroup" aria-labelledby="v2-race-pri-lbl" data-field="priority">' +
       priBtns + "</div></div>" +
       '<div class="rv-race-modal__field"><span class="rv-race-modal__label" id="v2-race-role-lbl">How it is run</span>' +
       '<input type="hidden" name="role" value="' + esc(role) + '">' +

@@ -168,9 +168,6 @@ body.rv-page .v3-pri { appearance: none; box-sizing: border-box; font: inherit; 
 body.rv-page .v3-pri.on { border-color: #b45309; background: #fffaf2; }
 body.rv-page .v3-pri-h { display: flex; gap: 8px; align-items: center; }
 body.rv-page .v3-rpg { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
-body.rv-page .v3-rp { appearance: none; font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: 700; height: 38px; border-radius: 9px; border: 0; cursor: pointer; background: #fffaf2; color: #7a3a10; }
-body.rv-page .v3-rp.on { background: #b91c1c; color: #fff; }
-body.rv-page .v3-est { display: flex; gap: 12px; align-items: center; min-height: 48px; box-sizing: border-box; background: #f7f9fd; border-radius: 12px; padding: 12px 14px; flex-wrap: wrap; }
 body.rv-page .v3-gap { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #fde8e8; color: #7a1a1a; font-family: "JetBrains Mono", monospace; }
 body.rv-page .v3-after { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed #dfe5f1; padding-top: 14px; }
 body.rv-page .v3-pv { background: #fff; border-radius: 12px; padding: 6px 14px; }
