@@ -411,9 +411,19 @@
       var host = document.getElementById('v3-week-strip');
       if (!host || !window.V3SeasonStrip || !data || !data.week_start) return;
       var ws = data.week_start;
+      /* #2380 The strip loads on its own: the board is already painted. The host keeps its height
+         (v3.css) and shows a plain placeholder, or a short message with Try again if the call fails. */
+      function note(msg, retry) {
+        host.innerHTML = '<div class="rv-card wk-strip-card wk-strip-card--note"><div class="wk-strip-head"><span class="wk-lbl">Season load</span></div>' +
+          '<p class="wk-strip-msg">' + esc(msg) + '</p>' + (retry ? '<button type="button" class="rv-btn" id="v3-strip-retry">Try again</button>' : '') + '</div>';
+        var rb = host.querySelector('#v3-strip-retry');
+        if (rb) rb.onclick = function () { paintStrip(data); };
+      }
+      if (!host.querySelector('svg')) note('Loading season load…', false);
       var req = csrfFetch('/api/v2/season/strip?week=' + encodeURIComponent(ws), { credentials: 'same-origin' });
       req.then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
-        if (!b || state.weekStart !== ws) return;
+        if (state.weekStart !== ws) return;
+        if (!b) { note('Season load could not be loaded.', true); return; }
         host.innerHTML = '<div class="rv-card wk-strip-card"><div class="wk-strip-head"><span class="wk-lbl">Season load</span>' +
           '<a class="wk-link" id="v3-strip-open-season" href="' + esc(b.season_url) + '">Open Season ›</a></div>' +
           '<div class="wk-strip-scroll">' + window.V3SeasonStrip.render(b.weeks || [], { today: b.today, current_week: b.current_week, openWeek: b.viewed_week, fit: true }) + '</div></div>';
@@ -422,7 +432,7 @@
           g.addEventListener('click', function () { gotoWeek(g.getAttribute('data-week')); });
           g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); gotoWeek(g.getAttribute('data-week')); } });
         });
-      }).catch(function () {});
+      }).catch(function () { if (state.weekStart === ws) note('Season load could not be loaded.', true); });
     }
 
     function gotoWeek(iso) {

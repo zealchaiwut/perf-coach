@@ -1148,3 +1148,7 @@ body.rv-page .v3-nb-act { display: flex; gap: 8px; flex-wrap: wrap; justify-cont
   body.rv-page .v3-wl-chs { grid-template-columns: 1fr; }
 }
 body.rv-page .v3-nb [data-nb-msg]:empty, body.rv-page .v3-rd [data-temp-msg]:empty { display: none; }
+
+/* #2380 Season strip placeholder / failed state sits in the reserved 176 px, so nothing below moves. */
+.wk-strip-card--note { min-height: 176px; box-sizing: border-box; }
+.wk-strip-card--note .wk-strip-msg { margin: 8px 0; font-size: 14px; color: var(--rv-muted); }
