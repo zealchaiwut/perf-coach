@@ -608,7 +608,7 @@
     if (sec == null || sec === '') return null;
     var n = Math.round(Number(sec) / 60);
     if (!isFinite(n)) return null;
-    return n + ' min';
+    return window.RvWords ? window.RvWords.duration(n) : n + ' min';
   }
 
   function fmtPaceSpk(spk) {
@@ -895,7 +895,7 @@
     } else {
       tssBlock =
         '<span class="rv-session-tss-block"><span class="rv-session-tss">' +
-        (entry.tss != null ? Math.max(0, Math.round(entry.tss)) + ' <span class="rv-session-tss-unit">TSS</span>' : (str ? '<span class="rv-session-tss-unit">needs RPE</span>' : '—')) +
+        (entry.tss != null ? Math.max(0, Math.round(entry.tss)) + ' <span class="rv-session-tss-unit">TSS</span>' : (str ? '<span class="rv-session-tss-unit">needs RPE</span>' : '')) +
         '</span></span>';
     }
     return (
@@ -1127,7 +1127,7 @@
       var empty = state.search
         ? 'No sessions match “' + esc(state.search) + '”.'
         : 'No sessions match these filters.';
-      el.innerHTML = '<p class="rv-section-state">' + empty + ' <button type="button" class="rv-btn rv-btn--secondary" id="v2-clear-filters">Clear filters</button></p>';
+      el.innerHTML = window.RvWords.empty(empty, '<button type="button" class="rv-btn rv-btn--secondary" id="v2-clear-filters">Clear filters</button>');
       var clr = document.getElementById('v2-clear-filters');
       if (clr) clr.onclick = function () {
         state.filter = 'all';

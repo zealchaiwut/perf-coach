@@ -127,10 +127,11 @@
     }).join("");
   }
 
+  var DASH = "\u0000dash";
   function tile(label, main, suffix, extraCls, title) {
     return '<div class="wci-tile' + (extraCls ? " " + extraCls : "") + '"' + (title || "") + ">" +
       '<span class="wci-tile-lbl">' + esc(label) + "</span>" +
-      '<span class="rv-mono wci-tile-val">' + esc(main) +
+      '<span class="rv-mono wci-tile-val">' + (main === DASH ? RvWords.dash("Not available yet. Ask the coach.") : esc(main)) +
       (suffix ? '<span class="wci-tile-suf">' + esc(suffix) + "</span>" : "") +
       "</span></div>";
   }
@@ -154,12 +155,12 @@
     var stepsCls = "";
     return '<div class="wci-snap-grid">' +
       tile("Sessions", WF.sessionsText(snap.sessions_done, snap.sessions_planned), "", "", naTitle(snap.sessions_done)) +
-      tile("Load", tss.missing ? "—" : tss.text, tss.missing ? "" : " TSS", "", naTitle(snap.week_tss)) +
+      tile("Load", tss.missing ? DASH : tss.text, tss.missing ? "" : " TSS", "", naTitle(snap.week_tss)) +
       tile("Longest run", WF.longestRunText(snap.longest_run_seconds, snap.longest_run_target_seconds), "", "", naTitle(snap.longest_run_seconds)) +
       tile("Weight · 7-day average", wt.text, "", wtCls, naTitle(snap.avg_7d_kg)) +
       tile("Steps · avg", steps.text, "", stepsCls, naTitle(snap.steps_avg)) +
-      tile("Foot blocks", feetB.missing || runs.missing ? "—" : feetB.text + " / " + runs.text + " runs", "", "", naTitle(snap.foot_blocks_done)) +
-      tile("Fuel rehearsals", fuel.missing || fuelDue.missing ? "—" : fuel.text + " / " + fuelDue.text, "", "", naTitle(snap.fuel_rehearsals_done)) +
+      tile("Foot blocks", feetB.missing || runs.missing ? DASH : feetB.text + " / " + runs.text + " runs", "", "", naTitle(snap.foot_blocks_done)) +
+      tile("Fuel rehearsals", fuel.missing || fuelDue.missing ? DASH : fuel.text + " / " + fuelDue.text, "", "", naTitle(snap.fuel_rehearsals_done)) +
       tile("Races", raceText, "") +
       "</div>";
   }
@@ -299,10 +300,10 @@
           esc(d) + (m ? '<span class="wci-tile-suf"> · ' + (m === "easy" ? "Easy only" : "No training") + "</span>" : "") + "</button>";
       }).join("") + "</div></div>" +
       '<div class="wci-score-row"><div><p class="wci-score-title">Hours available</p>' +
-      '<p class="rv-subtitle">From Plan settings: ' + esc(nw.hours_default != null ? nw.hours_default + " h" : "not set") + "</p></div>" +
+      '<p class="rv-subtitle">From Plan settings: ' + esc(nw.hours_default != null ? RvWords.duration(Number(nw.hours_default) * 60) : "not set") + "</p></div>" +
       '<div class="wci-seg" role="group" aria-label="Hours available">' +
       '<button type="button" class="rv-pick" data-nw-hours="-0.5" aria-label="Fewer hours">−</button>' +
-      '<span class="rv-mono wci-tile-val" id="wci-hours" data-hours="' + esc(hours == null ? "" : hours) + '">' + esc(hours == null ? "—" : hours + " h") + "</span>" +
+      '<span class="rv-mono wci-tile-val" id="wci-hours" data-hours="' + esc(hours == null ? "" : hours) + '">' + (hours == null ? RvWords.dash("Hours not set yet. Use + to add some.") : esc(RvWords.duration(Number(hours) * 60))) + "</span>" +
       '<button type="button" class="rv-pick" data-nw-hours="0.5" aria-label="More hours">+</button></div></div>' +
       '<div class="wci-score-row"><div><p class="wci-score-title">Soreness</p>' +
       '<p class="rv-subtitle">Tap an area, tap again for light / real</p></div>' +

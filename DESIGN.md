@@ -162,7 +162,7 @@ Apply to every page that stacks cards (Season, Home, and any new page).
 
 **Subtitle = today's date and the current phase** (`Thu 24 Dec · Build`), from `GET /api/page-frame` (`backend/services/page_frame.py`), painted by `frontend/js/page-frame.js` into `[data-page-subtitle]`. No race countdowns there; they live in the race cards. No date or phase maths in JS.
 
-**Empty states:** one component (`ui-empty` from `ui-states.js`): a short reason and, when useful, one action. A dash means "no value" and carries a `title` that says why. A lone dash at the end of a row is removed.
+**Empty states:** one component (`RvWords.empty()` in `page-frame.js`, class `rv-empty`): a short reason and, when useful, one action. A dash means "no value" and is built with `RvWords.dash(why)`, which carries a `title` that says why. Durations use `RvWords.duration(min)`; short forms use `RvWords.term(word, short)`. A lone dash at the end of a row is removed.
 
 **One word per idea.** On first use on a page show the short form in brackets, e.g. Fitness (CTL).
 

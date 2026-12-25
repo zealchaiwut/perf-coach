@@ -1537,10 +1537,10 @@
       : hdr("Blend") + '<span class="rv-subtitle">' + NA + "</span>";
     var ctlSub = "";
     if (fit.ctl_now != null && fit.projected_ctl != null) {
-      ctlSub = "CTL " + Math.round(fit.ctl_now) + " now → " + Math.round(fit.projected_ctl) +
+      ctlSub = "fitness " + Math.round(fit.ctl_now) + " now → " + Math.round(fit.projected_ctl) +
         (race && race.race_date ? " on " + fmtDayMonth(race.race_date) : "");
     } else if (fit.projected_ctl != null) {
-      ctlSub = "projected CTL " + Math.round(fit.projected_ctl);
+      ctlSub = "projected fitness " + Math.round(fit.projected_ctl);
     }
     var fitInner = fit.available
       ? hdr("Race-day fitness") + '<span class="rv-proj-stage-val">' +

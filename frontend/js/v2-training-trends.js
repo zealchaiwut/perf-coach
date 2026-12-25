@@ -121,13 +121,13 @@
     var tsbColor = (cur.tsb != null && cur.tsb >= 0) ? "#15803d" : "#0b1530";
     var tiles =
       '<div class="rv-trends-kpis">' +
-      '<div><span class="rv-subtitle" style="font-size:12px">CTL · fitness</span>' +
-      '<span class="rv-mono rv-trends-kpi-val">' + esc(cur.ctl != null ? cur.ctl : "—") + '</span></div>' +
-      '<div><span class="rv-subtitle" style="font-size:12px">ATL · fatigue</span>' +
-      '<span class="rv-mono rv-trends-kpi-val">' + esc(cur.atl != null ? cur.atl : "—") + "</span></div>" +
-      '<div><span class="rv-subtitle" style="font-size:12px">TSB · freshness</span>' +
+      '<div><span class="rv-subtitle" style="font-size:12px">' + esc(RvWords.term("Fitness", "CTL")) + '</span>' +
+      '<span class="rv-mono rv-trends-kpi-val">' + (cur.ctl != null ? esc(cur.ctl) : RvWords.dash("No fitness value yet. It needs a few weeks of training.")) + '</span></div>' +
+      '<div><span class="rv-subtitle" style="font-size:12px">' + esc(RvWords.term("Fatigue", "ATL")) + '</span>' +
+      '<span class="rv-mono rv-trends-kpi-val">' + (cur.atl != null ? esc(cur.atl) : RvWords.dash("No fatigue value yet. It needs recent training.")) + "</span></div>" +
+      '<div><span class="rv-subtitle" style="font-size:12px">' + esc(RvWords.term("Freshness", "TSB")) + '</span>' +
       '<span class="rv-mono rv-trends-kpi-val" style="color:' + tsbColor + '">' +
-      (cur.tsb != null ? (cur.tsb > 0 ? "+" : "") + cur.tsb : "—") + "</span></div></div>";
+      (cur.tsb != null ? (cur.tsb > 0 ? "+" : "") + cur.tsb : RvWords.dash("No freshness value yet.")) + "</span></div></div>";
 
     if (!curves.length) {
       return '<section class="rv-card rv-stack" data-trends-fitness>' +
@@ -204,9 +204,9 @@
     var svg = '<svg viewBox="0 0 ' + W + ' 220" class="rv-trends-svg" role="img" aria-label="' + esc(aria) + '" data-fitness-chart>' + parts.join("") + "</svg>";
     var keys =
       '<div class="rv-trends-keys">' +
-      '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--ctl"></span>CTL · fitness</span>' +
+      '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--ctl"></span>Fitness</span>' +
       (planned.length ? '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--planned"></span>Planned fitness</span>' : "") +
-      '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--atl"></span>ATL · fatigue</span>' +
+      '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--atl"></span>Fatigue</span>' +
       (hasTaper ? '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--taper"></span>Taper window</span>' : "") +
       ((fit.races || []).length ? '<span class="rv-trends-key"><span class="rv-trends-swatch rv-trends-swatch--race"></span>Race</span>' : "") +
       "</div>";
@@ -460,7 +460,7 @@
         return '<span style="width:' + esc(pct) + '%;background:' + colors[i] + ';color:' + (i >= 2 ? '#fff' : '#0b1530') + '" title="Z' + (i + 1) + ' ' + Math.round(Number(pct) || 0) + '%">' +
           (Number(pct) / 100 * barPx >= 30 ? Math.round(Number(pct)) + "%" : "") + "</span>";
       }).join("");
-      var total = (m.partial ? esc(m.total_hours) + " h so far" : esc(m.total_hours) + " h total");
+      var total = (m.partial ? esc(RvWords.duration(Number(m.total_hours) * 60) || m.total_hours) + " so far" : esc(RvWords.duration(Number(m.total_hours) * 60) || m.total_hours) + " total");
       return '<div class="rv-trends-zone-row"><span style="font-size:14px;font-weight:600">' + esc(m.label) + '</span>' +
         '<div class="rv-trends-zone-bar">' + segs + "</div>" +
         '<span class="rv-mono rv-subtitle" style="text-align:right">' + total + "</span></div>";
