@@ -367,7 +367,7 @@
       parts.push(
         '<div class="rv-plan-callout rv-plan-callout--amber">' +
         '<span><b>' + esc(c.message) + '</b></span>' +
-        ' <button type="button" class="rv-btn rv-btn--ghost-amber" data-apply-warning="' + esc(c.id) + '">' + esc(moveLabel) + '</button></div>'
+        ' <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-apply-warning="' + esc(c.id) + '">' + esc(moveLabel) + '</button></div>'
       );
     });
     host.innerHTML = parts.length ? parts.join('') : '';
@@ -461,10 +461,7 @@
     if (!sub) return;
     var ac = window.AppCommon || {};
     var today = ac.todayISO ? ac.todayISO() : new Date().toISOString().slice(0, 10);
-    sub.textContent = fmtHeaderDate(today);
-    races = races || [];
-    if (!races.length) return;
-    sub.textContent = fmtHeaderDate(today) + ' · ' + (races[0].name || 'Race');
+    // #2381: the subtitle is the shared page frame (date + phase); race names live in race cards.
   }
 
   function init() {

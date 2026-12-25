@@ -141,7 +141,7 @@
       var host = SECTION_HOST[name] && $(SECTION_HOST[name]);
       if (!host) return;
       host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
-        '<button type="button" data-h4-section-retry="' + esc(name) + '">Retry</button></p>';
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-h4-section-retry="' + esc(name) + '">Retry</button></p>';
       host.querySelector("[data-h4-section-retry]").addEventListener("click", function () { load(true); });
     });
   }
@@ -167,7 +167,7 @@
     $("h4-root").setAttribute("aria-busy", "false");
   }
   function fail() {
-    $("h4-kpis").innerHTML = '<p class="h4-err" style="grid-column:1/-1">Could not load Home. <button type="button" id="h4-retry">Retry</button></p>';
+    $("h4-kpis").innerHTML = '<p class="h4-err" style="grid-column:1/-1">Could not load Home. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="h4-retry">Retry</button></p>';
     $("h4-retry").addEventListener("click", function () { load(true); });
   }
   function getPart(url, tag, force) {
@@ -190,7 +190,7 @@
     ["trend", "signal", "load", "anchors", "results"].forEach(function (id) {
       var host = $(id); if (!host || host.querySelector(".h4-err")) return;
       host.innerHTML = '<p class="h4-err" role="alert" style="color:#5f6b84;font-size:14px">Could not load state. ' +
-        '<button type="button" data-h4-slow-retry>Retry</button></p>';
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-h4-slow-retry>Retry</button></p>';
       host.querySelector("[data-h4-slow-retry]").addEventListener("click", function () { load(true); });
     });
     $("h4-root").setAttribute("aria-busy", "false");

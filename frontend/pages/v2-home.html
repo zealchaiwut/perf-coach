@@ -11,25 +11,25 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <!-- home-bundle:css:start -->
-  <link rel="stylesheet" href="/css/revamp.css?v=0eb50e23">
-  <link rel="stylesheet" href="/css/run-detail-v4.css?v=1c9d85c5">
-  <link rel="stylesheet" href="/css/fitness-signal.css?v=f2341e82">
-  <link rel="stylesheet" href="/css/session-drawer.css?v=cb1dce25">
-  <link rel="stylesheet" href="/css/weekly-targets.css?v=bdbf4a13">
-  <link rel="stylesheet" href="/css/home-v4.css?v=f9c9d791">
+  <link rel="stylesheet" href="/css/revamp.css?v=79d40dc7">
+  <link rel="stylesheet" href="/css/run-detail-v4.css?v=5763dd32">
+  <link rel="stylesheet" href="/css/fitness-signal.css?v=46c0ea4e">
+  <link rel="stylesheet" href="/css/session-drawer.css?v=7dc2e909">
+  <link rel="stylesheet" href="/css/weekly-targets.css?v=7c82873f">
+  <link rel="stylesheet" href="/css/home-v4.css?v=1e630049">
   <link rel="stylesheet" href="/css/home-v4-lower.css?v=db0fbee3">
   <link rel="stylesheet" href="/css/home-v4-motion.css?v=c21aa70c">
   <link rel="stylesheet" href="/css/optimistic.css?v=056c9798">
-  <link rel="stylesheet" href="/css/home-v4-checkin.css?v=818e3e4b">
-  <link rel="stylesheet" href="/css/home-v4-days.css?v=44447481">
-  <link rel="stylesheet" href="/css/refine.css?v=1c040f63">
+  <link rel="stylesheet" href="/css/home-v4-checkin.css?v=0ab86388">
+  <link rel="stylesheet" href="/css/home-v4-days.css?v=e8e3cf0a">
+  <link rel="stylesheet" href="/css/refine.css?v=f54bac1a">
   <!-- home-bundle:css:end -->
 </head>
 <body class="rv-page">
   <main class="h4" id="h4-root" aria-busy="true">
     <div class="h4-dots" aria-hidden="true"></div>
     <header class="h4-top">
-      <div class="h4-hd"><h1 id="h4-greet">Welcome</h1><p id="h4-date">&nbsp;</p><p id="h4-stale" class="h4-stale" aria-live="polite" style="visibility:hidden;margin:2px 0 0;min-height:16px;font-size:11px;line-height:16px;opacity:.6">&nbsp;</p></div>
+      <div class="h4-hd"><h1 id="h4-greet">Welcome</h1><p id="h4-date">&nbsp;</p><p id="h4-stale" class="h4-stale" aria-live="polite" style="visibility:hidden;margin:2px 0 0;min-height:16px;font-size:12px;line-height:16px;opacity:.6">&nbsp;</p></div>
       <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
     </header>
     <div class="h4-chips" id="h4-chips" aria-label="Needs attention"></div>
@@ -48,7 +48,7 @@
   </main>
   <div id="v2-session-editor-backdrop" class="rv-drawer-backdrop" hidden></div>
   <aside id="v2-session-editor" class="rv-drawer rv-drawer--wide" role="dialog" aria-modal="true" aria-labelledby="v2-session-editor-title" hidden>
-    <button type="button" class="rv-btn rv-btn--secondary" id="v2-session-editor-close" aria-label="Close">✕</button>
+    <button type="button" class="rv-btn rv-btn--icon" id="v2-session-editor-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="rv-drawer-scroll" id="v2-session-editor-body"></div>
   </aside>
   <div id="v2-drawer-backdrop" class="rv-drawer-backdrop" hidden></div>
@@ -58,37 +58,39 @@
   <div id="v2-toast" class="rv-toast" role="status" aria-live="polite"></div>
   <!-- home-bundle:js:start -->
   <script src="/js/lib/app-common.js?v=b318dde3"></script>
+  <script src="/js/lib/a11y.js?v=f4aa88fd"></script>
   <script src="/js/lib/stryd-state.js?v=72d8e11f"></script>
-  <script src="/js/v2-sync-status.js?v=2c15d9ae"></script>
+  <script src="/js/v2-sync-status.js?v=d5c1981b"></script>
+  <script src="/js/page-frame.js?v=1a03742a"></script>
   <script src="/js/lib/csrf-fetch.js?v=36694c9b"></script>
   <script src="/js/lib/week-changed.js?v=581a3970"></script>
   <script src="/js/lib/copy-for-claude.js?v=efd7c729"></script>
-  <script src="/js/revamp-ui.js?v=71478266"></script>
+  <script src="/js/revamp-ui.js?v=710441e7"></script>
   <script src="/js/v2-nav.js?v=b690eb1a"></script>
   <script src="/js/lib/inline-confirm.js?v=a1e52fb2"></script>
   <script src="/js/lib/v2-feel-buttons.js?v=3e4cb3ce"></script>
   <script src="/js/lib/fitness-signal-table.js?v=09b326c6"></script>
   <script src="/js/lib/run-detail-view.js?v=41e3d999"></script>
   <script src="/js/lib/run-screenshot.js?v=e02845f1"></script>
-  <script src="/js/v2-strength-drawer.js?v=670dda1e"></script>
+  <script src="/js/v2-strength-drawer.js?v=888dc2a6"></script>
   <script src="/js/lib/race-link.js?v=04c10e6c"></script>
-  <script src="/js/lib/session-card.js?v=a7e56b73"></script>
-  <script src="/js/lib/session-drawer-view.js?v=7fa651a9"></script>
-  <script src="/js/session-refine.js?v=047cca24"></script>
-  <script src="/js/v2-session-drawer.js?v=8287e6bc"></script>
+  <script src="/js/lib/session-card.js?v=ad8c83be"></script>
+  <script src="/js/lib/session-drawer-view.js?v=b2bf0872"></script>
+  <script src="/js/session-refine.js?v=5090a287"></script>
+  <script src="/js/v2-session-drawer.js?v=8d465049"></script>
   <script src="/js/pacing-check.js?v=1ea302c8"></script>
-  <script src="/js/v2-session-editor.js?v=815ce68b"></script>
-  <script src="/js/v2-toast.js?v=395a40c2"></script>
-  <script src="/js/home-v4-days.js?v=4833a86a"></script>
+  <script src="/js/v2-session-editor.js?v=f372c0c9"></script>
+  <script src="/js/v2-toast.js?v=b6db643a"></script>
+  <script src="/js/home-v4-days.js?v=8402dd5d"></script>
   <script src="/js/home-v4-race.js?v=a2c8f593"></script>
-  <script src="/js/refine-drawer.js?v=c62b2c6a"></script>
+  <script src="/js/refine-drawer.js?v=6823dd3c"></script>
   <script src="/js/weekly-targets-card.js?v=ed74c5f0"></script>
   <script src="/js/home-v4-week.js?v=6104958d"></script>
-  <script src="/js/home-v4-checkin.js?v=e951f2bf"></script>
+  <script src="/js/home-v4-checkin.js?v=670dc1b4"></script>
   <script src="/js/home-v4-lower.js?v=1f705e6b"></script>
   <script src="/js/home-v4-tooltip.js?v=03558b55"></script>
   <script src="/js/home-v4-motion.js?v=a5eaf055"></script>
-  <script src="/js/home-v4.js?v=5a869ea6"></script>
+  <script src="/js/home-v4.js?v=166b2fca"></script>
   <!-- home-bundle:js:end -->
 </body>
 </html>

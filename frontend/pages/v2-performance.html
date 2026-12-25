@@ -8,29 +8,32 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Performance (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=0eb50e23">
-  <link rel="stylesheet" href="/css/v3.css?v=a469cd40">
-  <link rel="stylesheet" href="/css/run-detail-v4.css?v=1c9d85c5">
-  <link rel="stylesheet" href="/css/fitness-signal.css?v=f2341e82">
-  <link rel="stylesheet" href="/css/session-drawer.css?v=cb1dce25">
-  <link rel="stylesheet" href="/css/refine.css?v=1c040f63">
+  <link rel="stylesheet" href="/css/revamp.css?v=79d40dc7">
+  <link rel="stylesheet" href="/css/v3.css?v=3411f834">
+  <link rel="stylesheet" href="/css/run-detail-v4.css?v=5763dd32">
+  <link rel="stylesheet" href="/css/fitness-signal.css?v=46c0ea4e">
+  <link rel="stylesheet" href="/css/session-drawer.css?v=7dc2e909">
+  <link rel="stylesheet" href="/css/refine.css?v=f54bac1a">
 </head>
 <body class="rv-page" data-perf-radar-boot="page">
-  <div class="rv-shell rv-shell--wide">
+  <div class="rv-shell rv-shell--wide" role="main">
     <header class="rv-shell-head rv-home-top">
       <div class="rv-shell-head-text">
         <h1 class="rv-title rv-title--invert">Performance</h1>
-        <p class="rv-subtitle rv-subtitle--invert" id="v2-perf-subtitle">Loading…</p>
+        <p class="rv-subtitle rv-subtitle--invert" id="v2-perf-subtitle" data-page-subtitle>&nbsp;</p>
       </div>
       <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
     </header>
 
-    <div class="rv-row" style="align-items:center;gap:12px;flex-wrap:wrap">
-      <nav class="v3-tabs" aria-label="Performance">
-        <a class="v3-tab on" data-v3-tab="season" href="/v2/performance?tab=season">Season</a>
-        <a class="v3-tab" data-v3-tab="status" href="/v2/performance?tab=status">Status</a>
-      </nav>
-    </div>
+    <section class="rv-card rv-toolbar-card" aria-label="Performance toolbar">
+      <div class="rv-toolbar-left">
+        <nav class="v3-tabs" aria-label="Performance">
+          <a class="v3-tab on" data-v3-tab="season" href="/v2/performance?tab=season">Season</a>
+          <a class="v3-tab" data-v3-tab="status" href="/v2/performance?tab=status">Status</a>
+        </nav>
+        <div id="v2-sync-toolbar"></div>
+      </div>
+    </section>
     <div id="v3-season-root" class="rv-stack"></div>
     <div id="v3-drawer-host" class="v3-drawer-root" hidden></div>
     <div id="v2-perf-shell" class="rv-stack rv-perf-page">
@@ -80,12 +83,16 @@
   <aside id="v2-perf-drawer" class="rv-drawer" role="dialog" aria-modal="true" aria-labelledby="v2-perf-drawer-title" hidden>
     <div class="rv-drawer-scroll" id="v2-perf-drawer-body"></div>
   </aside>
+  <!-- season-bundle:js:start -->
   <script src="/js/lib/app-common.js?v=b318dde3"></script>
+  <script src="/js/lib/a11y.js?v=f4aa88fd"></script>
   <script src="/js/lib/stryd-state.js?v=72d8e11f"></script>
-  <script src="/js/v2-sync-status.js?v=2c15d9ae"></script>
+  <script src="/js/v2-sync-status.js?v=d5c1981b"></script>
+  <script src="/js/page-frame.js?v=1a03742a"></script>
+  <script src="/js/lib/v2-sync-toolbar.js?v=c00c9160"></script>
   <script src="/js/lib/csrf-fetch.js?v=36694c9b"></script>
   <script src="/js/lib/copy-for-claude.js?v=efd7c729"></script>
-  <script src="/js/revamp-ui.js?v=71478266"></script>
+  <script src="/js/revamp-ui.js?v=710441e7"></script>
   <script src="/js/v2-nav.js?v=b690eb1a"></script>
   <script src="/js/lib/perf-radar.js?v=ae35d2ef"></script>
   <script src="/js/lib/inline-confirm.js?v=a1e52fb2"></script>
@@ -93,20 +100,21 @@
   <script src="/js/lib/fitness-signal-table.js?v=09b326c6"></script>
   <script src="/js/lib/run-detail-view.js?v=41e3d999"></script>
   <script src="/js/lib/run-screenshot.js?v=e02845f1"></script>
-  <script src="/js/v2-strength-drawer.js?v=670dda1e"></script>
+  <script src="/js/v2-strength-drawer.js?v=888dc2a6"></script>
   <script src="/js/lib/race-link.js?v=04c10e6c"></script>
-  <script src="/js/lib/session-drawer-view.js?v=7fa651a9"></script>
-  <script src="/js/session-refine.js?v=047cca24"></script>
-  <script src="/js/v2-session-drawer.js?v=8287e6bc"></script>
+  <script src="/js/lib/session-drawer-view.js?v=b2bf0872"></script>
+  <script src="/js/session-refine.js?v=5090a287"></script>
+  <script src="/js/v2-session-drawer.js?v=8d465049"></script>
   <script src="/js/pacing-check.js?v=1ea302c8"></script>
-  <script src="/js/v2-performance.js?v=553de2c7"></script>
+  <script src="/js/v2-performance.js?v=b898367d"></script>
   <script src="/js/v3-gap-chart.js?v=0b26f4e6"></script>
-  <script src="/js/lib/blocked-dates.js?v=916f5ce7"></script>
+  <script src="/js/lib/blocked-dates.js?v=bc01a8f6"></script>
   <script src="/js/lib/recovery-popover.js?v=b86f8636"></script>
-  <script src="/js/v3-season-strip.js?v=49244738"></script>
-  <script src="/js/plan-settings-base-blocks.js?v=1686aae1"></script>
+  <script src="/js/v3-season-strip.js?v=a9b7c3bf"></script>
+  <script src="/js/plan-settings-base-blocks.js?v=a8647581"></script>
   <script src="/js/plan-settings-body-guard.js?v=1ddaece3"></script>
-  <script src="/js/v3-season-readiness.js?v=fab9a710"></script>
-  <script src="/js/v3-season.js?v=3d36de85"></script>
+  <script src="/js/v3-season-readiness.js?v=26c63665"></script>
+  <script src="/js/v3-season.js?v=4f0f217e"></script>
+  <!-- season-bundle:js:end -->
 </body>
 </html>

@@ -96,7 +96,7 @@
     var cur = w.session_effort || (w.rpe_suggested ? w.suggested_rpe : null);
     var html = "";
     for (var n = 1; n <= 10; n++) {
-      html += '<button type="button" class="lr-rpe' + (cur === n ? " is-on" : "") + '" data-rpe="' + n +
+      html += '<button type="button" class="rv-pick lr-rpe' + (cur === n ? " is-on" : "") + '" data-rpe="' + n +
         '" style="background:' + RPE[n - 1] + '" aria-label="RPE ' + n + '"' + (cur === n ? ' aria-pressed="true"' : "") + ">" + n + "</button>";
     }
     return html;
@@ -122,9 +122,9 @@
       (picker === "type" ? menuHtml(w) : "") + "</span>" +
       '<span class="lr-anchor">' + planChipHtml(w) + (picker === "plan" ? menuHtml(w) : "") + "</span></div>" +
       '<div class="lr-rpes" id="lr-pills" role="group" aria-label="RPE">' + rpeHtml(w) + "</div></div>" +
-      '<div class="lr-acts"><button type="button" class="lr-save" id="v3-review-save">Save <span class="lr-check" aria-hidden="true">✓</span><span class="lr-key">Enter</span></button>' +
-      '<div class="lr-acts-2"><button type="button" class="lr-ghost" id="v3-review-skip">Skip →</button>' +
-      '<button type="button" class="lr-ghost" id="lr-note">✎ Note</button></div></div>' +
+      '<div class="lr-acts"><button type="button" class="rv-btn rv-btn--lime lr-save" id="v3-review-save">Save <span class="lr-check" aria-hidden="true">✓</span><span class="lr-key">Enter</span></button>' +
+      '<div class="lr-acts-2"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm lr-ghost" id="v3-review-skip">Skip →</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm lr-ghost" id="lr-note">Note</button></div></div>' +
       '<div class="lr-note-row" id="lr-note-row"' + (noteOpen ? "" : " hidden") + '><input class="lr-note" id="v3-review-notes" aria-label="Note" placeholder="Note" value="' + esc(w.remarks || "") + '"></div>' +
       '<p class="lr-err" id="v3-review-error" role="alert" hidden></p>' +
       "</div></div>";
@@ -458,7 +458,7 @@
       })
       .catch(function () {
         h.hidden = false;
-        h.innerHTML = '<p class="sd-sub">Could not load the sessions to review. <button type="button" class="sd-btn" id="v3-review-retry">Retry</button></p>';
+        h.innerHTML = '<p class="sd-sub">Could not load the sessions to review. <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-review-retry">Retry</button></p>';
         document.getElementById("v3-review-retry").onclick = boot;
       });
   }

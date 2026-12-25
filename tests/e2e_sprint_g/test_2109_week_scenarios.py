@@ -41,7 +41,7 @@ def test_scenario2_partial_card_and_drawer(env):
     assert c.locator('[role="progressbar"]').get_attribute("aria-valuenow") == "58"
     c.click()
     t = drawer_text(page)
-    assert "35 of 60 min · 45 of 78 TSS" in t
+    assert "35 min of 1 h 00 · 45 of 78 TSS" in t
     assert "Why cut short?" in t
     for r in ("tired", "time", "pain", "weather"):
         assert r in t

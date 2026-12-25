@@ -6,8 +6,6 @@
 .rf-spin { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid #c4b5fd; border-top-color: #6d28d9; animation: rf-rot .9s linear infinite; }
 @keyframes rf-rot { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rf-spin { animation: none; } }
-.rf-btn { font: inherit; font-weight: 700; font-size: 13px; border-radius: 10px; min-height: 32px; padding: 4px 12px; border: 1px solid #c9d2e3; background: #fff; color: #0b1530; cursor: pointer; }
-.rf-btn--pri { background: #e4ff52; border-color: #e4ff52; }
 .rf-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); z-index: 1000; background: #fff; box-shadow: -8px 0 32px rgba(13,30,67,.25); display: flex; flex-direction: column; }
 .rf-dh, .rf-df { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 18px; }
 .rf-df { border-top: 1px solid #e3e8f2; }
@@ -18,12 +16,12 @@
 .rf-side { border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
 .rf-py { background: #f6f8fc; border: 1.5px dashed #6f8fd8; }
 .rf-ai { background: #faf7ff; border: 1.5px solid #8b5cf6; }
-.rf-h { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: #5f6b84; margin-bottom: 4px; }
+.rf-h { font-size: 12px; font-weight: 800; letter-spacing: .08em; color: #5f6b84; margin-bottom: 4px; }
 .rf-ai .rf-h { color: #6d28d9; }
 .rf-arrow { display: flex; align-items: center; justify-content: center; color: #8b5cf6; font-weight: 900; }
-.rf-why { background: #f2f5fb; color: #33405e; border-radius: 8px; padding: 5px 8px; font-size: 11.5px; }
-.rf-res { font-size: 12.5px; color: #2d5e10; }
+.rf-why { background: #f2f5fb; color: #33405e; border-radius: 8px; padding: 5px 8px; font-size: 12px; }
+.rf-res { font-size: 12px; color: #2d5e10; }
 .rf-row { display: flex; gap: 8px; justify-content: flex-end; }
-.rf-drop { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 9px 12px; font-size: 12.5px; color: #7c2d12; }
-.rf-chip { display: inline-block; font-size: 11px; background: #f3f0ff; color: #4c1d95; border-radius: 6px; padding: 1px 5px; }
+.rf-drop { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 9px 12px; font-size: 12px; color: #7c2d12; }
+.rf-chip { display: inline-block; font-size: 12px; background: #f3f0ff; color: #4c1d95; border-radius: 6px; padding: 1px 5px; }
 .wk-ai { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }

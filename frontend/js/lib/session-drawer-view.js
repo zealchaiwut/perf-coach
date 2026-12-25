@@ -45,16 +45,16 @@
   /* pager: {index, total} for the Log, null for the Week. done: consult + screenshot only work on a done session (#2332). */
   var NOT_DONE = 'Available after the session is done';
   function header(pager, done) {
-    var left = '<button type="button" class="sd-ibn" id="sd-close" aria-label="Close" title="Close">✕</button>';
+    var left = '<button type="button" class="rv-btn rv-btn--icon" id="sd-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     if (pager && pager.total > 1) {
-      left += '<button type="button" class="sd-ibn" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
+      left += '<button type="button" class="rv-btn rv-btn--icon" id="sd-prev" aria-label="Newer session" title="Newer session"' + (pager.index <= 0 ? ' disabled' : '') + '>‹</button>' +
         '<span class="sd-sp">' + (pager.index + 1) + ' of ' + pager.total + '</span>' +
-        '<button type="button" class="sd-ibn" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
+        '<button type="button" class="rv-btn rv-btn--icon" id="sd-next" aria-label="Older session" title="Older session"' + (pager.index >= pager.total - 1 ? ' disabled' : '') + '>›</button>';
     }
     var off = done === false ? ' disabled aria-disabled="true"' : '';
     return '<div class="sd-top"><span class="sd-row">' + left + '</span><span class="sd-row">' +
-      '<button type="button" class="sd-ibn" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
-      '<button type="button" class="sd-ibn" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" id="sd-consult" aria-label="Consult"' + off + ' title="' + (off ? NOT_DONE : 'Consult: ask the coach about this session') + '">' + ICON_CHAT + '</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="sd-camera" aria-label="Camera"' + off + ' title="' + (off ? NOT_DONE : 'Camera: add a photo') + '">' + ICON_CAM + '</button></span></div>';
   }
 
   function tile(label, valueHtml, sub) {
@@ -72,7 +72,7 @@
         : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
-      ? '<button type="button" class="sd-edit-name" id="sd-name-edit" aria-label="Edit name" title="Edit name">✎</button>' : '';
+      ? '<button type="button" class="rv-btn rv-btn--icon" id="sd-name-edit" aria-label="Edit name" title="Edit name"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' : '';
     var when = (d.race && d.source ? d.source + ' · ' : '') + fmtDay(d.date) + (variant === 'planned' ? '' : (d.startTime ? ' · started ' + d.startTime : ''));
     return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
       '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.race ? d.race.name : (d.name || 'Session')) + '</span>' + edit + '</span>' +
@@ -140,7 +140,7 @@
       return '<div class="sd-card sd-empty"><span class="sd-sub">No sets logged</span> · <a href="#" data-sd-act="log-sets">Log sets</a></div>';
     }
     if (state === 'planned') {
-      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="sd-btn sd-btnp" data-sd-act="log-sets">Log sets</button></div>';
+      var pl = '<div class="sd-sechead"><span class="sd-lbl">Not logged yet</span><button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="log-sets">Log sets</button></div>';
       sections.forEach(function (s) {
         pl += sectionCard({
           badge: s.badge, badgeStyle: s.badgeStyle, name: s.name, sub: s.meta,
@@ -207,18 +207,18 @@
       return '<option value="' + esc(r) + '"' + (a.short_reason === r ? ' selected' : '') + '>' + esc(r) + '</option>';
     }).join('');
     return '<div class="sd-plan sd-act-block"><span class="sd-between"><span>Total</span><b class="sd-mono">' + esc(a.total.text) + '</b></span>' +
-      '<select class="sd-btn sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
+      '<select class="rv-btn rv-btn--secondary rv-btn--sm sd-wide" data-sd-field="short_reason" aria-label="Why it was cut short">' + opts + '</select>' +
       '<span class="sd-row sd-end"><a href="#" class="sd-link" data-sd-act="count-done">Count as done</a>' +
-      '<button type="button" class="sd-btn" data-sd-act="unlink">Unlink</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-sd-act="keep-partial">Keep as partial</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="unlink">Unlink</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="keep-partial">Keep as partial</button></span></div>';
   }
 
   /* Instead-of: move the planned session, or say it was a separate one. */
   function insteadBlock(a) {
     if (a.state !== 'instead_of') return '';
     return '<div class="sd-plan sd-act-block"><span class="sd-row sd-wrap">' +
-      '<button type="button" class="sd-btn" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
-      '<button type="button" class="sd-btn" data-sd-act="separate">It was a separate session</button></span></div>';
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="move-plan">Move ' + esc(a.name || 'planned session') + ' to another day…</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="separate">It was a separate session</button></span></div>';
   }
 
   /* Missed: three choices, each with its week effect before confirming. a.days = [{date,label,tss}]. */
@@ -231,11 +231,11 @@
     var skip = (a.skip_reasons || []).map(function (r) { return '<option value="' + esc(r) + '">' + esc(String(r).replace('_', ' ')) + '</option>'; }).join('');
     return '<div class="sd-plan sd-rules">' +
       '<div class="sd-rule"><b>Log it</b><span>I did it but it didn\'t sync. Opens the session form prefilled from the plan.<span class="sd-sub sd-fx"> ' + esc(fx.log || '') + '</span></span></div>' +
-      '<div class="sd-rule"><b>Move to…</b><span><select class="sd-btn" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
-      '<div class="sd-rule"><b>Skip…</b><span><select class="sd-btn" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
-      '<span class="sd-row sd-end"><button type="button" class="sd-btn" data-sd-act="skip-plan">Skip…</button>' +
-      '<button type="button" class="sd-btn" data-sd-act="move-day">Move to…</button>' +
-      '<button type="button" class="sd-btn sd-btnp" data-sd-act="log-it">Log it</button></span>';
+      '<div class="sd-rule"><b>Move to…</b><span><select class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-field="move_day" aria-label="Move to day">' + days + '</select><span class="sd-sub sd-fx"> ' + esc(fx.move || '') + '</span></span></div>' +
+      '<div class="sd-rule"><b>Skip…</b><span><select class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-field="skip_reason" aria-label="Skip reason">' + skip + '</select> Never counted as missed again.<span class="sd-sub sd-fx"> ' + esc(fx.skip || '') + '</span></span></div></div>' +
+      '<span class="sd-row sd-end"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="skip-plan">Skip…</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="move-day">Move to…</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="log-it">Log it</button></span>';
   }
 
   /* #2118 planned strength: section cards, exercise names only. */
@@ -298,12 +298,12 @@
 
   function footer(variant, isDraft) {
     if (variant === 'planned') {
-      return '<div class="sd-foot"><button type="button" class="sd-btn sd-btn-red" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
-        '<span class="sd-row"><button type="button" class="sd-btn" data-sd-act="edit">Edit</button>' +
-        '<button type="button" class="sd-btn sd-btnp" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
+      return '<div class="sd-foot"><button type="button" class="rv-btn rv-btn--sm rv-btn--danger" data-sd-act="' + (isDraft ? 'discard' : 'skip') + '">' + (isDraft ? 'Discard' : 'Skip') + '</button>' +
+        '<span class="sd-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="edit">Edit</button>' +
+        '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-sd-act="' + (isDraft ? 'keep' : 'done') + '">' + (isDraft ? 'Keep' : 'Done') + '</button></span></div>';
     }
-    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="sd-btn" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
-      '<button type="button" class="sd-btn" data-sd-act="edit">Edit</button></div>';
+    return '<div class="sd-foot"><span class="sd-more"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="more" aria-haspopup="menu">⋯ More</button></span>' +
+      '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-sd-act="edit">Edit</button></div>';
   }
 
   /* #2168 copy ids for debugging. ids: {session, workout, race, date}; missing ones are left out. */

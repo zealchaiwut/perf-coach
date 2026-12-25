@@ -55,7 +55,7 @@ def test_single_builder_of_the_season_race_url():
     """AC: grep finds a single place that builds the Season race URL for cards."""
     hits = []
     for f in JS.rglob("*.js"):
-        if f.name.startswith("home-bundle"):
+        if f.name.endswith("-bundle.js"):  # generated concatenations of the sources
             continue
         for ln in f.read_text(encoding="utf-8").splitlines():
             if re.search(r"tab=season&race=|tab=season\"\s*\+|tab=season'\s*\+", ln):

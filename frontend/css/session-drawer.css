@@ -6,22 +6,19 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-row { display: inline-flex; gap: 6px; align-items: center; }
 .sd-wrap { flex-wrap: wrap; }
 .sd-gap14 { gap: 14px; }
-.sd-ibn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid #c9d2e3; background: #fff; display: inline-flex; align-items: center; justify-content: center; color: #0b1530; cursor: pointer; font: inherit; font-size: 15px; padding: 0; }
-.sd-ibn:disabled { opacity: .4; cursor: default; }
 .sd-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
 .sd-title { display: flex; flex-direction: column; gap: 6px; }
 .sd-name-row { display: flex; align-items: center; gap: 8px; }
 .sd-name { font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
 .sd-name-in { flex: 1; font-size: 18px; font-weight: 700; }
-.sd-edit-name { border: 0; background: transparent; color: #56627f; cursor: pointer; font-size: 16px; padding: 4px; }
 .sd-sub { font-size: 13px; color: #56627f; line-height: 1.5; }
 .sd-sp { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #56627f; }
-.sd-chip { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
-.sd-lbl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #5f6b84; text-transform: uppercase; }
+.sd-chip { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.sd-lbl { display: block; font-size: 12px; font-weight: 700; letter-spacing: .1em; color: #5f6b84; text-transform: uppercase; }
 .sd-pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .sd-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .sd-tile { background: #fff; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sd-tile i { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: #8792a8; text-transform: uppercase; }
+.sd-tile i { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #56627f; text-transform: uppercase; }
 .sd-tile b { font-family: 'JetBrains Mono', monospace; font-size: 19px; display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
 .sd-tile .sd-km { font-size: 19px; }
 .sd-in { height: 34px; box-sizing: border-box; border: 1px solid #c9d2e3; border-radius: 9px; padding: 0 8px; font: inherit; font-size: 14px; color: #0b1530; background: #fff; width: 64px; }
@@ -35,14 +32,14 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-sech { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #eef1f7; }
 .sd-sec .sd-sech:last-child { border-bottom: 0; }
 .sd-sect { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sd-badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: .02em; background: #e3f6dc; color: #2d5e10; }
+.sd-badge { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: .02em; background: #e3f6dc; color: #2d5e10; }
 .sd-sn { font-size: 14px; font-weight: 700; }
 .sd-ex { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; padding: 9px 12px; align-items: start; border-bottom: 1px solid #f2f4f9; }
 .sd-ex:last-child { border-bottom: 0; }
-.sd-lab { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: #8792a8; padding-top: 2px; }
+.sd-lab { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: #56627f; padding-top: 2px; }
 .sd-en { font-size: 13.5px; font-weight: 600; }
 .sd-sets { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
-.sd-set { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; padding: 3px 7px; border-radius: 6px; background: #f3f5fa; color: #33405e; font-weight: 400; }
+.sd-set { font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 3px 7px; border-radius: 6px; background: #f3f5fa; color: #33405e; font-weight: 400; }
 .sd-set.ok { background: #e3f6dc; color: #2d5e10; }
 .sd-set.sd-hint { background: transparent; color: #8a93a8; padding-left: 0; }
 .sd-set.low { background: #fde8d2; color: #7a3a10; }
@@ -58,8 +55,6 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-tbl th, .sd-tbl td { text-align: left; padding: 4px 6px; }
 /* Footer pinned to the bottom of the drawer: no empty band beneath it. */
 .sd-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 24px; border-top: 1px solid #dfe5f1; background: #fff; flex-shrink: 0; position: sticky; bottom: 0; }
-.sd-btn { appearance: none; font: inherit; font-size: 13px; font-weight: 700; border-radius: 10px; min-height: 36px; padding: 7px 12px; background: #fff; color: #0b1530; border: 1px solid #c9d2e3; cursor: pointer; white-space: nowrap; }
-.sd-btnp { background: #0b1530; color: #fff; border-color: #0b1530; }
 .sd-link { font-size: 13px; font-weight: 700; text-decoration: none; color: #0b1530; }
 .sd-danger { color: #b91c1c; }
 .sd-foot .sd-row { gap: 8px; }
@@ -83,7 +78,7 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 .sd-sechead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sd-legend { display: flex; gap: 10px; font-size: 12px; color: #56627f; }
 .sd-card { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.sd-mono { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; letter-spacing: -0.03em; }
+.sd-mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: -0.03em; }
 /* #2108 plan vs done actions */
 .sd-act-block { display: flex; flex-direction: column; gap: 10px; }
 .sd-between { display: flex; justify-content: space-between; font-size: 13px; }
@@ -109,8 +104,8 @@ body.rv-page .sd-drawer .rv-drawer-scroll { display: flex; flex-direction: colum
 body.rv-page .sd-pills.rv-session-tags { justify-content: flex-start; max-width: none; display: flex; }
 /* Tiles: value + small unit on one line, one sub line, never wrap. */
 .sd-tile b { flex-wrap: nowrap; white-space: nowrap; }
-.sd-tile b .sd-unit { font-size: 11px; font-weight: 600; color: #56627f; letter-spacing: 0; }
-.sd-tile .sd-sp { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-tile b .sd-unit { font-size: 12px; font-weight: 600; color: #56627f; letter-spacing: 0; }
+.sd-tile .sd-sp { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sd-tile i { white-space: nowrap; }
 .sd-tiles5 .sd-tile { padding: 10px 8px; }
 .sd-tiles5 .sd-tile b { font-size: 16px; }
@@ -130,7 +125,7 @@ body.rv-page .sd-pills.rv-session-tags { justify-content: flex-start; max-width:
 .sd-typepill { font-size: 12px; font-weight: 700; padding: 0 12px; height: 30px; border-radius: 999px; display: inline-flex; align-items: center; background: #ece8fb; color: #4b2a9a; }
 
 /* #2168 low-key id line */
-.sd-ids { display: flex; align-items: center; gap: 8px; padding: 4px 24px; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a859f; flex-shrink: 0; }
+.sd-ids { display: flex; align-items: center; gap: 8px; padding: 4px 24px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #7a859f; flex-shrink: 0; }
 .sd-ids-copy { font: inherit; color: inherit; background: none; border: 0; padding: 2px 4px; cursor: pointer; text-decoration: underline; }
 .sd-ids-copy:focus-visible { outline: 2px solid #33405e; }
 
@@ -143,8 +138,6 @@ body.rv-page .sd-pills.rv-session-tags { justify-content: flex-start; max-width:
 @media (prefers-reduced-motion:reduce){.sd-sk *::after,.sd-sk>*::after{animation:none!important}}
 
 /* #2332 board 22a: one footer, all buttons one size; disabled header buttons; read-only values; design-system alerts */
-.sd-foot .sd-btn { min-width: 86px; min-height: 40px; text-align: center; }
-.sd-btn-red { background: #fff; color: #b91c1c; border-color: #b91c1c; }
 .sd-ibn:disabled, .sd-ibn[aria-disabled="true"] { background: #f2f4f9; border-color: #e6eaf3; color: #b6bfd1; opacity: 1; cursor: not-allowed; }
 .sd-dayval { font-size: 18px; font-weight: 800; color: #0b1530; }
 .sd-sum { font-weight: 600; color: #5b6784; text-transform: none; letter-spacing: 0; }

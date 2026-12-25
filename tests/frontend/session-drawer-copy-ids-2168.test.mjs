@@ -39,7 +39,7 @@ assert.deepEqual(t2, ['Copied']);
 
 // 4. Your days button stops propagation (no card navigation) and is a real button
 const days = readFileSync(new URL('../../frontend/js/home-v4-days.js', import.meta.url), 'utf8');
-assert.match(days, /<button type="button" class="h4-ids" data-copy-ids/);
+assert.match(days, /<button type="button" class="rv-btn rv-btn--icon" data-copy-ids/);
 assert.match(days, /\[data-copy-ids\]"\)\.forEach[\s\S]{0,200}e\.stopPropagation\(\)/);
 const handlers = {}, loc = { href: '' };
 const btn = { getAttribute: () => '{"race":"r1","date":"2026-12-13"}', addEventListener: (e, f) => { if (!handlers[e]) handlers[e] = f; } };

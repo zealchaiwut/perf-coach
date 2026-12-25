@@ -26,7 +26,7 @@ PAGES = [
     "/m/today", "/m/gym", "/m/log", "/m/body",
 ]
 VIEWPORTS = {"1440": (1440, 900), "390": (390, 844)}
-MIN_FONT_PX = 11.0
+MIN_FONT_PX = 12.0
 MIN_CONTRAST = 4.5
 LOADING_WAIT_MS = 3000
 

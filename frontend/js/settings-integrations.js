@@ -202,8 +202,8 @@
               '<label><input type="checkbox" id="strava-preview-toggle"' + (_stravaShowPreview ? ' checked' : '') + '> Show preview first</label>' +
             '</div>' +
             '<div class="strava-sync-panel-row">' +
-              '<button class="integration-btn integration-btn--secondary" id="strava-preview-btn">Preview</button>' +
-              '<button class="integration-btn integration-btn--primary" id="strava-run-sync-btn">Run sync</button>' +
+              '<button class="rv-btn rv-btn--secondary" id="strava-preview-btn">Preview</button>' +
+              '<button class="rv-btn rv-btn--primary" id="strava-run-sync-btn">Run sync</button>' +
             '</div>' +
             '<div id="strava-panel-result"></div>' +
           '</div>';
@@ -354,7 +354,7 @@
           if (resultEl) {
             resultEl.innerHTML =
               '<div class="strava-sync-error">' + errMsg + '</div>' +
-              '<button class="integration-btn integration-btn--secondary" id="strava-retry-btn" style="margin-top:8px">Retry</button>';
+              '<button class="rv-btn rv-btn--secondary" id="strava-retry-btn" style="margin-top:8px">Retry</button>';
             var retryBtn = document.getElementById('strava-retry-btn');
             if (retryBtn) retryBtn.addEventListener('click', stravaRunSync);
           }
@@ -482,7 +482,7 @@
         var actions = document.getElementById('strava-actions');
         actions.innerHTML = '';
         var btn = document.createElement('button');
-        btn.className = 'integration-btn integration-btn--primary';
+        btn.className = 'rv-btn rv-btn--primary';
         btn.textContent = 'Connect';
         btn.addEventListener('click', stravaConnect);
         actions.appendChild(btn);
@@ -524,33 +524,33 @@
         actions.innerHTML = '';
 
         var syncNewBtn = document.createElement('button');
-        syncNewBtn.className = 'integration-btn integration-btn--primary';
+        syncNewBtn.className = 'rv-btn rv-btn--primary';
         syncNewBtn.id = 'strava-sync-new-btn';
         syncNewBtn.textContent = 'Sync new';
         syncNewBtn.title = 'Pull activities since your last sync';
         syncNewBtn.addEventListener('click', function () { stravaQuickSync(false); });
 
         var syncAllBtn = document.createElement('button');
-        syncAllBtn.className = 'integration-btn integration-btn--secondary';
+        syncAllBtn.className = 'rv-btn rv-btn--secondary';
         syncAllBtn.id = 'strava-sync-all-btn';
         syncAllBtn.textContent = 'Sync all';
         syncAllBtn.title = 'Pull your full Strava history';
         syncAllBtn.addEventListener('click', function () { stravaQuickSync(true); });
 
         var syncCustomBtn = document.createElement('button');
-        syncCustomBtn.className = 'integration-btn integration-btn--secondary';
+        syncCustomBtn.className = 'rv-btn rv-btn--secondary';
         syncCustomBtn.id = 'strava-sync-now-btn';
         syncCustomBtn.textContent = 'Custom range…';
         syncCustomBtn.addEventListener('click', openStravaSyncPanel);
 
         var reconcileBtn = document.createElement('button');
-        reconcileBtn.className = 'integration-btn integration-btn--secondary';
+        reconcileBtn.className = 'rv-btn rv-btn--secondary';
         reconcileBtn.id = 'strava-reconcile-btn';
         reconcileBtn.textContent = 'Reconcile only';
         reconcileBtn.addEventListener('click', stravaReconcile);
 
         var discBtn = document.createElement('button');
-        discBtn.className = 'integration-btn integration-btn--danger';
+        discBtn.className = 'rv-btn rv-btn--danger';
         discBtn.id = 'strava-disconnect-btn';
         discBtn.textContent = 'Disconnect';
         discBtn.addEventListener('click', stravaDisconnect);
@@ -563,7 +563,7 @@
         _providerStatus('strava').then(function (p) {
           if (!_stravaIsReauth(p)) return;
           var rc = document.createElement('button');
-          rc.className = 'integration-btn integration-btn--primary';
+          rc.className = 'rv-btn rv-btn--primary';
           rc.id = 'strava-reconnect-btn';
           rc.textContent = 'Reconnect';
           rc.addEventListener('click', stravaConnect);
@@ -771,13 +771,13 @@
         var actions = document.getElementById('stryd-actions');
         actions.innerHTML = '';
         var btn = document.createElement('button');
-        btn.className = 'integration-btn integration-btn--primary';
+        btn.className = 'rv-btn rv-btn--primary';
         btn.id = 'stryd-connect-btn';
         btn.textContent = 'Reconnect';
         btn.addEventListener('click', strydConnect);
         actions.appendChild(btn);
         var disc = document.createElement('button');
-        disc.className = 'integration-btn integration-btn--danger';
+        disc.className = 'rv-btn rv-btn--danger';
         disc.id = 'stryd-disconnect-btn';
         disc.textContent = 'Disconnect';
         disc.addEventListener('click', strydDisconnect);
@@ -805,7 +805,7 @@
         var actions = document.getElementById('stryd-actions');
         actions.innerHTML = '';
         var btn = document.createElement('button');
-        btn.className = 'integration-btn integration-btn--primary';
+        btn.className = 'rv-btn rv-btn--primary';
         btn.id = 'stryd-connect-btn';
         btn.textContent = 'Connect';
         btn.addEventListener('click', strydConnect);
@@ -991,7 +991,7 @@
           '<input type="email" id="stryd-email" autocomplete="username" aria-label="Stryd email" value="' + (email ? String(email).replace(/"/g, '&quot;') : '') + '">' +
           '<label for="stryd-password">Password</label>' +
           '<input type="password" id="stryd-password" placeholder="Stryd password" autocomplete="current-password" aria-label="Stryd password">' +
-          '<button type="button" class="integration-btn integration-btn--primary" id="stryd-connect-btn">Save password</button>' +
+          '<button type="button" class="rv-btn rv-btn--primary" id="stryd-connect-btn">Save password</button>' +
           '</div>';
         document.getElementById('stryd-connect-btn').addEventListener('click', strydConnect);
 
@@ -1004,21 +1004,21 @@
         actions.innerHTML = '';
 
         var syncNewBtn = document.createElement('button');
-        syncNewBtn.className = 'integration-btn integration-btn--primary';
+        syncNewBtn.className = 'rv-btn rv-btn--primary';
         syncNewBtn.id = 'stryd-sync-new-btn';
         syncNewBtn.textContent = 'Sync new';
         syncNewBtn.title = 'Pull activities since your last sync';
         syncNewBtn.addEventListener('click', strydSyncNew);
 
         var syncAllBtn = document.createElement('button');
-        syncAllBtn.className = 'integration-btn integration-btn--secondary';
+        syncAllBtn.className = 'rv-btn rv-btn--secondary';
         syncAllBtn.id = 'stryd-sync-all-btn';
         syncAllBtn.textContent = 'Sync all';
         syncAllBtn.title = 'Pull your full Stryd history';
         syncAllBtn.addEventListener('click', strydSyncAll);
 
         var btn = document.createElement('button');
-        btn.className = 'integration-btn integration-btn--danger';
+        btn.className = 'rv-btn rv-btn--danger';
         btn.id = 'stryd-disconnect-btn';
         btn.textContent = 'Disconnect';
         btn.addEventListener('click', strydDisconnect);
@@ -1191,7 +1191,7 @@
           var disc = document.createElement('button');
           disc.type = 'button';
           disc.id = 'drive-sleep-disconnect-btn';
-          disc.className = 'integration-btn integration-btn--danger';
+          disc.className = 'rv-btn rv-btn--danger';
           disc.textContent = 'Disconnect';
           disc.addEventListener('click', driveSleepDisconnect);
           var det = _wrapDetails(wrap, [disc], []);
@@ -1202,7 +1202,7 @@
           var conn = document.createElement('button');
           conn.type = 'button';
           conn.id = 'drive-sleep-connect-btn';
-          conn.className = 'integration-btn integration-btn--primary';
+          conn.className = 'rv-btn rv-btn--primary';
           conn.textContent = 'Connect';
           conn.addEventListener('click', driveSleepConnect);
           wrap.appendChild(conn);

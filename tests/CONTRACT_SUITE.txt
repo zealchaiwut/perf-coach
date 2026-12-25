@@ -48,3 +48,4 @@ tests/test_v3_refine_ui.py
 tests/test_season_v4.py
 tests/test_gap_chart.py
 tests/test_estimate_daily_jump.py
+tests/test_2376__design_token_check.py

@@ -148,9 +148,7 @@
   function initPerfHeader() {
     var el = document.getElementById("v2-perf-subtitle");
     if (!el) return;
-    var d = new Date();
-    var day = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-    el.textContent = day + " \u00b7 where you stand, and what work moves it";
+    // #2381: subtitle painted by page-frame.js
   }
 
   function sendJSON(method, url, body) {
@@ -216,19 +214,19 @@
       return '<div class="rv-anchor-row" data-anchor-row="' + i + '">' +
         '<span class="rv-anchor-name">' + esc(a.label) + "</span>" +
         '<span class="rv-anchor-best">' + best + "</span>" +
-        '<span class="rv-anchor-step"><button type="button" data-anchor-dec="' + i + '" aria-label="Lower target by 2.5 kg">−</button>' +
+        '<span class="rv-anchor-step"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-dec="' + i + '" aria-label="Lower target by 2.5 kg">−</button>' +
         '<input type="number" step="0.5" min="1" class="rv-mono rv-anchor-input" data-anchor-kg="' + i + '" value="' + esc(String(tgtKg)) + '" aria-label="' + esc(a.label) + ' target in kg">' +
         '<span class="rv-mono">kg</span>' +
-        '<button type="button" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
+        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-inc="' + i + '" aria-label="Raise target by 2.5 kg">+</button></span>' +
         '<span class="rv-anchor-factor" data-anchor-factor-lab="' + i + '">' + esc(a.basis_label || (fac + " × body weight")) + (pb ? "" : " (" + esc(mass ? kg(mass) : "—") + ")") + "</span>" +
         '<span class="rv-anchor-score"><span class="rv-mono" data-anchor-score="' + i + '">' + (sc != null ? esc(String(sc)) : "—") + "</span>" +
         '<span class="rv-anchor-bar" aria-hidden="true"><span style="width:' + (sc != null ? sc : 0) + '%"></span></span></span>' +
-        '<span class="rv-anchor-actions"><button type="button" data-anchor-reset="' + i + '">Reset</button>' +
-        '<button type="button" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></span></div>';
+        '<span class="rv-anchor-actions"><button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-reset="' + i + '">Reset</button>' +
+        '<button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-anchor-remove="' + i + '" aria-label="Remove ' + esc(a.label) + '">Remove</button></span></div>';
     }).join("");
     var add =
       '<div class="rv-anchor-add"><input type="search" data-anchor-add-q placeholder="Add a lift from the library" aria-label="Add a lift from the library" list="v2-anchor-lib">' +
-      '<datalist id="v2-anchor-lib"></datalist><button type="button" data-anchor-add>Add lift</button></div>';
+      '<datalist id="v2-anchor-lib"></datalist><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-anchor-add>Add lift</button></div>';
     host.innerHTML = head + rows + add;
 
     function payload(mutate) {
@@ -335,11 +333,9 @@
     var b = document.getElementById("v2-perf-drawer-backdrop");
     if (d) { d.classList.remove("is-open"); d.hidden = true; }
     if (b) { b.classList.remove("is-open"); b.hidden = true; }
-    document.removeEventListener("keydown", onDrawerKey);
-    if (drawerFocus && drawerFocus.focus) drawerFocus.focus();
+    if (window.A11y && d) window.A11y.close(d);
+    else if (drawerFocus && drawerFocus.focus) drawerFocus.focus();
   }
-
-  function onDrawerKey(ev) { if (ev.key === "Escape") closeDrawer(); }
 
   function openDrawer(html) {
     var d = document.getElementById("v2-perf-drawer");
@@ -350,9 +346,8 @@
     body.innerHTML = html;
     d.hidden = false; d.classList.add("is-open");
     if (b) { b.hidden = false; b.classList.add("is-open"); b.onclick = closeDrawer; }
-    document.addEventListener("keydown", onDrawerKey);
-    var first = body.querySelector("input,button");
-    if (first) first.focus();
+    if (window.A11y) window.A11y.open(d, { trigger: drawerFocus, onClose: closeDrawer, initialFocus: "input,button" });
+    else { var first = body.querySelector("input,button"); if (first) first.focus(); }
     return body;
   }
 
@@ -477,7 +472,7 @@
       action = '<span class="rv-chip" data-testid="focus-queued">Queued for week of ' + esc(queuedItem.earliest_week) + "</span>";
     } else {
       action = '<div class="rv-row" style="flex-wrap:wrap;align-items:center;gap:10px">' +
-        '<button type="button" class="rv-btn rv-btn--accent" id="v2-focus-queue">' + weekLbl + "</button>" + tss + "</div>";
+        '<button type="button" class="rv-btn rv-btn--lime" id="v2-focus-queue">' + weekLbl + "</button>" + tss + "</div>";
     }
     var whyTitle = "Why " + focus.label + " and not the others";
     var dist = data.distance_class || "marathon";
@@ -803,7 +798,7 @@
       marks +
       '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="5" fill="#ffffff" stroke="#1f3b8a" stroke-width="2.5"></circle>' +
       "</svg>" +
-      '<div class="rv-spark-axis" style="display:flex;justify-content:space-between;font-size:11px;color:#56627f">' +
+      '<div class="rv-spark-axis" style="display:flex;justify-content:space-between;font-size:12px;color:#56627f">' +
       (firstIso ? "<span>" + esc(prettyIso(firstIso).replace(/^\w+ /, "")) + "</span>" : "<span></span>") +
       (lastIso ? "<span>" + esc(prettyIso(lastIso).replace(/^\w+ /, "")) + "</span>" : "<span></span>") +
       "</div>";
@@ -824,7 +819,7 @@
       esc(Math.round(work.tss_estimate)) + " TSS / wk</span>" : "";
     var action = "";
     if (work.queueable && !queuedItem) {
-      action = '<button type="button" class="rv-btn rv-btn--accent" id="v2-focus-queue">Queue this work</button>';
+      action = '<button type="button" class="rv-btn rv-btn--lime" id="v2-focus-queue">Queue this work</button>';
     } else if (queuedItem) {
       action = '<span class="rv-chip" data-testid="focus-queued">Queued for week of ' + esc(queuedItem.earliest_week) + "</span>";
     }
@@ -901,7 +896,7 @@
         (a.axis === "power_to_weight" ? "CP is fresh. Weight trend is still read daily." : "this axis is fresh.") +
         "</p>" +
         (a.axis === "power_to_weight"
-          ? '<a class="rv-btn rv-btn--secondary" href="/v2/settings#thresholds">Update CP</a>'
+          ? '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds">Update CP</a>'
           : "");
     }
     if (mode === "focus") {
@@ -1057,7 +1052,7 @@
         ? '<span class="rv-work-on-tss">+' + esc(Math.round(work.tss_estimate)) + " TSS / wk</span>" : "";
       var qBtn = "";
       if (work.queueable && !queuedItem) {
-        qBtn = '<button type="button" class="rv-btn rv-btn--accent rv-btn--sm" data-queue-focus>Queue this work</button>';
+        qBtn = '<button type="button" class="rv-btn rv-btn--lime rv-btn--sm" data-queue-focus>Queue this work</button>';
       } else if (queuedItem) {
         qBtn = '<span class="rv-chip" data-testid="focus-queued">in this week\'s plan · ' + esc(prettyIso(queuedItem.earliest_week)) + "</span>";
       }
@@ -1309,8 +1304,8 @@
     }
     var items = sorted.map(function (it) {
       var action = "";
-      if (it.action === "update_cp") {
-        action = '<a class="rv-btn rv-btn--secondary" href="/v2/settings#thresholds" data-readiness-action="update-cp" style="min-height:36px">Update CP</a>';
+      if (it.action === "update_cp" && it.state !== "done") {
+        action = '<a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/settings#thresholds" data-readiness-action="update-cp">Update CP</a>';
       } else if (it.state !== "done" && (it.next_step || it.next_href)) {
         action = '<a href="' + esc(it.next_href || "/v2/training/plan") + '">' + esc(it.next_step || "See the plan") + "</a>";
       }
@@ -1542,10 +1537,10 @@
       : hdr("Blend") + '<span class="rv-subtitle">' + NA + "</span>";
     var ctlSub = "";
     if (fit.ctl_now != null && fit.projected_ctl != null) {
-      ctlSub = "CTL " + Math.round(fit.ctl_now) + " now → " + Math.round(fit.projected_ctl) +
+      ctlSub = "fitness " + Math.round(fit.ctl_now) + " now → " + Math.round(fit.projected_ctl) +
         (race && race.race_date ? " on " + fmtDayMonth(race.race_date) : "");
     } else if (fit.projected_ctl != null) {
-      ctlSub = "projected CTL " + Math.round(fit.projected_ctl);
+      ctlSub = "projected fitness " + Math.round(fit.projected_ctl);
     }
     var fitInner = fit.available
       ? hdr("Race-day fitness") + '<span class="rv-proj-stage-val">' +
@@ -1739,7 +1734,7 @@
         drawDiamond(x, yAct, "#b45309");
         if (gap != null) {
           parts.push('<text x="' + (x + 9) + '" y="' + (yAct + (gap < 0 ? -4 : 12)) +
-            '" font-size="11.5" font-weight="700" fill="' + gColor + '">' + esc(fmtGapChip(gap)) + "</text>");
+            '" font-size="12" font-weight="700" fill="' + gColor + '">' + esc(fmtGapChip(gap)) + "</text>");
         }
       }
       if (yEst != null) {
@@ -1815,9 +1810,9 @@
       }
       parts.push('<g' + attr + '><rect data-chart-tag x="' + tag.tx + '" y="' + tagY + '" width="' + tag.tw +
         '" height="34" rx="7" fill="' + tag.fill + '"><title>' + esc(tag.name) + "</title></rect>" +
-        '<text x="' + (tag.tx + tag.tw / 2) + '" y="' + (tagY + 14) + '" text-anchor="middle" font-size="11" font-weight="700" fill="' + tag.ink + '">' +
+        '<text x="' + (tag.tx + tag.tw / 2) + '" y="' + (tagY + 14) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + tag.ink + '">' +
         esc(tag.dateLabel) + "</text>" +
-        '<text x="' + (tag.tx + tag.tw / 2) + '" y="' + (tagY + 28) + '" text-anchor="middle" font-size="10.5" fill="' + tag.ink + '">' +
+        '<text x="' + (tag.tx + tag.tw / 2) + '" y="' + (tagY + 28) + '" text-anchor="middle" font-size="12" fill="' + tag.ink + '">' +
         esc(tag.distLabel) + "</text></g>");
     });
 
@@ -1831,7 +1826,7 @@
       parts.push(svgLine(PX_R, PY_TOP, PX_R, PY_AXIS, "#b45309", 1.2, "3 3") +
         '<text x="' + (PX_R - 4) + '" y="30" text-anchor="end" font-size="12" font-weight="700" fill="#7a3a10">Race day</text>');
     }
-    var mono = ' font-size="11.5" text-anchor="end" font-family="JetBrains Mono, monospace"';
+    var mono = ' font-size="12" text-anchor="end" font-family="JetBrains Mono, monospace"';
     if (band && p) {
       function bandLabelY(sec, fallbackShift) {
         var y = Y(sec) + fallbackShift;
@@ -1843,8 +1838,8 @@
       parts.push('<text data-band-label="low" x="' + (PX_R - 8) + '" y="' + bandLabelY(band.low_sec, 14) + '" fill="#56627f"' + mono + ">" + esc(band.low_label) + "</text>");
       parts.push('<text data-band-label="estimate" x="' + (PX_R - 8) + '" y="' + bandLabelY(p.est_sec, -4) + '" fill="#0b1530" font-weight="700"' + mono + ">" + esc(p.est_label) + "</text>");
     }
-    parts.push('<text x="' + PX_L + '" y="244" font-size="11.5" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(fmtDayMonth(ch.start)) + "</text>" +
-      '<text x="' + PX_R + '" y="244" font-size="11.5" fill="#56627f" text-anchor="end" font-family="JetBrains Mono, monospace">' + esc(fmtDayMonth(ch.end)) + "</text>");
+    parts.push('<text x="' + PX_L + '" y="244" font-size="12" fill="#56627f" font-family="JetBrains Mono, monospace">' + esc(fmtDayMonth(ch.start)) + "</text>" +
+      '<text x="' + PX_R + '" y="244" font-size="12" fill="#56627f" text-anchor="end" font-family="JetBrains Mono, monospace">' + esc(fmtDayMonth(ch.end)) + "</text>");
     var aria = ch.history_only
       ? ("Finish estimate trend for " + ch.race_name + " from " + fmtDayMonth(ch.start) + " to " + fmtDayMonth(ch.end) + ".")
       : ("Projected " + ch.race_name + " time from " + fmtDayMonth(ch.start) + " to race day " + fmtDayMonth(ch.end) +
@@ -2063,7 +2058,7 @@
       '<label class="sr-only" for="actual-' + esc(r.id) + '">Finish time</label>' +
       '<input id="actual-' + esc(r.id) + '" type="text" inputmode="numeric" placeholder="h:mm:ss" data-actual-input value="' +
       esc(sug ? fmtHMS(sug.moving_seconds) : "") + '">' +
-      '<button type="button" class="rv-btn rv-btn--accent rv-btn--sm" data-record="' + esc(r.id) + '">Record</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--lime rv-btn--sm" data-record="' + esc(r.id) + '">Record</button></div>' +
       raceRowIcons(r) + "</div></div>";
   }
 
@@ -2446,7 +2441,7 @@
     var priBtns = PRIORITY_OPTS.map(function (o) {
       var on = o.value === priority;
       return '<button type="button" role="radio" aria-checked="' + (on ? "true" : "false") + '"' +
-        (on ? ' class="is-on"' : "") + ' tabindex="' + (on ? "0" : "-1") + '" data-value="' + o.value + '">' +
+        (on ? ' class="rv-segmented__item is-on"' : ' class="rv-segmented__item"') + ' tabindex="' + (on ? "0" : "-1") + '" data-value="' + o.value + '">' +
         esc(o.label) + "</button>";
     }).join("");
     var roleBtns = (roles || FALLBACK_ROLES).map(function (r) {
@@ -2487,7 +2482,7 @@
       '<p class="rv-race-modal__field-error" id="v2-race-goal-error" hidden></p></div>' +
       '<div class="rv-race-modal__field"><span class="rv-race-modal__label" id="v2-race-pri-lbl">Priority</span>' +
       '<input type="hidden" name="priority" value="' + esc(priority) + '">' +
-      '<div class="rv-race-modal__seg" role="radiogroup" aria-labelledby="v2-race-pri-lbl" data-field="priority">' +
+      '<div class="rv-segmented" role="radiogroup" aria-labelledby="v2-race-pri-lbl" data-field="priority">' +
       priBtns + "</div></div>" +
       '<div class="rv-race-modal__field"><span class="rv-race-modal__label" id="v2-race-role-lbl">How it is run</span>' +
       '<input type="hidden" name="role" value="' + esc(role) + '">' +
@@ -2682,14 +2677,14 @@
         '<div class="rv-row"><span style="font-size:14px;font-weight:700">Review due \u00b7 decided ' + esc(review.decided_on) + "</span>" + dueChip + "</div>" +
         ((review.review_lines || []).map(function (l) { return "<p class=\"rv-subtitle\">" + esc(l) + "</p>"; }).join("") || "") +
         '<label class="rv-label">Outcome<textarea data-outcome-text rows="3" maxlength="1000" style="width:100%" placeholder="What actually happened"></textarea></label>' +
-        '<div class="rv-row"><button type="button" class="rv-btn rv-btn--accent" data-save-outcome>Save outcome</button>' +
+        '<div class="rv-row"><button type="button" class="rv-btn rv-btn--lime" data-save-outcome>Save outcome</button>' +
         '<button type="button" class="rv-btn rv-btn--secondary" data-not-applied>Didn\u2019t apply it</button></div></div>';
     }
     var hist = (data.history || []).map(function (h) {
       return '<div class="rv-coach-hist-row" data-history="' + esc(h.id) + '">' +
         '<span class="rv-mono rv-subtitle">' + esc(h.decided_on) + "</span>" +
         '<div><strong style="font-size:14px">' + esc(h.summary || "\u2014") + "</strong>" +
-        (h.outcome_note ? '<span class="rv-subtitle" style="display:block;font-size:12.5px">' + esc(h.outcome_note) + "</span>" : "") + "</div>" +
+        (h.outcome_note ? '<span class="rv-subtitle" style="display:block;font-size:12px">' + esc(h.outcome_note) + "</span>" : "") + "</div>" +
         '<span class="rv-chip ' + statusChipClass(h.status) + '">' + esc(h.status_label) + "</span></div>";
     }).join("");
     host.innerHTML =
@@ -2806,6 +2801,7 @@
       }
     }
     initPerfHeader();
+    if (window.V2SyncToolbar) window.V2SyncToolbar.mount(document.getElementById("v2-sync-toolbar"), {});
     setRegionLoading(document.getElementById("v2-perf-hero"), "Loading A race");
     var radarHost = document.getElementById("v2-perf-radar-chart");
     if (radarHost) radarHost.setAttribute("aria-busy", "true");

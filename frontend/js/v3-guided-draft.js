@@ -162,7 +162,7 @@
           return '<button type="button" class="gd-dy gd-dy--' + v + (kept ? ' is-kept' : '') + (blk ? ' is-blocked' : '') + '" data-day="' + i + '"' + (lock ? ' disabled aria-disabled="true"' : '') + ' aria-label="' + DAY_NAMES[i] + ': ' + (blk ? esc(blk) + ', blocked' : DAY_LABEL[v]) + (kept ? ', kept session' : '') + (lk ? ', locked, ' + (lk.state === 'done' ? 'done' : 'past') : '') + '"><small>' + DAY_NAMES[i] + '</small>' + txt + (lk ? '<em>🔒 ' + (lk.state === 'done' ? 'Done' : 'Past') + '</em>' : kept ? '<em>kept</em>' : '') + '</button>';
         }).join('') + '</div><div class="gd-sm">Run → Long run → Rest → Can’t train</div></div>' +
         '<div class="gd-two"><div><div class="gd-ql">Strength sessions</div>' + seg('strength', [0, 1, 2].map(function (n) { return [n, String(n)]; }), a.strength_sessions, 'Strength sessions') + '</div>' +
-        '<div><div class="gd-ql">Hours this week</div>' + (d.hours != null ? '<div class="gd-stp"><button type="button" data-hrs="-0.5" aria-label="Fewer hours">−</button><b aria-live="polite">' + esc(String(a.hours)) + ' h</b><button type="button" data-hrs="0.5" aria-label="More hours">+</button></div>' : '<div class="gd-sm">Set your weekly hours in Plan settings.</div>') + '</div></div></div>';
+        '<div><div class="gd-ql">Hours this week</div>' + (d.hours != null ? '<div class="gd-stp"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-hrs="-0.5" aria-label="Fewer hours">−</button><b aria-live="polite">' + esc(String(a.hours)) + ' h</b><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-hrs="0.5" aria-label="More hours">+</button></div>' : '<div class="gd-sm">Set your weekly hours in Plan settings.</div>') + '</div></div></div>';
     }
     function step2() {
       var a = S.a, d = S.d, max = d.max_quality, full = a.quality.length >= max;
@@ -203,16 +203,16 @@
         ((P.draft_notes || []).length ? '<ul class="gd-notes">' + P.draft_notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
     }
     function footHtml() {
-      if (S.confirm) return '<div class="gd-ft" role="alertdialog" aria-label="Discard your answers"><span class="gd-grow gd-strong">Close without creating a draft? Your answers will be lost.</span><button type="button" class="gd-btn" id="gd-keep">Keep editing</button><button type="button" class="gd-btn gd-btn--danger" id="gd-discard">Close</button></div>';
+      if (S.confirm) return '<div class="gd-ft" role="alertdialog" aria-label="Discard your answers"><span class="gd-grow gd-strong">Close without creating a draft? Your answers will be lost.</span><button type="button" class="rv-btn rv-btn--secondary" id="gd-keep">Keep editing</button><button type="button" class="rv-btn rv-btn--danger" id="gd-discard">Close</button></div>';
       var last = S.step === 2;
       return '<div class="gd-ft">' + (last ? check('gd-refine', S.refine, 'Refine with AI after', !opts.refineEnabled, opts.refineEnabled ? '' : '(AI refinement is off)') : '') + '<span class="gd-grow"></span>' +
         (S.err ? '<span class="gd-err" role="alert">' + esc(S.err) + '</span>' : '') +
-        '<button type="button" class="gd-btn" id="gd-back">' + (S.step === 0 ? 'Cancel' : 'Back') + '</button>' +
-        (last ? '<button type="button" class="gd-btn gd-btn--pri" id="gd-create"' + (S.busy || S.err || !S.prev ? ' disabled' : '') + '>' + (S.busy ? 'Creating…' : 'Create draft') + '</button>'
-          : '<button type="button" class="gd-btn gd-btn--dark" id="gd-next">Next</button>') + '</div>';
+        '<button type="button" class="rv-btn rv-btn--secondary" id="gd-back">' + (S.step === 0 ? 'Cancel' : 'Back') + '</button>' +
+        (last ? '<button type="button" class="rv-btn rv-btn--primary" id="gd-create"' + (S.busy || S.err || !S.prev ? ' disabled' : '') + '>' + (S.busy ? 'Creating…' : 'Create draft') + '</button>'
+          : '<button type="button" class="rv-btn rv-btn--primary" id="gd-next">Next</button>') + '</div>';
     }
     function paintShell() {
-      dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft · ' + esc(opts.weekLabel || week) + '</h3>' + stepper() + '<button type="button" class="gd-x" id="gd-close" aria-label="Close">✕</button></div><div id="gd-body"></div><div id="gd-foot"></div>';
+      dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft · ' + esc(opts.weekLabel || week) + '</h3>' + stepper() + '<button type="button" class="rv-btn rv-btn--icon" id="gd-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="gd-body"></div><div id="gd-foot"></div>';
       paintBody();
     }
     function paintBody() {
@@ -293,7 +293,7 @@
     dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft</h3></div><div class="gd-pad gd-sm">Loading your defaults…</div>';
     dlg.focus();
     jfetch('/api/week-draft/defaults?week=' + encodeURIComponent(week)).then(function (r) {
-      if (!r.ok) { dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft</h3><button type="button" class="gd-x" id="gd-close" aria-label="Close">✕</button></div><div class="gd-pad gd-err" role="alert">Could not load your defaults. Try Quick draft.</div>'; dlg.querySelector('#gd-close').onclick = close; dlg.querySelector('#gd-close').focus(); return; }
+      if (!r.ok) { dlg.innerHTML = '<div class="gd-hd"><h3 id="gd-title">Guided draft</h3><button type="button" class="rv-btn rv-btn--icon" id="gd-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="gd-pad gd-err" role="alert">Could not load your defaults. Try Quick draft.</div>'; dlg.querySelector('#gd-close').onclick = close; dlg.querySelector('#gd-close').focus(); return; }
       S.d = r.body; S.a = { days: r.body.days.slice(), run_count: r.body.run_count, strength_sessions: r.body.strength_sessions, hours: r.body.hours, quality: r.body.quality.slice(), long_minutes: r.body.long.suggested, long_variant: r.body.long.variant || 'easy', strides: !!r.body.strides, plyo: !!r.body.plyo };
       paintShell(); fetchPreview();
     }).catch(function () { dlg.querySelector('.gd-pad').textContent = 'Could not load your defaults. Try Quick draft.'; });

@@ -8,10 +8,11 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Revamp components – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=0eb50e23">
+  <link rel="stylesheet" href="/css/tokens.css?v=b135e5bf">
+  <link rel="stylesheet" href="/css/revamp.css?v=79d40dc7">
 </head>
 <body class="rv-page">
-  <div class="rv-shell">
+  <div class="rv-shell" role="main">
     <header class="rv-shell-head">
       <div>
         <h1 class="rv-title">Revamp components</h1>
@@ -21,13 +22,185 @@
     <a class="rv-btn rv-btn--secondary" href="/v2/home">Back to v2 shell</a>
     <section class="rv-card rv-stack" style="margin-top:16px">
       <span class="rv-label">Buttons</span>
+      <span class="rv-label">Live buttons</span>
       <div class="rv-row">
-        <button type="button" class="rv-btn rv-btn--primary">Primary</button>
-        <button type="button" class="rv-btn rv-btn--secondary">Secondary</button>
-        <button type="button" class="rv-btn rv-btn--danger">Danger</button>
-        <button type="button" class="rv-btn rv-btn--secondary" data-rv-drawer-open>Open drawer</button>
         <button type="button" class="rv-btn rv-btn--primary" data-rv-toast="Week saved">Toast</button>
+        <button type="button" class="rv-btn rv-btn--secondary" data-rv-drawer-open>Open drawer</button>
       </div>
+      <span class="rv-label">Height 40px</span>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="primary">
+        <button type="button" class="rv-btn rv-btn--primary">Primary · Default</button>
+        <button type="button" class="rv-btn rv-btn--primary is-hover">Primary · Hover</button>
+        <button type="button" class="rv-btn rv-btn--primary is-focus">Primary · Focus</button>
+        <button type="button" class="rv-btn rv-btn--primary is-pressed">Primary · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--primary" disabled>Primary · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--primary is-loading" aria-busy="true">Primary · Loading</button>
+        <button type="button" class="rv-btn rv-btn--primary is-error">Primary · Error</button>
+      </div>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="secondary">
+        <button type="button" class="rv-btn rv-btn--secondary">Secondary · Default</button>
+        <button type="button" class="rv-btn rv-btn--secondary is-hover">Secondary · Hover</button>
+        <button type="button" class="rv-btn rv-btn--secondary is-focus">Secondary · Focus</button>
+        <button type="button" class="rv-btn rv-btn--secondary is-pressed">Secondary · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--secondary" disabled>Secondary · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--secondary is-loading" aria-busy="true">Secondary · Loading</button>
+        <button type="button" class="rv-btn rv-btn--secondary is-error">Secondary · Error</button>
+      </div>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="text">
+        <button type="button" class="rv-btn rv-btn--text">Text · Default</button>
+        <button type="button" class="rv-btn rv-btn--text is-hover">Text · Hover</button>
+        <button type="button" class="rv-btn rv-btn--text is-focus">Text · Focus</button>
+        <button type="button" class="rv-btn rv-btn--text is-pressed">Text · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--text" disabled>Text · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--text is-loading" aria-busy="true">Text · Loading</button>
+        <button type="button" class="rv-btn rv-btn--text is-error">Text · Error</button>
+      </div>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="lime">
+        <button type="button" class="rv-btn rv-btn--lime">Lime · Default</button>
+        <button type="button" class="rv-btn rv-btn--lime is-hover">Lime · Hover</button>
+        <button type="button" class="rv-btn rv-btn--lime is-focus">Lime · Focus</button>
+        <button type="button" class="rv-btn rv-btn--lime is-pressed">Lime · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--lime" disabled>Lime · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--lime is-loading" aria-busy="true">Lime · Loading</button>
+        <button type="button" class="rv-btn rv-btn--lime is-error">Lime · Error</button>
+      </div>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="danger">
+        <button type="button" class="rv-btn rv-btn--danger">Danger · Default</button>
+        <button type="button" class="rv-btn rv-btn--danger is-hover">Danger · Hover</button>
+        <button type="button" class="rv-btn rv-btn--danger is-focus">Danger · Focus</button>
+        <button type="button" class="rv-btn rv-btn--danger is-pressed">Danger · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--danger" disabled>Danger · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--danger is-loading" aria-busy="true">Danger · Loading</button>
+        <button type="button" class="rv-btn rv-btn--danger is-error">Danger · Error</button>
+      </div>
+      <span class="rv-label">Height 32px — in rows</span>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="primary">
+        <button type="button" class="rv-btn rv-btn--primary rv-btn--sm">Primary · Default</button>
+        <button type="button" class="rv-btn rv-btn--primary rv-btn--sm is-hover">Primary · Hover</button>
+        <button type="button" class="rv-btn rv-btn--primary rv-btn--sm is-focus">Primary · Focus</button>
+        <button type="button" class="rv-btn rv-btn--primary rv-btn--sm is-pressed">Primary · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--primary rv-btn--sm" disabled>Primary · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--primary rv-btn--sm is-loading" aria-busy="true">Primary · Loading</button>
+        <button type="button" class="rv-btn rv-btn--primary rv-btn--sm is-error">Primary · Error</button>
+      </div>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="secondary">
+        <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm">Secondary · Default</button>
+        <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm is-hover">Secondary · Hover</button>
+        <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm is-focus">Secondary · Focus</button>
+        <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm is-pressed">Secondary · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" disabled>Secondary · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm is-loading" aria-busy="true">Secondary · Loading</button>
+        <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm is-error">Secondary · Error</button>
+      </div>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="text">
+        <button type="button" class="rv-btn rv-btn--text rv-btn--sm">Text · Default</button>
+        <button type="button" class="rv-btn rv-btn--text rv-btn--sm is-hover">Text · Hover</button>
+        <button type="button" class="rv-btn rv-btn--text rv-btn--sm is-focus">Text · Focus</button>
+        <button type="button" class="rv-btn rv-btn--text rv-btn--sm is-pressed">Text · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--text rv-btn--sm" disabled>Text · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--text rv-btn--sm is-loading" aria-busy="true">Text · Loading</button>
+        <button type="button" class="rv-btn rv-btn--text rv-btn--sm is-error">Text · Error</button>
+      </div>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="lime">
+        <button type="button" class="rv-btn rv-btn--lime rv-btn--sm">Lime · Default</button>
+        <button type="button" class="rv-btn rv-btn--lime rv-btn--sm is-hover">Lime · Hover</button>
+        <button type="button" class="rv-btn rv-btn--lime rv-btn--sm is-focus">Lime · Focus</button>
+        <button type="button" class="rv-btn rv-btn--lime rv-btn--sm is-pressed">Lime · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--lime rv-btn--sm" disabled>Lime · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--lime rv-btn--sm is-loading" aria-busy="true">Lime · Loading</button>
+        <button type="button" class="rv-btn rv-btn--lime rv-btn--sm is-error">Lime · Error</button>
+      </div>
+      <div class="rv-row" style="flex-wrap:wrap" data-btn-kind="danger">
+        <button type="button" class="rv-btn rv-btn--danger rv-btn--sm">Danger · Default</button>
+        <button type="button" class="rv-btn rv-btn--danger rv-btn--sm is-hover">Danger · Hover</button>
+        <button type="button" class="rv-btn rv-btn--danger rv-btn--sm is-focus">Danger · Focus</button>
+        <button type="button" class="rv-btn rv-btn--danger rv-btn--sm is-pressed">Danger · Pressed</button>
+        <button type="button" class="rv-btn rv-btn--danger rv-btn--sm" disabled>Danger · Disabled</button>
+        <button type="button" class="rv-btn rv-btn--danger rv-btn--sm is-loading" aria-busy="true">Danger · Loading</button>
+        <button type="button" class="rv-btn rv-btn--danger rv-btn--sm is-error">Danger · Error</button>
+      </div>
+      <span class="rv-label">Icon button and close button (SVG, one set)</span>
+      <div class="rv-row" style="flex-wrap:wrap">
+        <button type="button" class="rv-btn rv-btn--icon" aria-label="Plan settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+        <button type="button" class="rv-btn rv-btn--icon is-hover" aria-label="Hover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+        <button type="button" class="rv-btn rv-btn--icon is-focus" aria-label="Focus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+        <button type="button" class="rv-btn rv-btn--icon is-pressed" aria-label="Pressed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+        <button type="button" class="rv-btn rv-btn--icon" disabled aria-label="Disabled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+        <button type="button" class="rv-btn rv-btn--icon" aria-busy="true" aria-label="Loading"></button>
+        <button type="button" class="rv-btn rv-btn--icon is-error" aria-label="Error"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/></svg></button>
+        <button type="button" class="rv-btn rv-btn--icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+<span class="rv-label">Pill, segmented control, chip / RPE pick, stepper, select, checkbox, toggle: every state</span>
+<span class="rv-label">Pill</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="pill">
+  <span class="rv-pill">Pill · Default</span>
+  <span class="rv-pill">Pill · Hover</span>
+  <span class="rv-pill">Pill · Focus</span>
+  <span class="rv-pill">Pill · Pressed</span>
+  <span class="rv-pill">Pill · Disabled</span>
+  <span class="rv-pill">Pill · Loading</span>
+  <span class="rv-pill">Pill · Error</span>
+</div>
+<span class="rv-label">Segmented control</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="segmented">
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item">Week</button><button type="button" class="rv-segmented__item is-on">Log · Default</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-hover">Week</button><button type="button" class="rv-segmented__item is-on">Log · Hover</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-focus">Week</button><button type="button" class="rv-segmented__item is-on">Log · Focus</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-pressed">Week</button><button type="button" class="rv-segmented__item is-on">Log · Pressed</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item" disabled>Week</button><button type="button" class="rv-segmented__item is-on" disabled>Log · Disabled</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-loading" aria-busy="true">Week</button><button type="button" class="rv-segmented__item is-on" aria-busy="true">Log · Loading</button></span>
+  <span class="rv-segmented"><button type="button" class="rv-segmented__item is-error">Week</button><button type="button" class="rv-segmented__item is-on">Log · Error</button></span>
+</div>
+<span class="rv-label">Pick (chip, RPE, day)</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="pick">
+  <button type="button" class="rv-pick">6</button><button type="button" class="rv-pick is-on">7</button>
+  <button type="button" class="rv-pick is-hover">6</button><button type="button" class="rv-pick is-on is-hover">7</button>
+  <button type="button" class="rv-pick is-focus">6</button><button type="button" class="rv-pick is-on is-focus">7</button>
+  <button type="button" class="rv-pick is-pressed">6</button><button type="button" class="rv-pick is-on is-pressed">7</button>
+  <button type="button" class="rv-pick" disabled>6</button><button type="button" class="rv-pick is-on" disabled>7</button>
+  <button type="button" class="rv-pick is-loading" aria-busy="true">6</button><button type="button" class="rv-pick is-on is-loading" aria-busy="true">7</button>
+  <button type="button" class="rv-pick is-error">6</button><button type="button" class="rv-pick is-on is-error">7</button>
+</div>
+<span class="rv-label">Stepper</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="stepper">
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon" aria-label="More · Default"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-hover" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-hover" aria-label="More · Hover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-focus" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-focus" aria-label="More · Focus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-pressed" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-pressed" aria-label="More · Pressed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon" aria-label="Fewer" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon" aria-label="More · Disabled" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-loading" aria-label="Fewer" aria-busy="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-loading" aria-label="More · Loading" aria-busy="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+  <span class="rv-stepper"><button type="button" class="rv-btn rv-btn--icon is-error" aria-label="Fewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="rv-stepper__val">3</span><button type="button" class="rv-btn rv-btn--icon is-error" aria-label="More · Error"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span>
+</div>
+<span class="rv-label">Select</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="select">
+  <select class="rv-select" aria-label="Select · Default"><option>Select · Default</option><option>Other</option></select>
+  <select class="rv-select is-hover" aria-label="Select · Hover"><option>Select · Hover</option><option>Other</option></select>
+  <select class="rv-select is-focus" aria-label="Select · Focus"><option>Select · Focus</option><option>Other</option></select>
+  <select class="rv-select is-pressed" aria-label="Select · Pressed"><option>Select · Pressed</option><option>Other</option></select>
+  <select class="rv-select" aria-label="Select · Disabled" disabled><option>Select · Disabled</option><option>Other</option></select>
+  <select class="rv-select is-loading" aria-label="Select · Loading" aria-busy="true"><option>Select · Loading</option><option>Other</option></select>
+  <select class="rv-select is-error" aria-label="Select · Error"><option>Select · Error</option><option>Other</option></select>
+</div>
+<span class="rv-label">Checkbox</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="checkbox">
+  <label class="rv-row"><input type="checkbox" class="rv-check" checked> Checkbox · Default</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-hover" checked> Checkbox · Hover</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-focus" checked> Checkbox · Focus</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-pressed" checked> Checkbox · Pressed</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check" checked disabled> Checkbox · Disabled</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-loading" checked aria-busy="true"> Checkbox · Loading</label>
+  <label class="rv-row"><input type="checkbox" class="rv-check is-error" checked> Checkbox · Error</label>
+</div>
+<span class="rv-label">Toggle</span>
+<div class="rv-row" style="flex-wrap:wrap" data-ctl="toggle">
+  <label class="rv-row"><input type="checkbox" class="rv-toggle" role="switch" checked> Toggle · Default</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-hover" role="switch" checked> Toggle · Hover</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-focus" role="switch" checked> Toggle · Focus</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-pressed" role="switch" checked> Toggle · Pressed</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle" role="switch" checked disabled> Toggle · Disabled</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-loading" role="switch" checked aria-busy="true"> Toggle · Loading</label>
+  <label class="rv-row"><input type="checkbox" class="rv-toggle is-error" role="switch" checked> Toggle · Error</label>
+</div>
       <span class="rv-label">Chips and metrics</span>
       <div class="rv-row">
         <span class="rv-chip">Easy run</span>
@@ -41,6 +214,68 @@
       <div class="rv-session rv-session--rest">Rest day</div>
       <div class="rv-session rv-session--missed">Missed tempo</div>
     </section>
+<section class="rv-card rv-stack" style="margin-top:16px" id="tokens">
+<span class="rv-label">Text scale</span>
+<div style="font-size:var(--fs-12)">--fs-12 12px — The quick brown fox</div>
+<div style="font-size:var(--fs-14)">--fs-14 14px — The quick brown fox</div>
+<div style="font-size:var(--fs-16)">--fs-16 16px — The quick brown fox</div>
+<div style="font-size:var(--fs-20)">--fs-20 20px — The quick brown fox</div>
+<div style="font-size:var(--fs-26)">--fs-26 26px — The quick brown fox</div>
+<div style="font-size:var(--fs-34)">--fs-34 34px — The quick brown fox</div>
+<span class="rv-label">Good / wrong: text</span>
+<div style="font-size:var(--fs-14)">Good: 14px body from <code>var(--fs-14)</code>.</div>
+<div style="font-size:var(--fs-12)">Wrong: <code>font-size&#58; 11.5px</code> or an off-scale size — the check fails it.</div>
+<span class="rv-label">Colours</span>
+<div class="rv-row" style="flex-wrap:wrap">
+<div class="rv-metric" style="background:var(--c-text);color:#0b1530;min-width:150px"><span class="rv-label">--c-text</span><br>#0b1530</div>
+<div class="rv-metric" style="background:var(--c-text-muted);color:#0b1530;min-width:150px"><span class="rv-label">--c-text-muted</span><br>#56627f</div>
+<div class="rv-metric" style="background:var(--c-text-label);color:#0b1530;min-width:150px"><span class="rv-label">--c-text-label</span><br>#5f6b84</div>
+<div class="rv-metric" style="background:var(--c-text-on-navy);color:#0b1530;min-width:150px"><span class="rv-label">--c-text-on-navy</span><br>#ffffff</div>
+<div class="rv-metric" style="background:var(--c-line);color:#0b1530;min-width:150px"><span class="rv-label">--c-line</span><br>#eef1f7</div>
+<div class="rv-metric" style="background:var(--c-line-strong);color:#0b1530;min-width:150px"><span class="rv-label">--c-line-strong</span><br>#c9d2e3</div>
+<div class="rv-metric" style="background:var(--c-surface);color:#0b1530;min-width:150px"><span class="rv-label">--c-surface</span><br>#ffffff</div>
+<div class="rv-metric" style="background:var(--c-surface-tile);color:#0b1530;min-width:150px"><span class="rv-label">--c-surface-tile</span><br>#f7f9fd</div>
+<div class="rv-metric" style="background:var(--c-surface-panel);color:#0b1530;min-width:150px"><span class="rv-label">--c-surface-panel</span><br>#e3eaf8</div>
+<div class="rv-metric" style="background:var(--c-navy);color:#0b1530;min-width:150px"><span class="rv-label">--c-navy</span><br>#1f3b8a</div>
+<div class="rv-metric" style="background:var(--c-accent);color:#0b1530;min-width:150px"><span class="rv-label">--c-accent</span><br>#e4ff52</div>
+<div class="rv-metric" style="background:var(--c-focus);color:#0b1530;min-width:150px"><span class="rv-label">--c-focus</span><br>#b45309</div>
+<div class="rv-metric" style="background:var(--c-good);color:#0b1530;min-width:150px"><span class="rv-label">--c-good</span><br>#2d5e10</div>
+<div class="rv-metric" style="background:var(--c-good-num);color:#0b1530;min-width:150px"><span class="rv-label">--c-good-num</span><br>#15803d</div>
+<div class="rv-metric" style="background:var(--c-good-bg);color:#0b1530;min-width:150px"><span class="rv-label">--c-good-bg</span><br>#dff5d6</div>
+<div class="rv-metric" style="background:var(--c-watch);color:#0b1530;min-width:150px"><span class="rv-label">--c-watch</span><br>#6b4408</div>
+<div class="rv-metric" style="background:var(--c-watch-bg);color:#0b1530;min-width:150px"><span class="rv-label">--c-watch-bg</span><br>#fff4d8</div>
+<div class="rv-metric" style="background:var(--c-bad);color:#0b1530;min-width:150px"><span class="rv-label">--c-bad</span><br>#7a1a1a</div>
+<div class="rv-metric" style="background:var(--c-bad-bg);color:#0b1530;min-width:150px"><span class="rv-label">--c-bad-bg</span><br>#fde8e8</div>
+<div class="rv-metric" style="background:var(--c-info);color:#0b1530;min-width:150px"><span class="rv-label">--c-info</span><br>#1f3b8a</div>
+<div class="rv-metric" style="background:var(--c-info-bg);color:#0b1530;min-width:150px"><span class="rv-label">--c-info-bg</span><br>#eef2fb</div>
+<div class="rv-metric" style="background:var(--c-bad-on-navy);color:#0b1530;min-width:150px"><span class="rv-label">--c-bad-on-navy</span><br>#ffb4b4</div>
+<div class="rv-metric" style="background:var(--c-watch-on-navy);color:#0b1530;min-width:150px"><span class="rv-label">--c-watch-on-navy</span><br>#ffd98a</div>
+<div class="rv-metric" style="background:var(--c-session-run);color:#0b1530;min-width:150px"><span class="rv-label">--c-session-run</span><br>#bfdbfe</div>
+<div class="rv-metric" style="background:var(--c-session-support);color:#0b1530;min-width:150px"><span class="rv-label">--c-session-support</span><br>#bbf7d0</div>
+<div class="rv-metric" style="background:var(--c-session-rest);color:#0b1530;min-width:150px"><span class="rv-label">--c-session-rest</span><br>#e2e8f0</div>
+<div class="rv-metric" style="background:var(--c-session-missed);color:#0b1530;min-width:150px"><span class="rv-label">--c-session-missed</span><br>#fca5a5</div>
+<div class="rv-metric" style="background:var(--c-series-1);color:#0b1530;min-width:150px"><span class="rv-label">--c-series-1</span><br>#3a6ad4</div>
+<div class="rv-metric" style="background:var(--c-series-2);color:#0b1530;min-width:150px"><span class="rv-label">--c-series-2</span><br>#15803d</div>
+<div class="rv-metric" style="background:var(--c-series-3);color:#0b1530;min-width:150px"><span class="rv-label">--c-series-3</span><br>#b45309</div>
+<div class="rv-metric" style="background:var(--c-series-4);color:#0b1530;min-width:150px"><span class="rv-label">--c-series-4</span><br>#7a1a1a</div>
+</div>
+<span class="rv-label">Good / wrong: colour</span>
+<div style="font-size:var(--fs-14)"><span style="color:var(--c-good)">Good: <code>color: var(--c-good)</code></span> · <span style="color:var(--c-bad)">Wrong: a new hex such as <code>&#35;12ab34</code> in a v2/v3/m file.</span></div>
+<span class="rv-label">Spacing</span>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-1)"></span> --sp-1 4px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-2)"></span> --sp-2 8px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-3)"></span> --sp-3 12px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-4)"></span> --sp-4 16px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-5)"></span> --sp-5 24px</div>
+<div style="font-size:var(--fs-12)"><span style="display:inline-block;height:8px;background:var(--c-navy);width:var(--sp-6)"></span> --sp-6 32px</div>
+<span class="rv-label">Corners</span>
+<div class="rv-row">
+<div style="border:1px solid var(--c-line-strong);padding:var(--sp-3);border-radius:var(--r-card);font-size:var(--fs-12)">--r-card 14px</div>
+<div style="border:1px solid var(--c-line-strong);padding:var(--sp-3);border-radius:var(--r-control);font-size:var(--fs-12)">--r-control 10px</div>
+<div style="border:1px solid var(--c-line-strong);padding:var(--sp-3);border-radius:var(--r-small);font-size:var(--fs-12)">--r-small 6px</div>
+<div style="border:1px solid var(--c-line-strong);padding:var(--sp-3);border-radius:var(--r-pill);font-size:var(--fs-12)">--r-pill 999px</div>
+</div>
+</section>
   </div>
   <div class="rv-drawer-backdrop" id="rv-drawer-backdrop" aria-hidden="true"></div>
   <aside class="rv-drawer" id="rv-drawer" aria-hidden="true" aria-label="Example drawer">
@@ -50,6 +285,7 @@
   </aside>
   <div class="rv-toast" id="rv-toast" role="status" aria-live="polite"></div>
   <script src="/js/lib/app-common.js?v=b318dde3"></script>
-  <script src="/js/revamp-ui.js?v=71478266"></script>
+  <script src="/js/lib/a11y.js?v=f4aa88fd"></script>
+  <script src="/js/revamp-ui.js?v=710441e7"></script>
 </body>
 </html>

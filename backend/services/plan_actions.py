@@ -6,6 +6,8 @@ from plan_vs_done; TSS always counts what was done.
 """
 from __future__ import annotations
 
+from backend.utils.duration import format_duration
+
 from datetime import date, timedelta
 from typing import Any, Optional
 
@@ -55,7 +57,7 @@ def partial_total(planned, workout, planned_tss: Optional[float], done_tss: Opti
     plan_min = int(round(psecs / 60)) if psecs else None
     bits = []
     if plan_min is not None:
-        bits.append(f"{done_min} of {plan_min} min")
+        bits.append(f"{format_duration(done_min)} of {format_duration(plan_min)}")
     if planned_tss is not None:
         bits.append(f"{_tss(done_tss)} of {_tss(planned_tss)} TSS")
     return {"done_min": done_min, "planned_min": plan_min, "done_tss": _tss(done_tss),

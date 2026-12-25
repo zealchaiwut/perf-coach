@@ -49,7 +49,7 @@ def test_check_line_has_all_five_checks():
     assert keys == ["hard_days", "long_run_share", "strength", "intensity", "hours"]
     by = {c["key"]: c for c in cl}
     assert by["strength"]["text"] == "1 of 2 strength · 1 drafted" and not by["strength"]["ok"]
-    assert by["hours"]["text"] == "3 of 8 h planned" and by["hours"]["ok"]
+    assert by["hours"]["text"] == "3 h 00 of 8 h 00 planned" and by["hours"]["ok"]
     assert by["hard_days"]["text"] == "Hard days 48 h apart"
 
 

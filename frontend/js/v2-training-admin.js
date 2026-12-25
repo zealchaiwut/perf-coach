@@ -265,7 +265,7 @@
         '<select class="rv-input rv-part-key">' + opts + "</select>" +
         '<input class="rv-input rv-part-pct" type="number" min="1" max="100" value="' +
         Math.round(Number(p.ratio) * 100) + '">' +
-        '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rm-part="' + i + '">×</button>' +
+        '<button type="button" class="rv-btn rv-btn--icon" data-rm-part="' + i + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
         "</div>"
       );
     }).join("");

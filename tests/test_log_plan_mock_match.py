@@ -120,7 +120,7 @@ def test_plan_generic_mode_hides_phase_ribbon_and_week_hint():
 def test_toolbar_segnav_active_is_white():
     assert "rv-toolbar-left" in PLAN_HTML
     assert "rv-toolbar-left" in LOG_HTML
-    assert 'a[aria-current="page"]:visited' in CSS
+    assert '.rv-segmented__item[aria-current="page"]' in CSS  # #2378: shared segmented control
     assert "flex-direction: row" in CSS
 
 

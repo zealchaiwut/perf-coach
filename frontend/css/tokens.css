@@ -1,0 +1,47 @@
+/* One token file (#2376). Colours named by job; text scale, spacing, corners.
+   scripts/check_design_tokens.py reads every hex and px size from THIS file as the allowed set. */
+:root {
+  /* text scale: 12 labels/captions, 14 body/table, 16 card headings/fields, 20/26 tile numbers, 34 hero */
+  --fs-12: 12px; --fs-14: 14px; --fs-16: 16px; --fs-20: 20px; --fs-26: 26px; --fs-34: 34px;
+  /* spacing */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  /* corners */
+  --r-card: 14px; --r-control: 10px; --r-small: 6px; --r-pill: 999px;
+  /* text */
+  --c-text: #0b1530;
+  --c-text-muted: #56627f;
+  --c-text-label: #5f6b84;
+  --c-text-on-navy: #ffffff;
+  /* line + surface */
+  --c-line: #eef1f7;
+  --c-line-strong: #c9d2e3;
+  --c-surface: #ffffff;
+  --c-surface-tile: #f7f9fd;
+  --c-surface-panel: #e3eaf8;
+  --c-navy: #1f3b8a;
+  --c-accent: #e4ff52;
+  --c-focus: #b45309;
+  /* status */
+  --c-good: #2d5e10;
+  --c-good-num: #15803d;
+  --c-good-bg: #dff5d6;
+  --c-watch: #6b4408;
+  --c-watch-bg: #fff4d8;
+  --c-bad: #7a1a1a;
+  --c-bad-bg: #fde8e8;
+  --c-info: #1f3b8a;
+  --c-info-bg: #eef2fb;
+  /* red and amber on navy: lighter */
+  --c-bad-on-navy: #ffb4b4;
+  --c-watch-on-navy: #ffd98a;
+  /* session types */
+  --c-session-run: #bfdbfe;
+  --c-session-support: #bbf7d0;
+  --c-session-rest: #e2e8f0;
+  --c-session-missed: #fca5a5;
+  /* chart series */
+  --c-series-1: #3a6ad4;
+  --c-series-2: #15803d;
+  --c-series-3: #b45309;
+  --c-series-4: #7a1a1a;
+}

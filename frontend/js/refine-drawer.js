@@ -21,9 +21,9 @@
     if (!s || !s.state || s.state === 'none') return '';
     var n = (s.changes || []).length, t;
     if (s.state === 'refining') t = '<span class="rf-spin" aria-hidden="true"></span>Refining with AI… <span class="rf-sub">Your Python draft is ready to use.</span>';
-    else if (s.state === 'ready') t = '✨ AI refinement ready · ' + plural(n, 'change') + ' <button type="button" class="rf-btn rf-btn--pri" data-rf="review">Review</button><button type="button" class="rf-btn" data-rf="dismiss">Dismiss</button>';
-    else if (s.state === 'outdated') t = 'Outdated · You edited this week after the refinement started <button type="button" class="rf-btn" data-rf="again">Refine again</button>';
-    else t = '<span class="rf-sub">AI refinement did not finish. Your Python draft is unchanged.</span> <button type="button" class="rf-btn" data-rf="again">Retry</button>';
+    else if (s.state === 'ready') t = '✨ AI refinement ready · ' + plural(n, 'change') + ' <button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf="review">Review</button><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="dismiss">Dismiss</button>';
+    else if (s.state === 'outdated') t = 'Outdated · You edited this week after the refinement started <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="again">Refine again</button>';
+    else t = '<span class="rf-sub">AI refinement did not finish. Your Python draft is unchanged.</span> <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf="again">Retry</button>';
     return '<div class="rf-notice rf-notice--' + esc(s.state) + '" data-rf-state="' + esc(s.state) + '" role="status">' + t + '</div>';
   }
 
@@ -49,8 +49,8 @@
       '<div class="rf-cmp">' + side('rf-py', 'PYTHON', c.python) + '<span class="rf-arrow">→</span>' + side('rf-ai', 'AI', c.ai) + '</div>' +
       (c.reason ? '<div class="rf-why">✨ ' + esc(c.reason) + '</div>' : '') +
       (c.result ? '<div class="rf-res">' + esc(c.result) + '</div>' : '') +
-      '<div class="rf-row"><button type="button" class="rf-btn" data-rf-keep>Keep Python</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-rf-accept>Accept</button></div></div>';
+      '<div class="rf-row"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf-keep>Keep Python</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf-accept>Accept</button></div></div>';
   }
 
   function openDrawer(s, ws, onChange) {
@@ -58,11 +58,11 @@
     var ch = s.changes || [];
     var el = document.createElement('aside');
     el.id = 'rf-drawer'; el.className = 'rf-drawer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'AI refinement review');
-    el.innerHTML = '<div class="rf-dh"><b>AI refinement review</b><button type="button" class="rf-btn" data-rf-close aria-label="Close">✕</button></div>' +
+    el.innerHTML = '<div class="rf-dh"><b>AI refinement review</b><button type="button" class="rv-btn rv-btn--icon" data-rf-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="rf-body">' + ch.map(changeHtml).join('') +
       (s.dropped ? '<div class="rf-drop">' + plural(s.dropped, 'suggestion') + ' dropped: not valid for this week.</div>' : '') + '</div>' +
-      '<div class="rf-df"><button type="button" class="rf-btn" data-rf-keep-all>Keep Python for all</button>' +
-      '<button type="button" class="rf-btn rf-btn--pri" data-rf-accept-all>Accept all (' + ch.length + ')</button></div>';
+      '<div class="rf-df"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-rf-keep-all>Keep Python for all</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" data-rf-accept-all>Accept all (' + ch.length + ')</button></div>';
     document.body.appendChild(el);
     var pid = s.proposal_id;
     function done(promise, card) {

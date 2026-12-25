@@ -4663,6 +4663,19 @@ def _serve_home():
     return _render_home_page()
 
 
+def _render_bundled_page(filename: str, name: str):
+    """Serve a v2 page with its marked script block replaced by <name>-bundle.js?v=<hash> (#2380)."""
+    html = (_static_root / "frontend" / "pages" / filename).read_text(encoding="utf-8")
+    js = _static_root / "frontend" / "js" / f"{name}-bundle.js"
+    if js.is_file():
+        tag = f'  <script src="/js/{name}-bundle.js?v={_hashlib.sha256(js.read_bytes()).hexdigest()[:12]}"></script>\n'
+        html = re.sub(rf"[ \t]*<!-- {name}-bundle:js:start -->.*?<!-- {name}-bundle:js:end -->\n?", lambda _m: tag, html, flags=re.S)
+    return HTMLResponse(html)
+
+
+_BUNDLED_PAGES = {"v2-training-plan.html": "week", "v2-training-log.html": "log", "v2-performance.html": "season"}
+
+
 for _clean, _file in _PAGES.items():
     _handler = _serve_home if _file == "v2-home.html" else _make_page_handler(_file)
     app.add_api_route("/" + _clean, _handler, include_in_schema=False)
@@ -4713,6 +4726,8 @@ def _serve_v2_page(filename: str):
         raise HTTPException(status_code=404, detail="Not found")
     if filename == "v2-home.html":
         return _render_home_page()
+    if filename in _BUNDLED_PAGES:
+        return _render_bundled_page(filename, _BUNDLED_PAGES[filename])
     return FileResponse(str(_static_root / "frontend" / "pages" / filename))
 
 
@@ -13896,6 +13911,22 @@ def _sync_status_with_providers(user: User, payload: dict) -> dict:
     except Exception as exc:
         _logging.getLogger(__name__).warning("sync_status providers failed: %s", exc)
     return out
+
+
+# ── Page frame (#2381) ─────────────────────────────────────────────────────────
+
+
+@app.get("/api/page-frame")
+async def get_page_frame(user: User = Depends(resolve_user)):
+    """The shared page subtitle (today's date + current phase) for the signed-in user."""
+    from starlette.concurrency import run_in_threadpool as _rtp
+    from backend.services import page_frame as _pf
+
+    def _blocking():
+        with Session(engine) as session:
+            return _pf.build(session, user.id, _today_bkk())
+
+    return JSONResponse(await _rtp(_blocking))
 
 
 @app.get("/api/sync/status")

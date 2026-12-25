@@ -8,33 +8,33 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Training plan (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=0eb50e23">
-  <link rel="stylesheet" href="/css/v3.css?v=a469cd40">
-  <link rel="stylesheet" href="/css/weekly-targets.css?v=bdbf4a13">
+  <link rel="stylesheet" href="/css/revamp.css?v=79d40dc7">
+  <link rel="stylesheet" href="/css/v3.css?v=3411f834">
+  <link rel="stylesheet" href="/css/weekly-targets.css?v=7c82873f">
   <link rel="stylesheet" href="/css/optimistic.css?v=056c9798">
-  <link rel="stylesheet" href="/css/refine.css?v=1c040f63">
-  <link rel="stylesheet" href="/css/run-detail-v4.css?v=1c9d85c5">
-  <link rel="stylesheet" href="/css/fitness-signal.css?v=f2341e82">
-  <link rel="stylesheet" href="/css/session-drawer.css?v=cb1dce25">
-  <link rel="stylesheet" href="/css/session-editor.css?v=1cee653a">
+  <link rel="stylesheet" href="/css/refine.css?v=f54bac1a">
+  <link rel="stylesheet" href="/css/run-detail-v4.css?v=5763dd32">
+  <link rel="stylesheet" href="/css/fitness-signal.css?v=46c0ea4e">
+  <link rel="stylesheet" href="/css/session-drawer.css?v=7dc2e909">
+  <link rel="stylesheet" href="/css/session-editor.css?v=7d283a90">
 </head>
 <body class="rv-page">
   <div id="v3-drawer-host" class="v3-drawer-root" hidden></div>
-  <div class="rv-shell rv-shell--wide rv-training-page">
+  <div class="rv-shell rv-shell--wide rv-training-page" role="main">
     <header class="rv-shell-head rv-home-top">
       <div class="rv-shell-head-text">
         <h1 class="rv-title rv-title--invert">Training</h1>
-        <p class="rv-subtitle rv-subtitle--invert" id="rv-training-subtitle">Loading…</p>
+        <p class="rv-subtitle rv-subtitle--invert" id="rv-training-subtitle" data-page-subtitle>&nbsp;</p>
       </div>
       <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
     </header>
 
     <section class="rv-card rv-toolbar-card" aria-label="Training toolbar">
       <div class="rv-toolbar-left">
-        <nav class="rv-segnav" aria-label="Training views">
-          <a href="/v2/training/plan" aria-current="page">Week</a>
-          <a href="/v2/training/log">Log</a>
-          <a href="/v2/training/trends">Trends</a>
+        <nav class="rv-segmented" aria-label="Training views">
+          <a class="rv-segmented__item" href="/v2/training/plan" aria-current="page">Week</a>
+          <a class="rv-segmented__item" href="/v2/training/log">Log</a>
+          <a class="rv-segmented__item" href="/v2/training/trends">Trends</a>
         </nav>
         <div id="v2-sync-toolbar"></div>
       </div>
@@ -61,7 +61,7 @@
     <div class="rv-drawer-scroll" id="v2-drawer-body"></div>
   </aside>
   <aside id="v2-session-editor" class="rv-drawer rv-drawer--wide" role="dialog" aria-modal="true" aria-labelledby="v2-session-editor-title" hidden>
-    <button type="button" class="rv-btn rv-btn--secondary" id="v2-session-editor-close" aria-label="Close">✕</button>
+    <button type="button" class="rv-btn rv-btn--icon" id="v2-session-editor-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="rv-drawer-scroll" id="v2-session-editor-body"></div>
   </aside>
   <div class="rv-popover-backdrop" id="v2-coach-import-backdrop" hidden></div>
@@ -99,42 +99,46 @@
     <button type="button" class="rv-btn rv-btn--secondary" id="v2-coach-popover-close">Close</button>
   </div>
 
+  <!-- week-bundle:js:start -->
   <script src="/js/lib/app-common.js?v=b318dde3"></script>
+  <script src="/js/lib/a11y.js?v=f4aa88fd"></script>
   <script src="/js/lib/stryd-state.js?v=72d8e11f"></script>
-  <script src="/js/v2-sync-status.js?v=2c15d9ae"></script>
+  <script src="/js/v2-sync-status.js?v=d5c1981b"></script>
+  <script src="/js/page-frame.js?v=1a03742a"></script>
   <script src="/js/lib/v2-sync-toolbar.js?v=c00c9160"></script>
   <script src="/js/lib/csrf-fetch.js?v=36694c9b"></script>
   <script src="/js/lib/week-changed.js?v=581a3970"></script>
-  <script src="/js/revamp-ui.js?v=71478266"></script>
+  <script src="/js/revamp-ui.js?v=710441e7"></script>
   <script src="/js/v2-nav.js?v=b690eb1a"></script>
   <script src="/js/lib/inline-confirm.js?v=a1e52fb2"></script>
-  <script src="/js/v2-session-editor.js?v=815ce68b"></script>
+  <script src="/js/v2-session-editor.js?v=f372c0c9"></script>
   <script src="/js/lib/v2-feel-buttons.js?v=3e4cb3ce"></script>
   <script src="/js/lib/fitness-signal-table.js?v=09b326c6"></script>
   <script src="/js/lib/run-detail-view.js?v=41e3d999"></script>
   <script src="/js/lib/run-screenshot.js?v=e02845f1"></script>
-  <script src="/js/v2-strength-drawer.js?v=670dda1e"></script>
+  <script src="/js/v2-strength-drawer.js?v=888dc2a6"></script>
   <script src="/js/lib/race-link.js?v=04c10e6c"></script>
-  <script src="/js/lib/session-card.js?v=a7e56b73"></script>
-  <script src="/js/lib/session-drawer-view.js?v=7fa651a9"></script>
-  <script src="/js/session-refine.js?v=047cca24"></script>
-  <script src="/js/v2-session-drawer.js?v=8287e6bc"></script>
+  <script src="/js/lib/session-card.js?v=ad8c83be"></script>
+  <script src="/js/lib/session-drawer-view.js?v=b2bf0872"></script>
+  <script src="/js/session-refine.js?v=5090a287"></script>
+  <script src="/js/v2-session-drawer.js?v=8d465049"></script>
   <script src="/js/pacing-check.js?v=1ea302c8"></script>
   <script src="/js/lib/optimistic.js?v=bc4bf731"></script>
-  <script src="/js/v2-toast.js?v=395a40c2"></script>
+  <script src="/js/v2-toast.js?v=b6db643a"></script>
   <script src="/js/v2-plan-week-drag.js?v=92ba8f0f"></script>
   <script src="/js/v2-plan-week-card-menu.js?v=9437f66b"></script>
   <script src="/js/lib/recovery-popover.js?v=b86f8636"></script>
-  <script src="/js/v3-season-strip.js?v=49244738"></script>
-  <script src="/js/lib/blocked-dates.js?v=916f5ce7"></script>
-  <script src="/js/plan-settings-base-blocks.js?v=1686aae1"></script>
+  <script src="/js/v3-season-strip.js?v=a9b7c3bf"></script>
+  <script src="/js/lib/blocked-dates.js?v=bc01a8f6"></script>
+  <script src="/js/plan-settings-base-blocks.js?v=a8647581"></script>
   <script src="/js/plan-settings-body-guard.js?v=1ddaece3"></script>
-  <script src="/js/v3-season-readiness.js?v=fab9a710"></script>
-  <script src="/js/v3-season.js?v=3d36de85"></script>
-  <script src="/js/refine-drawer.js?v=c62b2c6a"></script>
-  <script src="/js/v3-guided-draft.js?v=93132e19"></script>
-  <script src="/js/v2-plan-week-board.js?v=bd659489"></script>
+  <script src="/js/v3-season-readiness.js?v=26c63665"></script>
+  <script src="/js/v3-season.js?v=4f0f217e"></script>
+  <script src="/js/refine-drawer.js?v=6823dd3c"></script>
+  <script src="/js/v3-guided-draft.js?v=70fa7f19"></script>
+  <script src="/js/v2-plan-week-board.js?v=c9fa0b6d"></script>
   <script src="/js/weekly-targets-card.js?v=ed74c5f0"></script>
-  <script src="/js/v2-training-plan.js?v=0bba68cc"></script>
+  <script src="/js/v2-training-plan.js?v=64bee457"></script>
+  <!-- week-bundle:js:end -->
 </body>
 </html>

@@ -128,7 +128,7 @@
       tail = '<span class="sc-actions">' +
         '<button type="button" class="sc-mini sc-mini--keep" data-sc-act="keep">Keep</button>' +
         '<button type="button" class="sc-mini" data-sc-act="edit">Edit</button>' +
-        '<button type="button" class="sc-mini" data-sc-act="discard" aria-label="Discard draft">✕</button></span>';
+        '<button type="button" class="rv-btn rv-btn--icon sc-mini" data-sc-act="discard" aria-label="Discard draft"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>';
     } else if (st === 'missed') {
       top = ty + '<span class="sc-chip sc-chip--missed">Missed</span>';
       tail = '<span class="sc-actions">' +

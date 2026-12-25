@@ -227,8 +227,6 @@
   function renderSeason() {
     var root = document.getElementById("v3-season-root");
     if (!root) return;
-    var sub = document.getElementById("v2-perf-subtitle");
-    if (sub) sub.textContent = ov().subtitle || "";
     var current = ov().current || {};
     var weeks = ov().weeks || (state.plan && state.plan.weeks) || [];
     var applied = (ov().summary && ov().summary.applied_to_training_at) || (state.plan && state.plan.applied_on);
@@ -437,7 +435,7 @@
     }).join("");
     return '<div class="v3-ql-banner" role="status"><div class="v3-ql-bt"><b>' + esc(b.text) + "</b>" +
       (rows ? '<ul class="v3-ql-based">' + rows + "</ul>" : '<span class="v3-ql-src">' + esc((b.sources || []).join(" · ")) + "</span>") + "</div>" +
-      '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--ghost" data-lq-change>Adjust</button>' +
+      '<span class="v3-ql-acts"><button type="button" class="rv-btn rv-btn--text" data-lq-change>Adjust</button>' +
       '<button type="button" class="rv-btn rv-btn--primary rv-btn--sm" data-lq-confirm>Confirm all</button></span></div>';
   }
 
@@ -498,7 +496,7 @@
         box.innerHTML = '<div class="v3-ql-pophead"><b>Add ' + esc(step) + " " + esc(row.querySelector(".v3-ql-name b").textContent) + '</b></div>' +
           '<label class="v3-ql-opt"><input type="radio" name="ap-' + esc(slot) + '" value="next" checked><span><b>Next draft, first priority</b><small>The next draft places ' + esc(step) + ' first, then fills the rest.</small></span></label>' +
           '<label class="v3-ql-opt' + (tw.available ? "" : " is-off") + '"><input type="radio" name="ap-' + esc(slot) + '" value="week"' + (tw.available ? "" : " disabled") + '><span><b>This week</b><small>' + twSub + "</small></span></label>" +
-          '<div class="v3-ql-popact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ap-cancel>Cancel</button><button type="button" class="rv-btn v3-btn-lime" data-ap-go>Add</button></div>';
+          '<div class="v3-ql-popact"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ap-cancel>Cancel</button><button type="button" class="rv-btn rv-btn--lime" data-ap-go>Add</button></div>';
         box.querySelector("[data-ap-cancel]").onclick = function () { box.hidden = true; btn.focus(); };
         box.querySelector("[data-ap-go]").onclick = function () {
           var which = box.querySelector("input:checked").value;
@@ -560,7 +558,7 @@
   function renderQualityLadders() {
     var q = ov().quality_ladders || {};
     if (!(q.ladders || []).length) return "";
-    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><div class="v3-ql-hd"><h3 class="rv-label v3-ql-title">Quality ladders</h3>' +
+    return '<section class="rv-card v3-card v3-ql" id="v3-quality-ladders"><div class="v3-ql-hd"><h2 class="rv-label v3-ql-title">Quality ladders</h2>' +
       '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-ql-how" aria-expanded="false" aria-controls="v3-ql-rules">How steps move</button></div>' + ladderSummaryHtml(q) +
       '<span class="v3-xs v3-ql-msg" role="status"></span></section>';
   }
@@ -658,7 +656,7 @@
       : "";
     var excl = r.has_calibration
       ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-exclude" data-excluded="' + (r.calibration_excluded ? "1" : "0") +
-        '" style="min-height:36px">' + (r.calibration_excluded ? "Include again" : "Exclude from calibration") + "</button>"
+        '">' + (r.calibration_excluded ? "Include again" : "Exclude from calibration") + "</button>"
       : "";
     var run = r.workout_id
       ? '<p class="rv-subtitle">Matched run \u00b7 <a href="#" class="v3-lk" data-open-run="' + esc(r.workout_id) + '">Open session \u203a</a></p>'
@@ -671,7 +669,7 @@
       '<div class="v3-kpi"><i>Calibration weight</i><b>' + (r.calibration_used ? Number(r.calibration_weight).toFixed(2) : "\u2014") +
       "</b><span>" + (r.calibration_excluded ? "excluded" : (r.calibration_used ? "used" : "left out")) + "</span></div></div>" +
       (splitsNote ? '<p class="rv-subtitle">Splits vs goal: ' + esc(splitsNote) + "</p>" : "") + run +
-      '<div class="v3-past-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate-past" style="min-height:36px">Recalibrate</button>' + excl +
+      '<div class="v3-past-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate-past">Recalibrate</button>' + excl +
       '<span id="v3-past-slot"></span></div></div>';
   }
 
@@ -762,8 +760,8 @@
     return '<section class="rv-card v3-card v3-v4-race-panel"><div class="v3-card-h v3-race-head"><div class="v3-race-id">' +
       badgeHtml(pri, done).replace("v3-pr", "v3-pr v3-pr-lg") +
       '<div class="v3-race-name"><span class="v3-race-title">' + esc(r.name) + '</span><span class="v3-rm v3-race-meta">' + esc(meta) + "</span></div></div>" +
-      '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race" style="min-height:36px">Edit race</button>' +
-      ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate" style="min-height:36px">Recalibrate</button>' : "") +
+      '<span class="v3-race-actions"><button type="button" class="rv-btn rv-btn--secondary" id="v3-edit-race">Edit race</button>' +
+      ((pri === "A" || pri === "B") && !done ? '<button type="button" class="rv-btn rv-btn--secondary" id="v3-recalibrate">Recalibrate</button>' : "") +
       "</span></div>" + tiles + '<div class="v3-readiness-slot" data-readiness-slot></div>' + chart + goalCheck +
       (done && r.id ? '<section class="v3-pacing-check" hidden data-pacing-url="/api/races/' + encodeURIComponent(r.id) + '/pacing-check"></section>' : "") + "</section>";
   }
@@ -1000,8 +998,8 @@
     var taperLabel = factors.length + " wk · " + factors.map(function (f) { return Math.round(f * 100); }).join("/") + "%";
     return '<div class="v3-cal-pop" id="v3-cal-pop" role="dialog" aria-label="Calibrate the load plan">' +
       '<div class="v3-card-h"><span class="rv-label">Calibrate the load plan</span>' +
-      '<button type="button" class="v3-sb" id="v3-cal-close" aria-label="Close">×</button></div>' +
-      '<span class="rv-subtitle" style="font-size:12.5px">The chart redraws as you change these. Nothing reaches Training until you apply.</span>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="v3-cal-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+      '<span class="rv-subtitle" style="font-size:12px">The chart redraws as you change these. Nothing reaches Training until you apply.</span>' +
       '<div class="v3-cal-grid v3-cal-grid-2">' +
       calRow("Peak fitness (CTL)", "v3-peak-ctl", String(Math.round(peak))) +
       calRow("Max ramp / week", "v3-max-ramp", "+" + ramp + " CTL") +
@@ -1010,8 +1008,8 @@
       calRow("B-race mini-taper", "v3-mini", days + " days · −" + pct + "%") +
       blockedDatesBlock(s) + "</div>" +
       '<div class="v3-cal-foot"><a href="#" class="v3-lk" id="v3-all-settings">All plan settings ›</a>' +
-      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-reset" style="min-height:36px">Reset</button>' +
-      '<button type="button" class="rv-btn v3-btn-lime" id="v3-apply-plan-pop" style="min-height:36px">Apply to Training</button></span></div></div>';
+      '<span style="display:flex;gap:8px"><button type="button" class="rv-btn rv-btn--secondary" id="v3-cal-reset">Reset</button>' +
+      '<button type="button" class="rv-btn rv-btn--lime" id="v3-apply-plan-pop">Apply to Training</button></span></div></div>';
   }
 
   function seasonToast(msg) {
@@ -1397,7 +1395,7 @@
       }
       svg += '<line x1="' + x2 + '" y1="46" x2="' + x2 + '" y2="92" stroke="' + (s.is_current ? "#0b1530" : "#8792a8") +
         '" stroke-width="1.5" stroke-dasharray="2 3"></line>';
-      svg += '<text x="' + x2 + '" y="110" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="' +
+      svg += '<text x="' + x2 + '" y="110" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="' +
         (s.is_current ? "#0b1530" : "#56627f") + '">' + esc(fmtDay(s.end)) + "</text>";
     });
     seasons.forEach(function (s, i) {
@@ -1437,7 +1435,7 @@
       svg += '<g><title>' + esc(tip) + "</title>";
       svg += '<circle cx="' + d.x + '" cy="34" r="' + (d.pri === "A" ? 12 : 10) + '" fill="' + priColor(d.pri) +
         '"' + (d.past ? ' opacity="0.55"' : "") + "></circle>";
-      svg += '<text x="' + d.x + '" y="38" text-anchor="middle" font-size="11" font-weight="800" fill="' +
+      svg += '<text x="' + d.x + '" y="38" text-anchor="middle" font-size="12" font-weight="800" fill="' +
         (d.pri === "A" && !d.past ? "#e4ff52" : "#fff") + '">' + esc(d.n > 1 ? String(d.n) : (d.pri || "?")) + "</text></g>";
     });
     var todayIso = ov().today || (state.season && state.season.today);
@@ -1511,8 +1509,8 @@
 
   function calRow(label, id, value) {
     return '<div class="v3-ctl"><span class="v3-l">' + esc(label) + '</span><div class="v3-stp"><b id="' + id + '-lab">' +
-      esc(value) + '</b><span class="v3-stp-btns"><button type="button" class="v3-sb" data-cal="' + id + '" data-dir="-1" aria-label="Lower">−</button>' +
-      '<button type="button" class="v3-sb" data-cal="' + id + '" data-dir="1" aria-label="Raise">+</button></span></div></div>';
+      esc(value) + '</b><span class="v3-stp-btns"><button type="button" class="rv-btn rv-btn--icon" data-cal="' + id + '" data-dir="-1" aria-label="Lower">−</button>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-cal="' + id + '" data-dir="1" aria-label="Raise">+</button></span></div></div>';
   }
 
   function renderOutcome(weeks) {
@@ -1543,7 +1541,7 @@
     if (soFar) parts.push("Longest so far <b class=\"v3-mono\">" + esc(soFar) + "</b>");
     return '<div class="v3-outcome"><p class="v3-outcome-stats">' + parts.join(" · ") + "</p>" +
       '<span style="display:flex;gap:8px;align-items:center"><a href="#" class="v3-lk" id="v3-weeks-table">Weeks as a table</a>' +
-      '<button type="button" class="rv-btn v3-btn-lime" id="v3-apply-plan">Apply to Training</button></span></div>';
+      (state.gearOpen ? "" : '<button type="button" class="rv-btn rv-btn--lime" id="v3-apply-plan">Apply to Training</button>') + "</span></div>";
   }
 
   function bindCalibrate() {
@@ -1658,6 +1656,12 @@
     return !!state.draft && JSON.stringify(state.draft) !== state.draftBase;
   }
 
+  function watchDrawerHost() {
+    if (global.A11y) global.A11y.watch(document.getElementById("v3-drawer-host"), { onClose: function () {
+      if (document.getElementById("v3-r-save")) { var h = document.getElementById("v3-drawer-host"); h.hidden = true; h.innerHTML = ""; } else requestClose();
+    }, canClose: function () { return !document.querySelector(".v2-inline-confirm"); } });
+  }
+
   function closeDrawer() {
     var host = document.getElementById("v3-drawer-host");
     state.draft = null;
@@ -1750,14 +1754,14 @@
     }).join("");
   }
   function glStepper(id, text) {
-    return '<div class="v3-gl-stp"><button type="button" data-stp="' + id + '-" aria-label="Decrease">−</button><b class="v3-mono" id="v3-gl-' + id + '">' +
-      esc(text) + '</b><button type="button" data-stp="' + id + '+" aria-label="Increase">+</button></div>';
+    return '<div class="v3-gl-stp"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-stp="' + id + '-" aria-label="Decrease">−</button><b class="v3-mono" id="v3-gl-' + id + '">' +
+      esc(text) + '</b><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-stp="' + id + '+" aria-label="Increase">+</button></div>';
   }
   function glFields() {
     var st = gl.setup, bq = gl.bq, f = function (l, inner) { return '<div class="v3-gl-fld"><label>' + l + "</label>" + inner + "</div>"; };
     var yearOpts = st.years.map(function (y) { return '<option value="y' + y + '"' + (gl.race === "" && gl.year === y ? " selected" : "") + ">" + (gl.tile === "bq" ? "Boston " : "") + y + "</option>"; }).join("");
     var raceOpts = gl.tile === "bq" ? "" : st.races.map(function (r) { return '<option value="r' + esc(r.id) + '"' + (gl.race === r.id ? " selected" : "") + ">" + esc(r.name) + " · " + esc(r.date) + "</option>"; }).join("");
-    var target = f(gl.tile === "bq" ? "Target year" : "Target year or race", '<select class="v3-gl-inp" id="v3-gl-target">' + yearOpts + raceOpts + "</select>");
+    var target = f(gl.tile === "bq" ? "Target year" : "Target year or race", '<select class="v3-gl-inp" id="v3-gl-target" aria-label="Target year or race">' + yearOpts + raceOpts + "</select>");
     if (gl.tile === "bq") {
       var who = bq && bq.available
         ? esc(bq.category) + " · " + esc(bq.age) + ' <span class="v3-xs">from your profile</span>'
@@ -1777,7 +1781,7 @@
     host.innerHTML = '<div class="v3-gl-top"><div><span class="rv-label">Goal ladder · set a goal</span><div class="v3-sm">Pick a long goal. The app builds the steps between your current estimate and it.</div></div></div>' +
       '<div class="v3-gl-tiles">' + glTiles() + '</div><div class="v3-gl-fields">' + glFields() + "</div>" +
       '<div class="v3-gl-foot"><span class="v3-sm" id="v3-gl-msg" role="status">' + esc(gl.msg || "Steps are suggested every ~15 min from your estimate. You can edit them after saving.") + "</span>" +
-      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn-primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
+      '<span class="v3-gl-btns"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v3-gl-cancel">Cancel</button><button type="button" class="rv-btn rv-btn--primary v3-gl-go" id="v3-gl-create">Create ladder</button></span></div>';
     host.querySelectorAll("[data-tile]").forEach(function (b) { b.onclick = function () { gl.tile = b.getAttribute("data-tile"); gl.msg = ""; glSetup(host); glRefresh(host); }; });
     var tg = host.querySelector("#v3-gl-target");
     if (tg) tg.onchange = function () {
@@ -1935,6 +1939,7 @@
   function renderDrawer() {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
+    watchDrawerHost();
     host.hidden = false;
     var s = state.draft;
     var peakCtl = s.peak_ctl || 58;
@@ -1944,13 +1949,13 @@
       '<div class="v3-drawer-head"><div><span class="v3-drawer-title">Plan settings</span>' +
       '<span class="rv-subtitle">' + esc((state.plan && state.plan.season_name) || "Season") +
       " · used to build every week's target and draft</span></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="v3-drawer-body">' +
       '<div class="v3-sec"><span class="rv-label">Your week</span>' +
       '<div class="v3-rw v3-rw--days"><div class="v3-rl"><b>Days by role</b><span>Tap a day to change · ＋ adds a gym session after a run · up to 2 quality days</span></div>' +
       '<div class="v3-days" id="v3-days">' +
       (s.day_roles || ROLE_CYCLE).map(function (r, i) { return dayChip(r, i, s); }).join("") + "</div></div>" +
-      stepperRow("Time available", "Hours a week the plan can use at its biggest", "v3-hours", (s.hours_available || 8) + " h") +
+      stepperRow("Time available", "Hours a week the plan can use at its biggest", "v3-hours", window.RvWords.duration((s.hours_available || 8) * 60)) +
       stepperRow("Minimum run days", "Gym moves onto a quality day before a run is dropped", "v3-minrun", (s.min_run_days == null ? 4 : s.min_run_days) + " days") +
       stepperRow("Strength sessions", "Lower A, upper/core B", "v3-str", (s.strength_count == null ? 2 : s.strength_count) + " a week") +
       stepperRow("Plyo sessions", "Plyometrics for Economy", "v3-plyo", (s.plyo_count == null ? 1 : s.plyo_count) + " a week") +
@@ -2054,9 +2059,9 @@
 
   function stepperRow(title, sub, id, value) {
     return '<div class="v3-rw"><div class="v3-rl"><b>' + esc(title) + "</b><span>" + esc(sub) + "</span></div>" +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-step="' + id + '" data-dir="-1" aria-label="Less ' + esc(title) + '">−</button>' +
+      '<div class="v3-stp"><button type="button" class="rv-btn rv-btn--icon" data-step="' + id + '" data-dir="-1" aria-label="Less ' + esc(title) + '">−</button>' +
       "<b id=\"" + id + "-lab\">" + esc(value) + "</b>" +
-      '<button type="button" class="v3-sb" data-step="' + id + '" data-dir="1" aria-label="More ' + esc(title) + '">+</button></div></div>';
+      '<button type="button" class="rv-btn rv-btn--icon" data-step="' + id + '" data-dir="1" aria-label="More ' + esc(title) + '">+</button></div></div>';
   }
 
   function pctStep(cur, dflt, dir, lo, hi) {
@@ -2096,7 +2101,7 @@
     WARN_STEPS.forEach(function (w) {
       setLab(w[0] + "-lab", (s[w[1]] == null ? w[2] : s[w[1]]) + (w[1] === "warn_many_count" ? " races" : " wk"));
     });
-    setLab("v3-hours-lab", (s.hours_available || 8) + " h");
+    setLab("v3-hours-lab", window.RvWords.duration((s.hours_available || 8) * 60));
     setLab("v3-minrun-lab", (s.min_run_days == null ? 4 : s.min_run_days) + " days");
     setLab("v3-str-lab", (s.strength_count == null ? 2 : s.strength_count) + " a week");
     setLab("v3-plyo-lab", (s.plyo_count == null ? 1 : s.plyo_count) + " a week");
@@ -2232,6 +2237,7 @@
   function openRaceModal(id) {
     var host = document.getElementById("v3-drawer-host");
     if (!host) return;
+    watchDrawerHost();
     var existing = findRaceForModal(id);
     host.hidden = false;
     var r = existing || { name: "", race_date: "", distance_km: 21.1, priority: "C", planned_rpe: 6, goal_time_seconds: "", notes: "" };
@@ -2315,9 +2321,9 @@
     var def = d.recovery_days_default;
     var hint = def != null ? "default " + d.priority + " · " + def + " day" + (def === 1 ? "" : "s") : "";
     return '<div class="v3-f"><span>Recovery after this race</span><div class="v3-rec-row">' +
-      '<div class="v3-stp"><button type="button" class="v3-sb" data-rec-step="-1" aria-label="Less">−</button>' +
+      '<div class="v3-stp"><button type="button" class="rv-btn rv-btn--icon" data-rec-step="-1" aria-label="Less">−</button>' +
       '<b id="v3-r-rec-lab">' + n + " day" + (n === 1 ? "" : "s") + "</b>" +
-      '<button type="button" class="v3-sb" data-rec-step="1" aria-label="More">+</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-rec-step="1" aria-label="More">+</button></div>' +
       '<span class="rv-subtitle" id="v3-r-rec-hint">' + esc(hint) + "</span>" +
       (d.recovery_days != null && d.recovery_days !== def
         ? '<button type="button" class="v3-link" id="v3-r-rec-reset">Reset to default</button>' : "") +
@@ -2347,7 +2353,7 @@
       '<div class="v3-modal-head"><div class="v3-modal-head-l">' + badgeHtml(d.priority, false) +
       "<div><span class=\"v3-drawer-title\">" + (d.id ? "Edit race" : "Add race") + "</span>" +
       '<span class="rv-subtitle">' + esc((state.plan && state.plan.season_name) || "") + "</span></div></div>" +
-      '<button type="button" class="rv-btn rv-btn--secondary" data-close aria-label="Close" style="width:42px;padding:0">✕</button></div>' +
+      '<button type="button" class="rv-btn rv-btn--icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="v3-modal-cols">' +
       '<div class="v3-modal-left">' +
       '<div class="v3-grid-2"><label class="v3-f">Race name<input class="v3-in" id="v3-r-name" value="' + esc(d.name) + '"></label>' +
@@ -2375,7 +2381,7 @@
       '<span class="rv-subtitle" id="v3-r-pace"></span></label>' +
       '<div class="v3-f"><span>Planned effort · RPE</span><div class="v3-rpg" id="v3-r-rpe">' +
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
-        return '<button type="button" class="v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
+        return '<button type="button" class="rv-pick v3-rp' + (n === d.planned_rpe ? " on" : "") + '" data-rpe="' + n + '">' + n + "</button>";
       }).join("") + "</div><span class=\"rv-subtitle\" title=\"Est. TSS = time × intensity² × 100\">" + esc(rpeHint) + "</span></div></div>" +
       recoveryRowHtml(d) +
       statusEstBox(d) +

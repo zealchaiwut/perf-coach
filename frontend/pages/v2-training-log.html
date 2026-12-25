@@ -8,31 +8,31 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Training log (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=0eb50e23">
-  <link rel="stylesheet" href="/css/v3.css?v=a469cd40">
-  <link rel="stylesheet" href="/css/run-detail-v4.css?v=1c9d85c5">
-  <link rel="stylesheet" href="/css/fitness-signal.css?v=f2341e82">
-  <link rel="stylesheet" href="/css/session-drawer.css?v=cb1dce25">
-  <link rel="stylesheet" href="/css/session-editor.css?v=1cee653a">
-  <link rel="stylesheet" href="/css/v3-log-review.css?v=513458a8">
-  <link rel="stylesheet" href="/css/refine.css?v=1c040f63">
+  <link rel="stylesheet" href="/css/revamp.css?v=79d40dc7">
+  <link rel="stylesheet" href="/css/v3.css?v=3411f834">
+  <link rel="stylesheet" href="/css/run-detail-v4.css?v=5763dd32">
+  <link rel="stylesheet" href="/css/fitness-signal.css?v=46c0ea4e">
+  <link rel="stylesheet" href="/css/session-drawer.css?v=7dc2e909">
+  <link rel="stylesheet" href="/css/session-editor.css?v=7d283a90">
+  <link rel="stylesheet" href="/css/v3-log-review.css?v=69019e11">
+  <link rel="stylesheet" href="/css/refine.css?v=f54bac1a">
 </head>
 <body class="rv-page">
-  <div class="rv-shell rv-shell--wide rv-training-page">
+  <div class="rv-shell rv-shell--wide rv-training-page" role="main">
     <header class="rv-shell-head rv-home-top">
       <div class="rv-shell-head-text">
         <h1 class="rv-title rv-title--invert">Training</h1>
-        <p class="rv-subtitle rv-subtitle--invert" id="rv-training-subtitle">Session log</p>
+        <p class="rv-subtitle rv-subtitle--invert" id="rv-training-subtitle" data-page-subtitle>&nbsp;</p>
       </div>
       <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
     </header>
 
     <section class="rv-card rv-toolbar-card" aria-label="Training toolbar">
       <div class="rv-toolbar-left">
-        <nav class="rv-segnav" aria-label="Training views">
-          <a href="/v2/training/plan">Week</a>
-          <a href="/v2/training/log" aria-current="page">Log</a>
-          <a href="/v2/training/trends">Trends</a>
+        <nav class="rv-segmented" aria-label="Training views">
+          <a class="rv-segmented__item" href="/v2/training/plan">Week</a>
+          <a class="rv-segmented__item" href="/v2/training/log" aria-current="page">Log</a>
+          <a class="rv-segmented__item" href="/v2/training/trends">Trends</a>
         </nav>
         <div id="v2-sync-toolbar"></div>
       </div>
@@ -66,7 +66,7 @@
 
   <div id="v2-session-editor-backdrop" class="rv-drawer-backdrop" hidden></div>
   <aside id="v2-session-editor" class="rv-drawer rv-drawer--wide" role="dialog" aria-modal="true" aria-labelledby="v2-session-editor-title" hidden>
-    <button type="button" class="rv-btn rv-btn--secondary" id="v2-session-editor-close" aria-label="Close">✕</button>
+    <button type="button" class="rv-btn rv-btn--icon" id="v2-session-editor-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="rv-drawer-scroll" id="v2-session-editor-body"></div>
   </aside>
   <div id="v2-drawer-backdrop" class="rv-drawer-backdrop" hidden></div>
@@ -75,9 +75,12 @@
   </aside>
   <div id="v2-toast" class="rv-toast" role="status" aria-live="polite"></div>
 
+  <!-- log-bundle:js:start -->
   <script src="/js/lib/app-common.js?v=b318dde3"></script>
+  <script src="/js/lib/a11y.js?v=f4aa88fd"></script>
   <script src="/js/lib/stryd-state.js?v=72d8e11f"></script>
-  <script src="/js/v2-sync-status.js?v=2c15d9ae"></script>
+  <script src="/js/v2-sync-status.js?v=d5c1981b"></script>
+  <script src="/js/page-frame.js?v=1a03742a"></script>
   <script src="/js/lib/visibility-poller.js?v=0ad83715"></script>
   <script src="/js/lib/sync-poller.js?v=1278541e"></script>
   <script src="/js/lib/v2-sync-toolbar.js?v=c00c9160"></script>
@@ -86,18 +89,19 @@
   <script src="/js/lib/run-detail-view.js?v=41e3d999"></script>
   <script src="/js/lib/run-screenshot.js?v=e02845f1"></script>
   <script src="/js/lib/inline-confirm.js?v=a1e52fb2"></script>
-  <script src="/js/v2-strength-drawer.js?v=670dda1e"></script>
+  <script src="/js/v2-strength-drawer.js?v=888dc2a6"></script>
   <script src="/js/lib/csrf-fetch.js?v=36694c9b"></script>
-  <script src="/js/revamp-ui.js?v=71478266"></script>
+  <script src="/js/revamp-ui.js?v=710441e7"></script>
   <script src="/js/v2-nav.js?v=b690eb1a"></script>
   <script src="/js/lib/race-link.js?v=04c10e6c"></script>
-  <script src="/js/lib/session-card.js?v=a7e56b73"></script>
-  <script src="/js/lib/session-drawer-view.js?v=7fa651a9"></script>
-  <script src="/js/session-refine.js?v=047cca24"></script>
-  <script src="/js/v2-session-drawer.js?v=8287e6bc"></script>
+  <script src="/js/lib/session-card.js?v=ad8c83be"></script>
+  <script src="/js/lib/session-drawer-view.js?v=b2bf0872"></script>
+  <script src="/js/session-refine.js?v=5090a287"></script>
+  <script src="/js/v2-session-drawer.js?v=8d465049"></script>
   <script src="/js/pacing-check.js?v=1ea302c8"></script>
-  <script src="/js/v2-session-editor.js?v=815ce68b"></script>
-  <script src="/js/v2-training-log.js?v=2e7cc6bd"></script>
-  <script src="/js/v3-log-review.js?v=346e5974"></script>
+  <script src="/js/v2-session-editor.js?v=f372c0c9"></script>
+  <script src="/js/v2-training-log.js?v=471d7112"></script>
+  <script src="/js/v3-log-review.js?v=a0fdaa00"></script>
+  <!-- log-bundle:js:end -->
 </body>
 </html>

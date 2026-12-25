@@ -52,11 +52,29 @@ The home page and weight page use a gradient design language. New pages should f
 
 ---
 
-## Legacy Light Theme Tokens (Admin, Login, Settings)
+## Tokens (#2376) — `frontend/css/tokens.css` is the one token file
 
-These pages retain the older light-theme style. Do not mix with gradient-system pages.
+Every colour is named by its job there; `v2-components.html` shows all of them.
+`scripts/check_design_tokens.py` (CI contract suite) fails when a changed v2/v3/m file
+adds a hex colour or font size outside the tokens. Existing cases live in
+`scripts/design_tokens_allowlist.txt`, which may only get shorter.
 
-## Color Tokens (legacy)
+- **Text scale:** 12 (labels, captions) · 14 (body, tables) · 16 (card headings, fields) · 20 / 26 (tile numbers) · 34 (hero). Nothing under 12 px, SVG text included.
+- **Colours:** text, muted text, line, surface, good, watch, bad, info, session types, chart series; red/amber on navy use `--c-bad-on-navy` / `--c-watch-on-navy`.
+- **Spacing:** 4, 8, 12, 16, 24, 32. **Corners:** card 14, control 10, small 6, pill.
+
+## Keyboard, focus and names (#2379)
+
+One helper, `frontend/js/lib/a11y.js` (loaded on every v2 page), owns all of this. Do not hand-roll focus code.
+
+- **Dialogs, drawers, popovers:** `A11y.open(el, {trigger, onClose, canClose, initialFocus, modal})` moves focus in, keeps Tab inside, makes the page behind `inert`, and `A11y.close(el)` returns focus. Escape closes only the top one; `canClose` lets a confirm or menu above take the key first. `A11y.watch(host)` does the same for a host whose content is swapped by several code paths (Season drawer).
+- **Names:** every button, link, field and focusable chart group has a name. Icon-only SVG is `aria-hidden`. A chart group with no action is not a tab stop.
+- **Headings:** one H1, an H2 per card (card labels get `role=heading aria-level=2`), `role="main"` on the page shell and a *Skip to content* link.
+- **Targets:** 24 px with a mouse, 44 px on touch (`pointer: coarse`). Grow the click area with the `::before` overlay, never the text.
+- **Messages:** `A11y.announce(text, {assertive})`. Toasts are `role=status`; a message that says failed/error is also sent to the alert region.
+- Hover content must also work by click and keyboard (help marks are focusable buttons).
+
+## Color Tokens (legacy — used by pages still on styles.css; remove when none is left)
 
 **Implemented as CSS custom properties in `frontend/css/styles.css` `:root`.**
 Page `<style>` blocks must reference these via `var(--token)`; do not invent
@@ -136,7 +154,31 @@ Apply to every page that stacks cards (Season, Home, and any new page).
 6. **Under 1000 px: one column**, in reading order (Season: races, race detail, quality ladders, goal ladder).
 7. **A row of cards has equal heights and every card fills its height.** No card has an empty area taller than 40 px at 1440 px; the flexible part (chart, radar, list) takes the spare height instead of leaving a hole. Home: Daily check-in, Fitness signal and Load balance.
 8. **Buttons use the design-system classes** (`rv-btn`, `rv-btn--primary`, `rv-btn--secondary`, `rv-btn--sm`), never the browser's default grey button.
-9. **No text under 11 px.**
+9. **No text under 12 px** (see Tokens).
+
+## Page frame and words (#2381)
+
+**One frame on every main page** (Home, Training Week/Log/Trends, Performance Season/Status, Check-in, Settings): title, one subtitle line, tabs, sync status and page actions, in that order and place. Tabs and sync status sit together in one `rv-toolbar-card`.
+
+**Subtitle = today's date and the current phase** (`Thu 24 Dec · Build`), from `GET /api/page-frame` (`backend/services/page_frame.py`), painted by `frontend/js/page-frame.js` into `[data-page-subtitle]`. No race countdowns there; they live in the race cards. No date or phase maths in JS.
+
+**Empty states:** one component (`RvWords.empty()` in `page-frame.js`, class `rv-empty`): a short reason and, when useful, one action. A dash means "no value" and is built with `RvWords.dash(why)`, which carries a `title` that says why. Durations use `RvWords.duration(min)`; short forms use `RvWords.term(word, short)`. A lone dash at the end of a row is removed.
+
+**One word per idea.** On first use on a page show the short form in brackets, e.g. Fitness (CTL).
+
+| Idea | Word | Short form |
+|---|---|---|
+| Long-term load | Fitness | CTL |
+| Short-term load | Fatigue | ATL |
+| Fitness minus fatigue | Freshness | TSB |
+| Training stress | Load | TSS |
+| Target for the week | Week target | |
+| Predicted result | Estimate | |
+| What the athlete aims for | Goal | |
+
+Labels use sentence case. Dates: `Thu 24 Dec`. Durations: `45 min`, `1 h 05`, and `2:20:16` for race times.
+
+**Raw names never show:** job names, prompt versions, enum values (`peak_hold`) and ids. Map them to words in the backend.
 
 ## Layout
 

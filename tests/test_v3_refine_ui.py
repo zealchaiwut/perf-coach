@@ -188,7 +188,7 @@ def test_r2_9_review_option_b_dropdowns():
 def test_r2_10_calendar_dual_bars_and_days_to():
     log = (REPO / "frontend/js/v2-training-log.js").read_text()
     assert "rv-month-week-bars" not in log  # #2121: week cell is TSS · km text only
-    assert "days to" in log
+    assert "days to" not in log  # #2381: subtitle is date + phase; countdowns live in race cards
     assert "upcoming_races" in log
     assert "share of week" in log
 

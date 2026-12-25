@@ -43,8 +43,9 @@ def test_gap_chart_height_fits_content():
 
 
 def test_apply_to_training_is_lime():
-    assert 'class="rv-btn v3-btn-lime" id="v3-apply-plan"' in JS
-    assert "v3-btn-lime" in CSS and "#e4ff52" in CSS
+    assert 'class="rv-btn rv-btn--lime" id="v3-apply-plan"' in JS  # #2378: shared lime class
+    RCSS = (REPO / "frontend/css/revamp.css").read_text()
+    assert ".rv-btn--lime" in RCSS and "#e4ff52" in RCSS
 
 
 def test_past_races_toggle_removed_history_tab():

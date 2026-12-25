@@ -7,6 +7,8 @@ strength. See docs/calculations/plan-matching.md.
 """
 from __future__ import annotations
 
+from backend.utils.duration import format_duration
+
 from datetime import date
 from typing import Any, Optional
 
@@ -299,7 +301,7 @@ def run_drawer_sections(planned, splits: list | None) -> list[dict[str, Any]]:
     if not raw:  # legacy blocks structure: names only
         for i, s in enumerate(planned_sections(planned)):
             d = done[i] if i < len(done) and done[i]["elapsed_seconds"] > 0 else None
-            out.append({"name": s["name"], "target": f"plan {s['seconds'] / 60:g} min", "kind": "", "done": d and {
+            out.append({"name": s["name"], "target": f"plan {format_duration(s['seconds'] / 60)}", "kind": "", "done": d and {
                 "elapsed": _fmt_elapsed(d["elapsed_seconds"]), "distance_km": d["distance_km"], "avg_pace": d["avg_pace"],
                 "avg_hr": d["avg_hr"], "under_plan": d["under_plan"]}})
     return out

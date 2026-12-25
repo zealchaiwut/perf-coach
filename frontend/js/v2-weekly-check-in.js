@@ -102,7 +102,7 @@
     return '<div class="wci-seg" role="group" aria-label="' + esc(aria) + '">' +
       options.map(function (opt) {
         var on = String(current) === String(opt.value);
-        return '<button type="button" class="wci-seg-btn" data-field="' + esc(name) +
+        return '<button type="button" class="rv-pick" data-field="' + esc(name) +
           '" data-val="' + esc(opt.value) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
           esc(opt.label) + "</button>";
       }).join("") + "</div>";
@@ -121,16 +121,17 @@
         '<div class="wci-seg" role="group" aria-label="' + esc(c.text || "change") + ' status">' +
         [["done", "Done"], ["partly", "Partly"], ["not_yet", "Not yet"]].map(function (pair) {
           var on = st === pair[0];
-          return '<button type="button" class="wci-seg-btn" data-status="' + pair[0] +
+          return '<button type="button" class="rv-pick" data-status="' + pair[0] +
             '" aria-pressed="' + (on ? "true" : "false") + '">' + pair[1] + "</button>";
         }).join("") + "</div></div>";
     }).join("");
   }
 
+  var DASH = "\u0000dash";
   function tile(label, main, suffix, extraCls, title) {
     return '<div class="wci-tile' + (extraCls ? " " + extraCls : "") + '"' + (title || "") + ">" +
       '<span class="wci-tile-lbl">' + esc(label) + "</span>" +
-      '<span class="rv-mono wci-tile-val">' + esc(main) +
+      '<span class="rv-mono wci-tile-val">' + (main === DASH ? RvWords.dash("Not available yet. Ask the coach.") : esc(main)) +
       (suffix ? '<span class="wci-tile-suf">' + esc(suffix) + "</span>" : "") +
       "</span></div>";
   }
@@ -154,18 +155,17 @@
     var stepsCls = "";
     return '<div class="wci-snap-grid">' +
       tile("Sessions", WF.sessionsText(snap.sessions_done, snap.sessions_planned), "", "", naTitle(snap.sessions_done)) +
-      tile("Load", tss.missing ? "—" : tss.text, tss.missing ? "" : " TSS", "", naTitle(snap.week_tss)) +
+      tile("Load", tss.missing ? DASH : tss.text, tss.missing ? "" : " TSS", "", naTitle(snap.week_tss)) +
       tile("Longest run", WF.longestRunText(snap.longest_run_seconds, snap.longest_run_target_seconds), "", "", naTitle(snap.longest_run_seconds)) +
       tile("Weight · 7-day average", wt.text, "", wtCls, naTitle(snap.avg_7d_kg)) +
       tile("Steps · avg", steps.text, "", stepsCls, naTitle(snap.steps_avg)) +
-      tile("Foot blocks", feetB.missing || runs.missing ? "—" : feetB.text + " / " + runs.text + " runs", "", "", naTitle(snap.foot_blocks_done)) +
-      tile("Fuel rehearsals", fuel.missing || fuelDue.missing ? "—" : fuel.text + " / " + fuelDue.text, "", "", naTitle(snap.fuel_rehearsals_done)) +
+      tile("Foot blocks", feetB.missing || runs.missing ? DASH : feetB.text + " / " + runs.text + " runs", "", "", naTitle(snap.foot_blocks_done)) +
+      tile("Fuel rehearsals", fuel.missing || fuelDue.missing ? DASH : fuel.text + " / " + fuelDue.text, "", "", naTitle(snap.fuel_rehearsals_done)) +
       tile("Races", raceText, "") +
       "</div>";
   }
 
   function renderError() {
-    if (weekLabel) weekLabel.textContent = "";
     root.removeAttribute("aria-busy");
     root.innerHTML =
       '<section class="rv-card rv-stack">' +
@@ -196,7 +196,6 @@
     if (noteEl) noteKeep = noteEl.value;
     if (pasteEl) pasteKeep = pasteEl.value;
     var snap = data.snapshot || {};
-    if (weekLabel) weekLabel.textContent = weekSubtitle(data.week_start);
     var self = data.self_report || {};
     if (noteKeep) self.note = noteKeep;
     var streak = data.streak_days_to_a_race;
@@ -255,7 +254,7 @@
       '<details class="wci-prompt-text"><summary>Show the text</summary>' +
       '<pre class="wci-preview" id="wci-preview" tabindex="0" aria-label="Text to copy">' +
       esc(data.prompt_preview || "") + "</pre></details>" +
-      '<button type="button" class="rv-btn rv-btn--accent" id="wci-copy">Copy for Claude</button></section>' +
+      '<button type="button" class="rv-btn rv-btn--lime" id="wci-copy">Copy for Claude</button></section>' +
       '<section class="rv-card rv-stack">' +
       '<div class="rv-row"><h2 class="rv-label">Paste the reply</h2>' +
       '<span class="rv-subtitle">reads the CHANGES TO APPLY block</span></div>' +
@@ -297,30 +296,30 @@
       '<div class="wci-seg" role="group" aria-label="Days I can\'t train">' +
       DAYS.map(function (d, i) {
         var m = blocked[i];
-        return '<button type="button" class="wci-seg-btn" data-nw-day="' + i + '" aria-pressed="' + (m ? "true" : "false") + '">' +
+        return '<button type="button" class="rv-pick" data-nw-day="' + i + '" aria-pressed="' + (m ? "true" : "false") + '">' +
           esc(d) + (m ? '<span class="wci-tile-suf"> · ' + (m === "easy" ? "Easy only" : "No training") + "</span>" : "") + "</button>";
       }).join("") + "</div></div>" +
       '<div class="wci-score-row"><div><p class="wci-score-title">Hours available</p>' +
-      '<p class="rv-subtitle">From Plan settings: ' + esc(nw.hours_default != null ? nw.hours_default + " h" : "not set") + "</p></div>" +
+      '<p class="rv-subtitle">From Plan settings: ' + esc(nw.hours_default != null ? RvWords.duration(Number(nw.hours_default) * 60) : "not set") + "</p></div>" +
       '<div class="wci-seg" role="group" aria-label="Hours available">' +
-      '<button type="button" class="wci-seg-btn" data-nw-hours="-0.5" aria-label="Fewer hours">−</button>' +
-      '<span class="rv-mono wci-tile-val" id="wci-hours" data-hours="' + esc(hours == null ? "" : hours) + '">' + esc(hours == null ? "—" : hours + " h") + "</span>" +
-      '<button type="button" class="wci-seg-btn" data-nw-hours="0.5" aria-label="More hours">+</button></div></div>' +
+      '<button type="button" class="rv-pick" data-nw-hours="-0.5" aria-label="Fewer hours">−</button>' +
+      '<span class="rv-mono wci-tile-val" id="wci-hours" data-hours="' + esc(hours == null ? "" : hours) + '">' + (hours == null ? RvWords.dash("Hours not set yet. Use + to add some.") : esc(RvWords.duration(Number(hours) * 60))) + "</span>" +
+      '<button type="button" class="rv-pick" data-nw-hours="0.5" aria-label="More hours">+</button></div></div>' +
       '<div class="wci-score-row"><div><p class="wci-score-title">Soreness</p>' +
       '<p class="rv-subtitle">Tap an area, tap again for light / real</p></div>' +
       '<div class="wci-seg" role="group" aria-label="Soreness">' +
       (nw.soreness_areas || []).map(function (a) {
         var sv = sore[a];
-        return '<button type="button" class="wci-seg-btn" data-nw-sore="' + esc(a) + '" aria-pressed="' + (sv ? "true" : "false") + '">' +
+        return '<button type="button" class="rv-pick" data-nw-sore="' + esc(a) + '" aria-pressed="' + (sv ? "true" : "false") + '">' +
           esc(a.charAt(0).toUpperCase() + a.slice(1)) + (sv ? " · " + esc(sv) : "") + "</button>";
       }).join("") +
-      '<button type="button" class="wci-seg-btn" data-nw-sore="none" aria-pressed="' + ((nw.soreness || []).length ? "false" : "true") + '">None</button></div></div>' +
+      '<button type="button" class="rv-pick" data-nw-sore="none" aria-pressed="' + ((nw.soreness || []).length ? "false" : "true") + '">None</button></div></div>' +
       '<div class="wci-score-row"><div><p class="wci-score-title">Focus</p>' +
       '<p class="rv-subtitle">Easier ≈ −15% target · Push ≈ +5%, never past the ramp limit</p></div>' +
       segButtons("nw-focus", FOCUS.map(function (f) { return { value: f[0], label: f[1] }; }), nw.focus || "normal", "Focus") + "</div>" +
       (nw.refine_available ? '<label class="rv-row rv-subtitle" id="wci-refine-row"><input type="checkbox" id="wci-refine"' +
         (nw.refine_ai ? " checked" : "") + '> Refine with AI <span>(web only · draft stays Python until you accept)</span></label>' : "") +
-      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--accent" id="wci-complete">Complete and draft ' +
+      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--lime" id="wci-complete">Complete and draft ' +
       esc(rangeLabel(nw.week_start, nw.week_end)) + "</button>" +
       (nw.drafted ? '<span class="rv-subtitle" id="wci-drafted">Drafted</span>' : "") + "</div></section>";
     return h;

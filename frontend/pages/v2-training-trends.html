@@ -8,30 +8,30 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Training trends (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=0eb50e23">
-  <link rel="stylesheet" href="/css/v3.css?v=a469cd40">
+  <link rel="stylesheet" href="/css/revamp.css?v=79d40dc7">
+  <link rel="stylesheet" href="/css/v3.css?v=3411f834">
 </head>
 <body class="rv-page">
-  <div class="rv-shell rv-shell--wide rv-training-page">
+  <div class="rv-shell rv-shell--wide rv-training-page" role="main">
     <header class="rv-shell-head rv-home-top">
       <div class="rv-shell-head-text">
         <h1 class="rv-title rv-title--invert">Training</h1>
-        <p class="rv-subtitle rv-subtitle--invert">What Stryd and Strava show over months</p>
+        <p class="rv-subtitle rv-subtitle--invert" data-page-subtitle>&nbsp;</p>
       </div>
       <nav aria-label="Primary" id="rv-primary-nav" data-rv-nav-invert></nav>
     </header>
 
     <section class="rv-card rv-toolbar-card" aria-label="Training toolbar">
       <div class="rv-toolbar-left">
-      <nav class="rv-segnav" aria-label="Training views">
-        <a href="/v2/training/plan">Week</a>
-        <a href="/v2/training/log">Log</a>
-        <a href="/v2/training/trends" aria-current="page">Trends</a>
+      <nav class="rv-segmented" aria-label="Training views">
+        <a class="rv-segmented__item" href="/v2/training/plan">Week</a>
+        <a class="rv-segmented__item" href="/v2/training/log">Log</a>
+        <a class="rv-segmented__item" href="/v2/training/trends" aria-current="page">Trends</a>
       </nav>
       <div id="v2-sync-toolbar"></div>
       <div class="rv-trends-range" role="group" aria-label="Chart range">
         <span class="rv-subtitle">Range</span>
-        <div class="rv-segnav rv-trends-range-btns" id="v2-trends-range-btns"></div>
+        <div class="rv-segmented rv-trends-range-btns" id="v2-trends-range-btns"></div>
       </div>
       </div>
     </section>
@@ -42,12 +42,15 @@
   </div>
 
   <script src="/js/lib/app-common.js?v=b318dde3"></script>
+
+  <script src="/js/lib/a11y.js?v=f4aa88fd"></script>
   <script src="/js/lib/stryd-state.js?v=72d8e11f"></script>
-  <script src="/js/v2-sync-status.js?v=2c15d9ae"></script>
+  <script src="/js/v2-sync-status.js?v=d5c1981b"></script>
+  <script src="/js/page-frame.js?v=1a03742a"></script>
   <script src="/js/lib/v2-sync-toolbar.js?v=c00c9160"></script>
   <script src="/js/lib/csrf-fetch.js?v=36694c9b"></script>
-  <script src="/js/revamp-ui.js?v=71478266"></script>
+  <script src="/js/revamp-ui.js?v=710441e7"></script>
   <script src="/js/v2-nav.js?v=b690eb1a"></script>
-  <script src="/js/v2-training-trends.js?v=1e76c744"></script>
+  <script src="/js/v2-training-trends.js?v=7646a8a6"></script>
 </body>
 </html>

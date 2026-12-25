@@ -197,7 +197,7 @@
     ".global-nav .gn-profile-menu .gn-logout:disabled{opacity:0.55;cursor:default;}",
     ".global-nav .gn-profile-menu i{font-size:17px;line-height:1;}",
     // Environment badge (UAT/LOCAL). Hidden on PRD and while empty (pre-load).
-    ".global-nav .gn-env{font-size:11px;font-weight:700;letter-spacing:0.04em;color:#8a5a00;",
+    ".global-nav .gn-env{font-size:12px;font-weight:700;letter-spacing:0.04em;color:#8a5a00;",
     "background:#ffe6b0;border:1px solid #f0c97a;padding:2px 8px;border-radius:999px;",
     "text-transform:uppercase;flex-shrink:0;line-height:1.5;}",
     ".global-nav .gn-env:empty{display:none;}",
@@ -317,7 +317,7 @@
     "@keyframes ssb-spin{to{transform:rotate(360deg)}}",
     "#sync-status-bar .ssb-msg{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
     "#sync-status-bar .ssb-dismiss{margin-left:auto;padding:2px 10px;border-radius:999px;",
-    "font-size:11.5px;font-weight:500;cursor:pointer;background:none;color:inherit;flex-shrink:0;",
+    "font-size:12px;font-weight:500;cursor:pointer;background:none;color:inherit;flex-shrink:0;",
     "border:1.5px solid rgba(13,30,67,0.2);",
     "font-family:inherit;}",
     "#sync-status-bar .ssb-dismiss:hover{background:rgba(13,30,67,0.08);}",
