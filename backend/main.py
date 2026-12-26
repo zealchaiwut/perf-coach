@@ -14054,6 +14054,35 @@ def _get_sync_status_blocking(user: User):
     return JSONResponse(_sync_status_with_providers(user, {"status": "idle"}))
 
 
+# ── Settings: Data overview and password (#2392) ────────────────────────────────
+
+@app.get("/api/settings/data")
+def get_settings_data(user: User = Depends(resolve_user)):
+    """Plain-words Data section: last sync + recalculation, duplicates, grouped jobs."""
+    from backend.services.settings_overview import build_overview
+
+    with Session(engine) as session:
+        return JSONResponse(build_overview(session, user.id))
+
+
+class _ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+
+@app.post("/api/auth/change-password")
+def change_password(body: _ChangePasswordIn, user: User = Depends(resolve_user)):
+    if len(body.new_password) < 8:
+        raise HTTPException(status_code=422, detail="New password must be at least 8 characters")
+    with Session(engine) as session:
+        row = session.get(User, user.id)
+        if row is None or not row.password_hash or not verify_password(body.current_password, row.password_hash):
+            raise HTTPException(status_code=403, detail="Current password is not right")
+        row.password_hash = hash_password(body.new_password)
+        session.commit()
+    return JSONResponse({"ok": True})
+
+
 @app.get("/api/queue")
 def get_queue(limit: int = 25, user: User = Depends(resolve_user)):
     """The signed-in user's recent pull-queue jobs (Settings → Queue tab).

@@ -133,7 +133,7 @@ def test_r13_home_one_renderer():
 
 def test_r14_settings_opens_connections():
     assert 'DEFAULT_SECTION = "integrations"' in SETTINGS_JS
-    assert "<summary>More</summary>" in SETTINGS_HTML
+    assert "<summary>More about you</summary>" in SETTINGS_HTML  # #2392 wording
     integ = (REPO / "frontend/js/settings-integrations.js").read_text()
     assert "Sign in again" in integ  # #2375: one fixed word for a stale Strava token
 
@@ -217,7 +217,7 @@ def test_r2_13_trends_skeletons_and_spaces():
 def test_r2_14_settings_hermes_and_phone():
     assert "Hermes morning brief" in SETTINGS_HTML
     assert "Phone app" in SETTINGS_HTML
-    assert "Critical Power (CP)" in SETTINGS_HTML
+    assert "Critical power (CP)" in SETTINGS_HTML  # #2392 wording
     integ = (REPO / "frontend/js/settings-integrations.js").read_text()
     assert "_prettyClock" in integ
 

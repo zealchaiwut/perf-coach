@@ -1,86 +1,79 @@
 (function () {
-  var VALID_SECTIONS = ["profile", "thresholds", "training-rules", "integrations", "queue", "about"];
+  var VALID_SECTIONS = ["profile", "training", "integrations", "phone", "data", "about"];
   var DEFAULT_SECTION = "integrations";
 
-  var QUEUE_LABELS = {
-    strava_sync: "Strava sync",
-    stryd_sync: "Stryd sync",
-    garmin_sync: "Garmin sync",
-    backfill: "Performance backfill",
-    banister_refit: "Banister refit",
-    precompute: "Load recompute",
-  };
-  var queueLoaded = false;
+  var dataLoaded = false;
 
   function esc(s) {
     return window.AppCommon.escapeHtml(s);
   }
 
-  function fmtTime(iso) {
-    if (!iso) return "—";
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return "—";
-    var days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    var hh = String(d.getHours()).padStart(2, "0");
-    var mm = String(d.getMinutes()).padStart(2, "0");
-    return days[d.getDay()] + " " + d.getDate() + " " + months[d.getMonth()] + " " + hh + ":" + mm;
-  }
+  function jsonOrNull(r) { return r.ok ? r.json() : null; }
 
-  function renderQueue(jobs) {
+  /* Data (#2392): every sentence and count comes from GET /api/settings/data. */
+  function renderData(d) {
+    var title = document.getElementById("data-title");
+    var line = document.getElementById("data-line");
+    var dups = document.getElementById("data-dups-line");
     var body = document.getElementById("queue-body");
-    if (!body) return;
-    if (!jobs || !jobs.length) {
-      body.innerHTML = "<p class=\"queue-empty\">No background jobs yet. Syncs and recomputes will appear here.</p>";
+    if (!d) {
+      if (title) title.textContent = "Could not load this";
+      if (line) line.textContent = "Try again in a moment.";
       return;
     }
-    var rows = jobs.map(function (j) {
-      var label = QUEUE_LABELS[j.job_type] || j.job_type;
-      var status = j.status || "queued";
-      var attempts = j.attempts && j.max_attempts ? j.attempts + "/" + j.max_attempts : "";
-      var err =
-        status === "failed" && j.error
-          ? '<div class="queue-error">' + esc(j.error) + "</div>"
-          : "";
-      return (
-        '<li class="queue-item"><div class="queue-item-main"><span class="queue-label">' +
-        esc(label) +
-        '</span><span class="queue-status queue-status--' +
-        esc(status) +
-        '">' +
-        esc(status) +
-        '</span></div><div class="queue-item-meta"><span>Queued ' +
-        esc(fmtTime(j.created_at)) +
-        "</span>" +
-        (j.finished_at ? "<span>Finished " + esc(fmtTime(j.finished_at)) + "</span>" : "") +
-        (attempts ? "<span>Attempt " + esc(attempts) + "</span>" : "") +
-        "</div>" +
-        err +
-        "</li>"
-      );
-    }).join("");
-    body.innerHTML = '<ul class="queue-list">' + rows + "</ul>";
+    if (title) title.textContent = d.title;
+    if (line) line.textContent = d.line;
+    if (dups) dups.textContent = d.duplicates.line;
+    if (!body) return;
+    if (!d.jobs || !d.jobs.length) {
+      body.innerHTML = "<p class=\"queue-empty\">No background jobs yet.</p>";
+      return;
+    }
+    body.innerHTML = "<ul class=\"queue-list\">" + d.jobs.map(function (j) {
+      return "<li class=\"queue-item\"><div class=\"queue-item-main\"><span class=\"queue-label\">" + esc(j.when) +
+        "</span><span>" + esc(j.names) + "</span><span class=\"queue-status queue-status--" + esc(j.status) + "\">" +
+        esc(j.status_word) + "</span></div></li>";
+    }).join("") + "</ul>";
   }
 
-  function loadQueue() {
-    var body = document.getElementById("queue-body");
+  function loadData() {
     var stamp = document.getElementById("queue-updated");
-    if (body) body.innerHTML = "<p class=\"queue-empty\">Loading…</p>";
-    return fetch("/api/queue", { credentials: "same-origin" })
-      .then(function (r) {
-        return r.ok ? r.json() : { jobs: [] };
-      })
-      .then(function (data) {
-        renderQueue(data.jobs || []);
-        queueLoaded = true;
-        if (stamp) {
-          stamp.textContent =
-            "Updated " + window.SettingsFmt.clock(new Date());
-        }
-      })
-      .catch(function () {
-        if (body) body.innerHTML = "<p class=\"queue-empty\">Could not load the queue. Try Refresh.</p>";
+    return fetch("/api/settings/data", { credentials: "same-origin" })
+      .then(jsonOrNull)
+      .catch(function () { return null; })
+      .then(function (d) {
+        renderData(d);
+        dataLoaded = !!d;
+        if (stamp && d) stamp.textContent = "Updated " + window.SettingsFmt.clock(new Date());
       });
+  }
+
+  function recalculate() {
+    var btn = document.getElementById("data-recalc");
+    var line = document.getElementById("data-line");
+    btn.disabled = true;
+    if (line) line.textContent = "Recalculating…";
+    var go = function () {
+      return fetch("/api/training-load/refresh", { method: "POST", credentials: "same-origin" });
+    };
+    return (window.ensureCsrfReady ? window.ensureCsrfReady(true) : Promise.resolve()).then(go)
+      .then(function (r) {
+        if (!r.ok) throw new Error("failed");
+        if (window.RevampUI) window.RevampUI.showToast("Recalculated");
+        return loadData();
+      })
+      .catch(function () { if (line) line.textContent = "Could not recalculate. Try again."; })
+      .then(function () { btn.disabled = false; });
+  }
+
+  function toggleDuplicates() {
+    var box = document.getElementById("dup-body");
+    var btn = document.getElementById("data-dups-review");
+    var open = box.hidden;
+    box.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.textContent = open ? "Hide" : "Review";
+    if (open && window.PCDuplicates) window.PCDuplicates.load().then(loadData);
   }
 
   function activateSection(sectionId) {
@@ -96,12 +89,8 @@
       el.setAttribute("tabindex", "-1");
     });
 
-    var ids = sectionId === "profile" ? ["profile", "thresholds", "device-zones"] : [sectionId];
-    var target = document.getElementById("section-" + sectionId);
-    ids.forEach(function (id) {
-      var el = document.getElementById("section-" + id);
-      if (el) { el.style.display = "block"; el.classList.add("active"); }
-    });
+    var el = document.getElementById("section-" + sectionId);
+    if (el) { el.style.display = "block"; el.classList.add("active"); }
     document.querySelectorAll('[data-section="' + sectionId + '"]').forEach(function (navItem) {
       navItem.classList.add("active");
       navItem.setAttribute("aria-selected", "true");
@@ -112,7 +101,8 @@
         nav.scrollLeft = navItem.offsetLeft - (nav.clientWidth - navItem.offsetWidth) / 2;
       }
     });
-    if (sectionId === "queue" && !queueLoaded) loadQueue();
+    if (sectionId === "data" && !dataLoaded) loadData();
+    if (sectionId === "phone" && window._v2SettingsRefreshPhone) window._v2SettingsRefreshPhone();
     if (sectionId === "integrations" && window._v2SettingsRefreshIntegrations) {
       window._v2SettingsRefreshIntegrations();
     }
@@ -121,10 +111,10 @@
   // Hash aliases: menu/deep links → section ids. #stryd-password opens Connections
   // and focuses the field once the Stryd card has rendered it (#2072).
   var HASH_ALIASES = {
-    "phone-app": "training-rules",
+    "phone-app": "phone",
     "connections": "integrations",
-    "zones": "profile", "thresholds": "profile",
-    "data": "queue",
+    "zones": "training", "thresholds": "training", "training-rules": "training",
+    "queue": "data", "duplicates": "data",
     "stryd-password": "integrations",
   };
 
@@ -150,6 +140,7 @@
   navItems.forEach(function (btn) {
     btn.addEventListener("click", function () {
       var section = btn.getAttribute("data-section");
+      if (window.SettingsSaveBar && !window.SettingsSaveBar.confirmLeave()) return;
       if (window.location.hash !== "#" + section) window.location.hash = section;
       else activateSection(section);
     });
@@ -160,7 +151,11 @@
   });
 
   var queueRefresh = document.getElementById("queue-refresh");
-  if (queueRefresh) queueRefresh.addEventListener("click", function () { loadQueue(); });
+  if (queueRefresh) queueRefresh.addEventListener("click", function () { loadData(); });
+  var recalc = document.getElementById("data-recalc");
+  if (recalc) recalc.addEventListener("click", recalculate);
+  var dupsBtn = document.getElementById("data-dups-review");
+  if (dupsBtn) dupsBtn.addEventListener("click", toggleDuplicates);
 
   activateSection(getSectionFromHash());
 })();

@@ -652,8 +652,7 @@
             if (cfg && cfg.configured === false) {
               intFeedback(
                 'strava-feedback',
-                'Strava OAuth is not configured on this server. Missing: ' +
-                  ((cfg.missing && cfg.missing.length) ? cfg.missing.join(', ') : 'STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, STRAVA_STATE_SECRET') + '.',
+                'Strava is not set up on this server yet, so it cannot be connected here.',
                 'error'
               );
             }
@@ -1171,10 +1170,10 @@
         if (!el) return;
         if (status === 'connected') {
           el.className = 'integration-badge integration-badge--connected';
-          el.textContent = 'Connected';
+          el.textContent = 'Up to date';
         } else if (status === 'error') {
-          el.className = 'integration-badge integration-badge--disconnected';
-          el.textContent = 'Error';
+          el.className = 'integration-badge integration-badge--reauth';
+          el.textContent = 'Sign in again';
         } else {
           el.className = 'integration-badge integration-badge--disconnected';
           el.textContent = 'Not connected';

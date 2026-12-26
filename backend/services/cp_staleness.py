@@ -194,7 +194,21 @@ def get_cp_status(session, user_id, today: date) -> dict:
         latest_stryd_cp(session, user_id),
     )
     out["cp_source"] = getattr(prefs, "ftp_w_source", None)
+    out["suggestion_line"] = suggestion_line(out)
     return out
+
+
+def suggestion_line(status: dict) -> Optional[str]:
+    """Why the suggested CP is offered: the run behind it and the value now on file."""
+    basis, sug, cur = status.get("suggestion_basis"), status.get("suggested_cp_w"), status.get("current_cp_w")
+    if not sug or not basis:
+        return None
+    d = _as_date(basis.get("date"))
+    if isinstance(d, str):
+        d = date.fromisoformat(d)
+    when = f"{d.day} {d.strftime('%b')}" if d else "recently"
+    mins = int(round((basis.get("duration_seconds") or 0) / 60))
+    return f"From your {mins} minute run on {when} at {basis.get('avg_power_w')} W. Now {cur} W."
 
 
 def validate_cp(value: Any) -> Optional[str]:

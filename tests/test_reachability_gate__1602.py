@@ -700,7 +700,6 @@ _BASELINE_ORPHANS_API: dict[str, str] = {
     # maintenance/admin verbs have no frontend caller.
     "/api/training-load/backfill": "No frontend caller; training-log.js fetches /api/training-load/weekly instead.",
     "/api/training-load/recompute": "No frontend caller (see cluster note above).",
-    "/api/training-load/refresh": "No frontend caller (see cluster note above). The one 'refresh' hit anywhere in frontend is an unrelated <meta http-equiv=\"refresh\"> tag in preferences.html.",
 
     # /api/training/muscle-load is permanently exempt (Perf card removed).
     # training-plan.js still calls /api/training/plan-check — not these five.

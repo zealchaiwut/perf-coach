@@ -204,7 +204,7 @@ def test_profile_devices_markup():
     html = (REPO / "frontend" / "pages" / "v2-settings.html").read_text(encoding="utf-8")
     js = (REPO / "frontend" / "js" / "settings-profile.js").read_text(encoding="utf-8")
     assert "profile-devices" in html
-    assert "Sign out device" in js
+    assert "Sign out" in js and "This device" in js  # #2392: short names, current device marked
     assert "/api/mobile/devices" in js
 
 
