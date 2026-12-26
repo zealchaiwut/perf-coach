@@ -1,16 +1,21 @@
 (function () {
   "use strict";
 
+  // Weekly check-in, three steps, one open at a time (#2391, board 26e).
+  // The backend owns every number and sentence (`data.steps`, `data.next_week`); this file only renders them
+  // and remembers which step is open (PATCH open_step) so leaving and coming back continues there.
   var root = document.getElementById("wci-root");
   var weekLabel = document.getElementById("wci-week-label");
+  var stepBar = document.getElementById("wci-steps");
   var state = null;
   var parsedItems = [];
+  var discuss = false;
   var saveTimer = null;
   var esc = window.AppCommon && window.AppCommon.escapeHtml
     ? window.AppCommon.escapeHtml.bind(window.AppCommon)
     : function (s) { return String(s == null ? "" : s); };
-  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var CHECK = '<svg class="wci-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
   function toast(msg) {
     var el = document.getElementById("rv-toast");
@@ -26,42 +31,6 @@
     if (el) el.textContent = msg || "";
   }
 
-  function isoParts(iso) {
-    var p = String(iso || "").slice(0, 10).split("-");
-    return { y: parseInt(p[0], 10), m: parseInt(p[1], 10), d: parseInt(p[2], 10) };
-  }
-
-  function utcDate(iso) {
-    var p = isoParts(iso);
-    if (!p.y || !p.m || !p.d) return null;
-    return new Date(Date.UTC(p.y, p.m - 1, p.d));
-  }
-
-  function fmtDayMon(d) {
-    return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()];
-  }
-
-  function weekSubtitle(weekStart) {
-    var start = utcDate(weekStart);
-    if (!start) return "";
-    var end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + 6));
-    var wd = WEEKDAYS[end.getUTCDay()];
-    return wd + " " + fmtDayMon(end) + " · week " + start.getUTCDate() + "–" + fmtDayMon(end) +
-      " · 5 minutes, then copy to Claude";
-  }
-
-  var WF = window.WciFormat;
-
-  function fmtNA(field) {
-    return { text: WF.fieldText(field), missing: WF.missing(field) };
-  }
-
-  function naTitle(field) {
-    return (!field || field.status === "not_available" || field.value == null)
-      ? ' title="Not available: ask me"'
-      : "";
-  }
-
   function csrfFetch(url, opts) {
     if (window.AppCommon && typeof window.AppCommon.fetchWithCsrf === "function") {
       return window.AppCommon.fetchWithCsrf(url, opts);
@@ -69,50 +38,53 @@
     return fetch(url, opts);
   }
 
-  function patch(body) {
-    setStatus("Saving…");
+  function patchJson(body) {
     return csrfFetch("/api/weekly-check-in", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }).then(function (r) {
-      if (!r.ok) throw new Error("save");
-      return r.json();
-    }).then(function (d) {
-      state = d;
-      var preview = document.getElementById("wci-preview");
-      if (preview) preview.textContent = d.prompt_preview || "";
-      setStatus("Saved");
-      return d;
-    }).catch(function () {
-      setStatus("");
-      toast("Could not save, try again");
-      throw new Error("save");
-    });
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    }).then(function (r) { if (!r.ok) throw new Error("save"); return r.json(); });
   }
 
   function debouncePatch(body, okToast) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      patch(body).then(function () { if (okToast) toast(okToast); }).catch(function () {});
+      setStatus("Saving…");
+      patchJson(body).then(function () {
+        setStatus("Saved");
+        if (okToast) toast(okToast);
+      }).catch(function () { setStatus(""); toast("Could not save, try again"); });
     }, 300);
   }
 
   function segButtons(name, options, current, aria) {
-    return '<div class="wci-seg" role="group" aria-label="' + esc(aria) + '">' +
+    return '<div class="wci-seg wci-seg--fill" role="group" aria-label="' + esc(aria) + '">' +
       options.map(function (opt) {
         var on = String(current) === String(opt.value);
-        return '<button type="button" class="rv-pick" data-field="' + esc(name) +
-          '" data-val="' + esc(opt.value) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+        return '<button type="button" class="rv-pick' +
+          '" data-field="' + esc(name) + '" data-val="' + esc(opt.value) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
           esc(opt.label) + "</button>";
       }).join("") + "</div>";
   }
 
+  function stepsData() { return (state && state.steps) || {}; }
+  function openStep() { return stepsData().open || 1; }
+
+  // ── Rendering ──
+  function closedCard(n, name, line) {
+    return '<section class="rv-card wci-closed" data-checkin-step="' + n + '">' +
+      '<div class="wci-closed-main">' + CHECK + '<b class="wci-closed-name">' + esc(name) + "</b>" +
+      '<span class="rv-subtitle wci-closed-line">' + esc(line) + "</span></div>" +
+      '<button type="button" class="rv-btn rv-btn--text" data-reopen="' + n + '" aria-label="Change ' + esc(name) + '">Change</button></section>';
+  }
+
+  function waitingCard(n, name, hint) {
+    return '<section class="rv-card wci-waiting" data-checkin-step="' + n + '">' +
+      '<div class="wci-closed-main"><b class="wci-closed-name">' + n + "</b><b class=\"wci-closed-name\">" + esc(name) + "</b>" +
+      '<span class="rv-subtitle wci-closed-line">' + esc(hint) + "</span></div></section>";
+  }
+
   function renderChanges(items) {
-    if (!items || !items.length) {
-      return '<p class="rv-subtitle">Nothing carried from last week.</p>';
-    }
-    return items.map(function (c) {
+    if (!items || !items.length) return "";
+    return '<div class="wci-changes"><h3 class="rv-label">Last week\'s changes</h3>' + items.map(function (c) {
       var st = c.status || "not_yet";
       var sub = [c.change_type, c.detail].filter(Boolean).join(" · ");
       return '<div class="wci-change" data-change="' + esc(c.id) + '">' +
@@ -121,48 +93,118 @@
         '<div class="wci-seg" role="group" aria-label="' + esc(c.text || "change") + ' status">' +
         [["done", "Done"], ["partly", "Partly"], ["not_yet", "Not yet"]].map(function (pair) {
           var on = st === pair[0];
-          return '<button type="button" class="rv-pick" data-status="' + pair[0] +
-            '" aria-pressed="' + (on ? "true" : "false") + '">' + pair[1] + "</button>";
+          return '<button type="button" class="rv-pick' +
+            '" data-status="' + pair[0] + '" aria-pressed="' + (on ? "true" : "false") + '">' + pair[1] + "</button>";
         }).join("") + "</div></div>";
-    }).join("");
+    }).join("") + "</div>";
   }
 
-  var DASH = "\u0000dash";
-  function tile(label, main, suffix, extraCls, title) {
-    return '<div class="wci-tile' + (extraCls ? " " + extraCls : "") + '"' + (title || "") + ">" +
-      '<span class="wci-tile-lbl">' + esc(label) + "</span>" +
-      '<span class="rv-mono wci-tile-val">' + (main === DASH ? RvWords.dash("Not available yet. Ask the coach.") : esc(main)) +
-      (suffix ? '<span class="wci-tile-suf">' + esc(suffix) + "</span>" : "") +
-      "</span></div>";
+  function renderTile(t) {
+    var val = t.value == null ? RvWords.dash("Not available yet.") : esc(t.value);
+    return '<div class="wci-tile' + (t.flag ? " is-flag" : "") + '" data-tile="' + esc(t.key) + '">' +
+      '<span class="wci-tile-lbl">' + esc(t.label) + "</span>" +
+      '<span class="rv-mono wci-tile-val">' + val + (t.value != null && t.unit ? '<span class="wci-tile-suf">' + esc(t.unit) + "</span>" : "") + "</span>" +
+      (t.sub ? '<span class="rv-subtitle wci-tile-sub">' + esc(t.sub) + "</span>" : "") + "</div>";
   }
 
-  function renderSnapshot(snap) {
-    snap = snap || {};
-    var tss = fmtNA(snap.week_tss);
-    var wt = fmtNA(snap.avg_7d_kg);
-    var steps = fmtNA(snap.steps_avg);
-    var feetB = fmtNA(snap.foot_blocks_done);
-    var runs = fmtNA(snap.runs_in_week);
-    var fuel = fmtNA(snap.fuel_rehearsals_done);
-    var fuelDue = fmtNA(snap.fuel_rehearsals_due);
-    var races = snap.races || [];
-    var raceText = races.length
-      ? races.map(function (r) { return r.name; }).join(", ")
-      : "none this week";
-    var rate = snap.weekly_rate_kg;
-    var wtCls = "";
-    if (rate && rate.status === "ok" && rate.value != null && Number(rate.value) < 0) wtCls = "is-good";
-    var stepsCls = "";
-    return '<div class="wci-snap-grid">' +
-      tile("Sessions", WF.sessionsText(snap.sessions_done, snap.sessions_planned), "", "", naTitle(snap.sessions_done)) +
-      tile("Load", tss.missing ? DASH : tss.text, tss.missing ? "" : " TSS", "", naTitle(snap.week_tss)) +
-      tile("Longest run", WF.longestRunText(snap.longest_run_seconds, snap.longest_run_target_seconds), "", "", naTitle(snap.longest_run_seconds)) +
-      tile("Weight · 7-day average", wt.text, "", wtCls, naTitle(snap.avg_7d_kg)) +
-      tile("Steps · avg", steps.text, "", stepsCls, naTitle(snap.steps_avg)) +
-      tile("Foot blocks", feetB.missing || runs.missing ? DASH : feetB.text + " / " + runs.text + " runs", "", "", naTitle(snap.foot_blocks_done)) +
-      tile("Fuel rehearsals", fuel.missing || fuelDue.missing ? DASH : fuel.text + " / " + fuelDue.text, "", "", naTitle(snap.fuel_rehearsals_done)) +
-      tile("Races", raceText, "") +
-      "</div>";
+  function renderStep1(st) {
+    return '<section class="rv-card rv-stack wci-open" id="step-1" data-checkin-step="1">' +
+      '<h2 class="rv-title wci-open-title">Look back</h2>' +
+      '<p class="wci-summary" id="wci-summary">' + esc(st.summary || "") + "</p>" +
+      '<div class="wci-snap-grid">' + (st.tiles || []).map(renderTile).join("") + "</div>" +
+      renderChanges(state.carried_changes) +
+      '<div class="wci-actions"><button type="button" class="rv-btn rv-btn--primary" data-go="2">Next: three scores</button></div></section>';
+  }
+
+  function renderStep2(st) {
+    var self = state.self_report || {};
+    return '<section class="rv-card rv-stack wci-open" id="step-2" data-checkin-step="2">' +
+      '<h2 class="rv-title wci-open-title">Three scores</h2>' +
+      '<p class="rv-subtitle">Only what the app cannot see.</p>' +
+      (st.scores || []).map(function (sc) {
+        return '<div class="wci-score-row"><div><p class="wci-score-title">' + esc(sc.title) + "</p>" +
+          '<p class="rv-subtitle">' + esc(sc.hint) + "</p></div>" +
+          segButtons(sc.key, sc.options || [], self[sc.key], sc.title + " score") + "</div>";
+      }).join("") +
+      '<div class="wci-score-row"><label for="wci-note" class="wci-score-title">Anything else <span class="rv-subtitle">(optional)</span></label>' +
+      '<textarea id="wci-note" rows="2" class="rv-input wci-textarea" placeholder="For example, travel next week">' +
+      esc(self.note || "") + "</textarea></div>" +
+      '<div class="wci-actions"><span class="rv-subtitle">Saved as you go</span>' +
+      '<button type="button" class="rv-btn rv-btn--primary" data-go="3">Next: next week</button></div></section>';
+  }
+
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var FOCUS = [["easier", "Easier week"], ["normal", "Normal"], ["push", "Push a bit"]];
+
+  function pick(on, attrs, label, extra) {
+    return '<button type="button" class="rv-pick" ' + attrs +
+      ' aria-pressed="' + (on ? "true" : "false") + '">' + label + (extra || "") + "</button>";
+  }
+
+  function renderNextWeek(nw, done) {
+    nw = nw || {};
+    var blocked = {};
+    (nw.blocked || []).forEach(function (b) { blocked[b.day] = b.mode; });
+    var sore = {};
+    (nw.soreness || []).forEach(function (x) { sore[x.area] = x.severity; });
+    var hours = nw.hours != null ? nw.hours : nw.hours_default;
+    var h = '<section class="rv-card rv-stack wci-open" id="wci-next" data-checkin-step="3">' +
+      '<h2 class="rv-title wci-open-title">' + esc(nw.title || "Next week") + "</h2>" +
+      '<p class="rv-subtitle">' + esc(nw.range_label || "") + (nw.started ? " has already started. Done sessions stay." : "") + "</p>" +
+      '<div class="wci-score-row"><div><p class="wci-score-title">Days I can\'t train</p>' +
+      '<p class="rv-subtitle">Tap again for easy only, again to clear</p></div>' +
+      '<div class="wci-seg wci-seg--fill" role="group" aria-label="Days I can\'t train">' +
+      DAYS.map(function (d, i) {
+        var m = blocked[i];
+        return pick(!!m, 'data-nw-day="' + i + '"', esc(d), m ? '<span class="wci-tile-suf">' + (m === "easy" ? "Easy" : "Off") + "</span>" : "");
+      }).join("") + "</div></div>" +
+      '<div class="wci-score-row"><div><p class="wci-score-title">Hours</p>' +
+      '<p class="rv-subtitle">' + (nw.hours_default != null ? esc(RvWords.duration(Number(nw.hours_default) * 60)) + " in Plan settings" : "Not set in Plan settings") + "</p></div>" +
+      '<div class="wci-seg" role="group" aria-label="Hours available">' +
+      '<button type="button" class="rv-pick" data-nw-hours="-0.5" aria-label="Fewer hours">−</button>' +
+      '<span class="rv-mono wci-hours" id="wci-hours" data-hours="' + esc(hours == null ? "" : hours) + '">' +
+      (hours == null ? RvWords.dash("Hours not set yet. Use + to add some.") : esc(RvWords.duration(Number(hours) * 60))) + "</span>" +
+      '<button type="button" class="rv-pick" data-nw-hours="0.5" aria-label="More hours">+</button></div></div>' +
+      '<div class="wci-score-row"><div><p class="wci-score-title">Soreness</p><p class="rv-subtitle">Tap an area, again for light or real</p></div>' +
+      '<div class="wci-seg wci-seg--fill" role="group" aria-label="Soreness">' +
+      (nw.soreness_areas || []).map(function (a) {
+        var sv = sore[a];
+        return pick(!!sv, 'data-nw-sore="' + esc(a) + '"', esc(a.charAt(0).toUpperCase() + a.slice(1)), sv ? '<span class="wci-tile-suf">' + esc(sv) + "</span>" : "");
+      }).join("") + pick(!(nw.soreness || []).length, 'data-nw-sore="none"', "None") + "</div></div>" +
+      '<div class="wci-score-row"><div><p class="wci-score-title">Focus</p></div>' +
+      '<div class="wci-seg wci-seg--fill" role="group" aria-label="Focus">' +
+      FOCUS.map(function (f) { return pick((nw.focus || "normal") === f[0], 'data-field="nw-focus" data-val="' + f[0] + '"', f[1]); }).join("") + "</div></div>" +
+      (nw.refine_available ? '<label class="rv-row rv-subtitle" id="wci-refine-row"><input type="checkbox" class="rv-check" id="wci-refine"' +
+        (nw.refine_ai ? " checked" : "") + "> Refine with AI</label>" : "") +
+      '<div class="wci-effects" id="wci-effects" aria-live="polite"><b class="wci-effects-title">What this changes in the draft</b>' +
+      '<div id="wci-effects-body"></div></div>' +
+      (done ? "" : '<div class="wci-actions"><button type="button" class="rv-btn rv-btn--secondary" id="wci-discuss" aria-expanded="' + (discuss ? "true" : "false") + '">Discuss with AI first</button>' +
+        '<button type="button" class="rv-btn rv-btn--primary" id="wci-complete">Finish and draft the week</button></div>') +
+      "</section>";
+    return h;
+  }
+
+  function renderDiscuss(data) {
+    return '<section class="rv-card rv-stack" id="wci-discuss-card">' +
+      '<div class="rv-row"><h2 class="rv-label">Discuss with AI</h2></div>' +
+      '<div class="wci-actions wci-actions--between"><span>1 &nbsp;Copy the week into your AI chat</span>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--secondary" id="wci-copy">Copy</button></div>' +
+      '<label for="wci-paste" class="wci-score-title">2 &nbsp;Paste the answer here</label>' +
+      '<textarea id="wci-paste" class="rv-input wci-textarea" rows="4" placeholder="Paste change list"></textarea>' +
+      '<details class="wci-prompt-text"><summary>Show the text</summary>' +
+      '<pre class="wci-preview" id="wci-preview" tabindex="0" aria-label="Text to copy">' + esc(data.prompt_preview || "") + "</pre></details>" +
+      '<div class="wci-parse-actions"><button type="button" class="rv-btn rv-btn--secondary" id="wci-parse">Preview changes</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="wci-edit-paste" hidden>Edit before saving</button>' +
+      '<button type="button" class="rv-btn rv-btn--secondary" id="wci-apply" hidden>Save to week</button></div>' +
+      '<div id="wci-parsed-panel" class="wci-parsed-panel" hidden aria-live="polite">' +
+      '<p class="rv-label">Will be saved to this week</p><ul id="wci-parsed" class="rv-stack"></ul></div></section>';
+  }
+
+  function renderDone(nw) {
+    return '<section class="rv-card rv-stack wci-done" id="wci-done" tabindex="-1">' +
+      '<div class="wci-closed-main">' + CHECK + '<h2 class="rv-title wci-open-title">Done</h2></div>' +
+      '<p class="rv-subtitle">' + esc((nw.title || "Next week") + " " + (nw.range_label || "") + " is drafted.") + "</p>" +
+      '<div class="wci-effects"><b class="wci-effects-title">What changes next week</b><div id="wci-done-effects"></div></div></section>';
   }
 
   function renderError() {
@@ -175,166 +217,65 @@
     if (btn) btn.addEventListener("click", load);
   }
 
-  // The current step is the first one not done (backend `current_step`), not whichever card was scrolled to.
-  function markCurrentStep(n) {
-    document.querySelectorAll(".wci-step[href^='#step-']").forEach(function (a) {
-      var on = a.getAttribute("href") === "#step-" + n;
-      a.classList.toggle("is-on", on);
-      if (on) a.setAttribute("aria-current", "step"); else a.removeAttribute("aria-current");
+  function paintStepBar(st) {
+    if (!stepBar) return;
+    var cur = st.open || 1;
+    stepBar.querySelectorAll(".wci-step").forEach(function (b) {
+      var n = parseInt(b.getAttribute("data-step"), 10);
+      var on = n === cur;
+      b.classList.toggle("is-on", on);
+      b.classList.toggle("is-done", n < cur || (st.completed && n <= 3));
+      b.disabled = n > cur && !st.completed;
+      if (on) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
     });
   }
 
-  function bindStepper() {}
-
-  function render(data) {
+  function render(data, focusSel) {
     state = data;
     parsedItems = [];
-    var noteKeep = "";
-    var pasteKeep = "";
-    var noteEl = document.getElementById("wci-note");
-    var pasteEl = document.getElementById("wci-paste");
-    if (noteEl) noteKeep = noteEl.value;
-    if (pasteEl) pasteKeep = pasteEl.value;
-    var snap = data.snapshot || {};
-    var self = data.self_report || {};
-    if (noteKeep) self.note = noteKeep;
-    var streak = data.streak_days_to_a_race;
-    var raceName = (snap.races && snap.races[0] && snap.races[0].name) || "";
-    var step1Sub = raceName ? "from the " + raceName + " debrief" : "";
-    var streakHtml = '<section class="rv-card rv-card--soft rv-stack wci-streak-card">' +
-      '<h2 class="rv-label">Streak</h2>';
-    if (data.checkins_done != null && data.checkins_target != null) {
-      streakHtml += '<div class="rv-row"><span>Check-ins done</span><span class="rv-mono wci-streak">' +
-        esc(data.checkins_done) + " / " + esc(data.checkins_target) +
-        (raceName ? " to " + esc(raceName) : "") + "</span></div>";
-    }
-    if (streak != null) {
-      streakHtml += '<p class="rv-subtitle">Days to next A race · ' + esc(streak) + "</p>";
-    } else {
-      streakHtml += '<p class="rv-subtitle">No A race scheduled.</p>';
-    }
-    streakHtml += '<p class="rv-subtitle">A missed Sunday rolls into the next one. It never asks you to make it up.</p></section>';
-
+    var st = data.steps || {};
+    var cur = st.open || 1;
+    var lines = st.lines || {};
+    var names = {};
+    (st.steps || []).forEach(function (s) { names[s.n] = s; });
+    var done = !!st.completed;
+    if (weekLabel && st.week_label) weekLabel.textContent = st.week_label;
+    var html = "";
+    [1, 2, 3].forEach(function (n) {
+      var meta = names[n] || { name: "Step " + n, hint: "" };
+      if (n === cur) {
+        html += n === 1 ? renderStep1(st) : n === 2 ? renderStep2(st) : renderNextWeek(data.next_week, done);
+        if (n === 3 && discuss && !done) html += renderDiscuss(data);
+      } else if (n < cur) {
+        html += closedCard(n, meta.name, lines[String(n)] || "");
+      } else {
+        html += waitingCard(n, meta.name, meta.hint);
+      }
+    });
+    if (done && cur === 3) html += renderDone(data.next_week || {});
     root.removeAttribute("aria-busy");
-    root.innerHTML =
-      '<div class="wci-col">' +
-      '<section class="rv-card rv-stack" id="step-1" data-checkin-step="1">' +
-      '<div class="rv-row"><h2 class="rv-label">1 · Last week\'s changes</h2>' +
-      (step1Sub ? '<span class="rv-subtitle">' + esc(step1Sub) + "</span>" : "") + "</div>" +
-      renderChanges(data.carried_changes) + "</section>" +
-      '<section class="rv-card rv-stack" id="step-2" data-checkin-step="2">' +
-      '<div class="rv-row"><h2 class="rv-label">2 · Check the week</h2>' +
-      '<a href="/v2/training/log">Training log</a></div>' +
-      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--secondary" id="wci-refresh">Refresh</button></div>' +
-      renderSnapshot(snap) + "</section>" +
-      '<section class="rv-card rv-stack" id="step-3" data-checkin-step="3">' +
-      '<div class="rv-row"><h2 class="rv-label">3 · Three quick scores</h2>' +
-      '<span class="rv-subtitle">the only things the app can\'t see</span></div>' +
-      '<div class="wci-score-row"><div><p class="wci-score-title">Feet</p>' +
-      '<p class="rv-subtitle">0 fine · 3 pain or numbness</p></div>' +
-      segButtons("feet", [{ value: "0", label: "0" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }], self.feet, "Feet score 0 to 3") +
-      "</div>" +
-      '<div class="wci-score-row"><div><p class="wci-score-title">Sleep</p>' +
-      '<p class="rv-subtitle">bed before 12:30 on how many nights</p></div>' +
-      segButtons("bed_bucket", [{ value: "0-2", label: "0–2" }, { value: "3-4", label: "3–4" }, { value: "5-7", label: "5–7" }], self.bed_bucket, "Bed bucket") +
-      "</div>" +
-      '<div class="wci-score-row"><div><p class="wci-score-title">Motivation</p>' +
-      '<p class="rv-subtitle">how training felt this week</p></div>' +
-      segButtons("motivation", [{ value: "low", label: "Low" }, { value: "ok", label: "OK" }, { value: "high", label: "High" }], self.motivation, "Motivation") +
-      "</div>" +
-      '<label for="wci-note">Anything else</label>' +
-      '<textarea id="wci-note" rows="3" class="rv-input wci-textarea" placeholder="Optional · e.g. travel next week, coach changed Thursday">' +
-      esc(self.note || "") + "</textarea></section>" +
-      renderNextWeek(data.next_week) + "</div>" +
-      '<div class="wci-col">' +
-      '<section class="rv-card rv-stack" id="wci-effects" aria-live="polite"><h2 class="rv-label">What this check-in changes in next week\'s draft</h2>' +
-      '<div id="wci-effects-body"><p class="rv-subtitle">Loading…</p></div></section>' +
-      '<section class="rv-card rv-stack wci-prompt-card" id="step-4" data-checkin-step="4">' +
-      '<div class="rv-row"><h2 class="rv-label wci-prompt-lbl">4 · Copy · talk · paste back</h2></div>' +
-      '<details class="wci-prompt-text"><summary>Show the text</summary>' +
-      '<pre class="wci-preview" id="wci-preview" tabindex="0" aria-label="Text to copy">' +
-      esc(data.prompt_preview || "") + "</pre></details>" +
-      '<button type="button" class="rv-btn rv-btn--lime" id="wci-copy">Copy for Claude</button></section>' +
-      '<section class="rv-card rv-stack">' +
-      '<div class="rv-row"><h2 class="rv-label">Paste the reply</h2>' +
-      '<span class="rv-subtitle">reads the CHANGES TO APPLY block</span></div>' +
-      '<label for="wci-paste">Claude\'s reply</label>' +
-      '<textarea id="wci-paste" class="rv-input wci-textarea" rows="5" placeholder="Paste change list">' +
-      esc(pasteKeep) + "</textarea>" +
-      '<div class="wci-parse-actions">' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="wci-parse">Preview changes</button>' +
-      '<button type="button" class="rv-btn rv-btn--secondary" id="wci-edit-paste" hidden>Edit before saving</button>' +
-      '<button type="button" class="rv-btn" id="wci-apply" hidden>Save to week</button></div>' +
-      '<div id="wci-parsed-panel" class="wci-parsed-panel" hidden aria-live="polite">' +
-      '<p class="rv-label">Will be saved to this week</p><ul id="wci-parsed" class="rv-stack"></ul></div>' +
-      '<p class="rv-subtitle">Next Sunday opens on step 1 with these three, so nothing gets lost between weeks.</p>' +
-      "</section>" + streakHtml + "</div>";
-
-    markCurrentStep(WF.currentStep(data));
-    bindStepper();
-    bindCardEvents();
-    bindNextWeek();
-    refreshEffects();
+    root.innerHTML = html;
+    paintStepBar(st);
+    bindAll();
+    if (cur === 3) refreshEffects();
+    if (focusSel) {
+      var f = root.querySelector(focusSel);
+      if (f) f.focus({ preventScroll: false });
+    }
   }
 
-  // ── T-5 Next week block. All numbers and effect text come from the API (Python); JS only renders. ──
-  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  var FOCUS = [["normal", "Normal"], ["easier", "Easier week"], ["push", "Push a bit"]];
-
-  function renderNextWeek(nw) {
-    nw = nw || {};
-    var blocked = {};
-    (nw.blocked || []).forEach(function (b) { blocked[b.day] = b.mode; });
-    var sore = {};
-    (nw.soreness || []).forEach(function (x) { sore[x.area] = x.severity; });
-    var hours = nw.hours != null ? nw.hours : nw.hours_default;
-    var h = '<section class="rv-card rv-stack" id="wci-next" data-checkin-step="next">' +
-      '<div class="rv-row"><h2 class="rv-label">' + esc(nw.title || "Next week") + ' · ' + esc(rangeLabel(nw.week_start, nw.week_end)) + '</h2>' +
-      '<span class="rv-subtitle">drafts next week when you complete</span></div>' +
-      '<div class="wci-score-row"><div><p class="wci-score-title">Days I can\'t train</p>' +
-      '<p class="rv-subtitle">Tap to block a day, tap again for Easy only, again to clear</p></div>' +
-      '<div class="wci-seg" role="group" aria-label="Days I can\'t train">' +
-      DAYS.map(function (d, i) {
-        var m = blocked[i];
-        return '<button type="button" class="rv-pick" data-nw-day="' + i + '" aria-pressed="' + (m ? "true" : "false") + '">' +
-          esc(d) + (m ? '<span class="wci-tile-suf"> · ' + (m === "easy" ? "Easy only" : "No training") + "</span>" : "") + "</button>";
-      }).join("") + "</div></div>" +
-      '<div class="wci-score-row"><div><p class="wci-score-title">Hours available</p>' +
-      '<p class="rv-subtitle">From Plan settings: ' + esc(nw.hours_default != null ? RvWords.duration(Number(nw.hours_default) * 60) : "not set") + "</p></div>" +
-      '<div class="wci-seg" role="group" aria-label="Hours available">' +
-      '<button type="button" class="rv-pick" data-nw-hours="-0.5" aria-label="Fewer hours">−</button>' +
-      '<span class="rv-mono wci-tile-val" id="wci-hours" data-hours="' + esc(hours == null ? "" : hours) + '">' + (hours == null ? RvWords.dash("Hours not set yet. Use + to add some.") : esc(RvWords.duration(Number(hours) * 60))) + "</span>" +
-      '<button type="button" class="rv-pick" data-nw-hours="0.5" aria-label="More hours">+</button></div></div>' +
-      '<div class="wci-score-row"><div><p class="wci-score-title">Soreness</p>' +
-      '<p class="rv-subtitle">Tap an area, tap again for light / real</p></div>' +
-      '<div class="wci-seg" role="group" aria-label="Soreness">' +
-      (nw.soreness_areas || []).map(function (a) {
-        var sv = sore[a];
-        return '<button type="button" class="rv-pick" data-nw-sore="' + esc(a) + '" aria-pressed="' + (sv ? "true" : "false") + '">' +
-          esc(a.charAt(0).toUpperCase() + a.slice(1)) + (sv ? " · " + esc(sv) : "") + "</button>";
-      }).join("") +
-      '<button type="button" class="rv-pick" data-nw-sore="none" aria-pressed="' + ((nw.soreness || []).length ? "false" : "true") + '">None</button></div></div>' +
-      '<div class="wci-score-row"><div><p class="wci-score-title">Focus</p>' +
-      '<p class="rv-subtitle">Easier ≈ −15% target · Push ≈ +5%, never past the ramp limit</p></div>' +
-      segButtons("nw-focus", FOCUS.map(function (f) { return { value: f[0], label: f[1] }; }), nw.focus || "normal", "Focus") + "</div>" +
-      (nw.refine_available ? '<label class="rv-row rv-subtitle" id="wci-refine-row"><input type="checkbox" id="wci-refine"' +
-        (nw.refine_ai ? " checked" : "") + '> Refine with AI <span>(web only · draft stays Python until you accept)</span></label>' : "") +
-      '<div class="rv-row"><button type="button" class="rv-btn rv-btn--lime" id="wci-complete">Complete and draft ' +
-      esc(rangeLabel(nw.week_start, nw.week_end)) + "</button>" +
-      (nw.drafted ? '<span class="rv-subtitle" id="wci-drafted">Drafted</span>' : "") + "</div></section>";
-    return h;
+  function goTo(n, focusSel) {
+    if (!state) return;
+    state.steps.open = n;
+    discuss = discuss && n === 3;
+    render(state, focusSel || "#step-" + n + " h2, #wci-next h2");
+    var h = root.querySelector(".wci-open-title");
+    if (h) { h.setAttribute("tabindex", "-1"); h.focus(); }
+    patchJson({ open_step: n }).then(function () { setStatus("Saved"); }).catch(function () { toast("Could not save, try again"); });
   }
 
-  function rangeLabel(a, b) {
-    var s = utcDate(a), e = utcDate(b);
-    if (!s || !e) return "";
-    return s.getUTCDate() + "–" + fmtDayMon(e);
-  }
-
-  function nwState() {
-    var nw = (state && state.next_week) || {};
-    return nw;
-  }
+  // ── Next week block. All numbers and effect text come from the API; JS only renders. ──
+  function nwState() { return (state && state.next_week) || {}; }
 
   function nwBody() {
     var nw = nwState();
@@ -347,48 +288,44 @@
     if (nw.hours != null) body.next_hours = nw.hours;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      csrfFetch("/api/weekly-check-in", {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      }).then(function (r) { if (!r.ok) throw new Error("save"); setStatus("Saved"); })
-        .catch(function () { toast("Could not save, try again"); });
+      patchJson(body).then(function () { setStatus("Saved"); }).catch(function () { toast("Could not save, try again"); });
     }, 300);
     refreshEffects();
   }
 
-  function paintBlock() {
+  function paintBlock(focusSel) {
     var host = document.getElementById("wci-next");
     if (!host) return;
     var tmp = document.createElement("div");
-    tmp.innerHTML = renderNextWeek(nwState());
+    tmp.innerHTML = renderNextWeek(nwState(), !!(state.steps && state.steps.completed));
     host.parentNode.replaceChild(tmp.firstChild, host);
     bindNextWeek();
+    if (focusSel) {
+      var f = document.querySelector(focusSel);
+      if (f) f.focus();
+    }
   }
 
   var effectsSeq = 0;
   function refreshEffects() {
-    var body = document.getElementById("wci-effects-body");
-    if (!body) return;
     var seq = ++effectsSeq;
     csrfFetch("/api/weekly-check-in/preview", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(nwBody()),
     }).then(function (r) { if (!r.ok) throw new Error("preview"); return r.json(); })
       .then(function (p) {
         if (seq !== effectsSeq) return;
-        var el = document.getElementById("wci-effects-body");
-        if (!el) return;
-        el.innerHTML = (p.effects || []).map(function (e) {
-          return '<div class="rv-row" data-effect="' + esc(e.key) + '"><span aria-hidden="true">' + esc(e.icon) + "</span>" +
-            "<p><strong>" + esc(e.title) + '</strong> <span class="rv-subtitle">· ' + esc(e.detail) + "</span></p></div>";
-        }).join("") +
-          '<h3 class="rv-label">Signals from this week (applied to next week)</h3>' +
-          ((p.signals || []).map(function (g) {
-            return '<div class="rv-row" data-signal="' + esc(g.key) + '"><p><strong>' + esc(g.label) + '</strong> <span class="rv-subtitle">· ' + esc(g.detail) + "</span></p></div>";
-          }).join("") || '<p class="rv-subtitle">No signals yet.</p>') +
-          '<p class="rv-subtitle">Two in a row rule: no single bad session changes the plan. Missed sessions are skipped, not made up.</p>' +
-          (p.two_in_a_row || []).map(function (t) { return '<p class="rv-subtitle">' + esc(t) + "</p>"; }).join("");
+        var html = (p.effects || []).map(function (e) {
+          return '<p class="wci-effect" data-effect="' + esc(e.key) + '"><strong>' + esc(e.title) + '</strong> <span class="rv-subtitle">· ' + esc(e.detail) + "</span></p>";
+        }).join("") || '<p class="rv-subtitle">No changes to the draft.</p>';
+        ["wci-effects-body", "wci-done-effects"].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.innerHTML = html;
+        });
       }).catch(function () {
-        var el = document.getElementById("wci-effects-body");
-        if (el && seq === effectsSeq) el.innerHTML = '<p class="rv-subtitle">Could not load the preview.</p>';
+        ["wci-effects-body", "wci-done-effects"].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el && seq === effectsSeq) el.innerHTML = '<p class="rv-subtitle">Could not load the preview.</p>';
+        });
       });
   }
 
@@ -403,15 +340,16 @@
         if (!cur) rest.push({ day: d, mode: "none" });
         else if (cur.mode === "none") rest.push({ day: d, mode: "easy" });
         nw.blocked = rest.sort(function (a, c) { return a.day - c.day; });
-        paintBlock(); nwSave();
+        paintBlock('[data-nw-day="' + d + '"]'); nwSave();
       });
     });
     host.querySelectorAll("[data-nw-hours]").forEach(function (b) {
       b.addEventListener("click", function () {
         var nw = nwState();
         var cur = nw.hours != null ? nw.hours : (nw.hours_default || 0);
-        nw.hours = Math.max(0.5, Math.min(40, cur + parseFloat(b.getAttribute("data-nw-hours"))));
-        paintBlock(); nwSave();
+        var delta = b.getAttribute("data-nw-hours");
+        nw.hours = Math.max(0.5, Math.min(40, cur + parseFloat(delta)));
+        paintBlock('[data-nw-hours="' + delta + '"]'); nwSave();
       });
     });
     host.querySelectorAll("[data-nw-sore]").forEach(function (b) {
@@ -425,18 +363,26 @@
           else if (cur.severity === "light") rest.push({ area: a, severity: "real" });
           nw.soreness = rest;
         }
-        paintBlock(); nwSave();
+        paintBlock('[data-nw-sore="' + a + '"]'); nwSave();
       });
     });
     host.querySelectorAll('[data-field="nw-focus"]').forEach(function (b) {
       b.addEventListener("click", function () {
-        nwState().focus = b.getAttribute("data-val");
-        paintBlock(); nwSave();
+        var v = b.getAttribute("data-val");
+        nwState().focus = v;
+        paintBlock('[data-field="nw-focus"][data-val="' + v + '"]'); nwSave();
       });
     });
     var refineBox = host.querySelector("#wci-refine");
     if (refineBox) {
       refineBox.addEventListener("change", function () { nwState().refine_ai = refineBox.checked; });
+    }
+    var dis = host.querySelector("#wci-discuss");
+    if (dis) {
+      dis.addEventListener("click", function () {
+        discuss = !discuss;
+        render(state, discuss ? "#wci-paste" : "#wci-discuss");
+      });
     }
     var done = host.querySelector("#wci-complete");
     if (done) {
@@ -444,20 +390,25 @@
         done.disabled = true;
         clearTimeout(saveTimer);
         var body = nwBody();
-        csrfFetch("/api/weekly-check-in", {
-          method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ next_blocked: body.next_blocked, next_hours: body.next_hours, soreness: body.soreness, focus: body.focus, refine_ai: !!(nwState().refine_ai), complete: true }),
-        }).then(function (r) { if (!r.ok) throw new Error("complete"); return r.json(); })
+        patchJson({ next_blocked: body.next_blocked, next_hours: body.next_hours, soreness: body.soreness, focus: body.focus,
+                    refine_ai: !!nwState().refine_ai, open_step: 3, complete: true })
           .then(function (d) {
-            state = d;
-            paintBlock();
+            discuss = false;
+            render(d, "#wci-done");
             toast(d.drafted && d.drafted.drafted ? (d.drafted.refinement && d.drafted.refinement.queued ? "Next week drafted · AI refinement queued" : "Next week drafted") : "Check-in saved; next week already has kept sessions, not re-drafted");
           }).catch(function () { done.disabled = false; toast("Could not complete, try again"); });
       });
     }
   }
 
-  function bindCardEvents() {
+  function bindAll() {
+    root.querySelectorAll("[data-go]").forEach(function (b) {
+      b.addEventListener("click", function () { goTo(parseInt(b.getAttribute("data-go"), 10)); });
+    });
+    root.querySelectorAll("[data-reopen]").forEach(function (b) {
+      b.addEventListener("click", function () { goTo(parseInt(b.getAttribute("data-reopen"), 10)); });
+    });
+
     root.querySelectorAll(".wci-change").forEach(function (row) {
       row.querySelectorAll("[data-status]").forEach(function (btn) {
         btn.addEventListener("click", function () {
@@ -466,11 +417,9 @@
           row.querySelectorAll("[data-status]").forEach(function (b) {
             var on = b === btn;
             b.setAttribute("aria-pressed", on ? "true" : "false");
-            b.classList.toggle("is-on", on);
           });
-          var items = (state.carried_changes || []).map(function (c) {
-            return { id: c.id, status: c.id === id ? status : c.status };
-          });
+          (state.carried_changes || []).forEach(function (c) { if (c.id === id) c.status = status; });
+          var items = (state.carried_changes || []).map(function (c) { return { id: c.id, status: c.status }; });
           debouncePatch({ carried_changes: items }, "Saved");
         });
       });
@@ -487,104 +436,87 @@
         var payload = {};
         if (field === "feet") payload.feet = parseInt(val, 10);
         else payload[field] = val;
+        state.self_report = state.self_report || {};
+        state.self_report[field] = field === "feet" ? parseInt(val, 10) : val;
         debouncePatch(payload, "Scores saved");
       });
     });
 
     var note = root.querySelector("#wci-note");
     if (note) {
-      note.addEventListener("blur", function () {
-        debouncePatch({ note: note.value }, "Scores saved");
+      note.addEventListener("input", function () { (state.self_report = state.self_report || {}).note = note.value; });
+      note.addEventListener("blur", function () { debouncePatch({ note: note.value }, "Scores saved"); });
+    }
+
+    bindNextWeek();
+
+    var copy = root.querySelector("#wci-copy");
+    if (copy) {
+      copy.addEventListener("click", function () {
+        var text = (state && state.prompt_preview) || "";
+        navigator.clipboard.writeText(text).then(function () { toast("Copied"); })
+          .catch(function () { toast("Could not copy, select the text and copy manually"); });
       });
     }
 
-    root.querySelector("#wci-copy").addEventListener("click", function () {
-      var text = (state && state.prompt_preview) || "";
-      navigator.clipboard.writeText(text).then(function () {
-        toast("Copied");
-      }).catch(function () {
-        toast("Could not copy, select the text and copy manually");
+    var parse = root.querySelector("#wci-parse");
+    if (parse) {
+      parse.addEventListener("click", function () {
+        var raw = root.querySelector("#wci-paste").value;
+        csrfFetch("/api/weekly-check-in/parse", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raw_text: raw }),
+        }).then(function (r) { if (!r.ok) throw new Error("parse"); return r.json(); })
+          .then(function (data) {
+            parsedItems = data.items || [];
+            var ul = root.querySelector("#wci-parsed");
+            var panel = root.querySelector("#wci-parsed-panel");
+            ul.innerHTML = parsedItems.map(function (it) {
+              var kind = String(it.change_type || "review").toUpperCase();
+              var chipCls = "wci-chip wci-chip--" + esc(String(it.change_type || "review"));
+              var sub = it.review_date || it.keep || "";
+              return '<li class="wci-parsed-row"><span class="' + chipCls + '">' + esc(kind) + "</span>" +
+                "<span>" + esc(it.text) + "</span>" + (sub ? '<span class="rv-subtitle">' + esc(sub) + "</span>" : "") + "</li>";
+            }).join("");
+            if (panel) panel.hidden = parsedItems.length === 0;
+            root.querySelector("#wci-apply").hidden = parsedItems.length === 0;
+            root.querySelector("#wci-edit-paste").hidden = parsedItems.length === 0;
+          }).catch(function () { toast("Could not parse reply"); });
       });
-    });
-
-    root.querySelector("#wci-parse").addEventListener("click", function () {
-      var raw = root.querySelector("#wci-paste").value;
-      csrfFetch("/api/weekly-check-in/parse", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ raw_text: raw }),
-      }).then(function (r) {
-        if (!r.ok) throw new Error("parse");
-        return r.json();
-      }).then(function (data) {
-        parsedItems = data.items || [];
-        var ul = root.querySelector("#wci-parsed");
-        var panel = root.querySelector("#wci-parsed-panel");
-        ul.innerHTML = parsedItems.map(function (it) {
-          var kind = String(it.change_type || "review").toUpperCase();
-          var chipCls = "wci-chip wci-chip--" + esc(String(it.change_type || "review"));
-          var sub = it.review_date || it.keep || "";
-          return '<li class="wci-parsed-row"><span class="' + chipCls + '">' + esc(kind) + "</span>" +
-            '<span>' + esc(it.text) + "</span>" +
-            (sub ? '<span class="rv-subtitle">' + esc(sub) + "</span>" : "") + "</li>";
-        }).join("");
-        if (panel) panel.hidden = parsedItems.length === 0;
-        var apply = root.querySelector("#wci-apply");
-        var edit = root.querySelector("#wci-edit-paste");
-        if (apply) apply.hidden = parsedItems.length === 0;
-        if (edit) edit.hidden = parsedItems.length === 0;
-      }).catch(function () { toast("Could not parse reply"); });
-    });
+    }
 
     var editBtn = root.querySelector("#wci-edit-paste");
-    if (editBtn) {
-      editBtn.addEventListener("click", function () {
-        var ta = root.querySelector("#wci-paste");
-        if (ta) ta.focus();
-      });
-    }
+    if (editBtn) editBtn.addEventListener("click", function () { var ta = root.querySelector("#wci-paste"); if (ta) ta.focus(); });
 
-    root.querySelector("#wci-apply").addEventListener("click", function () {
-      csrfFetch("/api/weekly-check-in/apply-paste", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ raw_text: root.querySelector("#wci-paste").value, items: parsedItems }),
-      }).then(function (r) {
-        if (!r.ok) throw new Error("apply");
-        return r.json();
-      }).then(function (d) {
-        if (d.check_in) render(d.check_in);
-        toast("Changes saved to next week");
-      }).catch(function () { toast("Could not save paste"); });
-    });
-
-    var refresh = root.querySelector("#wci-refresh");
-    if (refresh) {
-      refresh.addEventListener("click", function () {
-        csrfFetch("/api/weekly-check-in/refresh", { method: "POST" })
-          .then(function (r) {
-            if (!r.ok) throw new Error("refresh");
-            return r.json();
-          })
+    var apply = root.querySelector("#wci-apply");
+    if (apply) {
+      apply.addEventListener("click", function () {
+        csrfFetch("/api/weekly-check-in/apply-paste", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ raw_text: root.querySelector("#wci-paste").value, items: parsedItems }),
+        }).then(function (r) { if (!r.ok) throw new Error("apply"); return r.json(); })
           .then(function (d) {
-            render(d);
-            toast("Week data refreshed");
-          })
-          .catch(function () { toast("Could not save, try again"); });
+            if (d.check_in) { d.check_in.steps.open = 3; render(d.check_in); }
+            toast("Changes saved to next week");
+          }).catch(function () { toast("Could not save paste"); });
       });
     }
   }
 
+  if (stepBar) {
+    stepBar.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest(".wci-step") : null;
+      if (!b || b.disabled || !state) return;
+      var n = parseInt(b.getAttribute("data-step"), 10);
+      if (n !== openStep()) goTo(n);
+    });
+  }
+
   function load() {
     root.setAttribute("aria-busy", "true");
-    root.innerHTML =
-      '<div class="wci-skel" aria-hidden="true"><span></span><span></span><span></span></div>';
+    root.innerHTML = '<div class="wci-skel" aria-hidden="true"><span></span><span></span><span></span></div>';
     fetch("/api/weekly-check-in", { credentials: "same-origin" })
-      .then(function (r) {
-        if (!r.ok) throw new Error("load");
-        return r.json();
-      })
-      .then(render)
+      .then(function (r) { if (!r.ok) throw new Error("load"); return r.json(); })
+      .then(function (d) { render(d); })
       .catch(renderError);
   }
 

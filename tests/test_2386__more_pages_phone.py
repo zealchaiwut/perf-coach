@@ -29,7 +29,7 @@ def test_status_rules():  # AC Status
 
 def test_checkin_rules():  # AC weekly check-in
     assert ".wci-score-row { grid-template-columns: minmax(0, 1fr)" in REV
-    assert ".wci-steps { grid-template-columns: repeat(4, minmax(0, 1fr))" in REV
+    assert ".wci-steps { grid-template-columns: repeat(3, minmax(0, 1fr))" in REV
     assert "overflow-wrap: anywhere" in REV
 
 

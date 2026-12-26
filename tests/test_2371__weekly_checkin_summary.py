@@ -53,10 +53,10 @@ def test_current_step_first_not_done():
 
 
 def test_step_names_match_cards():
-    assert wc.STEP_NAMES[2] == "Check the week"
-    for n, name in wc.STEP_NAMES.items():
-        assert name in HTML
-    assert "2 · Check the week" in JS and "4 · Copy · talk · paste back" in JS
+    # #2391: the page shows three steps; names come from the backend (checkin_steps.STEPS)
+    from backend.services.checkin_steps import STEPS
+    for s in STEPS:
+        assert f"{s['n']} {s['name']}" in HTML
 
 
 def test_this_week_title():

@@ -492,6 +492,7 @@ class _WeeklyCheckInPatch(BaseModel):
     soreness: list[dict[str, Any]] | None = None
     focus: str | None = None
     refine_ai: bool | None = None  # U-4: remembered Refine with AI checkbox
+    open_step: int | None = None  # #2391: the step the athlete is on (1-3)
 
 
 @router.get("/api/weekly-check-in")
@@ -585,6 +586,10 @@ def patch_weekly_check_in(body: _WeeklyCheckInPatch, user: User = Depends(resolv
                 from backend.services.checkin_next_week import save_next_week
 
                 save_next_week(row, **nxt)
+            if body.open_step is not None:
+                from backend.services.checkin_steps import clean_open_step
+
+                row.open_step = clean_open_step(body.open_step)
             if body.refine_ai is not None:
                 from backend.services.checkin_next_week import remember_refine_checked
 

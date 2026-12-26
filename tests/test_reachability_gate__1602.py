@@ -761,6 +761,10 @@ _PERMANENT_EXEMPT_API.update({
         "#2285 U-1: queues the AI refinement proposal. The Refine with AI checkbox and "
         "More menu entry that call it land in the next sprint U ticket (U-3)."
     ),
+    "/api/weekly-check-in/refresh": (
+        "#2391: board 26e has no Refresh button. GET /api/weekly-check-in already rebuilds the week "
+        "snapshot on every load, so the page never needs this one. Kept for old clients."
+    ),
     "/api/training/trends/revamp": (
         "R-12: Trends now calls GET /api/trends. This route stays registered "
         "for old clients; it is not linked from the v3 Trends page."

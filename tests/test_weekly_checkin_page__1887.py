@@ -14,18 +14,17 @@ def test_page_route_registered():
 
 
 def test_step_bar_and_layout_at_390():
-    assert "wci-steps" in HTML and "Last week's changes" in HTML
-    assert "wci-layout" in CSS
-    assert "@media (max-width: 1024px)" in CSS
+    assert "wci-steps" in HTML and "1 Look back" in HTML
+    assert "wci-col" in CSS
+    assert "@media (max-width: 640px)" in CSS
 
 
 def test_four_steps_and_api_wiring():
     for needle in (
         "data-checkin-step",
-        "Last week's changes",
-        "Copy · talk · paste back",
+        "Last week",
+        "Discuss with AI",
         "/api/weekly-check-in",
-        "/api/weekly-check-in/refresh",
         "wci-preview",
         "Paste change list",
         "v2-weekly-check-in.js",

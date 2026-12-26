@@ -1,4 +1,4 @@
-"""#2371 browser test: the page never shows the word seconds, and prompt_version is hidden at first.
+"""#2371 browser test (updated for #2391 steps): the page never shows the word seconds, and prompt_version is hidden at first.
 Pages and scripts come from disk with a stubbed API; no live HTTP."""
 import json
 from pathlib import Path
@@ -11,7 +11,12 @@ sync = pytest.importorskip("playwright.sync_api")
 DATA = {
     "week_start": "2026-12-14", "available": True, "completed": False, "streak_days_to_a_race": 30,
     "carried_changes": [{"id": "1", "text": "x", "status": "not_yet"}],
-    "self_report": {}, "current_step": 1, "paste_back_href": "/coach#paste",
+    "self_report": {}, "current_step": 1,
+    "steps": {"open": 1, "completed": False, "week_label": "Week 14 – 20 Dec · about 5 minutes",
+              "summary": "287 TSS this week. Nothing needs a look.", "lines": {}, "scores": [],
+              "steps": [{"n": 1, "name": "Look back", "hint": ""}, {"n": 2, "name": "Three scores", "hint": ""}, {"n": 3, "name": "Next week", "hint": ""}],
+              "tiles": [{"key": "sessions", "label": "Sessions", "value": "3", "unit": "done", "sub": "1 planned", "flag": False},
+                        {"key": "longest_run", "label": "Longest run", "value": "2:20:16", "unit": "", "sub": "plan 35 min", "flag": False}]}, "paste_back_href": "/coach#paste",
     "prompt_preview": "prompt_version: v9\n\nRULES: Canonical values are not recomputed.",
     "next_week": {"week_start": "2026-12-21", "week_end": "2026-12-27", "title": "This week", "blocked": [],
                   "soreness": [], "soreness_areas": ["calf"], "focus": "normal", "hours": None, "hours_default": 6},
@@ -51,10 +56,14 @@ def test_no_seconds_and_prompt_hidden():
         text = pg.inner_text("body")
         assert "seconds" not in text.lower()
         assert "prompt_version" not in text
-        assert "2:20:16 / 35 min" in text and "3 done · 1 planned" in text
-        assert "this week" in text.lower()
+        assert "2:20:16" in text and "plan 35 min" in text and "3" in text
+        assert "prompt_version" not in text  # the copy text is only under Discuss with AI first
+        assert pg.locator(".wci-step.is-on").get_attribute("data-step") == "1"
+        pg.click('[data-go="2"]')
+        pg.click('[data-go="3"]')
+        assert not pg.locator("#wci-preview").count()
+        pg.click("#wci-discuss")
         assert not pg.locator("#wci-preview").is_visible()
-        assert pg.locator(".wci-step.is-on").get_attribute("href") == "#step-1"
         pg.click("summary")
         assert "prompt_version" in pg.inner_text("#wci-preview")
         b.close()
