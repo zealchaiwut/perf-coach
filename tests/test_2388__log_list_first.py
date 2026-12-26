@@ -2,6 +2,7 @@
 import pathlib
 import re
 import subprocess
+import sys
 from types import SimpleNamespace
 
 from backend.services.revamp_home import activity_name_if_different, workout_display_name
@@ -62,8 +63,10 @@ def test_weeks_quiet_header_not_dark():
 
 
 def test_bundles_rebuilt():
-    out = subprocess.run([str(ROOT / ".venv/bin/python"), "scripts/build_page_bundles.py"], cwd=ROOT, capture_output=True, text=True)
-    assert out.returncode == 0
-    d = subprocess.run(["git", "diff", "--quiet", "--", "frontend/js/log-bundle.js"], cwd=ROOT)
-    assert "display_subtitle" in (ROOT / "frontend/js/log-bundle.js").read_text()
-    assert d.returncode in (0, 1)
+    """Building again changes nothing, so the committed bundle is up to date."""
+    bundle = ROOT / "frontend/js/log-bundle.js"
+    before = bundle.read_text()
+    out = subprocess.run([sys.executable, "scripts/build_page_bundles.py"], cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert bundle.read_text() == before
+    assert "display_subtitle" in before
