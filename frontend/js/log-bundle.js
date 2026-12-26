@@ -8412,7 +8412,7 @@
   }
 
   function canSave(st) {
-    return !!(st && st.lastValid && !st.syntax && !st.schema && Array.isArray(st.lastValid.sections));
+    return !!(st && !st.picking && st.lastValid && !st.syntax && !st.schema && Array.isArray(st.lastValid.sections));
   }
 
   function metaText(sec) {
@@ -8824,6 +8824,7 @@
     var e = els();
     if (!e.body || !S) return;
     var st = S;
+    if (st.picking) { renderPicking(st, e); return; }
     e.body.innerHTML =
       '<div class="se" data-mode="' + st.mode + '">' +
       '<header class="se-head"><input class="se-name" id="v2-se-name" aria-label="Session name" value="' + esc(st.name || '') + '" placeholder="Name this session">' +
@@ -8850,6 +8851,57 @@
       '<footer class="se-foot"><span class="se-foot-r"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v2-se-cancel">Cancel</button>' +
       '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" id="v2-se-save"' + (canSave(st) ? '' : ' disabled') + '>Save</button></span></footer></div>';
     wire();
+  }
+
+  /** #2413 A new session has no kind: one question and the types in their groups. Save is off until one is picked. */
+  function renderPicking(st, e) {
+    var groups = st.types || [];
+    var body = groups.length ? groups.map(function (g) {
+      return '<div class="se-pick-grp"><span class="sd-lbl">' + esc(g.group) + '</span><span class="se-pick-row">' + g.types.map(function (t) {
+        return '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-pick="' + esc(t.key) + '">' + esc(t.label) + '</button>';
+      }).join('') + '</span></div>';
+    }).join('') : '<p class="se-loading" role="status">Loading types</p>';
+    e.body.innerHTML = '<div class="se" data-mode="' + st.mode + '" data-picking="1">' +
+      '<header class="se-head"><h2 class="se-pick-q" id="se-pick-q">What do you want to plan?</h2><span class="se-head-r">' +
+      '<span class="se-chips">' + daySelect(st) + typeSelect(st) + '</span>' +
+      '<button type="button" class="rv-btn rv-btn--icon" id="v2-se-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></header>' +
+      '<div class="se-pick" id="se-pick">' + body + '</div>' +
+      '<footer class="se-foot"><span class="se-pick-hint" id="se-pick-hint">Pick a type first</span><span class="se-foot-r"><button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="v2-se-cancel">Cancel</button>' +
+      '<button type="button" class="rv-btn rv-btn--sm rv-btn--primary" id="v2-se-save" disabled>Save</button></span></footer></div>';
+    $('#v2-se-close').onclick = requestClose;
+    $('#v2-se-cancel').onclick = requestClose;
+    var day = $('#v2-se-day');
+    if (day) day.onchange = function () { st.day = day.value; var l = $('#se-day-lbl'); if (l) l.textContent = (day.value ? fmtDay(day.value) : 'Pick a day') + ' ▾'; };
+    var tsel = $('#v2-se-type');
+    if (tsel) tsel.onchange = function () { if (tsel.value) pickType(tsel.value); };
+    var btns = e.body.querySelectorAll('[data-pick]');
+    for (var i = 0; i < btns.length; i++) btns[i].onclick = function () { pickType(this.getAttribute('data-pick')); };
+    if (btns.length) btns[0].focus();
+  }
+  function pickType(key) {
+    var st = S;
+    if (!st || !st.picking) return;
+    fetchJson('/api/sessions/change-type', { method: 'POST', body: { session: { kind: null, sections: [] }, new_type: key, name: null } })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (S !== st || !st.picking) return;
+        if (!res.ok) { toast('Could not start that session. Try again.'); return; }
+        var b = res.body, obj = ensureBlocks(clone(b.session_v2)), text = fmt(obj);
+        st.picking = false; st.name = b.name || ''; st.typeKey = b.type_key; st.chosenType = key;
+        st.text = text; st.lastValid = obj; st.syntax = null; st.schema = null;
+        st.est = null; st.derived = null;
+        st.orig = { text: '', name: '', day: st.day || '' }; // picking a type is already a change to keep or discard
+        render();
+        scheduleValidate(true);
+        if (st.onlyType) { // the limit was for the first pick only: any type can follow
+          st.onlyType = null;
+          fetchJson('/api/sessions/types').then(function (r) { return r.ok ? r.json() : null; }).then(function (t) {
+            if (!t || S !== st || st.picking) return;
+            st.types = t.groups; var sel = $('#v2-se-type'); if (sel) { sel.parentNode.outerHTML = typeSelect(st); wireType(); }
+          }).catch(function () { /* the pill keeps the short list */ });
+        }
+        if (b.focus_exercise) { var ax = $('#se-add-ex'); if (ax && !ax.hidden) ax.focus(); }
+      }).catch(function () { toast('Could not start that session. Try again.'); });
   }
 
   /** Selector that finds the same Form control again after the form is redrawn. */
@@ -9374,15 +9426,24 @@
     var st = S;
     if (!st || st.syntax || !st.lastValid || !key) { toast('Fix the JSON first'); refresh(); return; }
     var before = { text: st.text, name: st.name || '' };
-    fetchJson('/api/sessions/change-type', { method: 'POST', body: { session: st.lastValid, new_type: key, name: st.name || null } })
+    fetchJson('/api/sessions/change-type', { method: 'POST', body: { session: st.lastValid, new_type: key, name: st.name || null, done: st.mode !== SESSION_EDITOR_MODE_PLANNED } })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
       .then(function (res) {
         if (S !== st) return;
         if (!res.ok) { toast((res.body && res.body.detail && res.body.detail.error) || 'Could not change the type'); refresh(); return; }
         var b = res.body;
-        st.undo = before; st.notice = b.notice; st.typeKey = b.type_key;
-        applyTypeResult(st, b.session_v2, b.name);
-        st.chosenType = key; // sent as session_subtype on Save; any later edit of the content clears it
+        function apply() {
+          if (S !== st) return;
+          st.undo = before; st.notice = b.notice || ('Changed to ' + (b.label || 'a new type') + '.'); st.typeKey = b.type_key;
+          applyTypeResult(st, b.session_v2, b.name);
+          st.chosenType = key; // sent as session_subtype on Save; any later edit of the content clears it
+        }
+        if (b.confirm) { // #2413 another kind with content: ask first; Keep leaves everything as it was
+          dialog({ title: b.confirm.title, body: b.confirm.body, yes: b.confirm.yes, no: b.confirm.no }, apply);
+          refresh();
+          return;
+        }
+        apply();
       }).catch(function () { toast('Could not change the type'); });
   }
   /** #2343 A zone change can move the session to another type: the backend owner re-types it before saving. */
@@ -9424,7 +9485,7 @@
     var planned = st.mode === SESSION_EDITOR_MODE_PLANNED;
     var url, method, payload;
     if (planned) {
-      payload = { planned_date: day, session_type: st.ctx.session_type || 'strength', name: name, notes: obj.notes || st.ctx.notes || null, session_v2: obj };
+      payload = { planned_date: day, session_type: obj.kind || st.ctx.session_type || undefined, name: name, notes: obj.notes || st.ctx.notes || null, session_v2: obj };
       if (st.chosenType) payload.session_subtype = st.chosenType; // #2343 the type chosen in the editor pill
       if (st.sessionId) { url = '/api/planned-sessions/' + encodeURIComponent(st.sessionId); method = 'PATCH'; }
       else { url = '/api/planned-sessions'; method = 'POST'; payload.plan_source = st.ctx.plan_source === 'coach' ? 'coach' : 'user'; }
@@ -9640,9 +9701,11 @@
 
   // ── open ────────────────────────────────────────────────────────────────────
   function startState(mode, ctx, session, opts) {
-    var obj = ensureBlocks(session || {});
-    var text = fmt(obj);
+    var picking = !session && mode === SESSION_EDITOR_MODE_PLANNED;
+    var obj = picking ? null : ensureBlocks(session || {});
+    var text = picking ? '' : fmt(obj);
     var st = {
+      picking: picking, onlyType: opts.onlyType || null,
       mode: mode, ctx: ctx, onSaved: opts.onSaved || null, sessionId: opts.sessionId || null,
       name: ctx.name || '', day: ctx.planned_date || '', tab: savedTab() === 'json' ? 'json' : 'form', text: text, lastValid: obj, syntax: null, schema: null,
       est: ctx.estimate && ctx.estimate.minutes != null ? ctx.estimate : null, derived: ctx.derived || null, hlIdx: null,
@@ -9651,8 +9714,15 @@
     S = st;
     showDrawer();
     render();
-    fetchJson('/api/sessions/types').then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (b) { if (b && S === st) { st.types = b.groups; var sel = $('#v2-se-type'); if (sel) { var pill = sel.parentNode; pill.outerHTML = typeSelect(st); wireType(); } } })
+    var tq = st.picking && st.onlyType ? '?only=' + encodeURIComponent(st.onlyType)
+      : (mode !== SESSION_EDITOR_MODE_PLANNED && obj && obj.kind ? '?done_kind=' + encodeURIComponent(obj.kind) : '');
+    fetchJson('/api/sessions/types' + tq).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (b) {
+        if (!b || S !== st) return;
+        st.types = b.groups;
+        if (st.picking) { render(); return; }
+        var sel = $('#v2-se-type'); if (sel) { var pill = sel.parentNode; pill.outerHTML = typeSelect(st); wireType(); }
+      })
       .catch(function () { /* the pill stays inert without the list */ });
     // the last tab this user chose on this device; Form the first time (#2349)
     if (!meId && global.fetchCurrentUser) {
@@ -9663,8 +9733,8 @@
       }).catch(function () { /* the default tab stays */ });
     }
     // real values on the session line stay until the first edit; then derived values take over
-    scheduleValidate(true);
-    if (opts.focusSection != null) jumpTo(opts.focusSection);
+    if (!st.picking) scheduleValidate(true);
+    if (opts.focusSection != null && !st.picking) jumpTo(opts.focusSection);
   }
 
   function loadingHtml(msg) {
@@ -9720,8 +9790,10 @@
       .then(function (ctx) {
         ctx.week_start = ctx.week_start || opts.weekStart;
         if (!opts.plannedDate) ctx.planned_date = ctx.planned_date || '';
-        ctx.session_type = 'strength' === ctx.session_type || !ctx.session_id ? 'strength' : ctx.session_type;
-        startState(SESSION_EDITOR_MODE_PLANNED, ctx, ctx.session_v2 || ctx.structure, { onSaved: opts.onSaved, sessionId: ctx.session_id || opts.sessionId });
+        // #2413 no saved session: no kind and no sections until the user picks a type
+        var existing = ctx.session_id ? (ctx.session_v2 || ctx.structure) : null;
+        if (!ctx.session_id) ctx.session_type = null;
+        startState(SESSION_EDITOR_MODE_PLANNED, ctx, existing, { onSaved: opts.onSaved, sessionId: ctx.session_id || opts.sessionId, onlyType: opts.onlyType });
       })
       .catch(function (err) { failHtml(err.message || 'Could not open session editor', function () { openPlanned(opts); }); });
   }

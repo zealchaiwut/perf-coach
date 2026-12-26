@@ -37,6 +37,7 @@ TYPES: dict[str, tuple[str, str, str, Optional[str]]] = {
     "B_upper_core": ("strength", "strength", "B_upper_core", None),
     "light": ("strength", "strength", "light", None),
     "plyo": ("plyo", "plyo", "P1", None),
+    "mobility": ("mobility", "mobility", "mobility", None),  # #2413 a type of its own
 }
 # zones a main section may have for each run slot to still "fit" it
 _FITS = {"easy": ("easy",), "long": ("easy", "steady", "race_pace"), "threshold": ("tempo", "threshold"),
@@ -51,6 +52,9 @@ _WHY = {"easy": "Easy aerobic volume between hard days", "recovery": "Recovery r
 _AUTO_NAME = re.compile(
     r"^(Race pace )?((\d+ × )?[\d.]+ ?(min|km|m|s)( tempo| threshold)?( at race pace)?|"
     r"(Easy|Recovery|Long run|Tempo|Threshold|Intervals|Race pace)( \d+ min)?( \+ strides)?)$", re.I)
+# #2413 names the app gives itself: a type change renames these, a name the user typed stays
+_STOCK_NAMES = {"new session", "strength", "strength session", "plyo", "mobility", "lower (a)", "upper / core (b)",
+                "light strength", "light", "long", "easy + strides"}
 
 
 def _num(v: Any) -> bool:
@@ -147,7 +151,7 @@ def changed_note(changed_from: Optional[str]) -> Optional[str]:
 
 def _is_auto_name(name: Optional[str], old_v2: dict) -> bool:
     n = (name or "").strip()
-    if not n or _AUTO_NAME.match(n):
+    if not n or _AUTO_NAME.match(n) or n.lower() in _STOCK_NAMES:
         return True
     step = slot_catalog.get_step(old_v2.get("ladder_step") or "")
     if step:
@@ -163,6 +167,10 @@ def _auto_name(v2: dict) -> str:
         t = ladder_title(step)
         return f"Race pace {t.replace(' at race pace', '')}" if v2["slot"] == "race_pace" else t
     m = derived_minutes(v2)
+    if v2.get("kind") == "plyo":
+        return "Plyo"
+    if v2.get("kind") == "mobility":
+        return "Mobility"
     if v2.get("kind") == "strength":
         return {"A_lower": "Lower (A)", "B_upper_core": "Upper / core (B)", "light": "Light strength"}.get(
             v2.get("variant") or "", "Strength")
@@ -283,23 +291,69 @@ TYPE_LABELS: dict[str, str] = {
     "easy": "Easy", "tempo": "Tempo", "threshold": "Threshold", "intervals": "Intervals",
     "race_pace": "Race pace", "long": "Long", "easy_strides": "Easy + strides", "recovery": "Recovery",
     "A_lower": "Lower (A)", "B_upper_core": "Upper / core (B)", "light": "Light", "plyo": "Plyo",
+    "mobility": "Mobility",
 }
 TYPE_GROUPS = (("Run", ["easy", "tempo", "threshold", "intervals", "race_pace", "long", "easy_strides", "recovery"]),
-               ("Strength", ["A_lower", "B_upper_core", "light"]), ("Plyo", ["plyo"]))
+               ("Strength", ["A_lower", "B_upper_core", "light"]), ("Plyo", ["plyo"]),
+               ("Mobility", ["mobility"]))
+_KIND_GROUP = {"run": ("Run",), "strength": ("Strength", "Plyo"), "plyo": ("Strength", "Plyo"), "mobility": ("Mobility",)}
 
 
 def type_key(v2: Any) -> Optional[str]:
     """The type key (``TYPES``) a stored session currently is, from its slot and variant."""
     if not isinstance(v2, dict):
         return None
+    if v2.get("kind") == "mobility":
+        return "mobility"
     for key, (_k, slot, variant, _s) in TYPES.items():
         if (v2.get("slot"), v2.get("variant")) == (slot, variant):
             return key
     return None
 
 
-def type_options() -> list[dict]:
-    return [{"group": g, "types": [{"key": k, "label": TYPE_LABELS[k]} for k in keys]} for g, keys in TYPE_GROUPS]
+def _same_family(kind: Optional[str], tkind: str) -> bool:
+    return tkind == kind or (kind in ("strength", "plyo") and tkind in ("strength", "plyo"))
+
+
+def type_options(*, only: Optional[str] = None, done_kind: Optional[str] = None) -> list[dict]:
+    """The type list in groups. ``only`` ("strength") limits it to that group; ``done_kind`` (a done session keeps
+    its kind) to the types it may take, so a choice never ends in an error."""
+    groups = TYPE_GROUPS
+    if only:
+        groups = tuple(g for g in groups if g[0].lower() == only.lower())
+    if done_kind:
+        groups = tuple(g for g in groups if g[0] in _KIND_GROUP.get(done_kind, ()))
+    return [{"group": g, "types": [{"key": k, "label": TYPE_LABELS[k]} for k in keys]} for g, keys in groups]
+
+
+_KIND_FOR_TYPE = {"run": "run", "strength": "strength", "plyo": "plyo", "mobility": "mobility"}
+_KEEP_TYPES = ("race", "rest", "stretch")
+
+
+def session_type_for(v2: Any, current: Optional[str]) -> Optional[str]:
+    """#2413 The one owner of a planned session's ``session_type``: it follows the kind of the saved session.
+    Race, rest and stretch rows keep theirs; a session without a kind keeps what it has."""
+    kind = v2.get("kind") if isinstance(v2, dict) else None
+    if kind not in _KIND_FOR_TYPE or (current or "").lower() in _KEEP_TYPES:
+        return current
+    return _KIND_FOR_TYPE[kind]
+
+
+def _own_sections(v2: Any) -> list[dict]:
+    """The sections the user would lose: warmup and cooldown are padding, not content."""
+    if not isinstance(v2, dict):
+        return []
+    return [x for x in v2.get("sections") or [] if isinstance(x, dict) and x.get("type") not in ("warmup", "cooldown")]
+
+
+def has_content(v2: Any) -> bool:
+    """True when a session holds something the user would lose: exercises, or a timed run section."""
+    run = isinstance(v2, dict) and v2.get("kind") == "run"
+    for s in _own_sections(v2):
+        p = s.get("params") if isinstance(s.get("params"), dict) else {}
+        if s.get("exercises") or (run and any(_num(p.get(k)) and p[k] > 0 for k in ("minutes", "distance_km"))):
+            return True
+    return False
 
 
 def _ladder_content(out: dict, ladder_state: Optional[dict], ctx: Optional[dict]) -> Optional[dict]:
@@ -349,16 +403,61 @@ def reclassify(v2: dict, name: Optional[str], old_v2: dict, *, ladder_state: Opt
             "changed": changed, "changed_from": out.get("changed_from")}
 
 
+def _change_kind(v2: dict, name: Optional[str], new_type: str, *, ladder_state, ctx, starter) -> dict[str, Any]:
+    """#2413 A change to another kind (or a first pick on a new session): the new type's starter content replaces
+    the sections; the notes and a name the user typed stay. ``confirm`` is set when content would be lost."""
+    from backend.services import session_starter
+    from backend.services.session_schema import SCHEMA_VERSION
+
+    tkind, slot, variant, _sub = TYPES[new_type]
+    old_kind = v2.get("kind")
+    had = has_content(v2)
+    n_old = len([x for x in _own_sections(v2) if x.get("exercises") or old_kind == "run"]) or 1
+    custom = not _is_auto_name(name, v2)
+    base: dict[str, Any] = {"schema_version": SCHEMA_VERSION, "kind": tkind, "slot": slot,
+                            "variant": variant,
+                            "sections": session_starter.starter_sections(tkind, new_type, ctx, starter)}
+    if v2.get("notes"):
+        base["notes"] = v2["notes"]
+    res = apply_save(base, name if custom else None, new_type=new_type, old_v2=base, ladder_state=ladder_state,
+                     ctx=ctx)
+    out, new_name = res["session_v2"], res["name"]
+    out.pop("changed_from", None)
+    if tkind == "run" and slot in slot_catalog.LADDERS and not out.get("ladder_step"):
+        cand = _ladder_content(out, ladder_state, ctx)
+        if cand:
+            out = cand
+            new_name = name if custom else _auto_name(out)
+    elif tkind == "run":
+        rename_main_sections(out)
+        new_name = name if custom else _auto_name(out)
+    if not custom and tkind != "run":
+        new_name = _auto_name(out)
+    new_label = label(out) or TYPE_LABELS[new_type]
+    confirm = None
+    if had:
+        word = f"{old_kind} section" + ("" if n_old == 1 else "s")
+        confirm = {"title": f"Change to {TYPE_LABELS[new_type]}?",
+                   "body": f"Your {n_old} {word} will be replaced.", "yes": "Change type", "no": "Keep"}
+    return {"session_v2": out, "name": new_name, "label": new_label, "type_key": new_type,
+            "zone": _main_zone(out) if tkind == "run" else None, "rpe": out.get("target_rpe"),
+            "notice": f"Changed to {TYPE_LABELS[new_type]}. The name, label, zone and RPE changed with it." if had else None,
+            "sections_replaced": True, "kind_changed": True, "confirm": confirm,
+            "focus_exercise": tkind != "run", "changed_from": None}
+
+
 def change_type(v2: dict, name: Optional[str], new_type: str, *, ladder_state: Optional[dict] = None,
-                ctx: Optional[dict] = None) -> dict[str, Any]:
+                ctx: Optional[dict] = None, starter: Optional[dict] = None, done: bool = False) -> dict[str, Any]:
     """Unsaved type change for the editor: the whole session as the save would store it, plus a notice.
 
-    Raises ``ValueError`` for an unknown type or one of another kind (run / strength / plyo)."""
+    Any type can follow any other on a planned session. A done session keeps its kind (``ValueError``)."""
     if new_type not in TYPES:
         raise ValueError(f"unknown session type: {new_type}")
     kind = v2.get("kind")
-    if TYPES[new_type][0] != kind and not (kind in ("strength", "plyo") and TYPES[new_type][0] in ("strength", "plyo")):
-        raise ValueError(f"cannot change a {kind} session to {TYPE_LABELS[new_type]}")
+    if not _same_family(kind, TYPES[new_type][0]):
+        if done:
+            raise ValueError("A done session keeps its type.")
+        return _change_kind(v2, name, new_type, ladder_state=ladder_state, ctx=ctx, starter=starter)
     custom = not _is_auto_name(name, v2)
     old_label = label(v2)
     res = apply_save(v2, name, new_type=new_type, old_v2=v2, ladder_state=ladder_state, ctx=ctx)

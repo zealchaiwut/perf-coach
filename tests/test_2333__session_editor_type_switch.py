@@ -43,9 +43,10 @@ def test_easy_to_intervals_offers_ladder_step():
 
 
 def test_wrong_kind_and_unknown_rejected():
+    """#2413: an unknown type is still refused; another kind now works on a planned session."""
     import pytest
-    with pytest.raises(ValueError):
-        stp.change_type(tempo_t1(), None, "A_lower", ctx=CTX)
+    res = stp.change_type(tempo_t1(), None, "A_lower", ctx=CTX)
+    assert res["session_v2"]["kind"] == "strength" and res["kind_changed"]
     with pytest.raises(ValueError):
         stp.change_type(tempo_t1(), None, "nope", ctx=CTX)
 
@@ -55,3 +56,4 @@ def test_type_options_listing():
     assert groups["Run"] == ["Easy", "Tempo", "Threshold", "Intervals", "Race pace", "Long", "Easy + strides", "Recovery"]
     assert groups["Strength"] == ["Lower (A)", "Upper / core (B)", "Light"]
     assert groups["Plyo"] == ["Plyo"]
+    assert groups["Mobility"] == ["Mobility"]

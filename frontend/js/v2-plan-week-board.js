@@ -489,10 +489,11 @@
       refresh();
     }
 
-    function openNew(d) {
+    function openNew(d, onlyType) {
       if (window.V2SessionEditor && window.V2SessionEditor.openPlanned) {
         window.V2SessionEditor.openPlanned({
           plannedDate: d || '',
+          onlyType: onlyType || null,
           weekStart: state.data ? state.data.week_start : state.weekStart,
           onSaved: function () { state.dropDate = d || ''; afterSave(); },
         });
@@ -645,7 +646,7 @@
       if (prev) prev.onclick = function () { shiftWeek(-7); };
       if (next) next.onclick = function () { shiftWeek(7); };
       var addStr = q('#v2-rule-add-strength');
-      if (addStr) addStr.onclick = function () { openNew(''); };
+      if (addStr) addStr.onclick = function () { openNew('', 'strength'); };
       var more = q('#v2-week-more');
       var menu = q('#v2-week-menu');
       function closeMenu() {
