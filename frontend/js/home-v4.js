@@ -86,7 +86,7 @@
   }
   function kpiCards(k) {
     var L = k.lines || {}, out = [];
-    var fit = k.fitness || {}, fat = k.fatigue || {}, fr = k.freshness || {}, wk = k.week || {}, tot = wk.totals || {}, race = k.race, w = L.weight || {};
+    var fit = k.fitness || {}, fat = k.fatigue || {}, fr = k.freshness || {}, wk = k.week || {}, tot = wk.totals || {}, race = k.race;
     out.push(card(0, "h4-c2", "/v2/trends", '<span class="h4-lbl">Fitness</span><div class="h4-val">' + tick(fit.value, "#9dbbff") + "</div>" +
       spark(series(fit.trend), "#9dbbff") + '<span class="h4-sm">' + esc(L.fitness || "") + "</span>", "Fitness"));
     out.push(card(1, "h4-c2", "/v2/trends", '<span class="h4-lbl">Fatigue</span><div class="h4-val">' + tick(fat.value) + "</div>" +
@@ -103,9 +103,6 @@
       tick(race.days_to_race, "#fdba74") + '<span class="h4-sm">days</span></div><div class="h4-pbar h4-bar"><i style="--w:' + esc(rl.pct || 0) +
       '%;background:#fdba74"></i></div><span class="h4-sm">' + esc(rl.sub || "") + "</span>" :
       '<span class="h4-lbl">Next goal race</span><div class="h4-val"><span class="h4-big">–</span></div><span class="h4-sm">No race set</span>', "Next goal race"));
-    out.push(card(5, "h4-c2", "#checkin", '<span class="h4-lbl">Weight \u00b7 ' + esc(w.label || "7-day average") + '</span><div class="h4-val"><span class="h4-big" data-ck-weight-num>' +
-      (w.value == null ? "–" : esc(w.value)) + '</span><span class="h4-sm">kg</span></div>' +
-      spark(series(w.trend), "#5eead4") + '<span class="h4-sm">' + esc(w.sub || "") + "</span>", "Weight, open check-in"));
     return out.join("");
   }
   function chip(cls, href, label, dot) {

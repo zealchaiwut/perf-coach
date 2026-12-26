@@ -2752,6 +2752,7 @@ class WeeklyCheckIn(Base):
     soreness = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))  # [{"area": "calf", "severity": "light"|"real"}]
     focus = Column(String(10), nullable=True)  # normal | easier | push
     drafted_at = Column(DateTime(timezone=True), nullable=True)  # set when completing the check-in drafted the week
+    open_step = Column(Integer, nullable=True)  # #2391: step (1-3) the athlete was on, so coming back resumes there
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
     updated_at = Column(DateTime(timezone=True), nullable=True, onupdate=text("now()"))
 

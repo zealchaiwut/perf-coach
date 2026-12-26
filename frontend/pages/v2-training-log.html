@@ -8,13 +8,14 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>Training log (revamp) – perf-coach</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/revamp.css?v=f5e904c1">
-  <link rel="stylesheet" href="/css/v3.css?v=a1fdfe9e">
+  <link rel="stylesheet" href="/css/tokens.css?v=92037d5e">
+  <link rel="stylesheet" href="/css/revamp.css?v=664172b3">
+  <link rel="stylesheet" href="/css/v3.css?v=baf9ad1d">
   <link rel="stylesheet" href="/css/run-detail-v4.css?v=dc127373">
   <link rel="stylesheet" href="/css/fitness-signal.css?v=46c0ea4e">
-  <link rel="stylesheet" href="/css/session-drawer.css?v=7dc2e909">
+  <link rel="stylesheet" href="/css/session-drawer.css?v=a80a87c5">
   <link rel="stylesheet" href="/css/session-editor.css?v=bf58612a">
-  <link rel="stylesheet" href="/css/v3-log-review.css?v=57d1bd81">
+  <link rel="stylesheet" href="/css/v3-log-review.css?v=d27a2e8f">
   <link rel="stylesheet" href="/css/refine.css?v=f54bac1a">
 </head>
 <body class="rv-page">
@@ -40,7 +41,22 @@
 
     <section class="v3-review rv-card" id="v3-log-review" aria-label="Review latest session"></section>
 
-    <section class="rv-card rv-stack rv-month-board" id="v2-month-section" aria-labelledby="v2-month-h">
+    <section class="rv-card rv-log-bar" id="v2-log-bar" aria-label="Log view and filters">
+      <div class="rv-segmented" role="group" aria-label="Log view" id="v2-view-switch">
+        <button type="button" class="rv-segmented__item" data-view="list" aria-pressed="true">List</button>
+        <button type="button" class="rv-segmented__item" data-view="month" aria-pressed="false">Month</button>
+      </div>
+      <div id="v2-list-filters" class="rv-list-filters"></div>
+    </section>
+
+    <section class="v3-review rv-card" id="v3-log-review" aria-label="Review latest session"></section>
+
+    <section class="rv-card rv-list-card" id="v2-list-section" aria-labelledby="v2-list-h">
+      <h2 id="v2-list-h" class="sr-only">Sessions</h2>
+      <div id="v2-list-body"></div>
+    </section>
+
+    <section class="rv-card rv-stack rv-month-board" id="v2-month-section" aria-labelledby="v2-month-h" hidden>
       <h2 id="v2-month-h" class="rv-label">Month</h2>
       <div id="v2-month-nav"></div>
       <div id="v2-month-body"></div>
@@ -55,12 +71,6 @@
         <div class="rv-chart-legend" id="v2-chart-legend" aria-hidden="true"></div>
       </div>
       <div id="v2-chart-body" class="rv-chart-wrap"></div>
-    </section>
-
-    <section class="rv-card rv-list-card" id="v2-list-section" aria-labelledby="v2-list-h">
-      <h2 id="v2-list-h" class="sr-only">Sessions</h2>
-      <div id="v2-list-filters" class="rv-list-filters"></div>
-      <div id="v2-list-body"></div>
     </section>
   </div>
 
@@ -85,8 +95,8 @@
   <script src="/js/lib/sync-poller.js?v=1278541e"></script>
   <script src="/js/lib/v2-sync-toolbar.js?v=ea6bed33"></script>
   <script src="/js/lib/v2-feel-buttons.js?v=3e4cb3ce"></script>
-  <script src="/js/lib/fitness-signal-table.js?v=09b326c6"></script>
-  <script src="/js/lib/run-detail-view.js?v=41e3d999"></script>
+  <script src="/js/lib/fitness-signal-table.js?v=c61e9b4e"></script>
+  <script src="/js/lib/run-detail-view.js?v=3c747a19"></script>
   <script src="/js/lib/run-screenshot.js?v=e02845f1"></script>
   <script src="/js/lib/inline-confirm.js?v=a1e52fb2"></script>
   <script src="/js/v2-strength-drawer.js?v=888dc2a6"></script>
@@ -94,13 +104,13 @@
   <script src="/js/revamp-ui.js?v=710441e7"></script>
   <script src="/js/v2-nav.js?v=b690eb1a"></script>
   <script src="/js/lib/race-link.js?v=04c10e6c"></script>
-  <script src="/js/lib/session-card.js?v=f378c0af"></script>
-  <script src="/js/lib/session-drawer-view.js?v=b2bf0872"></script>
+  <script src="/js/lib/session-card.js?v=8ba611ce"></script>
+  <script src="/js/lib/session-drawer-view.js?v=54e33db5"></script>
   <script src="/js/session-refine.js?v=5090a287"></script>
-  <script src="/js/v2-session-drawer.js?v=8d465049"></script>
+  <script src="/js/v2-session-drawer.js?v=fc65b809"></script>
   <script src="/js/pacing-check.js?v=1ea302c8"></script>
   <script src="/js/v2-session-editor.js?v=f372c0c9"></script>
-  <script src="/js/v2-training-log.js?v=3197c0f8"></script>
+  <script src="/js/v2-training-log.js?v=c11a2bd0"></script>
   <script src="/js/v3-log-review.js?v=a0fdaa00"></script>
   <!-- log-bundle:js:end -->
 </body>

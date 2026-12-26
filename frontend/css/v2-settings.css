@@ -1341,3 +1341,47 @@ body.rv-page .rv-tabnav .rv-settings-gear { width: 18px; height: 18px; display: 
   body.rv-page .rv-settings-workspace .settings-sidebar nav { scroll-snap-type: x proximity; }
   body.rv-page .rv-settings-workspace .settings-nav-item { scroll-snap-align: center; }
 }
+
+/* #2392 Settings, six sections. Fields are as wide as their content needs; one Save bar per section. */
+.set-w-name { max-width: 28rem; }
+.set-w-select { max-width: 16rem; }
+.settings-section .thresholds-input { flex: 0 0 auto; width: 7.5rem; }
+.settings-section .thresholds-zone2-band-row .thresholds-input { width: 5.5rem; }
+.settings-section #profile-zone2-target { width: 7.5rem; flex: 0 0 auto; }
+.settings-section #profile-height-cm { max-width: 8rem; }
+.settings-section #profile-birth-date { max-width: 12rem; }
+.settings-section #profile-timezone, .settings-section #profile-week-start, .settings-section #profile-athlete-category { max-width: 16rem; }
+.settings-section textarea.profile-input { max-width: 36rem; }
+.set-inline-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.set-password-form { margin-top: 10px; }
+.set-this-device { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 7px; background: var(--c-surface-panel); color: var(--c-text); }
+.set-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.set-tech { margin-top: 12px; }
+.set-tech > summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
+.set-tech .integration-log { background: var(--c-surface-tile); border-color: var(--border); margin-top: 12px; }
+.set-tech .integration-log > summary, .set-tech .integration-log-header { background: transparent; color: var(--text); }
+.set-tech .integration-log-body { background: transparent; color: var(--text); }
+.rv-savebar {
+  position: sticky; bottom: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+  margin-top: 16px; padding: 10px 14px; border-radius: 12px; background: var(--c-text); color: var(--c-text-on-navy);
+  box-shadow: 0 6px 20px rgba(8, 18, 48, 0.25);
+}
+.rv-savebar[hidden] { display: none; }
+.rv-savebar__msg { margin-right: auto; font-weight: 700; font-size: 14px; }
+.rv-savebar .rv-btn--text { color: var(--c-text-on-navy); }
+.rv-savebar.is-saved { background: var(--c-good); }
+/* Empty message rows take no room (no gap over 40 px between fields). */
+.settings-section .profile-field-error:empty, .settings-section .thresholds-last-set:empty { display: none; }
+.settings-section .profile-form-group { margin-bottom: 16px; }
+.settings-section .rv-hint, .settings-section .profile-hint { font-size: var(--fs-14); color: var(--text-sub); margin: 4px 0 0; }
+.settings-section .profile-more { margin: 0 0 16px; }
+.settings-section .profile-more > summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
+.settings-section .thresholds-input-row { flex-wrap: nowrap; }
+.settings-section .thresholds-info-card { margin-top: 16px; }
+.settings-section .thresholds-device-zones { margin-top: 20px; }
+.settings-section .integration-meta:empty, .settings-section .integration-last-synced:empty,
+.settings-section .integration-feedback:empty, .settings-section .integration-actions:empty,
+.settings-section #strava-sync-panel:empty, .settings-section #stryd-form-wrap:empty,
+.settings-section [id$="-history-panel"]:empty { display: none; }
+.settings-section .integration-card { padding-block: 14px; }
+.settings-section .integration-actions { margin-top: 8px; }

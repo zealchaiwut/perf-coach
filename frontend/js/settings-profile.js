@@ -141,6 +141,7 @@
             }
 
             _updateSaveBtn();
+            if (window.SettingsSaveBar) window.SettingsSaveBar.reset('profile');
           })
           .catch(function () {
             _setFeedback('Failed to load profile.', 'error');
@@ -229,58 +230,137 @@
       var saveBtn = document.getElementById('profile-save-btn');
       if (saveBtn) saveBtn.addEventListener('click', _handleSave);
 
+      function _csrfHeaders() {
+        var h = { 'Content-Type': 'application/json' };
+        var m = document.cookie.match(/(?:^|; )csrf-token=([^;]+)/);
+        if (m) h['X-CSRF-Token'] = decodeURIComponent(m[1]);
+        return h;
+      }
+
+      function _fetchDevices() {
+        return fetch('/api/mobile/devices', { credentials: 'same-origin' })
+          .then(function (r) { return r.ok ? r.json() : { devices: [] }; })
+          .then(function (data) { return (data && data.devices) || []; })
+          .catch(function () { return []; });
+      }
+
+      function _lastSeen(d) {
+        return d.last_seen_at ? 'Last seen ' + window.SettingsFmt.dateTime(d.last_seen_at) : 'Last seen unknown';
+      }
+
       function _loadDevices() {
         var box = document.getElementById('profile-devices');
         if (!box) return;
-        fetch('/api/mobile/devices')
-          .then(function (r) { return r.json(); })
-          .then(function (data) {
-            var rows = (data && data.devices) || [];
-            if (!rows.length) {
-              box.textContent = 'No remembered devices.';
-              return;
+        _fetchDevices().then(function (rows) {
+          box.textContent = '';
+          if (!rows.length) { box.textContent = 'No signed-in devices.'; return; }
+          rows.forEach(function (d) {
+            var row = document.createElement('div');
+            row.className = 'profile-device-row';
+            var info = document.createElement('div');
+            var nm = document.createElement('strong');
+            nm.textContent = d.name || d.label || 'Phone, name not known';
+            info.appendChild(nm);
+            if (d.is_current) {
+              var me = document.createElement('span');
+              me.className = 'set-this-device';
+              me.textContent = 'This device';
+              info.appendChild(document.createTextNode(' '));
+              info.appendChild(me);
             }
-            box.innerHTML = '';
-            rows.forEach(function (d) {
-              var row = document.createElement('div');
-              row.className = 'profile-device-row';
-              var last = d.last_seen_at ? window.SettingsFmt.dateTime(d.last_seen_at) : 'unknown';
-              row.innerHTML = '<div><strong></strong><div class="rv-hint"></div></div>';
-              row.querySelector('strong').textContent = d.label || 'Phone';
-              row.querySelector('.rv-hint').textContent = 'Last seen ' + last;
-              var btn = document.createElement('button');
-              btn.type = 'button';
-              btn.className = 'rv-btn rv-btn--text';
-              btn.textContent = 'Sign out device';
-              btn.addEventListener('click', function () {
-                fetch('/api/mobile/devices/' + encodeURIComponent(d.id), { method: 'DELETE' })
-                  .then(function () { _loadDevices(); });
-              });
-              var ren = document.createElement('button');
-              ren.type = 'button';
-              ren.className = 'rv-btn rv-btn--text';
-              ren.textContent = 'Rename';
-              ren.addEventListener('click', function () {
-                var name = window.prompt('Device name', d.label || 'Phone');
-                if (!name || !name.trim()) return;
-                var h = { 'Content-Type': 'application/json' };
-                var m = document.cookie.match(/(?:^|; )csrf-token=([^;]+)/);
-                if (m) h['X-CSRF-Token'] = decodeURIComponent(m[1]);
-                fetch('/api/mobile/devices/' + encodeURIComponent(d.id), { method: 'PATCH', headers: h, body: JSON.stringify({ label: name.trim() }) })
-                  .then(function () { _loadDevices(); });
-              });
-              row.appendChild(ren);
-              row.appendChild(btn);
-              box.appendChild(row);
+            var hint = document.createElement('div');
+            hint.className = 'rv-hint';
+            hint.textContent = d.is_current ? 'Now' : _lastSeen(d);
+            info.appendChild(hint);
+            row.appendChild(info);
+            var acts = document.createElement('div');
+            acts.className = 'set-inline-actions';
+            var ren = document.createElement('button');
+            ren.type = 'button';
+            ren.className = 'rv-btn rv-btn--text rv-btn--sm';
+            ren.textContent = 'Rename';
+            ren.addEventListener('click', function () {
+              var name = window.prompt('Device name', d.label && d.name !== 'Phone, name not known' ? d.label : '');
+              if (!name || !name.trim()) return;
+              fetch('/api/mobile/devices/' + encodeURIComponent(d.id), { method: 'PATCH', headers: _csrfHeaders(), body: JSON.stringify({ label: name.trim() }) })
+                .then(function () { _loadDevices(); _loadPhones(); });
             });
-          })
-          .catch(function () {
-            box.textContent = '';
+            var out = document.createElement('button');
+            out.type = 'button';
+            out.className = 'rv-btn rv-btn--text rv-btn--sm';
+            out.textContent = 'Sign out';
+            out.addEventListener('click', function () {
+              fetch('/api/mobile/devices/' + encodeURIComponent(d.id), { method: 'DELETE', headers: _csrfHeaders() })
+                .then(function () { if (d.is_current) { window.location.href = '/login'; return; } _loadDevices(); _loadPhones(); });
+            });
+            acts.appendChild(ren);
+            acts.appendChild(out);
+            row.appendChild(acts);
+            box.appendChild(row);
           });
+        });
       }
+
+      /* Phone app section: the last sync of each phone, and whether this browser gets notifications. */
+      function _loadPhones() {
+        var box = document.getElementById('phone-devices');
+        if (!box) return;
+        _fetchDevices().then(function (rows) {
+          box.textContent = '';
+          if (!rows.length) { box.textContent = 'No phone has synced yet.'; return; }
+          rows.forEach(function (d) {
+            var row = document.createElement('div');
+            row.className = 'profile-device-row';
+            var info = document.createElement('div');
+            var nm = document.createElement('strong');
+            nm.textContent = d.name || d.label || 'Phone, name not known';
+            info.appendChild(nm);
+            var hint = document.createElement('div');
+            hint.className = 'rv-hint';
+            hint.textContent = d.is_current ? 'Now' : _lastSeen(d);
+            info.appendChild(hint);
+            row.appendChild(info);
+            box.appendChild(row);
+          });
+        });
+        var note = document.getElementById('phone-notify');
+        if (!note) return;
+        fetch('/api/mobile/push/config', { credentials: 'same-origin' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (cfg) {
+            note.textContent = cfg && cfg.enabled
+              ? 'Switch notifications on or off from More on your phone. They tell you when a new run syncs.'
+              : 'Notifications are not switched on for this app.';
+          })
+          .catch(function () { note.textContent = 'Notifications are not switched on for this app.'; });
+      }
+      window._v2SettingsRefreshPhone = _loadPhones;
+
+      /* Change password: the one place a password changes; asks for the current one. */
+      (function () {
+        var open = document.getElementById('profile-password-open');
+        var form = document.getElementById('profile-password-form');
+        if (!open || !form) return;
+        var err = document.getElementById('pw-error');
+        function close() { form.hidden = true; open.hidden = false; form.reset(); err.textContent = ''; }
+        open.addEventListener('click', function () { form.hidden = false; open.hidden = true; document.getElementById('pw-current').focus(); });
+        document.getElementById('pw-cancel').addEventListener('click', close);
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          err.textContent = '';
+          fetch('/api/auth/change-password', {
+            method: 'POST', credentials: 'same-origin', headers: _csrfHeaders(),
+            body: JSON.stringify({ current_password: document.getElementById('pw-current').value, new_password: document.getElementById('pw-new').value })
+          }).then(function (r) {
+            if (r.ok) { close(); if (window.RevampUI) window.RevampUI.showToast('Password changed'); return; }
+            return r.json().then(function (d) { err.textContent = (d && typeof d.detail === 'string') ? d.detail : 'Could not change the password.'; });
+          }).catch(function () { err.textContent = 'Could not change the password.'; });
+        });
+      })();
 
       window.addEventListener('userReady', function () {
         _loadPrefs();
         _loadDevices();
+        _loadPhones();
       });
 }());

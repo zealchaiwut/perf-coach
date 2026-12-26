@@ -6497,6 +6497,7 @@ def get_workout_full(
         }
         plan_match = _plan_match_map(session, [wid]).get(str(wid))
         response_body["plan_match"] = plan_match
+        _ps = None
         try:  # #2103: run section cards (plan target + one done summary each)
             from backend.services import plan_vs_done as _pvd
             _ps = (
@@ -6547,6 +6548,47 @@ def get_workout_full(
         else:
             response_body["form"] = None
         response_body.update(_compute_session_signals(workout))
+        if _is_run:  # #2387: one owner for what the run drawer shows
+            try:
+                from backend.services.aerobic_efficiency import has_interval_laps as _has_int_laps
+                from backend.services.run_drawer import run_drawer_block as _run_drawer_block
+                _sig = _workout_block.get("axis_signal") or []
+                _sa_row = getattr(workout, "stryd_activity", None)
+                _lap_dicts = [
+                    {"distance_km": float(s.distance_km) if s.distance_km is not None else None,
+                     "duration_seconds": s.duration_seconds, "avg_hr": s.avg_hr, "avg_power": s.avg_power}
+                    for s in split_rows
+                ]
+                _pdict = {
+                    "ftp_w": prefs.ftp_w if prefs is not None else None,
+                    "threshold_hr": prefs.threshold_hr if prefs is not None else None,
+                    "threshold_pace_seconds_per_km": prefs.threshold_pace_seconds_per_km if prefs is not None else None,
+                }
+                _src = "strava+stryd" if (strava and stryd) else ("stryd" if stryd else ("strava" if strava else None))
+                _stryd_tss = _counted_tss.get("tss_stryd")
+                response_body["run_drawer"] = _run_drawer_block(
+                    run_subtype=workout.run_subtype,
+                    laps=_lap_dicts,
+                    plan=plan_match,
+                    plan_type=((_ps.name or "") + " " + (_ps.session_type or "")) if _ps is not None else None,
+                    has_gps=bool(coverage.get("has_gps")),
+                    has_power=any(l["avg_power"] for l in _lap_dicts) or bool(workout.avg_power),
+                    tss_power=_counted_tss.get("tss_power"),
+                    tss_stryd=_stryd_tss,
+                    tss=_counted_tss.get("tss"),
+                    decoupling_pct=(_aerobic_result or {}).get("decoupling_pct") if _aerobic_result else None,
+                    grade_percent=getattr(_sa_row, "grade_percent", None),
+                    zones_low_pct=intensity_zones.get("low_pct"),
+                    signal_rows=_sig,
+                    form=response_body.get("form"),
+                    source=_src,
+                    is_race=(workout.run_subtype or "").lower() == "race" or response_body.get("race") is not None,
+                    efficiency=bool(workout.avg_power and workout.avg_hr),
+                    has_interval_laps=_has_int_laps(_lap_dicts, _pdict),
+                )
+            except Exception:
+                _logging.getLogger(__name__).warning("run_drawer block failed for %s", wid, exc_info=True)
+                response_body["run_drawer"] = None
         return JSONResponse(response_body)
 
 
@@ -14010,6 +14052,35 @@ def _get_sync_status_blocking(user: User):
         pass
 
     return JSONResponse(_sync_status_with_providers(user, {"status": "idle"}))
+
+
+# ── Settings: Data overview and password (#2392) ────────────────────────────────
+
+@app.get("/api/settings/data")
+def get_settings_data(user: User = Depends(resolve_user)):
+    """Plain-words Data section: last sync + recalculation, duplicates, grouped jobs."""
+    from backend.services.settings_overview import build_overview
+
+    with Session(engine) as session:
+        return JSONResponse(build_overview(session, user.id))
+
+
+class _ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+
+@app.post("/api/auth/change-password")
+def change_password(body: _ChangePasswordIn, user: User = Depends(resolve_user)):
+    if len(body.new_password) < 8:
+        raise HTTPException(status_code=422, detail="New password must be at least 8 characters")
+    with Session(engine) as session:
+        row = session.get(User, user.id)
+        if row is None or not row.password_hash or not verify_password(body.current_password, row.password_hash):
+            raise HTTPException(status_code=403, detail="Current password is not right")
+        row.password_hash = hash_password(body.new_password)
+        session.commit()
+    return JSONResponse({"ok": True})
 
 
 @app.get("/api/queue")

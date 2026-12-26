@@ -67,14 +67,13 @@
       chips = chip(d.typeLabel || 'Session', CHIP[d.typeLabel]) + (d.detailLabel && d.detailLabel !== d.typeLabel ? chip(d.detailLabel) : '') + (d.draft && !d.sourceLabel ? '' : chip(d.sourceLabel || 'Planned')) + (d.draft ? chip('Draft', 'background:#fff4d6;color:#7a5200') : '');
     } else {
       /* #2119: runs show only the source chip; Type and RPE pills carry the rest. */
-      chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) + (d.source ? chip(d.source) : '')
-        : variant === 'run' ? (d.source ? chip(d.source) : '')
-        : (d.source ? chip(d.source) : ''); /* #2314: strength's one kind pill is the sd-typepill beside RPE */
+      /* #2387: the source shows once, in the date line ("from Stryd"), not as a chip. */
+      chips = d.race ? chip('Race · ' + d.race.priority, CHIP.Race) : ''; /* #2314: strength's one kind pill is the sd-typepill beside RPE */
     }
     var edit = variant !== 'planned' && d.workoutId
       ? '<button type="button" class="rv-btn rv-btn--icon" id="sd-name-edit" aria-label="Edit name" title="Edit name"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' : '';
-    var when = (d.race && d.source ? d.source + ' · ' : '') + fmtDay(d.date) + (variant === 'planned' ? '' : (d.startTime ? ' · started ' + d.startTime : ''));
-    return '<div class="sd-title"><span class="sd-row sd-wrap">' + chips + '</span>' +
+    var when = fmtDay(d.date) + (variant === 'planned' ? '' : (d.startTime ? ' · ' + d.startTime : '')) + (variant !== 'planned' && d.source ? ' · from ' + d.source : '');
+    return '<div class="sd-title">' + (chips ? '<span class="sd-row sd-wrap">' + chips + '</span>' : '') +
       '<span class="sd-name-row"><span class="sd-name" id="sd-name">' + esc(d.race ? d.race.name : (d.name || 'Session')) + '</span>' + edit + '</span>' +
       '<span class="sd-sub">' + esc(when) + '</span></div>';
   }
@@ -170,7 +169,9 @@
   /* Sections, then the fitness signal (HTML from the caller), then the anchor lift history. */
   function strengthBoard(board, signalHtml) {
     board = board || {};
-    return strengthSectionList(board.sections, board.state) + (signalHtml || '') + lastThree(board.last3);
+    /* #2387 same closed details as a run: fitness signal and last three sit behind one row. */
+    var inner = (signalHtml || '') + lastThree(board.last3);
+    return strengthSectionList(board.sections, board.state) + (inner ? moreDetail('Fitness signal · last 3', inner) : '');
   }
 
   /* #2108 plan vs done actions. Board: WeekScenarios.dc.html (drawers 1-3, cases 4-5).
@@ -265,6 +266,16 @@
     }).join('');
   }
 
+  /* #2387 one sentence from the backend (run_drawer.verdict): {title, text, tone}. */
+  function runVerdict(v) {
+    if (!v) return '';
+    return '<div class="sd-verdict sd-verdict--' + esc(v.tone || 'neutral') + '" id="sdVerdict"><b>' + esc(v.title) + '</b><span>' + esc(v.text) + '</span></div>';
+  }
+  /* #2387 closed "More detail" row; inner is already-built HTML. */
+  function moreDetail(summary, inner) {
+    return '<details class="sd-acc sd-more-detail" id="sdDetails"><summary><span>More detail <span class="sd-sp">' + esc(summary) + '</span></span><span class="sd-sp">▾</span></summary><div class="sd-acc-in">' + inner + '</div></details>';
+  }
+
   /* variant: 'planned' | 'run' | 'strength'. */
   function body(variant, d) {
     d = d || {};
@@ -277,9 +288,16 @@
     } else {
       h += '<div class="sd-pills" id="sd-pills"></div>';
       if (variant === 'run') {
+        /* #2387 order: name/date/type/RPE/plan, five tiles, TSS note, one sentence. */
         tiles = tile('Distance', '<span class="sd-km">' + (d.distanceKm != null ? String(parseFloat((+d.distanceKm).toFixed(2))) : '—') + '</span>' + (d.distanceKm != null ? ' km' : '')) +
-          tile('Duration', esc(fmtDur(d.durationSec))) +
-          tile('Avg pace', esc(d.paceSec ? fmtPace(d.paceSec) : '—'));
+          tile('Time', esc(fmtDur(d.durationSec))) +
+          tile('Pace', esc(d.paceSec ? fmtPace(d.paceSec) : '—')) +
+          tile('Heart rate', d.avgHr ? esc(String(Math.round(d.avgHr))) + ' bpm' : '—') +
+          tile('TSS', d.tss != null ? esc(String(Math.round(d.tss))) : '—');
+        h += planLine(d, variant) + '<div class="sd-tiles sd-tiles5" id="sdTiles">' + tiles + '</div>' +
+          (d.tssNote ? '<p class="sd-note">' + esc(d.tssNote) + '</p>' : '') + runVerdict(d.verdict) +
+          '<div id="sd-run-sections"></div>';
+        return h;
       } else {
         tiles = null;
       }
@@ -345,7 +363,7 @@
 
   global.SessionDrawerView = {
     idsText: idsText, idsFooter: idsFooter, copyText: copyText, copyIds: copyIds,
-    header: header, alertBox: alertBox, sectionName: sectionName, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles,
+    header: header, alertBox: alertBox, sectionName: sectionName, body: body, footer: footer, strengthBoard: strengthBoard, missedBlock: missedBlock, partialBlock: partialBlock, insteadBlock: insteadBlock, lastThree: lastThree, titleBlock: titleBlock, strengthTiles: strengthTiles, runVerdict: runVerdict, moreDetail: moreDetail,
     fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtDur: fmtDur, fmtPace: fmtPace, sectionCard: sectionCard, runSections: runSections,
   };
 })(typeof window !== 'undefined' ? window : this);

@@ -26,9 +26,10 @@ def test_no_us_date_formatting():
 
 def test_sections_nav():
     nav = HTML.split('aria-label="Settings sections"')[1].split("</nav>")[0]
-    for label in ("Connections", "Profile and zones", "Phone app", "Data"):
+    # #2392: six sections; Profile and zones became Profile + Training.
+    for label in ("Profile", "Training", "Connections", "Phone app", "Data", "About"):
         assert label in nav
-    assert 'data-section="phone-app"' in nav or 'data-section="training-rules"' in nav
+    assert 'data-section="phone"' in nav
     assert "phone-app" in SECT  # hash alias
 
 

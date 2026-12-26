@@ -227,7 +227,7 @@
       var lg = ln.querySelector("[data-ck-log]"), dn = ln.querySelector("[data-ck-done]"), sm = ln.querySelector("[data-ck-sum]");
       if (lg) lg.hidden = done;
       if (dn) dn.hidden = !done;
-      if (sm) sm.textContent = [state.weight_kg != null ? state.weight_kg + " kg" : null, state.feet != null ? "feet " + state.feet : null].filter(Boolean).join(", ");
+      if (sm) sm.textContent = state.feet != null ? "feet " + state.feet : ""; /* #2389: weight is owned by the check-in card */
     });
     document.querySelectorAll("[data-ck-weight-num]").forEach(function (n) { if (state.weight_kg != null) n.textContent = state.weight_kg; });
     document.querySelectorAll("[data-feet]").forEach(function (b) {

@@ -92,8 +92,7 @@ def test_week_bar_markup_covers_under_on_over_empty_no_target():
 
 
 def test_week_bar_css_tokens_and_phone_stack():
-    assert "background: #0b1530" in CSS
-    assert "background: #33405e" in CSS
+    assert "background: transparent" in CSS  # #2388: quiet week header, not a dark bar
     assert "color: #ffb27a" in CSS
     assert "width: 220px" in CSS
     assert "height: 8px" in CSS

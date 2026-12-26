@@ -203,6 +203,17 @@ def rank_axes(axes: Iterable[dict[str, Any]], distance_km: Optional[float] = Non
         )
     )
 
+    # Bar length for "room to grow": each weighted gap against the biggest one.
+    gaps = [w["weighted_gap"] for w in why_not if w["weighted_gap"] is not None]
+    if focus is not None:
+        gaps.append(round(focus["weighted_gap"], 1))
+    top_gap = max(gaps) if gaps else 0
+    for w in why_not:
+        w["room_pct"] = (
+            int(round(100 * w["weighted_gap"] / top_gap))
+            if w["weighted_gap"] is not None and top_gap > 0 else None
+        )
+
     focus_rationale = None
     if focus is not None:
         focus_rationale = "Lowest that's fresh and matters"
@@ -225,6 +236,7 @@ def rank_axes(axes: Iterable[dict[str, Any]], distance_km: Optional[float] = Non
                 "weight": focus["weight"],
                 "weight_pct": int(round(focus["weight"] * 100)),
                 "weighted_gap": round(focus["weighted_gap"], 1),
+                "room_pct": 100 if top_gap > 0 else None,
                 "status": "focus",
                 "reason": focus_rationale,
                 "why_line": why_line,

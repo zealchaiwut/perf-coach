@@ -484,11 +484,25 @@ def display_name(raw: Optional[str]) -> Optional[str]:
     return name[:1].upper() + name[1:]
 
 
+def _name_key(s: Optional[str]) -> str:
+    return "".join(ch for ch in (s or "").lower() if ch.isalnum())
+
+
+def activity_name_if_different(race_name: Optional[str], activity_name: Optional[str]) -> Optional[str]:
+    """#2388: the activity name is shown under a race only when it really differs.
+    "Bangsaen21" vs "Bangsaen21 2026" (one contains the other, ignoring case and
+    punctuation) is the same name twice, so it returns None."""
+    a, r = _name_key(activity_name), _name_key(race_name)
+    if not a or a == r or a in r or r in a:
+        return None
+    return activity_name
+
+
 def workout_display_name(w: Any, race: Any = None) -> dict[str, Optional[str]]:
     """#2221: the one display name for a workout. Race-linked: the race name, the source name as subtitle."""
     raw = getattr(w, "name", None)
     if race is not None and getattr(race, "name", None):
-        return {"name": race.name, "subtitle": raw}
+        return {"name": race.name, "subtitle": activity_name_if_different(race.name, raw)}
     return {"name": raw or "Session", "subtitle": None}
 
 
@@ -880,7 +894,9 @@ def _v4_next_days(session: Session, uid: uuid.UUID, board: dict[str, Any], next_
         for it in its:
             if it.get("kind") != "race":
                 it["state"] = "draft" if it.get("status") == "draft" else "kept"
-    first, last = (today + timedelta(days=1)).isoformat(), (today + timedelta(days=NEXT_DAYS)).isoformat()
+    # #2389: Your days lists the same days as This week: through the end of the board's week.
+    week_end = max([d["date"] for d in board.get("days") or []] or [""])
+    first, last = (today + timedelta(days=1)).isoformat(), max((today + timedelta(days=NEXT_DAYS)).isoformat(), week_end)
     days = []
     for k in sorted(k for k in by_day if first <= k <= last):
         its = sort_day_items(by_day[k])
@@ -911,8 +927,9 @@ def _v4_your_days(
     days = board.get("days") or []
     done_days = [d for d in days if d["date"] < iso and any(i.get("status") == "done" for i in d.get("items") or [])]
     last = done_days[-1] if done_days else None
-    last_items = [_v4_item(i) for i in (last or {}).get("items") or [] if i.get("status") == "done"]
-    shown = {i["id"] for i in last_items}
+    # #2389: every done day of this week is listed, so Your days and This week hold the same sessions.
+    done_groups = [(d, [_v4_item(i) for i in d.get("items") or [] if i.get("status") == "done"]) for d in done_days]
+    shown = {i["id"] for _d, its in done_groups for i in its}
     # #2221: a session appears once. Today's done session lives under today; "still to review" is earlier days only.
     today_ids = {str(i.get("workout_id") or i.get("id")) for d in [next((d for d in days if d["date"] == iso), None)] if d
                  for i in d.get("items") or [] if i.get("status") == "done"}
@@ -940,7 +957,9 @@ def _v4_your_days(
     today_day = _day(iso)
     hero = build_today_hero(session, uid, today, board=board)
     today_view = build_today_view(session, uid, today, hero, board)
-    today_items = sort_day_items([_v4_item(i) for i in (today_day or {}).get("items") or []])
+    today_items = sort_day_items([_v4_item(i) for i in (today_day or {}).get("items") or []] + [
+        _v4_item({**dr, "state": "draft"}) for b in (board, next_week) for dr in b.get("drafts") or []
+        if dr.get("date") == iso and str(dr.get("id")) not in {str(x.get("id")) for x in (today_day or {}).get("items") or []}])
     upcoming = [
         _v4_item(it) for d in (next_week.get("days") or []) for it in d.get("items") or []
         if it.get("status") == "planned" and it.get("kind") != "race"
@@ -950,8 +969,8 @@ def _v4_your_days(
     upcoming.sort(key=lambda i: i["date"] or "")
 
     groups: list[dict[str, Any]] = []
-    if last is not None:
-        groups.append({"kind": "last_done", "date": last["date"], "label": _v4_day_label(last["date"]), "items": last_items})
+    for d, its in done_groups:
+        groups.append({"kind": "last_done", "date": d["date"], "label": _v4_day_label(d["date"]), "items": its})
     groups.append({"kind": "to_review", "label": "Still to review", "items": review,
                    "days": [{"date": k, "label": _v4_day_label(k), "items": v} for k, v in review_by_day.items()]})
     groups.append({
@@ -963,6 +982,19 @@ def _v4_your_days(
     covered = (today + timedelta(days=NEXT_DAYS)).isoformat()
     groups.append({"kind": "next_week", "label": "Next week", "items": [i for i in upcoming if (i["date"] or "") > covered][:3]})
     return {"groups": groups}
+
+
+def _v4_splits_even(splits: list[dict[str, Any]]) -> bool:
+    """One pace all the way: every part is a full split and they all take the same time (#2389)."""
+    return bool(splits) and len({x["split_sec"] for x in splits}) == 1 and all(abs(x["km"] - RACE_SPLIT_KM) < 1e-6 for x in splits)
+
+
+def _v4_splits_line(splits: list[dict[str, Any]], pace_label: Optional[str]) -> Optional[str]:
+    """6:24 /km · 32:00 every 5 km, only when the pace is even; otherwise None and the table shows."""
+    if not _v4_splits_even(splits):
+        return None
+    km = f"{RACE_SPLIT_KM:g}"
+    return (f"{pace_label} /km · " if pace_label else "") + f"{splits[0]['label']} every {km} km"
 
 
 RACE_RING_DAYS = 28  # the countdown ring fills over the last four weeks
@@ -1080,6 +1112,8 @@ def _v4_next_race(session: Session, uid: uuid.UUID, today: date, next_board: dic
         "goal_gap_label": _v4_gap_label(gap, row.get("goal_gap_pace_seconds_per_km")),
         "gap_bar": _v4_gap_bar(row["goal_sec"], est.get("est_sec") if est.get("available") else None),
         "splits_note": ({"km": last_split["km"], "label": last_split["label"]} if last_split else None),
+        "goal_splits_even": _v4_splits_even(splits),
+        "goal_splits_line": _v4_splits_line(splits, panel["goal_pace_label"]),
         "id": row["id"], "name": row["name"], "race_date": row["race_date"],
         "workout_id": str(race.workout_id) if getattr(race, "workout_id", None) else None,
         "date_label": fmt_day_short(race.race_date),

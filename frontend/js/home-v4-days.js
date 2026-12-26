@@ -55,7 +55,7 @@
       '<button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-ck-jump data-ck-log' + (done ? " hidden" : "") + '>Log check-in</button>' +
       '<a class="h4-cklink" href="#checkin" data-ck-jump data-ck-done' + (done ? "" : " hidden") + '>Check-in done <span data-ck-sum>' + esc(sumText(w, ft)) + "</span></a></span>";
   }
-  function sumText(w, ft) { return [w != null ? w + " kg" : null, ft != null ? "feet " + ft : null].filter(Boolean).join(", "); }
+  function sumText(w, ft) { return ft != null ? "feet " + ft : ""; } /* #2389: weight is shown in the check-in card only */
   function today(g) {
     var items = g.items || [], it = items[0], view = g.view || {};
     var title = g.state === "rest" || !it ? (view.title || "Rest day") : "Daily check-in";
@@ -77,6 +77,7 @@
       '<button type="button" class="rv-btn rv-btn--icon" data-drop-draft="' + id + '" aria-label="Remove draft"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>');
   }
   function nextDays(g) {
+    if (g.empty && !g.until_label) return ""; /* #2389: nothing to say -> no block (the week has no more sessions) */
     if (g.empty) {
       return node("", g.until_label ? "Nothing planned until " + g.until_label : "Nothing planned", "next days",
         '<div class="h4-q h4-q--empty"><div class="h4-qt"><b>Nothing planned until ' + esc(g.until_label || "later") + '</b><span class="h4-sm">Draft the rest of the week</span></div>' +

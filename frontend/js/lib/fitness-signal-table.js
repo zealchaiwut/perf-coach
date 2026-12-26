@@ -25,9 +25,24 @@
     return { cls: 'none', text: '—' };
   }
 
+  /* #2387 movedOnly: full axis names, only the axes that moved, or "No change". */
+  function renderMoved(rows, opts) {
+    var moved = rows.filter(function (r) { return MOVED[r.status] && Math.round(Number(r.delta) || 0) !== 0; }); /* same rule as run_drawer.signal_block */
+    var head = '<div class="fst-head"><span class="fst-lbl">Fitness signal</span><a class="fst-go" href="/v2/performance">Performance ›</a></div>';
+    if (!moved.length) return '<section class="fst fst--moved">' + head + '<p class="fst-none">No change</p></section>';
+    var items = moved.map(function (r) {
+      var name = FULL[r.axis] || r.label || r.axis, d = deltaCell(r);
+      var reason = name + ': ' + (r.reason || '');
+      return '<li class="fst-m" title="' + esc(reason) + '"><span class="fst-mn">' + esc(name) + '</span> <b class="fst-d fst-d--' + d.cls + '">' + esc(d.text) + '</b>' +
+        (r.reason ? '<span class="fst-mr">' + esc(r.reason) + '</span>' : '') + '</li>';
+    }).join('');
+    return '<section class="fst fst--moved">' + head + '<ul class="fst-ml">' + items + '</ul></section>';
+  }
+
   function render(w, opts) {
     var rows = (w && w.axis_signal) || [];
     if (!rows.length) return '';
+    if (opts && opts.movedOnly) return renderMoved(rows, opts);
     var summary = (w && w.axis_signal_summary) || {};
     var moved = summary.moved != null ? summary.moved : rows.filter(function (r) { return MOVED[r.status]; }).length;
     var heads = '', cells = '';

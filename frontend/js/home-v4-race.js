@@ -31,6 +31,9 @@
   function splits(r) {
     var s = r.goal_splits || [];
     if (!s.length) return "";
+    if (r.goal_splits_line) { // even pace: one line, worded by the backend (#2389)
+      return '<div class="h4-hrow"><span class="h4-sm">Goal splits · even pace</span><b class="h4-mono h4-sm" data-splits-line>' + esc(r.goal_splits_line) + "</b></div>";
+    }
     var n = r.splits_note, full = n ? s.slice(0, -1) : s;
     return '<div class="h4-col"><div class="h4-hrow"><span class="h4-sm">Goal splits · every 5 km</span>' +
       (n ? '<span class="h4-sm">last ' + esc(n.km.toFixed(1)) + " km " + esc(n.label) + "</span>" : "") + '</div><div class="h4-splits">' +
@@ -64,23 +67,13 @@
     host.dataset.raceId = r.id;
     host.dataset.raceWid = r.workout_id || "";
     host.dataset.raceDate = r.race_date || "";
-    host.innerHTML = head() + '<div class="h4-rtop">' + ring(r) + title(r) + "</div>" + gap(r) + splits(r) + trend(r) + checklist(r) + season(r);
+    host.innerHTML = head() + '<div class="h4-rtop">' + ring(r) + title(r) + "</div>" + gap(r) + splits(r) + trend(r);
     host.classList.remove("h4-slot");
     var t = window.HomeV4Motion;
     if (t) t.tickerFallback(host);
     goalLine();
   }
-  function goalLine() {
-    var h = host;
-    fetch("/api/goal-ladder", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      var l = d && d.home_line;
-      if (!l || !h || h.querySelector(".h4-goalline")) return;
-      var el = document.createElement("div");
-      el.className = "h4-sm h4-goalline";
-      el.textContent = "Next step: " + l.label + (l.race_name ? " at " + l.race_name : "") + " · " + l.met + " of " + l.of + " checkpoints";
-      h.appendChild(el);
-    }).catch(function () {});
-  }
+  function goalLine() {} /* #2389: checklist, season line and the repeated race name are not on board 26c */
   window.HomeV4Race = {
     init: function (el) {
       host = el;

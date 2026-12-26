@@ -816,6 +816,12 @@ def _workout_kind(w) -> str:
     return "run" if k == "quality_run" else k
 
 
+def _activity_subtitle(race_card, w):
+    from backend.services.revamp_home import activity_name_if_different
+
+    return activity_name_if_different((race_card or {}).get("name"), getattr(w, "name", None))
+
+
 def _result_label(race_card) -> Optional[str]:
     """#2185: "2:26:00 (est 2:20:00)" for a linked race; the one formatter all surfaces read."""
     from backend.services.revamp_home import format_duration_hms
@@ -874,7 +880,7 @@ def _day_items(d, rows, wk, by_wid, cards, race_card, estimate_tss, today, run_c
             "run_subtype": sub, "type_label": type_label(kind, sub),
             "kind_label": kind_pill(kind), "detail_label": detail_pill({}, kind, type_label(kind, sub)),
             "name": (race_card["name"] if is_linked else getattr(w, "name", None) or "Session"), "status": "done",
-            "subtitle": (getattr(w, "name", None) if is_linked else None),
+            "subtitle": (_activity_subtitle(race_card, w) if is_linked else None),
             "review": _review_state_for(w, is_linked, race_card),
             "race_id": race_card.get("race_id") if is_linked else None,
             "result_seconds": race_card.get("result_seconds") if is_linked else None,

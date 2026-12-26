@@ -133,7 +133,7 @@ def test_r13_home_one_renderer():
 
 def test_r14_settings_opens_connections():
     assert 'DEFAULT_SECTION = "integrations"' in SETTINGS_JS
-    assert "<summary>More</summary>" in SETTINGS_HTML
+    assert "<summary>More about you</summary>" in SETTINGS_HTML  # #2392 wording
     integ = (REPO / "frontend/js/settings-integrations.js").read_text()
     assert "Sign in again" in integ  # #2375: one fixed word for a stale Strava token
 
@@ -168,8 +168,8 @@ def test_r2_4_season_drops_role_line_and_if_table():
 def test_r2_7_status_history_dates_and_anchors():
     perf = (REPO / "frontend/js/v2-performance.js").read_text()
     assert "prettyIso" in perf
-    assert "Queue the work" in perf
-    assert "Best e1RM" in perf
+    assert "Add to next week" in perf
+    assert "best " in perf and "rv-anchor-note" in perf
     assert "is-done" in perf
     css = (REPO / "frontend/css/revamp.css").read_text()
     assert "justify-content: flex-start" in css
@@ -204,7 +204,7 @@ def test_r2_12_run_drawer_hides_id_and_uses_cp():
     assert "rd4-idrow" not in rd
     assert "CP " in rd
     drawer = (REPO / "frontend/js/v2-session-drawer.js").read_text()
-    assert "Planned vs Done" in drawer
+    assert "Planned vs Done" not in drawer  # #2387: the plan is in the header and the one sentence, not an empty card
     assert "title=" in (REPO / "frontend/js/lib/session-drawer-view.js").read_text()
 
 
@@ -217,7 +217,7 @@ def test_r2_13_trends_skeletons_and_spaces():
 def test_r2_14_settings_hermes_and_phone():
     assert "Hermes morning brief" in SETTINGS_HTML
     assert "Phone app" in SETTINGS_HTML
-    assert "Critical Power (CP)" in SETTINGS_HTML
+    assert "Critical power (CP)" in SETTINGS_HTML  # #2392 wording
     integ = (REPO / "frontend/js/settings-integrations.js").read_text()
     assert "_prettyClock" in integ
 

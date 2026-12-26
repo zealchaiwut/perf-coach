@@ -199,7 +199,7 @@ body.rv-page .v3-week-cell--race { background: #f2f6ff; }
   body.rv-page .v3-home-r1, body.rv-page .v3-home-r2, body.rv-page .v3-home-r3 { grid-template-columns: 1fr; }
 }
 
-body.rv-page .v3-status-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+body.rv-page .v3-status-row2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 @media (max-width: 1024px) { body.rv-page .v3-status-row2 { grid-template-columns: 1fr; } }
 
 body.rv-page .v3-month-card--planned { border-style: dashed; }

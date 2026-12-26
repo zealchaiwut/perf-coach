@@ -97,3 +97,11 @@ def test_2420_diff_mode_rejects_swapped_violation_even_if_allowlisted():
 
 def test_2420_diff_mode_clean_when_no_added_violations():
     assert run("--diff", "HEAD").returncode == 0
+
+
+def test_pages_that_use_token_names_load_the_token_file():
+    """Without tokens.css every var(--c-*) in revamp.css resolves to nothing."""
+    for page in sorted((ROOT / "frontend/pages").glob("*.html")):
+        html = page.read_text()
+        if "/css/revamp.css" in html or "/css/home-bundle.css" in html:
+            assert "/css/tokens.css" in html, page.name
