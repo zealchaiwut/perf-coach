@@ -214,6 +214,17 @@ class Habit(Base):
             "checklist_role IN ('core', 'optional', 'off')",
             name="ck_habits_checklist_role",
         ),
+        # Same list as the database rule (migration a3c1d97e5b20). A new source needs
+        # a migration too; without this copy, tests on model-built tables miss that.
+        CheckConstraint(
+            "auto_fill_source IS NULL OR auto_fill_source IN ("
+            "'workout.zone2_minutes', 'workout.run_count', 'workout.lift_count', "
+            "'workout.total_duration_minutes', 'workout.distance_km', "
+            "'coach.stretch_daily', 'weight.logged', 'long_run.fuelled', 'sleep.hours_min', "
+            "'checkin.exercise', 'checkin.calories', 'checkin.protein', "
+            "'checkin.sleep', 'checkin.no_soda', 'checkin.vegetables')",
+            name="ck_habits_auto_fill_source",
+        ),
         # Partial unique indexes (#1604) closing ensure_goal_habits' check-then-
         # insert race — see goal_habits.py and
         # alembic/versions/becc012af2e6_derive_habit_type_from_tracking_type_.py.
