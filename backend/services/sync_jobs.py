@@ -22,7 +22,7 @@ def _prune() -> None:
         del _registry[uid]
 
 
-def start(user_id: uuid.UUID, provider: Literal["strava", "stryd"]) -> dict:
+def start(user_id: uuid.UUID, provider: Literal["strava", "stryd", "garmin"]) -> dict:
     with _lock:
         _prune()
         existing = _registry.get(user_id)

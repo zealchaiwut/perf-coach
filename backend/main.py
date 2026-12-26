@@ -4851,7 +4851,8 @@ class ExerciseIn(BaseModel):
 
 
 # Compound sources (e.g. 'strava,stryd') are supported so a single workout can carry data from multiple integrations.
-_VALID_SOURCES = frozenset({"manual", "strava", "stryd", "strava,stryd", "stryd,strava"})
+from backend.services import source_registry as _source_registry
+_VALID_SOURCES = _source_registry.valid_source_values() - {_source_registry.LEGACY_BOTH}
 
 
 # Bounds match the CHECK constraint on workouts.drills_minutes so a bad value
@@ -7091,14 +7092,11 @@ def delete_workout(workout_id: str, user: User = Depends(resolve_user)):
         # Tombstone any linked synced activities so the next sync/reconcile does
         # NOT recreate this workout. Snapshot name/date for the Removed list.
         _tombstone_links = []
-        if workout.strava_activity_pk is not None:
-            sa_row = session.get(StravaActivity, workout.strava_activity_pk)
-            if sa_row is not None:
-                _tombstone_links.append(("strava", str(sa_row.strava_activity_id)))
-        if workout.stryd_activity_pk is not None:
-            st_row = session.get(StrydActivity, workout.stryd_activity_pk)
-            if st_row is not None:
-                _tombstone_links.append(("stryd", str(st_row.stryd_activity_id)))
+        # Every linked source (strava, stryd, garmin, ...) is tombstoned.
+        for _lsrc, _lrow in _source_registry.workout_source_rows(session, workout).items():
+            _lext = _source_registry.external_id(session, _lsrc, _lrow)
+            if _lext is not None:
+                _tombstone_links.append((_lsrc, _lext))
         for _src, _ext in _tombstone_links:
             exists = (
                 session.query(RemovedActivity.id)
@@ -11704,7 +11702,7 @@ def strava_sync_latest(
         new_workouts = session.execute(
             select(func.count(Workout.id))
             .where(Workout.user_id == uid)
-            .where(Workout.source.in_(["strava", "both", "strava,stryd", "stryd,strava"]))
+            .where(Workout.source.in_(_source_registry.values_with("strava")))
         ).scalar() or 0
         return JSONResponse({
             "synced_at": latest_synced.isoformat(),
@@ -11726,7 +11724,7 @@ def strava_data_quality(current_user: User = Depends(resolve_user)):
         w_strava_count = session.execute(
             select(func.count(Workout.id))
             .where(Workout.user_id == uid)
-            .where(Workout.source.in_(["strava", "both", "strava,stryd", "stryd,strava"]))
+            .where(Workout.source.in_(_source_registry.values_with("strava")))
         ).scalar() or 0
 
         w_no_source_count = session.execute(

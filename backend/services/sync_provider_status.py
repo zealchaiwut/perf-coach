@@ -1,6 +1,7 @@
 """Per-provider sync status for revamp training toolbar (P1-2)."""
 from __future__ import annotations
 
+from backend.services import source_registry as _source_registry
 from backend.services.request_memo import memoized
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -183,7 +184,7 @@ def _snapshot_source(job_snapshot: Optional[dict]) -> Optional[str]:
     if phase == "pulling_stryd":
         return "stryd"
     provider = (job_snapshot.get("provider") or "").lower()
-    if provider in ("strava", "stryd"):
+    if provider in _source_registry.synced_keys():
         return provider
     return None
 
@@ -609,7 +610,7 @@ def overall_state(
 ) -> str:
     """Worst of the two providers. A live job paints syncing ahead of failed/attention."""
     st = (job_status or "").lower()
-    states = [nav_ui_state(providers.get(k) or {}, now=now) for k in ("strava", "stryd")]
+    states = [nav_ui_state(providers.get(k) or {}, now=now) for k in _source_registry.active_sync_keys()]
     if st in ("running", "pending") or "syncing" in states:
         return "syncing"
     if "failed" in states:
@@ -635,7 +636,7 @@ def overall_label(
                 latest = ts
         clock = format_sync_clock(latest, now=now)
         return f"Settings · all synced {clock}".rstrip() if clock else "Settings · all synced"
-    for key in ("strava", "stryd"):
+    for key in _source_registry.active_sync_keys():
         p = providers.get(key) or {}
         name = _PROVIDER_NAMES[key]
         if overall == "attention" and p.get("ui_state") == "attention":
@@ -658,7 +659,7 @@ def decorate_sync_status(payload: dict[str, Any], *, now: Optional[datetime] = N
     now = now or _utc_now()
     raw = payload.get("providers") or {}
     providers = {
-        key: annotate_provider(raw.get(key) or {}, now=now) for key in ("strava", "stryd")
+        key: annotate_provider(raw.get(key) or {}, now=now) for key in _source_registry.active_sync_keys()
     }
     payload["providers"] = providers
     payload["overall"] = overall_state(providers, job_status=payload.get("status"), now=now)

@@ -28,14 +28,10 @@ def _build_workout_index(workouts: list) -> dict:
 
 def _find_by_linked_pk(source_type: str, act, existing_workouts: list):
     """Match a workout already linked to this source row (second-pass merge)."""
-    if source_type == "strava":
-        for w in existing_workouts:
-            if w.strava_activity_pk == act.id:
-                return w
-    else:
-        for w in existing_workouts:
-            if w.stryd_activity_pk == act.id:
-                return w
+    from backend.services.source_registry import link_row_id
+    for w in existing_workouts:
+        if link_row_id(w, source_type) == act.id:
+            return w
     return None
 
 
@@ -523,12 +519,8 @@ def _find_duplicate_by_shape(act, source_type: str, existing_workouts: list):
 
 
 def _merge_source(current: str | None, new_source: str) -> str:
-    if not current or current == new_source:
-        return new_source
-    if current == "manual":
-        return current
-    # Both strava and stryd present
-    return "strava,stryd"
+    from backend.services.source_registry import merge_source
+    return merge_source(current, new_source)
 
 
 def reconcile_workouts(
@@ -669,6 +661,7 @@ def reconcile_workouts(
         # Drop activities the user manually removed so we never recreate the
         # workout. Keyed by external id (strava bigint / stryd string) as text.
         from backend.models import RemovedActivity
+        from backend.services.source_registry import external_id_of_act
 
         removed = set(
             session.query(RemovedActivity.source, RemovedActivity.external_id)
@@ -678,7 +671,7 @@ def reconcile_workouts(
         if removed:
             all_acts = [
                 (st, a) for (st, a) in all_acts
-                if (st, str(a.strava_activity_id if st == "strava" else a.stryd_activity_id)) not in removed
+                if (st, external_id_of_act(st, a)) not in removed
             ]
 
         strava_by_id = {a.id: a for a in strava_acts}
@@ -800,6 +793,8 @@ def reconcile_workouts(
         # Flush so newly-created workouts have ids, then (re)build their splits
         # and ingest activity streams into activity_streams.
         session.flush()
+        from backend.services.source_registry import sync_links
+        sync_links(session, touched_workouts)
         # Collect IDs while the session is still open — accessing ORM attributes
         # after session.commit() raises DetachedInstanceError (SQLAlchemy expires
         # all instance state on commit).

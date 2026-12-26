@@ -16,6 +16,12 @@ from backend.services.reconcile import (
 )
 
 
+
+def _workout_adds(session):
+    """session.add calls for Workout rows (link rows from #2396 are not workouts)."""
+    from backend.models import Workout
+    return [c for c in session.add.call_args_list if isinstance(c[0][0], Workout)]
+
 def _find_in_memory(start_time, workouts, tolerance):
     """Adapter for the renamed API (issue #1606).
 
@@ -162,7 +168,7 @@ def test_reconcile_creates_workout_for_unmatched_strava_activity():
          patch("backend.services.reconcile._update_duration_curves"):
         reconcile_workouts(uid, uid)
 
-    session.add.assert_called_once()
+    assert len(_workout_adds(session)) == 1
     session.commit.assert_called()
 
 
@@ -182,7 +188,7 @@ def test_reconcile_updates_existing_matched_workout():
          patch("backend.services.reconcile._update_duration_curves"):
         reconcile_workouts(uid, uid)
 
-    session.add.assert_not_called()
+    assert not _workout_adds(session)
     assert w.strava_activity_pk == act.id
     session.commit.assert_called()
 
@@ -220,7 +226,7 @@ def test_reconcile_merged_run_keeps_strava_distance_when_both_sources():
          patch("backend.services.reconcile._update_duration_curves"):
         reconcile_workouts(uid, uid)
 
-    created = session.add.call_args[0][0]
+    created = _workout_adds(session)[-1][0][0]
     assert float(created.distance_km) == 11.0
     assert created.source == "strava,stryd"
 
@@ -242,8 +248,8 @@ def test_reconcile_idempotent_second_run_no_duplicates():
         reconcile_workouts(uid, uid)
 
     # Verify a workout was added
-    assert session1.add.call_count == 1
-    created_workout = session1.add.call_args[0][0]
+    assert len(_workout_adds(session1)) == 1
+    created_workout = _workout_adds(session1)[-1][0][0]
     created_workout.start_time = t  # set start_time so second run can match it
 
     # Second run: the created workout is now "existing"
@@ -256,7 +262,7 @@ def test_reconcile_idempotent_second_run_no_duplicates():
         reconcile_workouts(uid, uid)
 
     # No new workout created
-    session2.add.assert_not_called()
+    assert not _workout_adds(session2)
 
 
 # ── reconcile_workouts: progress counters ─────────────────────────────────────

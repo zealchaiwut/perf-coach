@@ -16,6 +16,7 @@ The legacy job name `weekly_coach` remains as a dispatch alias.
 from __future__ import annotations
 
 import logging
+from backend.services import source_registry
 import os
 import secrets
 import socket
@@ -985,7 +986,7 @@ def queue_wake():
 @app.post("/internal/sync/run", dependencies=[Depends(require_worker_secret)])
 def sync_run(body: dict):
     user_id = body.get("user_id")
-    sources = body.get("sources") or ["strava", "stryd"]
+    sources = body.get("sources") or list(source_registry.active_sync_keys())
     full = bool(body.get("full", False))
     triggered_by = body.get("triggered_by", "manual")
 
@@ -1843,7 +1844,7 @@ def _scheduler_loop() -> None:
         try:
             # Enqueue (don't execute) so scheduled + on-demand jobs flow through
             # the one pull-queue path; the poll loop below claims and runs them.
-            count = _enqueue_batch_sync(None, ["strava", "stryd"], full=False, enqueued_by="schedule")
+            count = _enqueue_batch_sync(None, list(source_registry.active_sync_keys()), full=False, enqueued_by="schedule")
             logger.info("scheduled sync enqueued: %d job(s)", count)
         except Exception as exc:
             logger.error("scheduled sync failed to enqueue: %s", exc, exc_info=True)

@@ -15,6 +15,12 @@ from backend.services.workout_reconcile import (
 )
 
 
+
+def _workout_adds(session):
+    """session.add calls for Workout rows (link rows from #2396 are not workouts)."""
+    from backend.models import Workout
+    return [c for c in session.add.call_args_list if isinstance(c[0][0], Workout)]
+
 def _make_uid():
     return uuid.uuid4()
 
@@ -115,7 +121,7 @@ def test_creates_new_workout_from_unlinked_strava_activity():
     with patch("backend.services.workout_reconcile._Session", return_value=session):
         result = reconcile_strava_to_workouts(uid)
 
-    session.add.assert_called_once()
+    assert len(_workout_adds(session)) == 1
     assert result["created_new"] == 1
     assert result["matched_to_existing"] == 0
     assert result["total_processed"] == 1
@@ -135,7 +141,7 @@ def test_matches_existing_manual_workout_within_tolerance():
     with patch("backend.services.workout_reconcile._Session", return_value=session):
         result = reconcile_strava_to_workouts(uid)
 
-    session.add.assert_not_called()
+    assert not _workout_adds(session)
     assert result["matched_to_existing"] == 1
     assert result["created_new"] == 0
     assert w.strava_activity_pk == act.id
@@ -155,7 +161,7 @@ def test_no_match_outside_tolerance():
     with patch("backend.services.workout_reconcile._Session", return_value=session):
         result = reconcile_strava_to_workouts(uid)
 
-    session.add.assert_called_once()
+    assert len(_workout_adds(session)) == 1
     assert result["matched_to_existing"] == 0
     assert result["created_new"] == 1
 
@@ -189,7 +195,7 @@ def test_skips_already_linked_strava_activities():
     with patch("backend.services.workout_reconcile._Session", return_value=session):
         result = reconcile_strava_to_workouts(uid)
 
-    session.add.assert_not_called()
+    assert not _workout_adds(session)
     assert result["total_processed"] == 0
     assert result["matched_to_existing"] == 0
     assert result["created_new"] == 0
@@ -221,6 +227,6 @@ def test_tss_computed_from_user_preferences_ftp():
         result = reconcile_strava_to_workouts(uid)
 
     assert result["created_new"] == 1
-    added_workout = session.add.call_args[0][0]
+    added_workout = _workout_adds(session)[-1][0][0]
     assert added_workout.tss is not None
     assert added_workout.tss > 0

@@ -787,7 +787,7 @@ def _activity_sources(w) -> list[str]:
         out.append("stryd")
     if not out:
         src = (getattr(w, "source", None) or "").lower()
-        if src in ("strava", "stryd"):
+        if src in __import__("backend.services.source_registry", fromlist=["x"]).synced_keys():
             out.append(src)
     return out
 

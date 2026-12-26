@@ -156,7 +156,7 @@ def apply_planned_session_to_workout(session, planned, workout) -> dict:
         return stats
 
     structure = getattr(planned, "structure", None)
-    synced = (getattr(workout, "source", None) or "").lower() in ("strava", "stryd")
+    synced = __import__("backend.services.source_registry", fromlist=["x"]).is_synced_source(getattr(workout, "source", None))
 
     # Synced lifts already carry duration; don't overwrite with the plan pin (45 min / 30 TSS
     # onto an 84 min Strava session) or invent exercise rows the athlete hasn't logged.

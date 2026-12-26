@@ -151,6 +151,9 @@ def reconcile_strava_to_workouts(
                 existing_workouts.append(w)
                 created += 1
 
+        session.flush()
+        from backend.services.source_registry import sync_links
+        sync_links(session, existing_workouts)
         session.commit()
 
     return {

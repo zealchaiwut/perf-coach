@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from backend.services import source_registry as _source_registry
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
@@ -115,7 +116,7 @@ def sync_alert(provider_rows: dict[str, Any], *, now: Optional[datetime] = None)
     """True when any connected provider is in error or last sync is >= 48h old."""
     now = now or datetime.now(timezone.utc)
     stale_sources: list[str] = []
-    for source in ("strava", "stryd"):
+    for source in _source_registry.active_sync_keys():
         p = provider_rows.get(source) or {}
         if not p.get("connected"):
             continue
@@ -572,7 +573,7 @@ def build_chips(
     """One row of attention chips, each carrying its own action."""
     now = now or datetime.now(timezone.utc)
     chips: list[dict[str, Any]] = []
-    for source in ("strava", "stryd"):
+    for source in _source_registry.active_sync_keys():
         p = providers.get(source) or {}
         if not p.get("connected"):
             continue
@@ -1327,8 +1328,8 @@ def _build_home_v4(session: Session, user_id: uuid.UUID, today: date, part: str 
         chips = _safe("chips", uid, lambda: {
             "chips": build_chips(providers, alerts),
             "alerts": alerts,
-            "sync": {n: dot_state(providers.get(n) or {}) for n in ("strava", "stryd")},
-            "sync_words": {n: sync_word_label(sync_word_state(providers.get(n) or {})) for n in ("strava", "stryd")},
+            "sync": {n: dot_state(providers.get(n) or {}) for n in _source_registry.active_sync_keys()},
+            "sync_words": {n: sync_word_label(sync_word_state(providers.get(n) or {})) for n in _source_registry.active_sync_keys()},
             "review_count": len(queue),
         }, {"chips": [], "alerts": [], "sync": {}, "review_count": 0})
         return {"queue": queue, "chips": chips}

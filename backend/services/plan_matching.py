@@ -101,7 +101,7 @@ def _duration_ratio(planned_secs: int | None, workout) -> float | None:
 
 
 def _is_synced_source(workout) -> bool:
-    return (getattr(workout, "source", None) or "").lower() in ("strava", "stryd")
+    return __import__("backend.services.source_registry", fromlist=["x"]).is_synced_source(getattr(workout, "source", None))
 
 
 def _clear_plan_stamped_tss(workout) -> None:

@@ -55,12 +55,13 @@ _CHILDREN = (
 
 def sources_of(w) -> set[str]:
     out = set()
-    if getattr(w, "strava_activity_pk", None):
-        out.add("strava")
-    if getattr(w, "stryd_activity_pk", None):
-        out.add("stryd")
+    from backend.services.source_registry import SOURCES
+    for key, src in SOURCES.items():
+        if src.legacy_pk_column and getattr(w, src.legacy_pk_column, None):
+            out.add(key)
     if not out and w.source:
-        out |= {s for s in str(w.source).replace("both", "strava,stryd").split(",") if s in ("strava", "stryd", "manual")}
+        from backend.services.source_registry import parse_source
+        out |= parse_source(w.source)
     return out
 
 
@@ -221,7 +222,9 @@ def merge_workouts(session: Session, user_id, a_id, b_id) -> WorkoutMerge:
     if keep.tss is None or (drop.tss is not None and drop.tss_source in ("power", "stryd") and keep.tss_source not in ("power", "stryd")):
         for f in _TSS_FIELDS:
             setattr(keep, f, getattr(drop, f))
-    keep.source = "strava,stryd" if {"strava", "stryd"} <= (sources_of(keep) | sources_of(drop)) else keep.source
+    from backend.services.source_registry import join_sources
+    _both = sources_of(keep) | sources_of(drop)
+    keep.source = join_sources(_both - {"manual"}) if len(_both - {"manual"}) > 1 else keep.source
     if drop.remarks and drop.remarks != keep.remarks:
         keep.remarks = f"{keep.remarks}\n{drop.remarks}" if keep.remarks else drop.remarks
 

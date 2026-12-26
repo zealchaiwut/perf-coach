@@ -2,6 +2,8 @@ from sqlalchemy import BigInteger, Boolean, Column, Index, Integer, LargeBinary,
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import declarative_base, deferred, relationship, validates
 
+from backend.services import source_registry as _source_registry
+
 Base = declarative_base()
 
 
@@ -395,7 +397,7 @@ class Workout(Base):
     __table_args__ = (
         CheckConstraint("tss IS NULL OR tss >= 0", name="ck_workouts_tss_non_negative"),
         CheckConstraint("tss_source IS NULL OR tss_source IN ('manual', 'calculated', 'stryd', 'power', 'pace', 'hr', 'duration_only')", name="ck_workouts_tss_source_values"),
-        CheckConstraint("source IS NULL OR source IN ('manual', 'strava', 'stryd', 'strava,stryd', 'stryd,strava', 'both')", name="ck_workouts_source_values"),
+        CheckConstraint(_source_registry.check_constraint_sql(), name="ck_workouts_source_values"),
         CheckConstraint("distance_km IS NULL OR distance_km >= 0", name="ck_workouts_distance_non_negative"),
         CheckConstraint("duration_seconds IS NULL OR duration_seconds >= 0", name="ck_workouts_duration_non_negative"),
         CheckConstraint("avg_hr IS NULL OR (avg_hr >= 20 AND avg_hr <= 250)", name="ck_workouts_avg_hr_range"),
@@ -1055,6 +1057,76 @@ class StrydActivity(Base):
 
     __table_args__ = (
         Index("ix_stryd_activities_user_start_time", "user_id", "start_time"),
+    )
+
+
+class GarminCredentials(Base):
+    """Garmin Personal API key + token for one user. Both are encrypted with
+    backend/services/crypto.py and never leave the backend (#2396)."""
+
+    __tablename__ = "garmin_credentials"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    api_key_encrypted = Column(Text, nullable=True)
+    token_encrypted = Column(Text, nullable=True)
+    api_key_expires_at = Column(DateTime(timezone=True), nullable=True)
+    token_expires_at = Column(DateTime(timezone=True), nullable=True)
+    state = Column(String(20), nullable=False, server_default=text("'not_connected'"))
+    last_error = Column(Text, nullable=True)
+    last_sync_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+
+class GarminActivity(Base):
+    __tablename__ = "garmin_activities"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    garmin_activity_id = Column(String(64), nullable=False)
+    start_time = Column(DateTime(timezone=True), nullable=False)
+    activity_type = Column(String(50), nullable=True)
+    name = Column(String(255), nullable=True)
+    distance_km = Column(Numeric(10, 3), nullable=True)
+    duration_seconds = Column(Integer, nullable=True)
+    elapsed_time_seconds = Column(Integer, nullable=True)
+    avg_hr = Column(Integer, nullable=True)
+    max_hr = Column(Integer, nullable=True)
+    avg_power_w = Column(Integer, nullable=True)
+    max_power_w = Column(Integer, nullable=True)
+    avg_cadence = Column(Numeric(6, 2), nullable=True)
+    elevation_m = Column(Integer, nullable=True)
+    device_name = Column(String(255), nullable=True)
+    laps = deferred(Column(JSONB, nullable=True))
+    raw_payload = deferred(Column(JSONB, nullable=False))
+    streams_payload = deferred(Column(JSONB, nullable=True))
+    synced_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "garmin_activity_id", name="uq_garmin_activities_user_garmin_id"),
+        Index("ix_garmin_activities_user_start_time", "user_id", "start_time"),
+    )
+
+
+class WorkoutSourceLink(Base):
+    """Joins a workout to one row per source (#2396). `source_row_id` is the
+    row id in that source's activity table (a UUID for strava/stryd/garmin)."""
+
+    __tablename__ = "workout_source_links"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    workout_id = Column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"), nullable=False)
+    source = Column(String(20), nullable=False)
+    source_row_id = Column(UUID(as_uuid=True), nullable=False)
+    joined_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+    joined_by = Column(String(10), nullable=False, server_default=text("'rule'"))
+
+    __table_args__ = (
+        UniqueConstraint("workout_id", "source", name="uq_workout_source_links_workout_source"),
+        UniqueConstraint("source", "source_row_id", name="uq_workout_source_links_source_row"),
+        CheckConstraint("joined_by IN ('rule', 'user')", name="ck_workout_source_links_joined_by"),
+        Index("ix_workout_source_links_workout", "workout_id"),
     )
 
 

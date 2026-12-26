@@ -12,7 +12,7 @@ from backend.services.plan_match_payload import plan_match_map
 
 def _source_label(w: Any) -> Any:
     src = (getattr(w, "source", None) or "").lower()
-    return src.capitalize() if src in ("strava", "stryd") else None
+    return src.capitalize() if src in __import__("backend.services.source_registry", fromlist=["x"]).synced_keys() else None
 
 
 def review_queue_dict(w: Any, plan_match: Any, race: Any = None, plan_link: Any = None) -> dict:
