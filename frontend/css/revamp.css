@@ -4824,7 +4824,7 @@ body.rv-page .rv-training-page .rv-log-wkbar {
   background: transparent;
   color: var(--rv-ink, #0b1530);
   border: none;
-  border-bottom: 1px solid #e6ebf5;
+  border-bottom: 1px solid var(--c-line);
   border-radius: 0;
   padding: 14px 0 8px;
   width: 100%;
@@ -4852,9 +4852,9 @@ body.rv-page .rv-log-wkbar-left {
 
 body.rv-page .rv-log-wkbar-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 
-body.rv-page .rv-log-wkbar-range { font-size: 14px; font-weight: 500; color: #5c6886; }
+body.rv-page .rv-log-wkbar-range { font-size: 14px; font-weight: 500; color: var(--c-text-muted); }
 
-body.rv-page .rv-log-wkbar-sub { font-size: 14px; color: #5c6886; white-space: nowrap; }
+body.rv-page .rv-log-wkbar-sub { font-size: 14px; color: var(--c-text-muted); white-space: nowrap; }
 
 body.rv-page .rv-log-wkbar-mid {
   font-family: var(--rv-mono);
@@ -4882,11 +4882,11 @@ body.rv-page .rv-log-bar .rv-list-filters { flex: 1 1 auto; min-width: 0; max-wi
   body.rv-page .rv-log-bar .rv-list-filters { flex: none; width: 100%; }
 }
 body.rv-page .rv-type-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex: none; }
-body.rv-page .rv-type-dot--easy { background: #3f8f2b; }
-body.rv-page .rv-type-dot--quality { background: #c43d2f; }
-body.rv-page .rv-type-dot--strength { background: #6d3fc9; }
-body.rv-page .rv-type-dot--race { background: #7d9400; }
-body.rv-page .rv-type-dot--missed { background: #a86a00; }
+body.rv-page .rv-type-dot--easy { background: var(--c-type-easy); }
+body.rv-page .rv-type-dot--quality { background: var(--c-type-quality); }
+body.rv-page .rv-type-dot--strength { background: var(--c-type-strength); }
+body.rv-page .rv-type-dot--race { background: var(--c-type-race); }
+body.rv-page .rv-type-dot--missed { background: var(--c-type-missed); }
 body.rv-page .rv-segmented__item.is-on { background: #0b1530; color: #fff; }
 body.rv-page .rv-month-day--thin { min-height: 0 !important; padding: 2px 6px !important; opacity: .7; }
 body.rv-page .rv-training-page .rv-month-day--thin { min-height: 0; }

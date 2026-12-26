@@ -39,6 +39,12 @@
   --c-session-support: #bbf7d0;
   --c-session-rest: #e2e8f0;
   --c-session-missed: #fca5a5;
+  /* session type dots on the Log filter chips */
+  --c-type-easy: #3f8f2b;
+  --c-type-quality: #c43d2f;
+  --c-type-strength: #6d3fc9;
+  --c-type-race: #7d9400;
+  --c-type-missed: #a86a00;
   /* chart series */
   --c-series-1: #3a6ad4;
   --c-series-2: #15803d;
