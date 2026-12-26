@@ -5,7 +5,7 @@
 ck_workouts_source_values. Idempotent; the old pk columns stay.
 
 Revision ID: e759c19ab939
-Revises: 922afd233a31
+Revises: a3c1d97e5b20
 Create Date: 2026-12-26
 
 """
@@ -18,7 +18,7 @@ from sqlalchemy.dialects import postgresql
 from helpers import table_exists
 
 revision: str = 'e759c19ab939'
-down_revision: Union[str, Sequence[str], None] = '922afd233a31'
+down_revision: Union[str, Sequence[str], None] = 'a3c1d97e5b20'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -472,7 +472,7 @@ def provider_ui_state(provider: dict[str, Any], *, now: Optional[datetime] = Non
 
 
 _BKK = ZoneInfo("Asia/Bangkok")
-_PROVIDER_NAMES = {"strava": "Strava", "stryd": "Stryd"}
+_PROVIDER_NAMES = {k: _source_registry.name(k) for k in _source_registry.synced_keys()}
 
 
 def format_sync_clock(iso: Optional[str], *, now: Optional[datetime] = None) -> str:

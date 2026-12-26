@@ -27,6 +27,7 @@ from backend.services.plan_match_payload import (
     planned_source as _planned_source,
     planned_tss_estimate as _planned_tss_estimate,
 )
+from backend.services import source_registry as _source_registry
 from backend.services.session_tss import session_tss as _session_tss
 from backend.services.training_month import skip_label as _skip_label
 from backend.services.workout_merge import clean_avg_hr
@@ -245,8 +246,8 @@ def build_training_log(
             "source": w.source or w.tss_source or "manual",
             "strava_activity_url": w.strava_activity_url,  # issue #530: list/detail source parity
             "is_stryd_synced": w.stryd_activity_pk is not None,
-            "has_strava": "strava" in (w.source or "") or w.strava_activity_pk is not None,
-            "has_stryd": "stryd" in (w.source or "") or w.stryd_activity_pk is not None,
+            "has_strava": "strava" in _source_registry.parse_source(w.source) or w.strava_activity_pk is not None,
+            "has_stryd": "stryd" in _source_registry.parse_source(w.source) or w.stryd_activity_pk is not None,
             "notes": w.remarks or "",
             "feeling": w.feeling,
             "session_effort": w.session_effort if isinstance(getattr(w, "session_effort", None), int) else None,

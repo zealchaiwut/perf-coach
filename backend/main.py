@@ -6565,7 +6565,7 @@ def get_workout_full(
                     "threshold_hr": prefs.threshold_hr if prefs is not None else None,
                     "threshold_pace_seconds_per_km": prefs.threshold_pace_seconds_per_km if prefs is not None else None,
                 }
-                _src = "strava+stryd" if (strava and stryd) else ("stryd" if stryd else ("strava" if strava else None))
+                _src = "+".join(k for k in _source_registry.synced_keys() if {"strava": strava, "stryd": stryd}.get(k)) or None
                 _stryd_tss = _counted_tss.get("tss_stryd")
                 response_body["run_drawer"] = _run_drawer_block(
                     run_subtype=workout.run_subtype,

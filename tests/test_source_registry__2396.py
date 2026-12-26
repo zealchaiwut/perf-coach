@@ -82,7 +82,7 @@ def test_no_hardcoded_strava_stryd_pairs_in_source_list_modules():
     modules = [
         "reconcile", "workout_merge", "sync_jobs", "sync_provider_status", "revamp_home",
         "review_queue", "plan_matching", "plan_match_apply", "week_view", "workout_reconcile",
-        "dedupe",
+        "dedupe", "training_log", "activity_streams", "home_cache", "strava_sync", "sync_runner",
     ]
     bad = []
     for m in modules:
@@ -91,7 +91,7 @@ def test_no_hardcoded_strava_stryd_pairs_in_source_list_modules():
             if _PAIR.search(line) and "Literal[" not in line:
                 bad.append(f"{m}.py:{i}: {line.strip()}")
     assert not bad, bad
-    for rel in ("backend/worker_app.py",):
+    for rel in ("backend/worker_app.py", "backend/main.py", "backend/routers/admin.py"):
         text = (ROOT / rel).read_text()
         assert not _PAIR.search(text), rel
 

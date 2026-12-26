@@ -43,21 +43,25 @@ def compute_best_values(workout) -> dict:
 
     Works with any object that has the expected attributes (ORM instance or SimpleNamespace).
     """
-    overrides = workout.manual_overrides or {}
-    strava = getattr(workout, "strava_activity", None)
-    stryd = getattr(workout, "stryd_activity", None)
+    from backend.services import source_registry as _sr
 
-    def _pick(key, strava_attr, stryd_attr, workout_attr):
+    overrides = workout.manual_overrides or {}
+    # Source rows in registry merge order (strava, stryd, garmin, ...); a source
+    # without a linked activity row is skipped.
+    rows = [
+        (k, getattr(workout, f"{k}_activity", None)) for k in _sr.synced_keys()
+    ]
+    rows = [(k, r) for k, r in rows if r is not None]
+
+    def _pick(key, workout_attr, only=None):
         if key in overrides and overrides[key] is not None:
             return overrides[key]
-        strava_val = getattr(strava, strava_attr, None) if strava and strava_attr else None
-        stryd_val = getattr(stryd, stryd_attr, None) if stryd and stryd_attr else None
-        workout_val = getattr(workout, workout_attr, None) if workout_attr else None
-        if strava_val is not None:
-            return strava_val
-        if stryd_val is not None:
-            return stryd_val
-        return workout_val
+        for src_key, row in rows:
+            attr = (only or {}).get(src_key, key if only is None else None)
+            val = getattr(row, attr, None) if attr else None
+            if val is not None:
+                return val
+        return getattr(workout, workout_attr, None) if workout_attr else None
 
     def _pick_avg_hr():
         # Sanitize each candidate BEFORE applying source precedence, so a bogus
@@ -66,19 +70,19 @@ def compute_best_values(workout) -> dict:
             ov = clean_hr(overrides["avg_hr"])
             if ov is not None:
                 return ov
-        for src in (strava, stryd, workout):
+        for src in [r for _, r in rows] + [workout]:
             hr = clean_hr(getattr(src, "avg_hr", None)) if src is not None else None
             if hr is not None:
                 return hr
         return None
 
     return {
-        "best_distance_km": _pick("distance_km", "distance_km", "distance_km", "distance_km"),
-        "best_duration_seconds": _pick("duration_seconds", "duration_seconds", "duration_seconds", "duration_seconds"),
+        "best_distance_km": _pick("distance_km", "distance_km"),
+        "best_duration_seconds": _pick("duration_seconds", "duration_seconds"),
         "best_avg_hr": _pick_avg_hr(),
-        "best_avg_power_w": _pick("avg_power_w", "avg_power_w", "avg_power_w", None),
-        "best_tss": _pick("tss", None, "tss", "tss"),
-        "best_name": _pick("name", "name", "name", "name"),
+        "best_avg_power_w": _pick("avg_power_w", None),
+        "best_tss": _pick("tss", "tss", only={"stryd": "tss"}),
+        "best_name": _pick("name", "name"),
     }
 
 
