@@ -130,6 +130,12 @@ def pattern_focus_of(structure: Optional[dict], row_subtype: Any = None) -> str:
     return ""
 
 
+def _starter(session: Session, user_id: uuid.UUID, today: date) -> dict:
+    from backend.services import session_starter
+
+    return session_starter.starter_inputs(session, user_id, today)
+
+
 def planned_editor_context(
     session: Session,
     user_id: uuid.UUID,
@@ -148,13 +154,14 @@ def planned_editor_context(
             .filter(PlannedSession.id == session_id, PlannedSession.user_id == user_id)
             .one_or_none()
         )
-    session_type = (draft or {}).get("session_type") or (row.session_type if row else "mobility")
+    # #2413 a new session has no kind until the user picks a type: never guess
+    session_type = (draft or {}).get("session_type") or (row.session_type if row else None)
     from backend.services.session_exercises import ensure_blocks
 
     structure = ensure_blocks((draft or {}).get("structure") or (row.structure if row else {}) or {})
-    name = (draft or {}).get("name") or (row.name if row else "New session")
+    name = (draft or {}).get("name") or (row.name if row else "")
     source = (row.plan_source if row else "support") or "support"
-    sess_tss = _session_tss_estimate(session_type, structure)
+    sess_tss = _session_tss_estimate(session_type or "", structure)
     # Computed once per request, then handed to everything below.
     from backend.services import revamp_plan_settings as _rps
     from backend.services.training_load import estimate_historical_pace_and_tss
@@ -189,15 +196,20 @@ def planned_editor_context(
     from backend.services import session_schema as _ss
 
     v2 = getattr(row, "session_v2", None) if row is not None else None
-    if not (isinstance(v2, dict) and v2.get("sections")):
+    if row is None:
+        v2 = None
+    elif not (isinstance(v2, dict) and v2.get("sections")):
         try:
             v2 = _ss.convert_legacy(structure, kind=session_type if session_type in _ss.KINDS else "strength")
         except ValueError:
             v2 = {"schema_version": _ss.SCHEMA_VERSION, "kind": "strength", "sections": []}
     from backend.services import run_derive as _rd
     run_ctx = _rd.load_ctx(session, user_id)
-    est = _ss.validate_and_derive(v2, ctx=run_ctx)
-    run_derived = _rd.derive_session(v2, run_ctx)  # #2322 pace / power / km, read-time
+    if v2 is None:
+        est, run_derived = {"ok": False}, None
+    else:
+        est = _ss.validate_and_derive(v2, ctx=run_ctx)
+        run_derived = _rd.derive_session(v2, run_ctx)  # #2322 pace / power / km, read-time
     if session_type == "strength" and est.get("ok") and (v2 or {}).get("sections"):
         sess_tss = float(est["tss"])  # #2130 one estimator: same total as card and drawer
     return {
@@ -211,6 +223,7 @@ def planned_editor_context(
         "session_id": str(session_id) if session_id else None,
         "name": name,
         "session_type": session_type,
+        "starter": None if row is not None else _starter(session, user_id, today),
         "plan_source": source,
         "structure": structure,
         "tiles": {

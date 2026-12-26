@@ -150,7 +150,8 @@ def test_r2_editor_opens_drawer_immediately():
     assert "data-int-reps" in editor
     assert "Pick a day" in editor
     board = (REPO / "frontend/js/v2-plan-week-board.js").read_text()
-    assert "openNew('')" in board or 'openNew("")' in board or "openNew('');" in board
+    assert "openNew('')" in board or 'openNew("")' in board or "openNew('');" in board \
+        or "openNew('', 'strength')" in board  # #2413 + Add strength opens with only the strength types
 
 
 def test_r2_3_weekly_target_exists():

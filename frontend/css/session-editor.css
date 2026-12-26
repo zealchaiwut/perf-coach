@@ -150,3 +150,11 @@ body.rv-page #v2-session-editor.rv-drawer.se-drawer { width: min(1120px, calc(10
 .se-dlg-act { display: flex; gap: 10px; justify-content: flex-end; }
 body.se-dlg-open { overflow: hidden; }
 .se-dim { pointer-events: none; overflow: hidden !important; }
+
+/* #2413 first step of a new session: one question, the types in their groups */
+.se[data-picking] .se-head { flex-wrap: wrap; }
+.se-pick-q { margin: 0; font-size: 20px; font-weight: 700; }
+.se-pick { padding: 8px 28px 24px; display: flex; flex-direction: column; gap: 16px; }
+.se-pick-grp { display: flex; flex-direction: column; gap: 8px; }
+.se-pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.se-pick-hint { margin-right: auto; font-size: 14px; color: #5b6478; }

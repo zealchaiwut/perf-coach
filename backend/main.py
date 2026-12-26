@@ -7645,7 +7645,8 @@ def create_planned_sessions_bulk(body: list[PlannedSessionIn], user: User = Depe
             _validate_planned_tss(ptype, item.structure, item.session_v2)
             psrc = _validate_plan_source(item.plan_source, default="support")
             from backend.services.session_sections import build_session_v2
-            v2 = build_session_v2(ptype, item.name, item.structure, item.notes)
+            v2 = (_checked_session_v2(item.session_v2) if item.session_v2 is not None
+                  else build_session_v2(ptype, item.name, item.structure, item.notes))
             row = PlannedSession(
                 user_id=user.id,
                 planned_date=pdate,
@@ -7657,6 +7658,7 @@ def create_planned_sessions_bulk(body: list[PlannedSessionIn], user: User = Depe
                 plan_source=psrc,
                 status="planned",
             )
+            _sync_session_type(row)  # #2413
             session.add(row)
             created.append(row)
         session.commit()
@@ -7732,9 +7734,17 @@ def duplicate_planned_session(
         return JSONResponse(status_code=201, content=_planned_session_dict(row))
 
 
+def _sync_session_type(row) -> None:
+    """#2413 One place: session_type is the kind of the stored session (planned_sessions create, patch, JSON tab)."""
+    from backend.services import session_type as _st
+
+    row.session_type = _st.session_type_for(row.session_v2, row.session_type)
+
+
 def _reclassify_on_save(session, row, body, prev_v2, user) -> None:
     """#2330: the one type-change owner (session_type.apply_save) runs on every save of a session's content."""
     v2 = row.session_v2 if isinstance(row.session_v2, dict) else None
+    _sync_session_type(row)  # #2413 session_type follows the saved kind, whatever the client sent
     if v2 is None or not v2.get("sections") or v2.get("kind") not in ("run", "strength", "plyo"):
         return
     if not (body.model_fields_set & {"session_v2", "structure", "session_type", "name", "session_subtype"}):
@@ -7756,6 +7766,7 @@ def _reclassify_on_save(session, row, body, prev_v2, user) -> None:
         else {**(row.structure if isinstance(row.structure, dict) else {}), **res["session_v2"]}
     if body.name is None or res["name"] != row.name:
         row.name = res["name"] or None
+    _sync_session_type(row)
 
 
 @app.patch("/api/planned-sessions/{ps_id}")
@@ -20989,6 +21000,7 @@ class ChangeTypeBody(BaseModel):
     session: dict
     new_type: str
     name: Optional[str] = None
+    done: bool = False  # #2413 a done session keeps its kind
 
 
 @app.post("/api/sessions/change-type")
@@ -20996,10 +21008,14 @@ def post_session_change_type(body: ChangeTypeBody, user: User = Depends(resolve_
     """#2333 Preview a type change (nothing is saved): name, zone, RPE, labels and sections from the one owner."""
     from backend.services import ladder_state as _ls, run_derive as _rd, session_type as _st
 
+    from backend.services import session_starter as _ss_starter
+
     with Session(engine) as session:
         state, ctx = _ls.get_state(session, user.id), _rd.load_ctx(session, user.id)
+        starter = _ss_starter.starter_inputs(session, user.id, _today_bangkok())
     try:
-        res = _st.change_type(body.session, body.name, body.new_type, ladder_state=state, ctx=ctx)
+        res = _st.change_type(body.session, body.name, body.new_type, ladder_state=state, ctx=ctx,
+                              starter=starter, done=body.done)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"field": "new_type", "error": str(exc)})
     return JSONResponse(res)
@@ -21022,10 +21038,11 @@ def post_session_reclassify(body: ReclassifyBody, user: User = Depends(resolve_u
 
 
 @app.get("/api/sessions/types")
-def get_session_types(user: User = Depends(resolve_user)):
+def get_session_types(only: Optional[str] = Query(default=None), done_kind: Optional[str] = Query(default=None),
+                      user: User = Depends(resolve_user)):
     from backend.services import session_type as _st
 
-    return JSONResponse({"groups": _st.type_options()})
+    return JSONResponse({"groups": _st.type_options(only=only, done_kind=done_kind)})
 
 
 class SessionDryRunBody(BaseModel):
