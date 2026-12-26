@@ -12,6 +12,7 @@ Provides:
 - _get_all_google_credential_user_ids(): helper for scheduler.
 """
 import logging
+import os
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Optional
@@ -38,6 +39,23 @@ _DRIVE_QUERY_BASE = "mimeType='text/csv' and trashed=false"
 SLEEP_CSV_TIMEZONE = "Asia/Bangkok"
 
 _DRIVE_HEALTH_SYNC_FOLDER_ENV = "HEALTH_SYNC_DRIVE_FOLDER_ID"
+
+
+PAUSED_MESSAGE = (
+    "Sleep import is paused. Exercise data only for now; saved sleep data is kept. "
+    "Set DRIVE_SLEEP_SYNC_ENABLED=1 to turn it back on; no reconnect is needed."
+)
+
+
+def sleep_import_enabled() -> bool:
+    """The one setting behind the Drive sleep import. Off unless DRIVE_SLEEP_SYNC_ENABLED=1.
+
+    Read at call time so turning it back on needs no new connection.
+    """
+    return os.environ.get("DRIVE_SLEEP_SYNC_ENABLED", "0").strip() == "1"
+
+
+_PAUSED_RESULT = {"files_seen": 0, "rows_imported": 0, "rows_updated": 0, "rows_skipped": 0, "paused": True}
 
 
 @contextmanager
@@ -261,6 +279,8 @@ def sync_drive_sleep_for_user(user_id: str) -> dict:
 
     Returns {"files_seen": int, "rows_imported": int, "rows_updated": int, "rows_skipped": int}.
     """
+    if not sleep_import_enabled():
+        return dict(_PAUSED_RESULT)
     with _get_session() as session:
         creds = (
             session.query(GoogleOAuthCredentials)
@@ -330,6 +350,8 @@ def backfill_drive_sleep_for_user(user_id: str) -> dict:
 
     Returns {"files_seen": int, "rows_imported": int, "rows_updated": int, "rows_skipped": int}.
     """
+    if not sleep_import_enabled():
+        return dict(_PAUSED_RESULT)
     with _get_session() as session:
         creds = (
             session.query(GoogleOAuthCredentials)
@@ -386,6 +408,9 @@ def run_scheduled_sleep_sync() -> None:
     Called by the background scheduler thread in main.py. Errors for individual
     users are logged and swallowed so one failure never aborts the whole run.
     """
+    if not sleep_import_enabled():
+        _log.info("drive_sleep_sync: scheduled run skipped (sleep import paused)")
+        return
     user_ids = _get_all_google_credential_user_ids()
     _log.info("drive_sleep_sync: scheduled run starting", extra={"user_count": len(user_ids)})
 

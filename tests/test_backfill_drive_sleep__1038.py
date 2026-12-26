@@ -20,6 +20,15 @@ import pytest
 
 from backend.main import app
 
+import pytest as _pytest_2400
+
+
+@_pytest_2400.fixture(autouse=True)
+def _sleep_import_enabled_2400(monkeypatch):
+    """#2400: the sleep import is paused by default; these tests exercise it switched on."""
+    monkeypatch.setenv("DRIVE_SLEEP_SYNC_ENABLED", "1")
+
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
