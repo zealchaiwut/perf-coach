@@ -14,6 +14,7 @@ from backend.services.a_race_readiness_checklist import _fuel_run_ok, _run_worko
 from backend.services.body_log import seven_day_avg, weekly_rate_kg
 from backend.services.body_log_store import body_log_week_rollup, _weight_rows
 from backend.services.checkpoint_detector import is_run_workout
+from backend.services.checkin_steps import build_steps, range_label
 from backend.services.score_format import format_duration_hms, format_duration_min
 from backend.services.perf_a_race import next_a_race
 from backend.services.checkin_changes import PROMPT_VERSION_WEEKLY, changes_to_raw_text, parse_changes_block
@@ -334,6 +335,7 @@ def checkin_payload(session: Session, row: WeeklyCheckIn, meta: dict[str, Any], 
         "motivation": row.motivation,
         "note": row.note,
     }
+    next_week = _next_week_payload(session, row, today)
     return {
         **meta,
         "id": str(row.id),
@@ -342,7 +344,8 @@ def checkin_payload(session: Session, row: WeeklyCheckIn, meta: dict[str, Any], 
         "self_report": self_report,
         "current_step": current_step(carried, self_report, row.completed_at is not None),
         "step_names": {str(k): v for k, v in STEP_NAMES.items()},
-        "next_week": _next_week_payload(session, row, today),
+        "steps": build_steps(snap, carried, self_report, row.open_step, row.completed_at is not None, next_week),
+        "next_week": next_week,
         "prompt_preview": build_prompt_preview_stub(session, row.user_id, snap, carried, row, today),
         "paste_back_href": "/coach#paste",
     }
@@ -365,6 +368,8 @@ def _next_week_payload(session: Session, row: WeeklyCheckIn, today: date) -> dic
         "week_start": nws.isoformat(),
         "week_end": (nws + timedelta(days=6)).isoformat(),
         "title": next_week_title(nws, today),
+        "range_label": range_label(nws.isoformat(), (nws + timedelta(days=6)).isoformat()),
+        "started": nws <= today,
         "blocked": ci["blocked"],
         "hours": ci["hours"],
         "hours_default": base.get("hours_available"),

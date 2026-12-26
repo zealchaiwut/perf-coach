@@ -8,20 +8,17 @@ CHECKLIST = Path("backend/services/a_race_readiness_checklist.py").read_text(enc
 
 
 def test_stepper_labels_and_anchors():
-    assert "Last week's changes" in HTML
-    assert "Check the week" in HTML
-    assert "Three quick scores" in HTML
-    assert "Copy · talk · paste back" in HTML
-    assert 'href="#step-1"' in HTML
-    assert "repeat(4, minmax(0, 1fr))" in CSS
+    # #2391: three steps (board 26e)
+    assert "1 Look back" in HTML and "2 Three scores" in HTML and "3 Next week" in HTML
+    assert 'data-step="1"' in HTML
+    assert "repeat(3, minmax(0, 1fr))" in CSS
 
 
 def test_segmented_scores_not_selects():
     assert 'id="wci-feet"' not in JS
     assert "wci-seg" in JS
     assert "aria-pressed" in JS
-    assert "0 fine · 3 pain or numbness" in JS
-    assert "Copy for Claude" in JS
+    assert "Discuss with AI first" in JS
 
 
 def test_load_failure_has_retry():
