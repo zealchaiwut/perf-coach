@@ -42,6 +42,22 @@ def _score_row(score: Optional[float]) -> dict[str, Any]:
     return _row("score", "Score", raw, display=display_score(raw))
 
 
+RAW_LABELS = {
+    "lss_kn_m": "Leg spring stiffness (kN/m)",
+    "gct_ms": "Ground contact (ms)",
+    "form_power_ratio": "Form power ratio",
+}
+
+
+def _raw_rows(raw: Any) -> list[dict[str, Any]]:
+    """One row for a single raw number, one row per value when the axis has several (economy)."""
+    if raw is None:
+        return []
+    if isinstance(raw, dict):
+        return [_row(k, label, round(float(raw[k]), 2)) for k, label in RAW_LABELS.items() if raw.get(k) is not None]
+    return [_row("raw", "Raw", round(float(raw), 2))]
+
+
 def power_to_weight_rows(session, user_id: uuid.UUID, as_of: date, score: Optional[float]) -> list[dict[str, Any]]:
     from backend.models import WeightEntry
     from backend.services.cp_staleness import get_cp_status
@@ -115,8 +131,7 @@ def build_axis_breakdown(
         rows = [_score_row(score)]
         formula = None
         raw = block.get("raw")
-        if raw is not None:
-            rows.insert(0, _row("raw", "Raw", round(float(raw), 2)))
+        rows = _raw_rows(raw) + rows
     return {
         "axis": axis,
         "metric": axis,
