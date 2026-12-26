@@ -175,9 +175,22 @@ def remember_device(body: _RememberDeviceIn, user: User = Depends(resolve_user))
 
 
 @router.get("/api/mobile/devices")
-def get_mobile_devices(user: User = Depends(resolve_user)):
+def get_mobile_devices(request: Request, user: User = Depends(resolve_user)):
+    from backend.services.device_sessions import DEVICE_COOKIE_NAME, hash_device_token
+
+    raw = request.cookies.get(DEVICE_COOKIE_NAME)
+    mine = hash_device_token(raw) if raw else None
     with Session(engine) as db:
-        return JSONResponse({"devices": list_devices(db, user.id)})
+        rows = list_devices(db, user.id)
+        if mine:
+            from backend.models import DeviceSession
+
+            cur = db.query(DeviceSession.id).filter(DeviceSession.token_hash == mine).scalar()
+            for r in rows:
+                r["is_current"] = cur is not None and r["id"] == str(cur)
+        for r in rows:
+            r.setdefault("is_current", False)
+        return JSONResponse({"devices": rows})
 
 
 class _RenameDeviceIn(BaseModel):

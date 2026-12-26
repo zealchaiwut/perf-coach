@@ -106,11 +106,21 @@ def csrf_header_ok(row: DeviceSession, header: Optional[str], cookie: Optional[s
     return any(hmac.compare_digest(header, c) for c in candidates)
 
 
+GENERIC_LABELS = {"", "phone", "device"}
+
+
+def device_display_name(label: Optional[str]) -> str:
+    """A device with no real name says so instead of repeating 'Phone'."""
+    return label.strip() if label and label.strip().lower() not in GENERIC_LABELS else "Phone, name not known"
+
+
 def list_devices(session: Session, user_id) -> list[dict]:
     uid = user_id if isinstance(user_id, uuid.UUID) else uuid.UUID(str(user_id))
+    cutoff = _utc_now() - DEVICE_TTL  # devices unused for 90 days are gone, as the page says
     rows = (
         session.query(DeviceSession)
-        .filter(DeviceSession.user_id == uid, DeviceSession.revoked_at.is_(None))
+        .filter(DeviceSession.user_id == uid, DeviceSession.revoked_at.is_(None),
+                DeviceSession.last_seen_at >= cutoff)
         .order_by(DeviceSession.last_seen_at.desc())
         .all()
     )
@@ -120,6 +130,7 @@ def list_devices(session: Session, user_id) -> list[dict]:
             {
                 "id": str(r.id),
                 "label": r.label,
+                "name": device_display_name(r.label),
                 "created_at": r.created_at.isoformat() if r.created_at else None,
                 "last_seen_at": r.last_seen_at.isoformat() if r.last_seen_at else None,
             }

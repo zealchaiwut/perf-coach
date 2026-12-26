@@ -100,6 +100,7 @@
             _tSetLastSet('thresholds-hr-last-set', row.threshold_hr_updated_at);
             _tSetLastSet('thresholds-pace-last-set', row.threshold_pace_seconds_per_km_updated_at);
             _tLoadWarnings();
+            if (window.SettingsSaveBar) window.SettingsSaveBar.reset('thresholds');
           })
           .catch(function () {
             _tSetFeedback('Failed to load thresholds.', 'error');
@@ -157,7 +158,7 @@
         if (!iso) return '';
         try {
           var d = new Date(iso);
-          return 'Last set: ' + window.SettingsFmt.dateYear(d);
+          return 'Set ' + window.SettingsFmt.date(d);
         } catch (e) { return ''; }
       }
 
@@ -307,7 +308,7 @@
             _tSetLastSet('thresholds-hr-last-set', saved.threshold_hr_updated_at);
             _tSetLastSet('thresholds-pace-last-set', saved.threshold_pace_seconds_per_km_updated_at);
             _tLoadWarnings();
-            _tSetFeedback('Preferences saved.', 'success');
+            _tSetFeedback('Saved.', 'success');
           })
           .catch(function (errData) {
             var detail = errData && errData.detail;
@@ -478,10 +479,9 @@
             var txt = document.createElement('span');
             txt.className = 'suggestion-text';
             var msg = d.suggested_cp_w
-              ? 'CP looks out of date. Suggested ' + d.suggested_cp_w + ' W'
-                + (d.suggestion_basis ? ' (from ' + d.suggestion_basis.date + ' run, ' + d.suggestion_basis.avg_power_w + ' W avg)' : '')
+              ? d.suggested_cp_w + ' W suggested. ' + (d.suggestion_line || '')
               : 'CP has not been updated in 6 weeks. Consider re-testing.';
-            if (d.stryd_cp_w) msg += ' · Stryd CP ' + d.stryd_cp_w + ' W';
+            if (d.stryd_cp_w) msg += ' Stryd CP ' + d.stryd_cp_w + ' W.';
             txt.textContent = msg;
             el.appendChild(txt);
             [['suggested', d.suggested_cp_w], ['stryd', d.stryd_cp_w]].forEach(function (c) {
@@ -489,7 +489,7 @@
               var b = document.createElement('button');
               b.type = 'button';
               b.className = 'suggestion-accept-btn';
-              b.textContent = 'Update CP to ' + c[1] + ' W' + (c[0] === 'stryd' ? ' (Stryd)' : '');
+              b.textContent = 'Use ' + c[1] + (c[0] === 'stryd' ? ' (Stryd)' : '');
               b.addEventListener('click', function () {
                 b.disabled = true;
                 fetch('/api/cp/update', {

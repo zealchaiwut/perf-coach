@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/revamp.css?v=353b2fc8">
   <link rel="stylesheet" href="/css/v3.css?v=baf9ad1d">
-  <link rel="stylesheet" href="/css/v2-settings.css?v=2244b7e6">
+  <link rel="stylesheet" href="/css/v2-settings.css?v=e00a7c92">
 </head>
 <body class="rv-page rv-settings-page">
   <div class="rv-shell rv-shell--wide rv-settings-shell" role="main">
@@ -25,37 +25,54 @@
     <section class="rv-card rv-settings-workspace" aria-label="Settings">
       <aside class="settings-sidebar rv-settings-rail">
         <nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+          <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-profile" aria-controls="section-profile" data-section="profile">Profile</button>
+          <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-training" aria-controls="section-training" data-section="training">Training</button>
           <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-integrations" aria-controls="section-integrations" data-section="integrations">Connections</button>
-          <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-profile" aria-controls="section-profile" data-section="profile">Profile and zones</button>
-          <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-training-rules" aria-controls="section-training-rules" data-section="training-rules">Phone app</button>
-          <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-queue" aria-controls="section-queue" data-section="queue">Data</button>
+          <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-phone" aria-controls="section-phone" data-section="phone">Phone app</button>
+          <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-data" aria-controls="section-data" data-section="data">Data</button>
           <button type="button" class="settings-nav-item rv-segmented__item" role="tab" id="tab-about" aria-controls="section-about" data-section="about">About</button>
         </nav>
       </aside>
       <div class="settings-content rv-settings-main">
-<div id="section-profile" class="settings-section" role="tabpanel" aria-labelledby="tab-profile" tabindex="0">
+
+      <div id="section-profile" class="settings-section" role="tabpanel" aria-labelledby="tab-profile" tabindex="0">
         <h2 class="rv-settings-section-title">Profile</h2>
-        <!-- Avatar upload deferred to future sprint. -->
         <div class="avatar-row">
           <div class="settings-avatar-circle" id="settings-avatar-circle" aria-label="Your avatar">
             <span id="settings-avatar-initials">U</span>
           </div>
         </div>
-
         <div class="profile-form-group">
           <label class="profile-label" for="profile-display-name">Display name</label>
-          <input type="text" id="profile-display-name" class="profile-input" placeholder="Loading…" autocomplete="name" maxlength="100">
+          <input data-save-group="profile" type="text" id="profile-display-name" class="profile-input set-w-name" placeholder="Loading…" autocomplete="name" maxlength="100">
           <div class="profile-field-error" id="profile-display-name-error" aria-live="polite"></div>
         </div>
 
         <div class="profile-form-group">
           <label class="profile-label" for="profile-email">Email</label>
-          <input type="email" id="profile-email" class="profile-input" readonly>
+          <input data-save-group="profile" type="email" id="profile-email" class="profile-input set-w-name" readonly>
           <div class="profile-field-error" id="profile-email-error" aria-live="polite"></div>
         </div>
 
+
+        <div class="profile-form-group" id="profile-password-wrap">
+          <span class="profile-label">Password</span>
+          <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="profile-password-open">Change password</button>
+          <form id="profile-password-form" class="set-password-form" hidden autocomplete="off">
+            <label class="profile-label" for="pw-current">Current password</label>
+            <input type="password" id="pw-current" class="profile-input set-w-name" autocomplete="current-password" required>
+            <label class="profile-label" for="pw-new">New password</label>
+            <input type="password" id="pw-new" class="profile-input set-w-name" autocomplete="new-password" minlength="8" required>
+            <div class="set-inline-actions">
+              <button type="submit" class="rv-btn rv-btn--primary rv-btn--sm">Change password</button>
+              <button type="button" class="rv-btn rv-btn--text rv-btn--sm" id="pw-cancel">Cancel</button>
+            </div>
+            <div class="profile-field-error" id="pw-error" aria-live="polite"></div>
+          </form>
+        </div>
+
         <details class="profile-more">
-          <summary>More</summary>
+          <summary>More about you</summary>
         <div class="profile-form-group">
           <label class="profile-label" for="profile-user-id">User ID</label>
           <div class="profile-id-row">
@@ -65,7 +82,7 @@
         </div>
         <div class="profile-form-group">
           <label class="profile-label" for="profile-timezone">Timezone</label>
-          <select id="profile-timezone" class="profile-select">
+          <select data-save-group="profile" id="profile-timezone" class="profile-select">
             <option value="Asia/Bangkok">Asia/Bangkok</option>
             <option value="Asia/Singapore">Asia/Singapore</option>
             <option value="Asia/Tokyo">Asia/Tokyo</option>
@@ -81,7 +98,7 @@
 
         <div class="profile-form-group">
           <label class="profile-label" for="profile-week-start">Week starts on</label>
-          <select id="profile-week-start" class="profile-select">
+          <select data-save-group="profile" id="profile-week-start" class="profile-select">
             <option value="1">Monday</option>
             <option value="7">Sunday</option>
           </select>
@@ -90,14 +107,14 @@
 
         <div class="profile-form-group">
           <label class="profile-label" for="profile-birth-date">Date of birth</label>
-          <input type="date" id="profile-birth-date" class="profile-input">
+          <input data-save-group="profile" type="date" id="profile-birth-date" class="profile-input">
           <div class="profile-hint">Used for your age in the coach export.</div>
           <div class="profile-field-error" id="profile-birth-date-error" aria-live="polite"></div>
         </div>
 
         <div class="profile-form-group">
           <label class="profile-label" for="profile-athlete-category">Category</label>
-          <select id="profile-athlete-category" class="profile-input">
+          <select data-save-group="profile" id="profile-athlete-category" class="profile-input">
             <option value="">Not set</option><option value="men">Men</option><option value="women">Women</option><option value="nonbinary">Non-binary</option>
           </select>
           <div class="profile-hint">Optional and private. Only used with your date of birth to pick the Boston qualifying standard for a Boston qualifier goal.</div>
@@ -105,13 +122,13 @@
 
         <div class="profile-form-group">
           <label class="profile-label" for="profile-height-cm">Height (cm)</label>
-          <input type="number" id="profile-height-cm" class="profile-input" min="80" max="250" step="0.1" inputmode="decimal">
+          <input data-save-group="profile" type="number" id="profile-height-cm" class="profile-input" min="80" max="250" step="0.1" inputmode="decimal">
           <div class="profile-field-error" id="profile-height-cm-error" aria-live="polite"></div>
         </div>
 
         <div class="profile-form-group">
           <label class="profile-label" for="profile-athlete-context">Athlete context</label>
-          <textarea id="profile-athlete-context" class="profile-input" rows="3" maxlength="200"
+          <textarea data-save-group="profile" id="profile-athlete-context" class="profile-input" rows="3" maxlength="200"
             placeholder="e.g. 6 years running, returning from a calf strain, 5–7 h/week, hates track work"></textarea>
           <div class="profile-hint">
             Who you are as an athlete — history, constraints, what you're actually
@@ -123,121 +140,120 @@
         </div>
         </details>
 
-        <div class="profile-form-group">
-          <label class="profile-label" for="profile-zone2-target">Weekly Zone 2 target</label>
-          <div class="thresholds-input-row">
-            <input type="number" id="profile-zone2-target" class="profile-input" min="0" max="2000" step="5" placeholder="150">
-            <span class="thresholds-unit-label">min</span>
-          </div>
-          <p class="profile-hint">Minutes of easy aerobic running per Bangkok week. Default 150. The phone Body card uses this.</p>
-          <div class="profile-field-error" id="profile-weekly-zone2-target-min-error" aria-live="polite"></div>
-        </div>
-
         <div class="profile-form-group" id="profile-devices-wrap">
-          <label class="profile-label">Signed-in devices</label>
-          <p class="rv-hint" style="margin:0 0 8px">Phones that stay signed in for 90 days. Sign out a device to revoke it.</p>
-          <div id="profile-devices" class="profile-devices"></div>
+          <span class="profile-label" id="profile-devices-label">Signed-in devices</span>
+          <div id="profile-devices" class="profile-devices" aria-labelledby="profile-devices-label"></div>
+          <p class="rv-hint">Devices not used for 90 days are signed out.</p>
         </div>
 
-        <div class="profile-actions-row">
+        <div class="rv-savebar" data-savebar hidden role="status" aria-live="polite">
+          <span class="rv-savebar__msg" data-savebar-msg></span>
+          <button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-savebar-undo>Undo</button>
+          <button type="button" class="rv-btn rv-btn--primary rv-btn--sm" data-savebar-save>Save</button>
+        </div>
+        <div class="set-hidden-actions" hidden>
           <button class="rv-btn rv-btn--primary" id="profile-save-btn" type="button" disabled>Save</button>
           <div class="settings-feedback" id="profile-feedback" aria-live="polite"></div>
         </div>
       </div>
 
-      
-<div id="section-thresholds" class="settings-section" role="tabpanel" aria-labelledby="tab-thresholds" tabindex="0">
-        <h2 class="rv-settings-section-title">Thresholds</h2>
+      <div id="section-training" class="settings-section" role="tabpanel" aria-labelledby="tab-training" tabindex="0">
+        <h2 class="rv-settings-section-title">Training</h2>
+        <p class="rv-hint">Thresholds, zones and how load is counted.</p>
 
-        <!-- FTP -->
         <div class="profile-form-group">
-          <label class="profile-label" for="thresholds-ftp">Critical Power (CP)</label>
+          <label class="profile-label" for="thresholds-ftp">Critical power (CP)</label>
           <div class="thresholds-input-row">
-            <input type="number" id="thresholds-ftp" class="profile-input thresholds-input"
+            <input data-save-group="thresholds" type="number" id="thresholds-ftp" class="profile-input thresholds-input"
               min="50" max="600" placeholder="(default: 280W)">
             <span class="thresholds-unit-label">W</span>
-            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-threshold-default data-field="ftp">Use default</button>
           </div>
           <div class="thresholds-suggestion-banner" id="thresholds-ftp-suggestion" aria-live="polite"></div>
           <p class="thresholds-last-set" id="thresholds-ftp-last-set"></p>
           <div class="thresholds-suggestion-banner" id="cp-staleness-banner" aria-live="polite"></div>
           <p class="thresholds-last-set" id="cp-history-line"></p>
-          <p class="thresholds-desc">Your one threshold power value, in W. Source and age are shown under the field.</p>
           <div class="profile-field-error" id="thresholds-ftp-error"></div>
         </div>
 
         <!-- Threshold HR -->
         <div class="profile-form-group">
-          <label class="profile-label" for="thresholds-hr">Threshold Heart Rate</label>
+          <label class="profile-label" for="thresholds-hr">Threshold heart rate</label>
           <div class="thresholds-input-row">
-            <input type="number" id="thresholds-hr" class="profile-input thresholds-input"
+            <input data-save-group="thresholds" type="number" id="thresholds-hr" class="profile-input thresholds-input"
               min="100" max="220" placeholder="(default: 170 bpm)">
             <span class="thresholds-unit-label">bpm</span>
-            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-threshold-default data-field="hr">Use default</button>
           </div>
           <div class="thresholds-suggestion-banner" id="thresholds-hr-suggestion" aria-live="polite"></div>
           <p class="thresholds-last-set" id="thresholds-hr-last-set"></p>
-          <p class="thresholds-desc">Heart rate at lactate threshold (bpm). Used when power data is unavailable. Estimate as ~88–92% of max HR, or from a race/hard effort.</p>
           <div class="profile-field-error" id="thresholds-hr-error"></div>
         </div>
 
         <!-- Max HR -->
         <div class="profile-form-group">
-          <label class="profile-label" for="thresholds-max-hr">Max Heart Rate</label>
+          <label class="profile-label" for="thresholds-max-hr">Maximum heart rate</label>
           <div class="thresholds-input-row">
-            <input type="number" id="thresholds-max-hr" class="profile-input thresholds-input"
+            <input data-save-group="thresholds" type="number" id="thresholds-max-hr" class="profile-input thresholds-input"
               min="120" max="230" placeholder="(default: 190)">
             <span class="thresholds-unit-label">bpm</span>
-            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-threshold-default data-field="max-hr">Use default</button>
           </div>
-          <p class="thresholds-desc">Your maximum heart rate (bpm). Used to define training zones. Estimate as 220 − age, or from a maximal-effort test.</p>
           <div class="profile-field-error" id="thresholds-max-hr-error"></div>
         </div>
 
-        <!-- Threshold Pace -->
+        <!-- Threshold pace -->
         <div class="profile-form-group">
-          <label class="profile-label" for="thresholds-pace">Threshold Pace</label>
+          <label class="profile-label" for="thresholds-pace">Threshold pace</label>
           <div class="thresholds-input-row">
-            <input type="number" id="thresholds-pace" class="profile-input thresholds-input"
-              min="180" max="540" placeholder="sec/km (e.g. 240)">
+            <input data-save-group="thresholds" type="number" id="thresholds-pace" class="profile-input thresholds-input"
+              min="180" max="540" placeholder="e.g. 240">
             <span class="thresholds-unit-label">sec/km</span>
-            <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" data-threshold-default data-field="pace">Use default</button>
           </div>
           <div class="thresholds-suggestion-banner" id="thresholds-pace-suggestion" aria-live="polite"></div>
           <p class="thresholds-last-set" id="thresholds-pace-last-set"></p>
-          <p class="thresholds-desc">Running pace you can sustain for ~1 hour, in seconds per kilometre (e.g. 240 = 4:00/km, 270 = 4:30/km). Used to compute running TSS.</p>
           <div class="profile-field-error" id="thresholds-pace-error"></div>
         </div>
 
         <!-- Zone 2 HR band -->
         <div class="profile-form-group">
-          <label class="profile-label">Zone 2 HR</label>
+          <label class="profile-label">Zone 2 heart rate</label>
           <div class="thresholds-input-row thresholds-zone2-band-row">
-            <input type="number" id="thresholds-zone2-hr-min" class="profile-input thresholds-input"
+            <input data-save-group="thresholds" type="number" id="thresholds-zone2-hr-min" class="profile-input thresholds-input"
               min="60" max="200" placeholder="min">
             <span class="thresholds-unit-label" style="padding:0 2px;" aria-hidden="true">–</span>
-            <input type="number" id="thresholds-zone2-hr-max" class="profile-input thresholds-input"
+            <input data-save-group="thresholds" type="number" id="thresholds-zone2-hr-max" class="profile-input thresholds-input"
               min="60" max="210" placeholder="max">
             <span class="thresholds-unit-label">bpm</span>
           </div>
-          <p class="thresholds-desc">Heart-rate band for Zone 2 aerobic work. Used to calculate Zone 2 minutes per workout.</p>
           <div class="profile-field-error" id="thresholds-zone2-hr-error" aria-live="polite"></div>
         </div>
 
-        <div class="profile-actions-row">
-          <button type="button" id="thresholds-save-btn" class="rv-btn rv-btn--primary">Save</button>
-          <span id="thresholds-feedback" class="settings-feedback" aria-live="polite"></span>
+
+        <div class="profile-form-group" id="v2-settings-tss">
+          <label class="profile-label" for="v2-settings-tss-method">Count load (TSS) by</label>
+          <select class="profile-select set-w-select" id="v2-settings-tss-method" data-save-group="tss">
+            <option value="power">Power</option>
+            <option value="stryd">Stryd</option>
+          </select>
+          <p class="rv-hint">If a run has no value for this, the other one is used. Changing it recounts the load of your runs.</p>
         </div>
 
-        <div class="thresholds-info-card">
-          Changing these will recompute TSS for new workouts only. Past workouts keep their original TSS values (no retro recompute in this sprint).
-          Zone 2 weekly minutes are tracked as a habit — edit the target on Habits.
+        <div class="profile-form-group">
+          <label class="profile-label" for="profile-zone2-target">Easy running target</label>
+          <div class="thresholds-input-row">
+            <input data-save-group="profile" type="number" id="profile-zone2-target" class="profile-input" min="0" max="2000" step="5" placeholder="150">
+            <span class="thresholds-unit-label">min a week</span>
+          </div>
+          <p class="profile-hint">Used by the Zone 2 card.</p>
+          <div class="profile-field-error" id="profile-weekly-zone2-target-min-error" aria-live="polite"></div>
         </div>
-      </div>
 
-      <!-- Device Zones: read-only power zones sourced from a connected device (e.g. Stryd) -->
-      <div id="section-device-zones" class="settings-section thresholds-device-zones" role="tabpanel" aria-labelledby="tab-profile" tabindex="0">
-        <h2 class="rv-settings-section-title">Power zones</h2>
+
+        <div class="profile-form-group">
+          <span class="profile-label">Rest days, limits and drafting</span>
+          <a class="rv-btn rv-btn--secondary rv-btn--sm" href="/v2/performance?tab=season&amp;settings=1">Open Plan settings</a>
+        </div>
+
+      <div id="section-device-zones" class="thresholds-device-zones">
+        <h3 class="rv-card-title">Zones</h3>
         <p class="u-muted-13" style="margin:0 0 16px;">Power zones reported by your connected device. These values are read-only and update when you sync.</p>
         <div id="device-zones-content">
           <p id="device-zones-empty" class="u-muted-13">No device-sourced zones available. Connect Stryd and sync to see power zones here.</p>
@@ -253,47 +269,22 @@
         </div>
       </div>
 
-      
-
-      <div id="section-training-rules" class="settings-section" role="tabpanel" aria-labelledby="tab-training-rules" tabindex="0">
-        <h2 class="rv-settings-section-title">Phone app</h2>
-        <div class="rv-card rv-stack" style="margin-top:0;border:none;padding:0;box-shadow:none">
-          <p class="rv-subtitle">Install on Android: open this site in Chrome and tap Install app. Offline bundle covers this week and next.</p>
-          <p class="rv-subtitle">Paired devices and the last bundle time appear after the phone has synced.</p>
+        <div class="rv-savebar" data-savebar hidden role="status" aria-live="polite">
+          <span class="rv-savebar__msg" data-savebar-msg></span>
+          <button type="button" class="rv-btn rv-btn--text rv-btn--sm" data-savebar-undo>Undo</button>
+          <button type="button" class="rv-btn rv-btn--primary rv-btn--sm" data-savebar-save>Save</button>
         </div>
-        <div class="rv-card rv-stack" style="margin-top:0;border:none;padding:0;box-shadow:none" id="v2-settings-tss">
-          <h2 class="rv-card-title" style="font-size:18px">TSS default method</h2>
-          <p class="rv-subtitle" id="v2-settings-tss-warn" hidden>Changing this queues a full CTL replay for your run sessions.</p>
-          <label class="profile-form-group">
-            <span class="profile-label">Method</span>
-            <select class="profile-select" id="v2-settings-tss-method">
-              <option value="power">Power</option>
-              <option value="stryd">Stryd</option>
-            </select>
-          </label>
-          <button type="button" class="rv-btn rv-btn--primary" id="v2-settings-tss-save">Save</button>
+        <div class="set-hidden-actions" hidden>
+          <button type="button" id="thresholds-save-btn" class="rv-btn rv-btn--primary">Save</button>
+          <span id="thresholds-feedback" class="settings-feedback" aria-live="polite"></span>
+          <button type="button" class="rv-btn rv-btn--primary" id="v2-settings-tss-save">Save</button><span id="v2-settings-tss-feedback" class="settings-feedback" aria-live="polite"></span>
         </div>
-        <div class="rv-card rv-stack" style="margin-top:20px;border:none;padding:0;box-shadow:none">
-          <h2 class="rv-card-title" style="font-size:18px">Plan &amp; my rules</h2>
-          <p class="queue-intro">Rest days, consecutive-day cap, and block load live in plan settings.</p>
-          <a class="rv-btn rv-btn--secondary" href="/v2/performance?tab=season&settings=1">Open plan settings</a>
-        </div>
+        <p class="rv-hint thresholds-info-card">Changing these recounts load for new runs only. Zone 2 weekly minutes are tracked as a habit.</p>
       </div>
 
 <div id="section-integrations" class="settings-section" role="tabpanel" aria-labelledby="tab-integrations" tabindex="0">
         <h2 class="rv-settings-section-title">Connections</h2>
-        <p class="queue-intro">Connect Strava or Stryd, then Sync now. Last-synced time is on each card.</p>
-
-        <!-- Shared sync/debug log — collapsed so Connect/Sync lead -->
-        <details class="integration-log" id="integration-log">
-          <summary class="integration-log-title">Sync log</summary>
-          <div class="integration-log-header">
-            <button type="button" class="rv-btn rv-btn--text rv-btn--sm" id="integration-log-clear">Clear</button>
-          </div>
-          <div class="integration-log-body" id="integration-log-body" aria-live="polite">
-            <div class="integration-log-empty">No activity yet. Connect or sync to see data here.</div>
-          </div>
-        </details>
+        <p class="rv-hint">One row for each service. Details holds the sync history and Disconnect.</p>
 
         <!-- Strava -->
         <div class="integration-card" id="strava-card">
@@ -399,9 +390,9 @@
               <span class="integration-icon" aria-hidden="true" style="background:#5865f2;color:#fff;border-radius:11px;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;font-weight:800">HM</span>
               <span class="integration-name">Hermes morning brief</span>
             </div>
-            <span class="integration-badge integration-badge--connected">on</span>
+            <span class="integration-badge integration-badge--connected">Up to date</span>
           </div>
-          <div class="integration-meta">Sends today's session and a review link at 06:30.</div>
+          <div class="integration-meta">Sends today’s session at 06:30</div>
         </div>
 
         <!-- Google Drive Sleep -->
@@ -437,16 +428,52 @@
 
       </div>
 
-<div id="section-queue" class="settings-section" role="tabpanel" aria-labelledby="tab-queue" tabindex="0">
+<div id="section-phone" class="settings-section" role="tabpanel" aria-labelledby="tab-phone" tabindex="0">
+        <h2 class="rv-settings-section-title">Phone app</h2>
+        <div class="profile-form-group">
+          <span class="profile-label">Install</span>
+          <p class="rv-hint">On Android, open this site in Chrome and tap Install app. On iPhone, open it in Safari, tap Share, then Add to Home Screen. The offline copy covers this week and next.</p>
+        </div>
+        <div class="profile-form-group">
+          <span class="profile-label">Last sync of each phone</span>
+          <div id="phone-devices" class="profile-devices"><p class="queue-empty">Loading…</p></div>
+        </div>
+        <div class="profile-form-group">
+          <span class="profile-label">Notifications</span>
+          <p class="rv-hint" id="phone-notify">Loading…</p>
+        </div>
+      </div>
+
+<div id="section-data" class="settings-section" role="tabpanel" aria-labelledby="tab-data" tabindex="0">
         <h2 class="rv-settings-section-title">Data</h2>
-        <p class="queue-intro">Background jobs the compute worker runs for you — syncs, backfills, and score recomputes. Newest first.</p>
-        <div class="queue-toolbar">
-          <button type="button" id="queue-refresh" class="rv-btn rv-btn--secondary queue-refresh-btn">Refresh</button>
-          <span id="queue-updated" class="queue-updated" aria-live="polite"></span>
+        <div class="set-row" id="data-summary-row">
+          <div><b id="data-title">Loading…</b><div class="rv-hint" id="data-line">&nbsp;</div></div>
+          <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="data-recalc">Recalculate</button>
         </div>
-        <div id="queue-body" class="queue-body">
-          <p class="queue-empty">Loading…</p>
+        <div class="set-row" id="data-dups-row">
+          <div><b>Runs saved twice</b><div class="rv-hint" id="data-dups-line">&nbsp;</div></div>
+          <button type="button" class="rv-btn rv-btn--secondary rv-btn--sm" id="data-dups-review" aria-expanded="false" aria-controls="dup-body">Review</button>
         </div>
+        <div id="dup-body" class="dup-body" hidden><p class="queue-empty">Loading…</p></div>
+        <details class="set-tech" id="data-tech">
+          <summary>Technical details</summary>
+          <div class="queue-toolbar">
+            <button type="button" id="queue-refresh" class="rv-btn rv-btn--secondary rv-btn--sm queue-refresh-btn">Refresh</button>
+            <span id="queue-updated" class="queue-updated" aria-live="polite"></span>
+          </div>
+          <div id="queue-body" class="queue-body"><p class="queue-empty">Loading…</p></div>
+        <!-- Shared sync/debug log — collapsed so Connect/Sync lead -->
+        <details class="integration-log" id="integration-log">
+          <summary class="integration-log-title">Sync log</summary>
+          <div class="integration-log-header">
+            <button type="button" class="rv-btn rv-btn--text rv-btn--sm" id="integration-log-clear">Clear</button>
+          </div>
+          <div class="integration-log-body" id="integration-log-body" aria-live="polite">
+            <div class="integration-log-empty">No activity yet. Connect or sync to see data here.</div>
+          </div>
+        </details>
+
+        </details>
       </div>
 
       <div id="section-about" class="settings-section" role="tabpanel" aria-labelledby="tab-about" tabindex="0">
@@ -469,7 +496,6 @@
           <a href="https://github.com/zealchaiwut/perf-coach" target="_blank" rel="noopener noreferrer" class="about-link">GitHub ↗</a>
           <a href="/docs/" target="_blank" rel="noopener noreferrer" class="about-link">Docs ↗</a>
           <a href="/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="about-link" id="about-changelog-link" style="display:none">Changelog ↗</a>
-          <a href="/settings?legacy=1" id="about-legacy-settings" class="about-link" hidden>Classic settings</a>
         </div>
       </div>
       </div>
@@ -489,12 +515,13 @@
   <script src="/js/lib/sync-poller.js?v=1278541e"></script>
   <script src="/js/settings-fmt.js?v=c7950a2a"></script>
   <script src="/js/settings-field-errors.js?v=eba12a84"></script>
-  <script src="/js/settings-profile.js?v=4378f6c3"></script>
-  <script src="/js/settings-thresholds.js?v=a2782f84"></script>
-  <script src="/js/v2-settings-rules.js?v=4923cad4"></script>
-  <script src="/js/settings-integrations.js?v=2c102583"></script>
+  <script src="/js/settings-profile.js?v=003a8e74"></script>
+  <script src="/js/settings-thresholds.js?v=ed2304ae"></script>
+  <script src="/js/settings-duplicates.js?v=bca62cd8"></script>
+  <script src="/js/settings-savebar.js?v=d4ac8d34"></script>
+  <script src="/js/v2-settings-rules.js?v=e77b346e"></script>
+  <script src="/js/settings-integrations.js?v=30033eee"></script>
   <script src="/js/settings-about.js?v=32f5b14b"></script>
-  <script src="/js/v2-settings-sections.js?v=6bad09de"></script>
-  <script src="/js/v2-settings-legacy.js?v=a69bc862"></script>
+  <script src="/js/v2-settings-sections.js?v=779954ef"></script>
 </body>
 </html>
