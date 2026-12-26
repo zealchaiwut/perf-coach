@@ -12197,7 +12197,9 @@ def google_callback(
     )
 
     if is_first_connect:
-        _trigger_drive_sleep_backfill_background(user_id)
+        from backend.services import drive_sleep_sync as _dss_gate
+        if _dss_gate.sleep_import_enabled():
+            _trigger_drive_sleep_backfill_background(user_id)
 
     return Response(content=_GOOGLE_CALLBACK_HTML, media_type="text/html")
 
@@ -12244,6 +12246,9 @@ def post_drive_sleep_sync(user: User = Depends(resolve_user)):
     Returns 422 if the user has no connected Google Drive / Health Sync integration.
     """
     from backend.services import drive_sleep_sync as _dss
+
+    if not _dss.sleep_import_enabled():
+        return JSONResponse({"paused": True, "detail": _dss.PAUSED_MESSAGE}, status_code=409)
 
     creds = _get_google_creds_for_user(user.id)
     if creds is None:
@@ -12322,6 +12327,9 @@ def _upsert_drive_sleep_connection(
 @app.get("/api/drive-sleep/connect")
 def drive_sleep_connect(user: User = Depends(resolve_user)):
     """Initiate Google OAuth for read-only Drive access (sleep CSV folder)."""
+    from backend.services import drive_sleep_sync as _dss_gate
+    if not _dss_gate.sleep_import_enabled():
+        return JSONResponse({"paused": True, "detail": _dss_gate.PAUSED_MESSAGE}, status_code=409)
     client_id = os.getenv("GOOGLE_CLIENT_ID")
     if not client_id:
         raise HTTPException(status_code=500, detail="GOOGLE_CLIENT_ID is not configured")
@@ -12358,6 +12366,9 @@ def drive_sleep_callback(
     error: str = Query(default=""),
 ):
     """Handle Google OAuth callback for Drive sleep connection."""
+    from backend.services import drive_sleep_sync as _dss_gate
+    if not _dss_gate.sleep_import_enabled():
+        return JSONResponse({"paused": True, "detail": _dss_gate.PAUSED_MESSAGE}, status_code=409)
     state_secret = os.getenv("GOOGLE_STATE_SECRET")
     if not state_secret:
         raise HTTPException(status_code=500, detail="GOOGLE_STATE_SECRET is not configured")
